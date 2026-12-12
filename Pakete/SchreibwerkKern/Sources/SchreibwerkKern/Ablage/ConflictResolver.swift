@@ -1,0 +1,285 @@
+//
+//  ConflictResolver.swift
+//  SchreibwerkKern
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 12.12.2026
+//
+//  Zweck: Erkennt Konfliktkopien, die ein Cloud-Anbieter beim Abgleich
+//  anlegt, und führt sie mit der eigentlichen Datei zusammen.
+//
+//  Erkennung: Die Ablage kennt für jede Datei den genauen Namen. Liegt im
+//  selben Ordner eine weitere Datei mit gleicher Endung, deren Name mit
+//  dem erwarteten Stamm beginnt und danach mit Leerzeichen, Bindestrich,
+//  Unterstrich, Klammer oder Punkt weitergeht („notiz (Konfliktkopie).json“,
+//  „zeichnung-iPad.data“), gilt sie als Konfliktkopie – unabhängig vom
+//  Anbieter und von dessen Sprache.
+//
+//  Auflösung (nichts geht stillschweigend verloren):
+//  - Beschreibungen: der jüngere Stand gewinnt; Seiten bzw. Elemente, die
+//    nur der ältere Stand kennt, werden ergänzt.
+//  - Handschrift: Die App führt beide Zeichnungen strichweise zusammen
+//    (hereingereichte Funktion, der Kern wertet Zeichnungen nicht aus).
+//  - Abgeleitete Dateien (erkannter Text, Vorschau): Kopien werden
+//    gelöscht; nach zusammengeführter Handschrift auch die Hauptdateien,
+//    damit die App sie neu erzeugt.
+//  - Kopien, die sich nicht lesen oder zusammenführen lassen, bleiben
+//    liegen und werden als ungelöst gezählt.
+//
+//  Abhängigkeiten: Foundation, LibraryStore, Modell.
+//
+
+import Foundation
+
+/// Erkennung von Konfliktkopien am Dateinamen.
+public enum ConflictNaming {
+    /// Zeichen, mit denen ein Anbieter den Zusatz an den Dateistamm hängt.
+    static let separators: Set<Character> = [" ", "-", "_", "(", "."]
+
+    /// Sucht die Konfliktkopien einer erwarteten Datei.
+    ///
+    /// - Parameters:
+    ///   - expected: erwarteter Dateiname, z. B. „notiz.json“.
+    ///   - names: Namen aller Einträge des Ordners.
+    /// - Returns: Namen der Konfliktkopien, alphabetisch.
+    public static func conflictCopies(of expected: String, in names: [String]) -> [String] {
+        let expectedExtension = (expected as NSString).pathExtension.lowercased()
+        let stem = (expected as NSString).deletingPathExtension
+        return names.filter { name in
+            guard name != expected else {
+                return false
+            }
+            let candidate = name as NSString
+            guard candidate.pathExtension.lowercased() == expectedExtension else {
+                return false
+            }
+            let candidateStem = candidate.deletingPathExtension
+            guard candidateStem.count > stem.count, candidateStem.hasPrefix(stem) else {
+                return false
+            }
+            let next = candidateStem[candidateStem.index(candidateStem.startIndex, offsetBy: stem.count)]
+            return separators.contains(next)
+        }
+        .sorted()
+    }
+}
+
+/// Zusammenführen zweier Stände einer Beschreibung.
+public enum ConflictMerge {
+    /// Führt zwei Stände einer Notiz zusammen.
+    ///
+    /// - Parameters:
+    ///   - primary: Stand der eigentlichen Datei.
+    ///   - other: Stand der Konfliktkopie.
+    /// - Returns: jüngerer Stand, ergänzt um Seiten, die nur der ältere kennt.
+    public static func notes(_ primary: NoteMetadata, _ other: NoteMetadata) -> NoteMetadata {
+        let otherWins = other.modifiedAt > primary.modifiedAt
+        var winner = otherWins ? other : primary
+        let loser = otherWins ? primary : other
+        let known = Set(winner.pageIDs)
+        winner.pageIDs.append(contentsOf: loser.pageIDs.filter { !known.contains($0) })
+        return winner
+    }
+
+    /// Führt zwei Stände einer Seite zusammen.
+    ///
+    /// - Parameters:
+    ///   - primary: Stand der eigentlichen Datei.
+    ///   - other: Stand der Konfliktkopie.
+    /// - Returns: jüngerer Stand, ergänzt um Elemente, die nur der ältere kennt.
+    public static func pages(_ primary: PageMetadata, _ other: PageMetadata) -> PageMetadata {
+        let otherWins = other.modifiedAt > primary.modifiedAt
+        var winner = otherWins ? other : primary
+        let loser = otherWins ? primary : other
+        let known = Set(winner.elements.map(\.id))
+        winner.elements.append(contentsOf: loser.elements.filter { !known.contains($0.id) })
+        return winner
+    }
+
+    /// Führt zwei Stände eines Ordners zusammen.
+    ///
+    /// - Parameters:
+    ///   - primary: Stand der eigentlichen Datei.
+    ///   - other: Stand der Konfliktkopie.
+    /// - Returns: jüngerer Stand.
+    public static func folders(_ primary: LibraryFolder, _ other: LibraryFolder) -> LibraryFolder {
+        other.modifiedAt > primary.modifiedAt ? other : primary
+    }
+}
+
+/// Löst Konfliktkopien in einer Ablage auf.
+public struct ConflictResolver: Sendable {
+    /// Führt zwei Zeichnungen zusammen; `nil`, wenn das nicht möglich ist.
+    public typealias DrawingMerger = @Sendable (_ primary: Data, _ other: Data) -> Data?
+
+    /// Ergebnis eines Durchlaufs.
+    public struct Report: Equatable, Sendable {
+        /// Anzahl zusammengeführter oder bereinigter Konfliktkopien.
+        public var resolved = 0
+        /// Anzahl der Kopien, die liegen bleiben mussten.
+        public var unresolved = 0
+
+        /// Legt ein leeres Ergebnis an.
+        public init() {}
+
+        /// `true`, wenn keine Konfliktkopie gefunden wurde.
+        public var isEmpty: Bool {
+            resolved == 0 && unresolved == 0
+        }
+    }
+
+    /// Ablage, in der aufgelöst wird.
+    public let store: LibraryStore
+    /// Zusammenführen zweier Zeichnungen.
+    public let mergeDrawings: DrawingMerger
+
+    /// Legt den Auflöser an.
+    ///
+    /// - Parameters:
+    ///   - store: Ablage.
+    ///   - mergeDrawings: Zusammenführen zweier Zeichnungen (aus der App).
+    public init(store: LibraryStore, mergeDrawings: @escaping DrawingMerger) {
+        self.store = store
+        self.mergeDrawings = mergeDrawings
+    }
+
+    /// Löst alle Konfliktkopien der Ablage auf.
+    ///
+    /// - Parameter now: aktueller Zeitpunkt.
+    /// - Returns: Anzahl aufgelöster und liegen gebliebener Kopien.
+    /// - Throws: Fehler des Dateisystems.
+    public func resolveAll(now: Date) throws -> Report {
+        var report = Report()
+        try resolveFolders(&report)
+        for name in try store.files.entryNames(in: store.paths.notes) {
+            if let noteID = UUID(uuidString: name) {
+                try resolveNote(noteID, now: now, &report)
+            }
+        }
+        return report
+    }
+
+    /// Löst Konfliktkopien der Ordnerbeschreibungen auf.
+    ///
+    /// - Parameter report: Zähler, der fortgeschrieben wird.
+    /// - Throws: Fehler des Dateisystems.
+    func resolveFolders(_ report: inout Report) throws {
+        let directory = store.paths.folders
+        let names = try store.files.entryNames(in: directory)
+        let ids = Set(names.compactMap { UUID(uuidString: String($0.prefix(36))) })
+        for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+            try resolveDescription(
+                LibraryFolder.self, expected: id.uuidString + ".json", in: directory, &report,
+                merge: ConflictMerge.folders
+            )
+        }
+    }
+
+    /// Löst Konfliktkopien einer Notiz und ihrer Seiten auf und nimmt
+    /// verwaiste Seitenordner in die Notiz auf.
+    ///
+    /// - Parameters:
+    ///   - noteID: Kennung der Notiz.
+    ///   - now: aktueller Zeitpunkt.
+    ///   - report: Zähler, der fortgeschrieben wird.
+    /// - Throws: Fehler des Dateisystems.
+    func resolveNote(_ noteID: UUID, now: Date, _ report: inout Report) throws {
+        try resolveDescription(
+            NoteMetadata.self, expected: StoragePaths.noteFile, in: store.paths.note(noteID), &report,
+            merge: ConflictMerge.notes
+        )
+        for name in try store.files.entryNames(in: store.paths.pages(noteID)) {
+            if let pageID = UUID(uuidString: name) {
+                try resolvePage(noteID: noteID, pageID: pageID, &report)
+            }
+        }
+        if store.files.exists(store.paths.noteFile(noteID)) {
+            _ = try? store.reconcilePages(noteID: noteID, now: now)
+        }
+    }
+
+    /// Löst Konfliktkopien im Ordner einer Seite auf.
+    ///
+    /// - Parameters:
+    ///   - noteID: Kennung der Notiz.
+    ///   - pageID: Kennung der Seite.
+    ///   - report: Zähler, der fortgeschrieben wird.
+    /// - Throws: Fehler des Dateisystems.
+    func resolvePage(noteID: UUID, pageID: UUID, _ report: inout Report) throws {
+        let directory = store.paths.page(noteID, pageID)
+        try resolveDescription(
+            PageMetadata.self, expected: StoragePaths.pageFile, in: directory, &report,
+            merge: ConflictMerge.pages
+        )
+        let names = try store.files.entryNames(in: directory)
+        let drawing = directory.appendingPathComponent(StoragePaths.drawingFile)
+        var drawingChanged = false
+        for copyName in ConflictNaming.conflictCopies(of: StoragePaths.drawingFile, in: names) {
+            let copy = directory.appendingPathComponent(copyName)
+            guard let other = try? store.files.read(copy) else {
+                report.unresolved += 1
+                continue
+            }
+            if let primary = try store.files.readIfPresent(drawing) {
+                guard let merged = mergeDrawings(primary, other) else {
+                    report.unresolved += 1
+                    continue
+                }
+                try store.files.write(merged, to: drawing)
+            } else {
+                try store.files.write(other, to: drawing)
+            }
+            try store.files.remove(copy)
+            report.resolved += 1
+            drawingChanged = true
+        }
+        for derived in [StoragePaths.textFile, StoragePaths.previewFile] {
+            for copyName in ConflictNaming.conflictCopies(of: derived, in: names) {
+                try store.files.remove(directory.appendingPathComponent(copyName))
+                report.resolved += 1
+            }
+            if drawingChanged {
+                try store.files.remove(directory.appendingPathComponent(derived))
+            }
+        }
+    }
+
+    /// Löst die Konfliktkopien einer Beschreibungsdatei auf.
+    ///
+    /// Verarbeitung: Lässt sich die Kopie lesen, wird sie mit der
+    /// eigentlichen Datei zusammengeführt (fehlt diese oder ist sie
+    /// beschädigt, tritt die Kopie an ihre Stelle) und danach gelöscht.
+    ///
+    /// - Parameters:
+    ///   - type: Typ der Beschreibung.
+    ///   - expected: erwarteter Dateiname.
+    ///   - directory: Ordner der Datei.
+    ///   - report: Zähler, der fortgeschrieben wird.
+    ///   - merge: Zusammenführen zweier Stände.
+    /// - Throws: Fehler des Dateisystems.
+    func resolveDescription<T: Codable>(
+        _ type: T.Type,
+        expected: String,
+        in directory: URL,
+        _ report: inout Report,
+        merge: (T, T) -> T
+    ) throws {
+        let names = try store.files.entryNames(in: directory)
+        let primaryURL = directory.appendingPathComponent(expected)
+        for copyName in ConflictNaming.conflictCopies(of: expected, in: names) {
+            let copyURL = directory.appendingPathComponent(copyName)
+            guard
+                let copyData = try? store.files.read(copyURL),
+                let other = try? StorageCoding.decode(type, from: copyData, name: copyName)
+            else {
+                report.unresolved += 1
+                continue
+            }
+            let primary = (try? store.files.read(primaryURL))
+                .flatMap { try? StorageCoding.decode(type, from: $0, name: expected) }
+            let result = primary.map { merge($0, other) } ?? other
+            try store.files.write(try StorageCoding.encode(result), to: primaryURL)
+            try store.files.remove(copyURL)
+            report.resolved += 1
+        }
+    }
+}

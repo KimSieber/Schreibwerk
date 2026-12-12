@@ -1,0 +1,144 @@
+//
+//  StoragePaths.swift
+//  SchreibwerkKern
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 12.12.2026
+//
+//  Zweck: Aufbau der Ablage – alle Ordner- und Dateinamen an einer Stelle.
+//
+//      <Ablage>/
+//        schreibwerk.json                    Kennzeichnung mit Formatversion
+//        Ordner/<Kennung>.json               Ordner der Bibliothek
+//        Notizen/<Kennung>/
+//          notiz.json                        Beschreibung der Notiz
+//          Seiten/<Kennung>/
+//            seite.json                      Beschreibung der Seite
+//            zeichnung.data                  Handschrift (PencilKit)
+//            text.txt                        erkannter Text (Suche)
+//            vorschau.jpg                    Vorschaubild
+//          Anhaenge/<Name>                   Bilder und PDF-Dateien
+//
+//  Abhängigkeiten: Foundation.
+//
+
+import Foundation
+
+/// Pfade innerhalb einer Ablage.
+public struct StoragePaths: Sendable {
+    /// Name der Kennzeichnungsdatei.
+    public static let markerName = "schreibwerk.json"
+    /// Ordner mit allen Notizen.
+    public static let notesDirectory = "Notizen"
+    /// Ordner mit den Ordnern der Bibliothek.
+    public static let foldersDirectory = "Ordner"
+    /// Ordner mit den Seiten einer Notiz.
+    public static let pagesDirectory = "Seiten"
+    /// Ordner mit den Anhängen einer Notiz.
+    public static let attachmentsDirectory = "Anhaenge"
+    /// Beschreibung einer Notiz.
+    public static let noteFile = "notiz.json"
+    /// Beschreibung einer Seite.
+    public static let pageFile = "seite.json"
+    /// Handschrift einer Seite.
+    public static let drawingFile = "zeichnung.data"
+    /// Erkannter Text einer Seite.
+    public static let textFile = "text.txt"
+    /// Vorschaubild einer Seite.
+    public static let previewFile = "vorschau.jpg"
+
+    /// Wurzelordner der Ablage.
+    public let root: URL
+
+    /// Legt die Pfade zu einem Wurzelordner an.
+    ///
+    /// - Parameter root: Wurzelordner der Ablage.
+    public init(root: URL) {
+        self.root = root
+    }
+
+    /// Kennzeichnungsdatei der Ablage.
+    public var marker: URL {
+        root.appendingPathComponent(Self.markerName, isDirectory: false)
+    }
+
+    /// Ordner mit allen Notizen.
+    public var notes: URL {
+        root.appendingPathComponent(Self.notesDirectory, isDirectory: true)
+    }
+
+    /// Ordner mit den Ordnern der Bibliothek.
+    public var folders: URL {
+        root.appendingPathComponent(Self.foldersDirectory, isDirectory: true)
+    }
+
+    /// Beschreibungsdatei eines Ordners der Bibliothek.
+    ///
+    /// - Parameter id: Kennung des Ordners.
+    /// - Returns: Pfad der Datei.
+    public func folderFile(_ id: UUID) -> URL {
+        folders.appendingPathComponent(id.uuidString + ".json", isDirectory: false)
+    }
+
+    /// Ordner einer Notiz.
+    ///
+    /// - Parameter id: Kennung der Notiz.
+    /// - Returns: Pfad des Notizordners.
+    public func note(_ id: UUID) -> URL {
+        notes.appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    /// Beschreibungsdatei einer Notiz.
+    ///
+    /// - Parameter id: Kennung der Notiz.
+    /// - Returns: Pfad der Datei.
+    public func noteFile(_ id: UUID) -> URL {
+        note(id).appendingPathComponent(Self.noteFile, isDirectory: false)
+    }
+
+    /// Ordner mit den Seiten einer Notiz.
+    ///
+    /// - Parameter noteID: Kennung der Notiz.
+    /// - Returns: Pfad des Seitenordners.
+    public func pages(_ noteID: UUID) -> URL {
+        note(noteID).appendingPathComponent(Self.pagesDirectory, isDirectory: true)
+    }
+
+    /// Ordner einer Seite.
+    ///
+    /// - Parameters:
+    ///   - noteID: Kennung der Notiz.
+    ///   - pageID: Kennung der Seite.
+    /// - Returns: Pfad des Ordners der Seite.
+    public func page(_ noteID: UUID, _ pageID: UUID) -> URL {
+        pages(noteID).appendingPathComponent(pageID.uuidString, isDirectory: true)
+    }
+
+    /// Datei innerhalb des Ordners einer Seite.
+    ///
+    /// - Parameters:
+    ///   - name: Dateiname, z. B. `StoragePaths.pageFile`.
+    ///   - noteID: Kennung der Notiz.
+    ///   - pageID: Kennung der Seite.
+    /// - Returns: Pfad der Datei.
+    public func pageItem(_ name: String, _ noteID: UUID, _ pageID: UUID) -> URL {
+        page(noteID, pageID).appendingPathComponent(name, isDirectory: false)
+    }
+
+    /// Ordner mit den Anhängen einer Notiz.
+    ///
+    /// - Parameter noteID: Kennung der Notiz.
+    /// - Returns: Pfad des Anhangsordners.
+    public func attachments(_ noteID: UUID) -> URL {
+        note(noteID).appendingPathComponent(Self.attachmentsDirectory, isDirectory: true)
+    }
+
+    /// Anhang einer Notiz.
+    ///
+    /// - Parameters:
+    ///   - name: Dateiname des Anhangs.
+    ///   - noteID: Kennung der Notiz.
+    /// - Returns: Pfad der Datei.
+    public func attachment(_ name: String, _ noteID: UUID) -> URL {
+        attachments(noteID).appendingPathComponent(name, isDirectory: false)
+    }
+}

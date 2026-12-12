@@ -15,7 +15,9 @@
 #           pruefen    – alle Tests mit Abdeckungsmessung ausführen, Bericht
 #                        und Bildanhänge der Oberflächentests exportieren
 #           hochladen  – Commits und Tags nach origin übertragen
-# Sicherheit: Es werden ausschließlich diese vier Aktionen ausgeführt; freie
+#           aufraeumen – eigene Bauablage (DerivedData, Ergebnis, Bilder)
+#                        unter ~/Library/Developer/Werkbank/<Projekt> leeren
+# Sicherheit: Es werden ausschließlich diese fünf Aktionen ausgeführt; freie
 #           Befehle nimmt das Skript nicht an. Bauen und Prüfen führen
 #           naturgemäß den Projektcode auf diesem Mac aus.
 # Aufruf:   werkbank.sh <Projektordner>      (Beenden mit Ctrl+C)
@@ -95,6 +97,7 @@ ausfuehren() {
     bauen)     xcode_lauf build "$muster" ;;
     pruefen)   aktion_pruefen "$muster" ;;
     hochladen) git -C "$PROJEKT" push --follow-tags origin HEAD ;;
+    aufraeumen) rm -rf "$ABLAGE/DerivedData" "$ERGEBNIS" "$ABLAGE/Bilder"; echo "Bauablage geleert." ;;
     *)         echo "Unbekannte Aktion: '$1'"; return 64 ;;
   esac
 }
