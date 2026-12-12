@@ -153,16 +153,22 @@ final class LibraryModel {
     }
 
     /// Erkennt im Hintergrund den Text aller Seiten, für die noch keiner abgelegt ist.
+    ///
+    /// Kam Text hinzu, wird eine laufende Suche danach wiederholt, damit neue Fundstellen erscheinen.
     func startIndexing() {
         let notes = snapshot.notes.filter { !$0.isTrashed }
         let service = service
         indexTask?.cancel()
         indexTask = Task {
+            var recognized = 0
             for note in notes {
                 if Task.isCancelled {
                     return
                 }
-                await SearchIndexer.indexMissingPages(of: note, service: service)
+                recognized += await SearchIndexer.indexMissingPages(of: note, service: service)
+            }
+            if recognized > 0, !Task.isCancelled {
+                await runSearch()
             }
         }
     }

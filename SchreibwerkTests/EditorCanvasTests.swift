@@ -308,6 +308,37 @@ struct PageCanvasViewTests {
         window.isHidden = true
     }
 
+    @Test("Ein gewähltes Textfeld bleibt sichtbar, wenn die Fläche niedriger wird")
+    func selectedElementStaysVisible() throws {
+        let (view, _, window) = makeCanvas()
+        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .blank, background: nil, drawing: PKDrawing())
+        view.layoutIfNeeded()
+        let zoom = view.canvas.zoomScale
+        view.canvas.contentOffset.y = 300
+        view.showElements([.text(frame: PageFrame(x: 100, y: 700, width: 200, height: 60), text: "Unten")], images: [:])
+        var state = ToolboxState.standard()
+        state.select(.elements)
+        view.apply(state, isRulerOn: false, isReadOnly: false)
+        let id = try #require(view.elementsView.elements.first?.id)
+        view.elementsView.select(id)
+        view.frame.size.height = 400
+        view.layoutIfNeeded()
+        #expect(view.canvas.zoomScale == zoom)
+        let bottom = 760 * zoom - view.canvas.contentOffset.y
+        #expect(bottom <= 400 - view.safeAreaInsets.bottom - PageCanvasView.elementBarSpace + 1)
+        let offset = view.canvas.contentOffset.y
+        view.revealSelectedElement(animated: false)
+        #expect(view.canvas.contentOffset.y == offset)
+
+        view.elementsView.select(nil)
+        view.revealSelectedElement(animated: false)
+        #expect(view.canvas.contentOffset.y == offset)
+        view.canvas.contentOffset.y = 5000
+        view.elementsView.select(id)
+        #expect(700 * zoom - view.canvas.contentOffset.y >= view.safeAreaInsets.top)
+        window.isHidden = true
+    }
+
     @Test("Textfeld und Bild über die Zeichenfläche einfügen")
     func insertElements() {
         let (view, recorder, window) = makeCanvas()

@@ -146,6 +146,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     static let margin: CGFloat = 20
     /// Freiraum unter dem Blatt für die Seitenleiste am unteren Rand.
     static let bottomSpace: CGFloat = 72
+    /// Freiraum am unteren Rand, solange ein Element gewählt ist: Seitenleiste und Leiste des Elements.
+    static let elementBarSpace: CGFloat = 136
     /// Größte Auflösung des Blatts in Pixel je Seitenpunkt.
     static let maximumContentScale: CGFloat = 4
 
@@ -439,20 +441,61 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// Gibt geänderte Elemente weiter.
     func elementsViewDidChange(_ view: PageElementsView) {
         delegate?.pageCanvas(self, didChange: view.elements)
+        if let id = view.selectedID, view.isEditing(id) {
+            revealSelectedElement(animated: false)
+        }
     }
 
     /// Gibt die geänderte Auswahl weiter.
     func elementsViewDidChangeSelection(_ view: PageElementsView) {
         delegate?.pageCanvas(self, didSelect: view.selectedElement)
+        updateLayout()
+        revealSelectedElement(animated: true)
+    }
+
+    /// Rollt die Seite so, dass das gewählte Element über den Leisten am unteren Rand (und der Tastatur) zu sehen ist.
+    ///
+    /// Liegt das Element schon ganz im freien Bereich, bleibt die Seite stehen.
+    ///
+    /// - Parameter animated: `true` rollt weich.
+    func revealSelectedElement(animated: Bool) {
+        guard let frame = elementsView.selectedElement?.frame, canvas.bounds.height > 0 else {
+            return
+        }
+        let zoom = canvas.zoomScale
+        let top = CGFloat(frame.y) * zoom
+        let bottom = CGFloat(frame.y + frame.height) * zoom
+        let freeTop = safeAreaInsets.top + Self.margin
+        let freeBottom = canvas.bounds.height - safeAreaInsets.bottom - Self.elementBarSpace
+        var offset = canvas.contentOffset
+        if bottom - offset.y > freeBottom {
+            offset.y = bottom - freeBottom
+        }
+        if top - offset.y < freeTop {
+            offset.y = top - freeTop
+        }
+        let inset = canvas.adjustedContentInset
+        let lowest = -inset.top
+        let highest = max(canvas.contentSize.height + inset.bottom - canvas.bounds.height, lowest)
+        offset.y = min(max(offset.y, lowest), highest)
+        if abs(offset.y - canvas.contentOffset.y) > 0.5 {
+            canvas.setContentOffset(offset, animated: animated)
+        }
     }
 
     // MARK: - Zoom und Lage
 
-    /// Passt das Blatt beim ersten Aufbau und nach Größenänderungen (Drehen, geteilte Ansicht) neu ein.
+    /// Passt das Blatt beim ersten Aufbau und nach Änderungen der Breite (Drehen, geteilte Ansicht) neu ein.
+    ///
+    /// Ändert sich nur die Höhe (Tastatur), bleiben Zoom und Ausschnitt erhalten; ein gewähltes Element wird sichtbar gehalten.
     override func layoutSubviews() {
         super.layoutSubviews()
-        if bounds.size != fittedSize {
+        if bounds.width != fittedSize.width {
             fitToWidth()
+        } else if bounds.height != fittedSize.height {
+            fittedSize = bounds.size
+            updateLayout()
+            revealSelectedElement(animated: false)
         }
     }
 
@@ -484,7 +527,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         let horizontal = max((bounds.width - content.width) / 2, Self.margin)
         let visibleHeight = bounds.height - safeAreaInsets.top - safeAreaInsets.bottom
         let vertical = max((visibleHeight - content.height) / 2, Self.margin)
-        canvas.contentInset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical + Self.bottomSpace, right: horizontal)
+        canvas.contentInset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical + (elementsView.selectedID == nil ? Self.bottomSpace : Self.elementBarSpace), right: horizontal)
     }
 
     /// Zeichnet das Blatt in der zur Zoomstufe passenden Auflösung neu.

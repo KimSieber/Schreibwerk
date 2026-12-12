@@ -230,4 +230,18 @@ struct LibraryModelTests {
         #expect(store.pagesNeedingRecognition(of: note).isEmpty)
         #expect(await SearchIndexer.indexMissingPages(of: note, service: model.service) == 0)
     }
+
+    @Test("Nach der Texterkennung wird eine laufende Suche wiederholt")
+    func searchRefreshesAfterIndexing() async throws {
+        let (model, _) = Support.library()
+        await model.reload()
+        await model.waitForIndexing()
+        let created = await model.createNote(kind: .notebook, title: "Chemie", coverColorHex: "#378ADD", paper: .standard, folderID: nil)
+        let note = try #require(created)
+        model.searchText = "chemie"
+        #expect(model.searchHits == nil)
+        model.startIndexing()
+        await model.waitForIndexing()
+        #expect(model.searchHits?[note.id] != nil)
+    }
 }

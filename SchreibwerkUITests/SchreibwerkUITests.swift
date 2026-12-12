@@ -30,6 +30,11 @@ final class SchreibwerkUITests: XCTestCase {
         app.launch()
     }
 
+    /// `true` auf dem iPhone: schmale Oberfläche ohne Stifteingabe.
+    private var isPhone: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone
+    }
+
     /// Hängt ein Bildschirmfoto an das Testergebnis.
     ///
     /// - Parameter name: Name des Anhangs.
@@ -132,8 +137,10 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(element("folder.Studium").waitForExistence(timeout: 8))
         shot("03-Bibliothek")
 
+        tap(element("section.all"))
         choose("In Ordner bewegen", for: notebook)
         tap(app.buttons["Studium"])
+        showSidebar()
         tap(element("folder.Studium"))
         XCTAssertTrue(notebook.waitForExistence(timeout: 8))
         XCTAssertFalse(loose.exists)
@@ -227,7 +234,7 @@ final class SchreibwerkUITests: XCTestCase {
         shot("09-Ueber")
         tap(app.navigationBars["Über Schreibwerk"].buttons.firstMatch)
         tap(app.buttons["settings.done"])
-        XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["settings.open"].waitForExistence(timeout: 8))
     }
 
     /// Legt ein Notizbuch mit Titel an und öffnet es.
@@ -275,7 +282,10 @@ final class SchreibwerkUITests: XCTestCase {
     }
 
     /// Editor: schreiben, Stifte, Radierer, Formenerkennung, Stiftpalette, Rückgängig.
-    func testEditorDrawing() {
+    ///
+    /// Nur auf dem iPad: Das iPhone hat keine Stifteingabe und zeigt keine Stiftleiste.
+    func testEditorDrawing() throws {
+        try XCTSkipIf(isPhone, "Stifteingabe gibt es nur auf dem iPad")
         let canvas = openNewNotebook("Mathe")
         draw(on: canvas, (CGVector(dx: 0.25, dy: 0.30), CGVector(dx: 0.55, dy: 0.34)))
         draw(on: canvas, (CGVector(dx: 0.25, dy: 0.40), CGVector(dx: 0.45, dy: 0.50)))
@@ -332,6 +342,9 @@ final class SchreibwerkUITests: XCTestCase {
     /// Editor: Seiten, Papier, Textfeld, Seitenübersicht.
     func testEditorPagesAndText() {
         let canvas = openNewNotebook("Physik")
+        if isPhone {
+            XCTAssertFalse(app.buttons["pen.1"].exists, "Das iPhone zeigt keine Stiftleiste")
+        }
         draw(on: canvas, (CGVector(dx: 0.25, dy: 0.30), CGVector(dx: 0.55, dy: 0.40)))
         let indicator = element("page.indicator")
         tap(app.buttons["page.add"])
@@ -401,5 +414,50 @@ final class SchreibwerkUITests: XCTestCase {
             shot("18-Export")
             close.tap()
         }
+    }
+
+    /// Suche: Text einer Seite finden, Treffer auf der Karte, Notiz öffnet sich auf der Trefferseite, kein Treffer.
+    func testSearch() {
+        let canvas = openNewNotebook("Geometrie")
+        tap(app.buttons["page.add"])
+        tap(app.buttons["editor.insert"])
+        tap(app.buttons["insert.text"])
+        typeIntoNewTextBox("Satz des Pythagoras")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2)).tap()
+        tap(app.buttons["page.previous"])
+        leaveEditor()
+
+        let search = app.searchFields.firstMatch
+        tap(search)
+        search.typeText("pythag")
+        let card = app.buttons["note.Geometrie"]
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        let hit = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Pythagoras'")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 8), "Treffertext fehlt")
+        shot("19-Suche")
+
+        search.typeText("xyz")
+        XCTAssertFalse(card.waitForExistence(timeout: 2))
+        shot("20-Suche-ohne-Treffer")
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
+        tap(card)
+        let indicator = element("page.indicator")
+        XCTAssertTrue(indicator.waitForExistence(timeout: 8))
+        XCTAssertEqual(indicator.value as? String, "2 / 2")
+    }
+
+    /// Dunkles Erscheinungsbild: Bibliothek und Notiz bleiben bedienbar; das Blatt bleibt hell.
+    func testDarkAppearance() {
+        app.terminate()
+        XCUIDevice.shared.appearance = .dark
+        addTeardownBlock {
+            XCUIDevice.shared.appearance = .light
+        }
+        app.launch()
+        _ = openNewNotebook("Nacht")
+        shot("21-Dunkel-Notiz")
+        leaveEditor()
+        XCTAssertTrue(app.buttons["note.Nacht"].waitForExistence(timeout: 8))
+        shot("22-Dunkel-Bibliothek")
     }
 }
