@@ -120,15 +120,14 @@ struct WerkThemeTests {
         return WerkPalette.hex(value)
     }
 
-    /// Baut eine Ansicht einmal vollständig auf.
+    /// Baut eine Ansicht einmal vollständig auf, indem sie in ein Bild gezeichnet wird.
+    ///
+    /// Die Tests des Pakets laufen ohne App und damit ohne Fenster-Szene;
+    /// das Zeichnen in ein Bild durchläuft die Ansicht ebenso vollständig.
     private func render(_ view: some View) {
-        let controller = UIHostingController(rootView: view)
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
-        controller.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        window.isHidden = true
+        let renderer = ImageRenderer(content: view.frame(width: 320, height: 480))
+        renderer.scale = 1
+        #expect(renderer.uiImage != nil)
     }
 
     @Test("Dynamische Farben wechseln mit hell/dunkel")

@@ -50,6 +50,26 @@ enum Support {
         return (model, root)
     }
 
+    /// Legt ein Fenster in der Szene der laufenden App an.
+    ///
+    /// Die Tests laufen in der App; ihre Szene steht kurz nach dem Start bereit.
+    ///
+    /// - Parameter size: Größe des Fensters.
+    /// - Returns: noch nicht sichtbares Fenster.
+    static func window(size: CGSize) -> UIWindow {
+        var scene: UIWindowScene? { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first }
+        let deadline = Date().addingTimeInterval(10)
+        while scene == nil, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        guard let scene else {
+            preconditionFailure("Die App hat keine Fenster-Szene")
+        }
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: size)
+        return window
+    }
+
     /// Baut eine Ansicht einmal vollständig in einem Fenster auf.
     ///
     /// - Parameters:
@@ -57,7 +77,7 @@ enum Support {
     ///   - size: Größe des Fensters.
     static func render(_ view: some View, size: CGSize = CGSize(width: 820, height: 1180)) {
         let controller = UIHostingController(rootView: view)
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        let window = Support.window(size: size)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         controller.view.layoutIfNeeded()
@@ -75,7 +95,7 @@ extension Support {
     ///   - milliseconds: Wartezeit, in der die Ansicht laden kann.
     static func renderAndWait(_ view: some View, size: CGSize = CGSize(width: 820, height: 1180), milliseconds: Int = 700) async {
         let controller = UIHostingController(rootView: view)
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        let window = Support.window(size: size)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         controller.view.layoutIfNeeded()
@@ -91,7 +111,7 @@ extension Support {
     ///   - size: Größe des Fensters.
     /// - Returns: Fenster; es muss für die Dauer des Tests gehalten werden.
     static func host(_ view: UIView, size: CGSize = CGSize(width: 800, height: 1000)) -> UIWindow {
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        let window = Support.window(size: size)
         let controller = UIViewController()
         window.rootViewController = controller
         view.frame = controller.view.bounds

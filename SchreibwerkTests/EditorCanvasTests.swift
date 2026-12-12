@@ -264,7 +264,7 @@ struct PageCanvasViewTests {
     @Test("Die Zurück-Geste über dem Inhalt ruht, solange die Zeichenfläche zu sehen ist")
     func contentPopGesture() {
         let navigation = UINavigationController(rootViewController: UIViewController())
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 1000))
+        let window = Support.window(size: CGSize(width: 800, height: 1000))
         window.rootViewController = navigation
         window.makeKeyAndVisible()
         let gesture = PageCanvasView.contentPopGesture(of: navigation)

@@ -53,7 +53,7 @@ struct EditorFixture {
         self.note = note
         self.recorder = recorder
         self.defaults = defaults
-        model = NoteEditorModel(noteID: note.id, service: LibraryService(store: store), defaults: defaults) { recorder.notes.append($0) }
+        model = NoteEditorModel(noteID: note.id, service: LibraryService(store: store), defaults: defaults, onNoteChange: { recorder.notes.append($0) })
     }
 
     /// Zeichnung mit einem kurzen Strich.
