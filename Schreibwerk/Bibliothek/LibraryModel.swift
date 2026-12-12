@@ -5,7 +5,7 @@
 //  Erstellt: 12.12.2026
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
-//  geladener Stand, gewählter Bereich, Sortierung, Suchtext und alle
+//  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle
 //  Aktionen auf Notizen und Ordnern. Jede Aktion schreibt zuerst in die
 //  Ablage und übernimmt das Ergebnis dann in den Stand; schlägt sie fehl,
 //  bleibt der Stand unverändert und die Meldung steht in `errorMessage`.
@@ -14,7 +14,7 @@
 //  Dateizugriffe → LibraryStore (Kern) über LibraryService.
 //
 //  Abhängigkeiten: Foundation, Observation, SchreibwerkKern, LibraryService,
-//  DrawingMerger, ErrorText.
+//  DrawingMerger, TextRecognizer (SearchIndexer), ErrorText.
 //
 
 import Foundation
@@ -38,8 +38,10 @@ final class LibraryModel {
     var errorMessage: String?
     /// Anzahl der Einträge, die sich beim Laden nicht lesen ließen.
     private(set) var unreadableCount = 0
-    /// Treffer der Volltextsuche je Notiz; `nil`, solange keine Suche läuft.
-    private(set) var searchHits: [UUID: String]?
+    /// Treffer der Volltextsuche je Notiz; `nil`, solange kein Ergebnis zum Suchtext vorliegt.
+    private(set) var searchHits: [UUID: SearchHit]?
+    /// Laufende Texterkennung für die Suche.
+    private var indexTask: Task<Void, Never>?
 
     /// Zugriff auf die Ablage.
     let service: LibraryService
@@ -68,9 +70,10 @@ final class LibraryModel {
         guard !query.isEmpty else {
             return notes
         }
-        return notes.filter { note in
-            note.title.localizedStandardContains(query) || searchHits?[note.id] != nil
+        if let searchHits {
+            return notes.filter { searchHits[$0.id] != nil }
         }
+        return notes.filter { $0.title.localizedStandardContains(query) }
     }
 
     /// Führt einen Zugriff auf die Ablage aus und fängt Fehler als Meldung ab.
@@ -105,13 +108,68 @@ final class LibraryModel {
         if case .folder(let id) = section, snapshot.folder(id) == nil {
             selectedSection = .all
         }
+        startIndexing()
     }
 
-    /// Übernimmt die Treffer der Volltextsuche.
+    // MARK: - Suche
+
+    /// Sucht im Volltext aller Notizen nach dem Suchtext und übernimmt die Fundstellen.
     ///
-    /// - Parameter hits: Notiz → Fundstelle; `nil` beendet die Suche.
-    func setSearchHits(_ hits: [UUID: String]?) {
-        searchHits = hits
+    /// Verarbeitung: Ohne Suchtext wird das Ergebnis geleert. Sonst werden
+    /// Titel, erkannte Handschrift, PDF-Text und Textfelder aller Notizen
+    /// durchsucht. Hat sich der Suchtext inzwischen geändert, wird das
+    /// Ergebnis verworfen.
+    func runSearch() async {
+        let query = searchText
+        let terms = NoteSearch.terms(query)
+        guard !terms.isEmpty else {
+            searchHits = nil
+            return
+        }
+        let notes = snapshot.notes
+        let hits = await run { store -> [UUID: SearchHit] in
+            var found: [UUID: SearchHit] = [:]
+            for note in notes {
+                if let hit = NoteSearch.hit(for: terms, in: note, pages: store.searchTexts(of: note)) {
+                    found[note.id] = hit
+                }
+            }
+            return found
+        }
+        if let hits, query == searchText {
+            searchHits = hits
+        }
+    }
+
+    /// Text der Fundstelle einer Notiz für die Anzeige.
+    ///
+    /// - Parameter noteID: Kennung der Notiz.
+    /// - Returns: „S. 3: … Ausschnitt …“ oder `nil`, wenn es keine Fundstelle auf einer Seite gibt.
+    func hitText(for noteID: UUID) -> String? {
+        guard let hit = searchHits?[noteID], let number = hit.pageNumber else {
+            return nil
+        }
+        return String(localized: "S. \(String(number)): \(hit.snippet)")
+    }
+
+    /// Erkennt im Hintergrund den Text aller Seiten, für die noch keiner abgelegt ist.
+    func startIndexing() {
+        let notes = snapshot.notes.filter { !$0.isTrashed }
+        let service = service
+        indexTask?.cancel()
+        indexTask = Task {
+            for note in notes {
+                if Task.isCancelled {
+                    return
+                }
+                await SearchIndexer.indexMissingPages(of: note, service: service)
+            }
+        }
+    }
+
+    /// Wartet, bis die laufende Texterkennung abgeschlossen ist.
+    func waitForIndexing() async {
+        await indexTask?.value
     }
 
     // MARK: - Notizen
@@ -254,6 +312,7 @@ final class LibraryModel {
     /// - Parameter note: geänderte Notiz.
     func adopt(_ note: NoteMetadata) {
         snapshot.upsert(note)
+        startIndexing()
     }
 
     // MARK: - Ordner

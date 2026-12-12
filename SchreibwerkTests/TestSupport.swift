@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import PencilKit
 import SchreibwerkKern
 import SwiftUI
 import UIKit
@@ -62,6 +63,100 @@ enum Support {
         controller.view.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         window.isHidden = true
+    }
+}
+
+extension Support {
+    /// Baut eine Ansicht in einem Fenster auf und lässt laufende Aufgaben der Ansicht arbeiten.
+    ///
+    /// - Parameters:
+    ///   - view: Ansicht.
+    ///   - size: Größe des Fensters.
+    ///   - milliseconds: Wartezeit, in der die Ansicht laden kann.
+    static func renderAndWait(_ view: some View, size: CGSize = CGSize(width: 820, height: 1180), milliseconds: Int = 700) async {
+        let controller = UIHostingController(rootView: view)
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        controller.view.layoutIfNeeded()
+        try? await Task.sleep(for: .milliseconds(milliseconds))
+        controller.view.layoutIfNeeded()
+        window.isHidden = true
+    }
+
+    /// Setzt eine UIKit-Ansicht in ein Fenster, damit sie Größe, Rückgängig-Verwaltung und Darstellung hat.
+    ///
+    /// - Parameters:
+    ///   - view: Ansicht.
+    ///   - size: Größe des Fensters.
+    /// - Returns: Fenster; es muss für die Dauer des Tests gehalten werden.
+    static func host(_ view: UIView, size: CGSize = CGSize(width: 800, height: 1000)) -> UIWindow {
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        let controller = UIViewController()
+        window.rootViewController = controller
+        view.frame = controller.view.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        controller.view.addSubview(view)
+        window.makeKeyAndVisible()
+        controller.view.layoutIfNeeded()
+        return window
+    }
+
+    /// Strich durch die angegebenen Punkte.
+    ///
+    /// - Parameters:
+    ///   - points: Punkte des Strichs.
+    ///   - ink: Tinte.
+    /// - Returns: Strich mit festen Werten für Stärke und Druck.
+    static func stroke(_ points: [CGPoint], ink: PKInkingTool.InkType = .pen) -> PKStroke {
+        let controlPoints = points.enumerated().map { index, point in
+            PKStrokePoint(
+                location: point, timeOffset: Double(index) * 0.01, size: CGSize(width: 3, height: 3),
+                opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2
+            )
+        }
+        return PKStroke(ink: PKInk(ink, color: .black), path: PKStrokePath(controlPoints: controlPoints, creationDate: Date()))
+    }
+
+    /// Punkte auf einem Kreis.
+    ///
+    /// - Parameters:
+    ///   - center: Mittelpunkt.
+    ///   - radius: Radius.
+    /// - Returns: 61 Punkte, fast geschlossen.
+    static func circlePoints(center: CGPoint, radius: CGFloat) -> [CGPoint] {
+        (0...60).map { step in
+            let angle = 2 * Double.pi * Double(step) / 60 * 0.98
+            return CGPoint(x: center.x + radius * CGFloat(cos(angle)), y: center.y + radius * CGFloat(sin(angle)))
+        }
+    }
+
+    /// Kleines einfarbiges Bild als PNG.
+    ///
+    /// - Parameter size: Größe in Punkt.
+    /// - Returns: Bild und seine PNG-Daten.
+    static func picture(size: CGSize = CGSize(width: 40, height: 20)) -> (image: UIImage, data: Data) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.systemRed.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        return (image, image.pngData() ?? Data())
+    }
+
+    /// PDF mit Text auf jeder Seite.
+    ///
+    /// - Parameter sizes: Größe je Seite in Punkt.
+    /// - Returns: PDF-Daten; Seite n trägt den Text „Seite n“.
+    static func pdf(sizes: [CGSize]) -> Data {
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: sizes.first ?? CGSize(width: 100, height: 100)))
+        return renderer.pdfData { context in
+            for (index, size) in sizes.enumerated() {
+                context.beginPage(withBounds: CGRect(origin: .zero, size: size), pageInfo: [:])
+                ("Seite \(index + 1)" as NSString).draw(at: CGPoint(x: 20, y: 20), withAttributes: [.font: UIFont.systemFont(ofSize: 18)])
+            }
+        }
     }
 }
 

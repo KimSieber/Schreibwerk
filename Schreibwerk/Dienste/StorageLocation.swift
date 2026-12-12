@@ -14,7 +14,8 @@
 //    nicht stillschweigend auf den lokalen Ordner gewechselt – sonst
 //    sähe es aus, als wären die Notizen verschwunden.
 //  - Oberflächentests bekommen über das Startargument `-UITestStorage`
-//    einen eigenen Ordner im temporären Verzeichnis.
+//    einen eigenen Ordner im temporären Verzeichnis; mit `fresh` beginnt
+//    auch die Stiftleiste im Ausgangszustand.
 //
 //  Abhängigkeiten: Foundation.
 //
@@ -63,6 +64,9 @@ nonisolated enum StorageLocationResolver {
     static func resolve(arguments: [String], defaults: UserDefaults) -> StorageResolution {
         if let index = arguments.firstIndex(of: uiTestArgument) {
             let mode = arguments.indices.contains(index + 1) ? arguments[index + 1] : "fresh"
+            if mode != "keep" {
+                defaults.removeObject(forKey: ToolboxStore.key)
+            }
             return .ready(StorageLocation(root: uiTestDirectory(reset: mode != "keep"), kind: .uiTest))
         }
         guard let bookmark = defaults.data(forKey: bookmarkKey) else {

@@ -65,11 +65,6 @@ struct LibraryModelTests {
         #expect(model.visibleNotes.map(\.id) == [b?.id])
         model.searchText = "zelle"
         #expect(model.visibleNotes.isEmpty)
-        if let id = a?.id {
-            model.setSearchHits([id: "… die Zelle …"])
-        }
-        #expect(model.visibleNotes.map(\.id) == [a?.id])
-        model.setSearchHits(nil)
         model.searchText = "   "
         #expect(model.visibleNotes.count == 2)
     }
@@ -186,5 +181,53 @@ struct LibraryModelTests {
         try store.files.write(Data("{\"formatVersion\":99,\"createdAt\":\"2026-01-01T00:00:00Z\"}".utf8), to: store.paths.marker)
         await model.reload()
         #expect(model.errorMessage == ErrorText.message(for: StorageError.newerFormat(99)))
+    }
+
+    @Test("Volltextsuche findet Titel, Textfelder und erkannten Text und nennt die Seite")
+    func fullTextSearch() async throws {
+        let (model, root) = Support.library()
+        await model.reload()
+        let created = await model.createNote(kind: .notebook, title: "Biologie", coverColorHex: "#378ADD", paper: .standard, folderID: nil)
+        let other = await model.createNote(kind: .looseNote, title: "Einkauf", coverColorHex: "#378ADD", paper: .standard, folderID: nil)
+        let note = try #require(created)
+        let store = LibraryStore(root: root)
+        let second = try store.addPage(to: note.id, now: Date())
+        model.adopt(second.note)
+        await model.waitForIndexing()
+        try store.saveRecognizedText("Der Zellkern enthält die DNA", noteID: note.id, pageID: second.page.id)
+
+        model.searchText = "zellkern"
+        #expect(model.visibleNotes.isEmpty)
+        await model.runSearch()
+        #expect(model.visibleNotes.map(\.id) == [note.id])
+        #expect(model.searchHits?[note.id]?.pageID == second.page.id)
+        #expect(model.hitText(for: note.id)?.contains("Zellkern") == true)
+        #expect(model.hitText(for: note.id)?.contains("2") == true)
+        #expect(model.hitText(for: other?.id ?? UUID()) == nil)
+
+        model.searchText = "einkauf"
+        await model.runSearch()
+        #expect(model.visibleNotes.map(\.title) == ["Einkauf"])
+        #expect(model.hitText(for: other?.id ?? UUID()) == nil)
+
+        model.searchText = ""
+        await model.runSearch()
+        #expect(model.searchHits == nil)
+        #expect(model.visibleNotes.count == 2)
+    }
+
+    @Test("Texterkennung legt für jede Seite einen Text ab; geänderte Seiten werden neu erkannt")
+    func indexing() async throws {
+        let (model, root) = Support.library()
+        await model.reload()
+        let created = await model.createNote(kind: .notebook, title: "N", coverColorHex: "#378ADD", paper: .standard, folderID: nil)
+        let note = try #require(created)
+        let store = LibraryStore(root: root)
+        let pageID = try #require(note.pageIDs.first)
+        model.startIndexing()
+        await model.waitForIndexing()
+        #expect(try store.loadRecognizedText(noteID: note.id, pageID: pageID) == "")
+        #expect(store.pagesNeedingRecognition(of: note).isEmpty)
+        #expect(await SearchIndexer.indexMissingPages(of: note, service: model.service) == 0)
     }
 }

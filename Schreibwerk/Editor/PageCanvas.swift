@@ -1,0 +1,189 @@
+//
+//  PageCanvas.swift
+//  Schreibwerk
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 12.12.2026
+//
+//  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
+//  - `CanvasProxy`: Zugang der Oberfläche zur Zeichenfläche (Rückgängig,
+//    Wiederherstellen, Stiftpalette) samt beobachtbarem Zustand.
+//  - `PageCanvas`: übergibt Seiteninhalt und Werkzeug an die Fläche und
+//    meldet Änderungen an das Modell der Notiz.
+//
+//  Abhängigkeiten: SwiftUI, Observation, PencilKit, SchreibwerkKern,
+//  PageCanvasView, NoteEditorModel, ToolboxStore.
+//
+
+import Observation
+import PencilKit
+import SchreibwerkKern
+import SwiftUI
+
+/// Zugang der Oberfläche zur Zeichenfläche.
+@Observable
+final class CanvasProxy {
+    /// Zeichenfläche, sobald sie aufgebaut ist.
+    @ObservationIgnored weak var view: PageCanvasView?
+    /// `true`, wenn sich ein Schritt zurücknehmen lässt.
+    private(set) var canUndo = false
+    /// `true`, wenn sich ein Schritt wiederherstellen lässt.
+    private(set) var canRedo = false
+    /// `true`, solange die runde Stiftpalette zu sehen ist.
+    var isRingShown = false
+    /// Gewähltes Textfeld oder Bild.
+    var selectedElement: PageElement?
+
+    /// Liest neu, ob sich Schritte zurücknehmen und wiederherstellen lassen.
+    func refresh() {
+        canUndo = view?.canUndo ?? false
+        canRedo = view?.canRedo ?? false
+    }
+
+    /// Nimmt den letzten Schritt zurück.
+    func undo() {
+        view?.undo()
+        refresh()
+    }
+
+    /// Stellt den zuletzt zurückgenommenen Schritt wieder her.
+    func redo() {
+        view?.redo()
+        refresh()
+    }
+
+    /// Fügt ein leeres Textfeld ein und beginnt die Eingabe.
+    func insertText() {
+        view?.insertText()
+    }
+
+    /// Fügt ein Bild ein.
+    ///
+    /// - Parameters:
+    ///   - image: Bild.
+    ///   - attachment: Dateiname des Bilds im Anhangsordner.
+    func insertImage(_ image: UIImage, attachment: String) {
+        view?.insertImage(image, attachment: attachment)
+    }
+
+    /// Ändert das gewählte Element.
+    ///
+    /// - Parameter change: Änderung am Element.
+    func updateSelectedElement(_ change: (inout PageElement) -> Void) {
+        view?.elementsView.updateSelected(change)
+    }
+
+    /// Löscht das gewählte Element.
+    func deleteSelectedElement() {
+        if let id = selectedElement?.id {
+            view?.elementsView.delete(id)
+        }
+    }
+}
+
+/// Zeichenfläche der gezeigten Seite.
+struct PageCanvas: UIViewRepresentable {
+    /// Zustand der geöffneten Notiz.
+    let model: NoteEditorModel
+    /// Zustand der Stiftleiste.
+    let toolbox: ToolboxStore
+    /// Zugang der Oberfläche zur Fläche.
+    let proxy: CanvasProxy
+    /// Lineal eingeblendet.
+    let isRulerOn: Bool
+    /// `true` sperrt das Zeichnen (iPhone).
+    let isReadOnly: Bool
+
+    /// Legt den Vermittler zwischen Fläche und Modell an.
+    func makeCoordinator() -> Coordinator {
+        Coordinator(model: model, toolbox: toolbox, proxy: proxy)
+    }
+
+    /// Baut die Zeichenfläche auf.
+    func makeUIView(context: Context) -> PageCanvasView {
+        let view = PageCanvasView(frame: .zero)
+        view.delegate = context.coordinator
+        proxy.view = view
+        return view
+    }
+
+    /// Übergibt neu geladenen Seiteninhalt, geändertes Papier und das Werkzeug an die Fläche.
+    func updateUIView(_ view: PageCanvasView, context: Context) {
+        let coordinator = context.coordinator
+        if let page = model.page {
+            if coordinator.shownContent != model.contentVersion {
+                coordinator.shownContent = model.contentVersion
+                coordinator.shownPage = model.pageVersion
+                view.load(pageSize: page.size.cgSize, paperStyle: page.paper.style, background: model.background, drawing: model.drawing)
+                view.showElements(page.elements, images: model.images)
+                proxy.refresh()
+            } else if coordinator.shownPage != model.pageVersion {
+                coordinator.shownPage = model.pageVersion
+                view.updatePaper(pageSize: page.size.cgSize, paperStyle: page.paper.style)
+                view.showElements(page.elements, images: model.images)
+            }
+        }
+        view.apply(toolbox.state, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
+    }
+
+    /// Vermittelt Ereignisse der Zeichenfläche an Modell und Stiftleiste.
+    final class Coordinator: PageCanvasViewDelegate {
+        /// Zustand der geöffneten Notiz.
+        let model: NoteEditorModel
+        /// Zustand der Stiftleiste.
+        let toolbox: ToolboxStore
+        /// Zugang der Oberfläche zur Fläche.
+        let proxy: CanvasProxy
+        /// Stand des Seiteninhalts, den die Fläche zeigt.
+        var shownContent = -1
+        /// Stand von Papier und Elementen, den die Fläche zeigt.
+        var shownPage = -1
+
+        /// Legt den Vermittler an.
+        ///
+        /// - Parameters:
+        ///   - model: Zustand der geöffneten Notiz.
+        ///   - toolbox: Zustand der Stiftleiste.
+        ///   - proxy: Zugang der Oberfläche zur Fläche.
+        init(model: NoteEditorModel, toolbox: ToolboxStore, proxy: CanvasProxy) {
+            self.model = model
+            self.toolbox = toolbox
+            self.proxy = proxy
+        }
+
+        /// Gibt die geänderte Handschrift an das Modell weiter.
+        func pageCanvasDrawingDidChange(_ view: PageCanvasView) {
+            model.drawingChanged(view.canvas.drawing)
+            DispatchQueue.main.async { [proxy] in
+                proxy.refresh()
+            }
+        }
+
+        /// Führt die Aktion aus, mit der die Geste am Apple Pencil belegt ist.
+        func pageCanvas(_ view: PageCanvasView, didReceive gesture: PencilGestureKind) {
+            let action = gesture == .doubleTap ? toolbox.state.doubleTapAction : toolbox.state.squeezeAction
+            var handled = false
+            toolbox.update { handled = $0.perform(action) }
+            guard !handled else {
+                return
+            }
+            switch action {
+            case .showPalette:
+                proxy.isRingShown.toggle()
+            case .undo:
+                proxy.undo()
+            default:
+                break
+            }
+        }
+
+        /// Gibt geänderte Elemente der Seite an das Modell weiter.
+        func pageCanvas(_ view: PageCanvasView, didChange elements: [PageElement]) {
+            model.updateElements(elements)
+        }
+
+        /// Merkt das gewählte Element für die Oberfläche.
+        func pageCanvas(_ view: PageCanvasView, didSelect element: PageElement?) {
+            proxy.selectedElement = element
+        }
+    }
+}

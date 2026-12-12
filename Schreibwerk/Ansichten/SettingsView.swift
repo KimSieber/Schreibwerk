@@ -6,15 +6,17 @@
 //
 //  Zweck: Einstellungen – zeigt, wo die Notizen liegen, lässt einen
 //  eigenen Ordner wählen (auch bei einem Cloud-Anbieter der Dateien-App)
-//  oder zurück in die App wechseln, und führt zu „Über Schreibwerk“.
+//  oder zurück in die App wechseln, belegt die Gesten am Apple Pencil
+//  (iPad) und führt zu „Über Schreibwerk“.
 //
 //  - `StorageFolderPicker`: Baustein mit der Ordnerwahl des Systems; auch
 //    vom Hinweis „Ordner nicht erreichbar“ genutzt.
 //
-//  Abhängigkeiten: SwiftUI, UniformTypeIdentifiers, WerkDesign, AppModel,
-//  StorageLocation, AboutView.
+//  Abhängigkeiten: SwiftUI, UniformTypeIdentifiers, SchreibwerkKern,
+//  WerkDesign, AppModel, StorageLocation, ToolboxStore, InkMapping, AboutView.
 //
 
+import SchreibwerkKern
 import SwiftUI
 import UniformTypeIdentifiers
 import WerkDesign
@@ -51,8 +53,10 @@ struct SettingsView: View {
     @Bindable var app: AppModel
     /// Schließt das Blatt.
     @Environment(\.dismiss) private var dismiss
+    /// Zustand der Stiftleiste (Belegung der Gesten am Apple Pencil).
+    @State private var toolbox = ToolboxStore()
 
-    /// Formular mit Ablage und „Über Schreibwerk“.
+    /// Formular mit Ablage, Apple Pencil und „Über Schreibwerk“.
     var body: some View {
         NavigationStack {
             Form {
@@ -76,6 +80,27 @@ struct SettingsView: View {
                     Text("Wähle einen Ordner bei deinem Cloud-Anbieter in der Dateien-App, um die Notizen auf mehreren Geräten zu nutzen. Deine bisherigen Notizen werden in den neuen Ordner kopiert.")
                 }
                 .werkCardRowBackground()
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    Section {
+                        Picker("Doppeltippen", selection: gestureBinding(\.doubleTapAction)) {
+                            ForEach(PencilGestureAction.allCases) { action in
+                                Text(verbatim: action.displayName).tag(action)
+                            }
+                        }
+                        .accessibilityIdentifier("pencil.doubleTap")
+                        Picker("Drücken", selection: gestureBinding(\.squeezeAction)) {
+                            ForEach(PencilGestureAction.allCases) { action in
+                                Text(verbatim: action.displayName).tag(action)
+                            }
+                        }
+                        .accessibilityIdentifier("pencil.squeeze")
+                    } header: {
+                        Text("Apple Pencil")
+                    } footer: {
+                        Text("Lege fest, was Doppeltippen und Drücken am Apple Pencil beim Schreiben tun.")
+                    }
+                    .werkCardRowBackground()
+                }
                 Section {
                     NavigationLink {
                         AboutView()
@@ -114,6 +139,17 @@ struct SettingsView: View {
                     app.notice = nil
                 }
             }
+        )
+    }
+
+    /// Bindung für die Belegung einer Geste am Apple Pencil.
+    ///
+    /// - Parameter keyPath: Doppeltippen oder Drücken im Zustand der Stiftleiste.
+    /// - Returns: Bindung, die Änderungen sofort speichert.
+    private func gestureBinding(_ keyPath: WritableKeyPath<ToolboxState, PencilGestureAction>) -> Binding<PencilGestureAction> {
+        Binding(
+            get: { toolbox.state[keyPath: keyPath] },
+            set: { action in toolbox.update { $0[keyPath: keyPath] = action } }
         )
     }
 

@@ -5,7 +5,8 @@
 #         und vergleicht sie mit der Tabelle texte_en.json. Meldet fehlende
 #         und ueberzaehlige Eintraege. Endet mit Code 1, wenn etwas fehlt.
 # Regel:  Uebersetzt wird das erste Zeichenketten-Literal nach den unten
-#         aufgefuehrten Aufrufen; `verbatim:` ist ausgenommen. Einfuegungen
+#         aufgefuehrten Aufrufen sowie nach `title:` und den Hilfsfunktionen
+#         `button(` und `barButton(`; `verbatim:` ist ausgenommen. Einfuegungen
 #         `\(…)` werden zu %@ – in uebersetzten Texten daher nur Text
 #         einfuegen, keine Zahlen.
 # Aufruf: python3 Werkzeuge/Texte/texte_pruefen.py   (im Projektordner)
@@ -54,6 +55,8 @@ def find_keys(source):
     for modifier in MODIFIERS:
         for match in re.finditer(r"\." + modifier + r"\(\s*(?:Text\()?" + LITERAL, source):
             keys.add(to_key(match.group(1)))
+    for match in re.finditer(r"\b(?:title:|button\(|barButton\()\s*" + LITERAL, source):
+        keys.add(to_key(match.group(1)))
     for match in re.finditer(r"prompt:\s*Text\(" + LITERAL, source):
         keys.add(to_key(match.group(1)))
     for match in re.finditer(r'\?\s*' + LITERAL + r'\s*:\s*' + LITERAL + r'\)\s*\{', source):

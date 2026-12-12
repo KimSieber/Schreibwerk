@@ -81,6 +81,16 @@
         }
       }
     },
+    "Als PDF exportieren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as PDF"
+          }
+        }
+      }
+    },
     "Anderen Ordner wählen …": {
       "localizations": {
         "en": {
@@ -97,6 +107,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create"
+          }
+        }
+      }
+    },
+    "Apple Pencil": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Pencil"
+          }
+        }
+      }
+    },
+    "Aquarell": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watercolor"
           }
         }
       }
@@ -121,6 +151,16 @@
         }
       }
     },
+    "Bild aus Dateien": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image from Files"
+          }
+        }
+      }
+    },
     "Blanko": {
       "localizations": {
         "en": {
@@ -141,12 +181,42 @@
         }
       }
     },
+    "Bleistift": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pencil"
+          }
+        }
+      }
+    },
     "Braun": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Brown"
+          }
+        }
+      }
+    },
+    "Breite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Width"
+          }
+        }
+      }
+    },
+    "Buntstift": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crayon"
           }
         }
       }
@@ -221,12 +291,52 @@
         }
       }
     },
+    "Diese Datei ist kein Bild, das Schreibwerk lesen kann.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is not an image Schreibwerk can read."
+          }
+        }
+      }
+    },
+    "Diese Datei ist kein PDF, das Schreibwerk lesen kann.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is not a PDF Schreibwerk can read."
+          }
+        }
+      }
+    },
     "Diese Daten stammen aus einer neueren Version von Schreibwerk. Bitte aktualisiere die App.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "This data was created by a newer version of Schreibwerk. Please update the app."
+          }
+        }
+      }
+    },
+    "Doppeltippen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double Tap"
+          }
+        }
+      }
+    },
+    "Drücken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Squeeze"
           }
         }
       }
@@ -241,12 +351,32 @@
         }
       }
     },
+    "Eigene Farbe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Color"
+          }
+        }
+      }
+    },
     "Einband": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Cover"
+          }
+        }
+      }
+    },
+    "Einfügen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert"
           }
         }
       }
@@ -301,12 +431,62 @@
         }
       }
     },
+    "Fineliner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fineliner"
+          }
+        }
+      }
+    },
     "Format": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Format"
+          }
+        }
+      }
+    },
+    "Formenerkennung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shape Recognition"
+          }
+        }
+      }
+    },
+    "Foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo"
+          }
+        }
+      }
+    },
+    "Füller": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fountain Pen"
+          }
+        }
+      }
+    },
+    "Ganze Striche": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole Strokes"
           }
         }
       }
@@ -401,6 +581,16 @@
         }
       }
     },
+    "Kalligrafiefeder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calligraphy Pen"
+          }
+        }
+      }
+    },
     "Kariert": {
       "localizations": {
         "en": {
@@ -421,6 +611,36 @@
         }
       }
     },
+    "Kugelschreiber": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ballpoint Pen"
+          }
+        }
+      }
+    },
+    "Lasso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lasso"
+          }
+        }
+      }
+    },
+    "Lege fest, was Doppeltippen und Drücken am Apple Pencil beim Schreiben tun.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what double tap and squeeze on Apple Pencil do while writing."
+          }
+        }
+      }
+    },
     "Lege mit dem Plus ein Notizbuch oder eine lose Notiz an.": {
       "localizations": {
         "en": {
@@ -437,6 +657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letter portrait"
+          }
+        }
+      }
+    },
+    "Lineal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruler"
           }
         }
       }
@@ -471,6 +701,16 @@
         }
       }
     },
+    "Löschen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        }
+      }
+    },
     "Magenta": {
       "localizations": {
         "en": {
@@ -487,6 +727,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Navy"
+          }
+        }
+      }
+    },
+    "Mit dem Finger zeichnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw with Finger"
+          }
+        }
+      }
+    },
+    "Nach hinten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Back"
+          }
+        }
+      }
+    },
+    "Nach vorn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Forward"
           }
         }
       }
@@ -511,6 +781,16 @@
         }
       }
     },
+    "Neue Seite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Page"
+          }
+        }
+      }
+    },
     "Neuer Ordner": {
       "localizations": {
         "en": {
@@ -527,6 +807,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Notebook"
+          }
+        }
+      }
+    },
+    "Nichts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing"
           }
         }
       }
@@ -587,6 +877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notes and notebooks for pencil and keyboard."
+          }
+        }
+      }
+    },
+    "Nächste Seite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Page"
           }
         }
       }
@@ -681,6 +981,16 @@
         }
       }
     },
+    "PDF als Seiten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF as Pages"
+          }
+        }
+      }
+    },
     "Papier": {
       "localizations": {
         "en": {
@@ -721,6 +1031,16 @@
         }
       }
     },
+    "Punktgenau": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precise"
+          }
+        }
+      }
+    },
     "Quadrat": {
       "localizations": {
         "en": {
@@ -751,6 +1071,16 @@
         }
       }
     },
+    "Radierer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eraser"
+          }
+        }
+      }
+    },
     "Rosa": {
       "localizations": {
         "en": {
@@ -771,12 +1101,112 @@
         }
       }
     },
+    "Rückgängig": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        }
+      }
+    },
+    "S. %@: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "p. %@: %@"
+          }
+        }
+      }
+    },
     "Schiefer": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Slate"
+          }
+        }
+      }
+    },
+    "Schrift größer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Larger Text"
+          }
+        }
+      }
+    },
+    "Schrift kleiner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smaller Text"
+          }
+        }
+      }
+    },
+    "Seite duplizieren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate Page"
+          }
+        }
+      }
+    },
+    "Seite löschen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Page"
+          }
+        }
+      }
+    },
+    "Seite löschen?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this page?"
+          }
+        }
+      }
+    },
+    "Seite und Export": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page and Export"
+          }
+        }
+      }
+    },
+    "Seiten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages"
+          }
+        }
+      }
+    },
+    "Seitenübersicht": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Overview"
           }
         }
       }
@@ -801,6 +1231,66 @@
         }
       }
     },
+    "Stift entfernen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Pen"
+          }
+        }
+      }
+    },
+    "Stift hinzufügen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Pen"
+          }
+        }
+      }
+    },
+    "Stiftart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pen Type"
+          }
+        }
+      }
+    },
+    "Stiftpalette": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pen Palette"
+          }
+        }
+      }
+    },
+    "Stiftpalette zeigen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Pen Palette"
+          }
+        }
+      }
+    },
+    "Stärke": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thickness"
+          }
+        }
+      }
+    },
     "Suchen": {
       "localizations": {
         "en": {
@@ -817,6 +1307,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Test folder"
+          }
+        }
+      }
+    },
+    "Textfeld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text Box"
+          }
+        }
+      }
+    },
+    "Textfelder und Bilder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text Boxes and Images"
+          }
+        }
+      }
+    },
+    "Textmarker": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlighter"
           }
         }
       }
@@ -861,6 +1381,26 @@
         }
       }
     },
+    "Vorige Seite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Page"
+          }
+        }
+      }
+    },
+    "Voriges Werkzeug": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Tool"
+          }
+        }
+      }
+    },
     "Wieder in der App speichern": {
       "localizations": {
         "en": {
@@ -877,6 +1417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restore"
+          }
+        }
+      }
+    },
+    "Wiederholen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redo"
           }
         }
       }
@@ -907,6 +1457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Date Modified"
+          }
+        }
+      }
+    },
+    "Zwischen Stift und Radierer wechseln": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Between Pen and Eraser"
           }
         }
       }

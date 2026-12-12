@@ -48,7 +48,7 @@ struct NoteGridView: View {
                     Button {
                         tap(note)
                     } label: {
-                        NoteCard(note: note, hit: model.searchHits?[note.id], service: model.service)
+                        NoteCard(note: note, hit: model.hitText(for: note.id), service: model.service)
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -67,6 +67,12 @@ struct NoteGridView: View {
         .werkBackground()
         .navigationTitle(Text(verbatim: model.section.title(in: model.snapshot)))
         .searchable(text: $model.searchText, prompt: Text("Suchen"))
+        .task(id: model.searchText) {
+            try? await Task.sleep(for: .milliseconds(250))
+            if !Task.isCancelled {
+                await model.runSearch()
+            }
+        }
         .refreshable {
             await model.reload()
         }

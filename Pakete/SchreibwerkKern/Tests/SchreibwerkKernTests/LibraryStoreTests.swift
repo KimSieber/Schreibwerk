@@ -277,6 +277,9 @@ struct LibraryStoreTests {
         #expect(try temp.store.loadDrawing(noteID: note.id, pageID: pageID) == Data([1]))
         #expect(try temp.store.loadRecognizedText(noteID: note.id, pageID: pageID) == "Die Zelle – größte Übung")
         #expect(try temp.store.loadPreview(noteID: note.id, pageID: pageID) == Data([2, 3]))
+        try temp.store.removeRecognizedText(noteID: note.id, pageID: pageID)
+        try temp.store.removeRecognizedText(noteID: note.id, pageID: pageID)
+        #expect(try temp.store.loadRecognizedText(noteID: note.id, pageID: pageID) == nil)
         #expect(throws: StorageError.notFound(StoragePaths.pageFile)) {
             try temp.store.loadPage(noteID: note.id, pageID: UUID())
         }

@@ -7,7 +7,8 @@
 //  Zweck: Bibliothek als zweispaltige Ansicht – links die Bereiche
 //  (LibrarySidebar), rechts die Notizen des gewählten Bereichs
 //  (NoteGridView); eine geöffnete Notiz schiebt sich in der rechten
-//  Spalte darüber. Auf dem iPhone fallen die Spalten zu einem Stapel
+//  Spalte darüber und blendet die Seitenleiste aus, damit die Seite die
+//  ganze Breite bekommt. Auf dem iPhone fallen die Spalten zu einem Stapel
 //  zusammen. Hier hängen auch die Blätter für Anlegen, Bearbeiten und
 //  Einstellungen sowie die Meldung fehlgeschlagener Aktionen.
 //
@@ -18,6 +19,7 @@
 
 import SchreibwerkKern
 import SwiftUI
+import WerkDesign
 
 /// Blätter der Bibliothek.
 enum LibrarySheet: Identifiable {
@@ -44,6 +46,14 @@ enum LibrarySheet: Identifiable {
     }
 }
 
+/// Ziel beim Öffnen einer Notiz: die Notiz und optional eine bestimmte Seite.
+struct NoteRoute: Hashable {
+    /// Kennung der Notiz.
+    let noteID: UUID
+    /// Seite, die zuerst gezeigt wird, oder `nil` für die zuletzt gezeigte.
+    let pageID: UUID?
+}
+
 /// Bibliothek mit Seitenleiste, Notizraster und geöffneter Notiz.
 struct LibraryView: View {
     /// Zustand der Bibliothek.
@@ -54,26 +64,33 @@ struct LibraryView: View {
     /// Offenes Blatt.
     @State private var sheet: LibrarySheet?
     /// Geöffnete Notiz als Pfad der rechten Spalte.
-    @State private var path: [UUID] = []
+    @State private var path: [NoteRoute] = []
     /// Spalte, die schmale Geräte zuerst zeigen.
     @State private var compactColumn = NavigationSplitViewColumn.detail
+    /// Sichtbarkeit der Seitenleiste; eine geöffnete Notiz bekommt die ganze Breite.
+    @State private var columnVisibility = NavigationSplitViewVisibility.automatic
 
     /// Zweispaltige Ansicht mit Blättern und Fehlermeldung.
     var body: some View {
-        NavigationSplitView(preferredCompactColumn: $compactColumn) {
+        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
             LibrarySidebar(model: model, sheet: $sheet)
         } detail: {
             NavigationStack(path: $path) {
                 NoteGridView(model: model, sheet: $sheet) { noteID in
-                    path = [noteID]
+                    path = [NoteRoute(noteID: noteID, pageID: model.searchHits?[noteID]?.pageID)]
                 }
-                .navigationDestination(for: UUID.self) { noteID in
-                    NoteEditorView(noteID: noteID, library: model)
+                .navigationDestination(for: NoteRoute.self) { route in
+                    NoteEditorView(noteID: route.noteID, initialPageID: route.pageID, library: model)
                 }
             }
         }
         .onChange(of: model.selectedSection) { _, _ in
             path = []
+        }
+        .onChange(of: path) { _, newPath in
+            withAnimation(WerkAnimation.standard) {
+                columnVisibility = newPath.isEmpty ? .automatic : .detailOnly
+            }
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {

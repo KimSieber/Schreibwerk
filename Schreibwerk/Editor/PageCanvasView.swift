@@ -1,0 +1,629 @@
+//
+//  PageCanvasView.swift
+//  Schreibwerk
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 12.12.2026
+//
+//  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
+//  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
+//  Blatt darunter (Papier, PDF-Hintergrund, Textfelder und Bilder), der
+//  Formenerkennung und den Gesten am Apple Pencil.
+//
+//  - `PageUnderlayView`: das Blatt unter den Strichen. Es hat die Größe
+//    der Seite in Punkt und wird mit der Zoomstufe skaliert, sodass
+//    Elemente in Seitenkoordinaten liegen.
+//  - `TouchObserver`: beobachtet Berührungen, ohne sie zu verbrauchen,
+//    damit erkannt wird, ob ein Strich mit ruhig gehaltenem Stift endet.
+//  - `PageCanvasView`: die Zeichenfläche selbst.
+//
+//  Zeichnungen liegen in Seitenkoordinaten: Zoomstufe 1 heißt 1 Punkt auf
+//  dem Bildschirm je Seitenpunkt. Die Fläche wird immer hell dargestellt,
+//  damit Tinten auf dem weißen Papier nicht umgefärbt werden.
+//
+//  Abhängigkeiten: PencilKit, UIKit, SchreibwerkKern, PaperView
+//  (PaperPainter), PageElementsView, InkMapping, ShapeAssist.
+//
+
+import PencilKit
+import SchreibwerkKern
+import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+/// Geste am Apple Pencil.
+enum PencilGestureKind {
+    /// Doppeltippen.
+    case doubleTap
+    /// Drücken.
+    case squeeze
+}
+
+/// Empfänger der Ereignisse einer Zeichenfläche.
+protocol PageCanvasViewDelegate: AnyObject {
+    /// Die Zeichnung hat sich durch den Nutzer geändert.
+    ///
+    /// - Parameter view: Zeichenfläche.
+    func pageCanvasDrawingDidChange(_ view: PageCanvasView)
+
+    /// Am Apple Pencil wurde eine Geste ausgeführt.
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - gesture: Art der Geste.
+    func pageCanvas(_ view: PageCanvasView, didReceive gesture: PencilGestureKind)
+
+    /// Textfelder oder Bilder der Seite wurden geändert.
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - elements: Elemente in Zeichenreihenfolge.
+    func pageCanvas(_ view: PageCanvasView, didChange elements: [PageElement])
+
+    /// Die Auswahl eines Textfelds oder Bilds hat sich geändert.
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - element: gewähltes Element oder `nil`.
+    func pageCanvas(_ view: PageCanvasView, didSelect element: PageElement?)
+}
+
+/// Blatt unter den Strichen: Papier und optional ein Hintergrundbild (PDF-Seite).
+final class PageUnderlayView: UIView {
+    /// Lineatur des Papiers.
+    var paperStyle: PaperStyle = .blank {
+        didSet { setNeedsDisplay() }
+    }
+
+    /// Bild der PDF-Seite, die den Hintergrund bildet, oder `nil`.
+    var backgroundImage: UIImage? {
+        didSet { setNeedsDisplay() }
+    }
+
+    /// Zeichnet Papier und Hintergrundbild in Seitenkoordinaten.
+    ///
+    /// - Parameter rect: neu zu zeichnender Bereich.
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext() else {
+            return
+        }
+        PaperPainter.draw(in: context, style: paperStyle, pageSize: bounds.size, scale: 1)
+        backgroundImage?.draw(in: bounds)
+    }
+}
+
+/// Beobachtet Berührungen, ohne sie zu verbrauchen.
+final class TouchObserver: UIGestureRecognizer {
+    /// Abschnitt einer Berührung.
+    enum Phase {
+        /// Berührung beginnt.
+        case began
+        /// Berührung bewegt sich.
+        case moved
+        /// Berührung endet oder wird abgebrochen.
+        case ended
+    }
+
+    /// Wird für jeden Abschnitt mit Ort (in der Ansicht) und Zeitpunkt aufgerufen.
+    var handler: ((Phase, CGPoint, TimeInterval) -> Void)?
+
+    /// Meldet den Abschnitt der ersten Berührung.
+    ///
+    /// - Parameters:
+    ///   - touches: Berührungen des Ereignisses.
+    ///   - phase: Abschnitt.
+    private func report(_ touches: Set<UITouch>, _ phase: Phase) {
+        guard let touch = touches.first else {
+            return
+        }
+        handler?(phase, touch.location(in: view), touch.timestamp)
+    }
+
+    /// Beginn einer Berührung.
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        report(touches, .began)
+    }
+
+    /// Bewegung einer Berührung.
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        report(touches, .moved)
+    }
+
+    /// Ende einer Berührung; der Beobachter gibt die Berührung frei.
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        report(touches, .ended)
+        state = .failed
+    }
+
+    /// Abbruch einer Berührung; der Beobachter gibt die Berührung frei.
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        report(touches, .ended)
+        state = .failed
+    }
+}
+
+/// Zeichenfläche einer Seite.
+final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate, PageElementsViewDelegate {
+    /// Rand um das Blatt in Punkt.
+    static let margin: CGFloat = 20
+    /// Freiraum unter dem Blatt für die Seitenleiste am unteren Rand.
+    static let bottomSpace: CGFloat = 72
+    /// Größte Auflösung des Blatts in Pixel je Seitenpunkt.
+    static let maximumContentScale: CGFloat = 4
+
+    /// PencilKit-Fläche.
+    let canvas = PKCanvasView()
+    /// Blatt unter den Strichen.
+    let underlay = PageUnderlayView()
+    /// Textfelder und Bilder der Seite.
+    let elementsView = PageElementsView(frame: .zero)
+    /// Empfänger der Ereignisse.
+    weak var delegate: PageCanvasViewDelegate?
+
+    /// Größe der Seite in Punkt.
+    private(set) var pageSize = PaperFormat.a4Portrait.size
+    /// Formenerkennung eingeschaltet.
+    private(set) var isShapeAssistOn = true
+    /// Verfolgt, ob der Stift am Strichende stillsteht.
+    private var holdTracker = HoldTracker()
+    /// `true`, wenn die letzte Berührung mit ruhig gehaltenem Stift endete.
+    private(set) var endedWithHold = false
+    /// Anzahl der Striche nach der letzten bekannten Änderung.
+    private var knownStrokeCount = 0
+    /// `true`, solange die Zeichnung vom Programm gesetzt wird.
+    private var isSettingDrawing = false
+    /// Größe, für die das Blatt zuletzt eingepasst wurde.
+    private var fittedSize = CGSize.zero
+    /// Zuletzt angewandte Werkzeugeinstellung.
+    private var appliedTool: AppliedTool?
+
+    /// Werkzeugeinstellung, wie sie zuletzt auf die Fläche gesetzt wurde.
+    private struct AppliedTool: Equatable {
+        /// Zustand der Stiftleiste.
+        let state: ToolboxState
+        /// Lineal eingeblendet.
+        let isRulerOn: Bool
+        /// Fläche nur zum Ansehen.
+        let isReadOnly: Bool
+    }
+
+    /// Legt die Zeichenfläche an.
+    ///
+    /// - Parameter frame: Rahmen der Ansicht.
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setUp()
+    }
+
+    /// Laden aus einem Archiv wird nicht unterstützt.
+    ///
+    /// - Parameter coder: Archiv.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Baut Fläche, Blatt, Beobachter und Pencil-Gesten auf.
+    private func setUp() {
+        backgroundColor = .clear
+        canvas.frame = bounds
+        canvas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        canvas.backgroundColor = .clear
+        canvas.isOpaque = false
+        canvas.overrideUserInterfaceStyle = .light
+        canvas.delegate = self
+        canvas.alwaysBounceVertical = true
+        canvas.accessibilityIdentifier = "editor.canvas"
+        addSubview(canvas)
+
+        underlay.isUserInteractionEnabled = false
+        underlay.isOpaque = true
+        underlay.layer.shadowColor = UIColor.black.cgColor
+        underlay.layer.shadowOpacity = 0.18
+        underlay.layer.shadowRadius = 5
+        underlay.layer.shadowOffset = CGSize(width: 0, height: 2)
+        canvas.insertSubview(underlay, at: 0)
+        elementsView.delegate = self
+        canvas.insertSubview(elementsView, aboveSubview: underlay)
+
+        let observer = TouchObserver(target: nil, action: nil)
+        observer.cancelsTouchesInView = false
+        observer.delaysTouchesBegan = false
+        observer.delaysTouchesEnded = false
+        observer.delegate = self
+        observer.handler = { [weak self] phase, point, time in
+            self?.track(phase, at: point, time: time)
+        }
+        canvas.addGestureRecognizer(observer)
+
+        addInteraction(UIPencilInteraction(delegate: self))
+    }
+
+    // MARK: - Bedienungshilfen
+
+    /// Elemente für Bedienungshilfen: die Zeichenfläche und die Textfelder und Bilder der Seite.
+    ///
+    /// Die PencilKit-Fläche gibt ihre Unteransichten nicht an die
+    /// Bedienungshilfen weiter; deshalb nennt diese Ansicht sie selbst.
+    override var accessibilityElements: [Any]? {
+        get { [canvas] + elementsView.accessibleViews }
+        set {}
+    }
+
+    // MARK: - Zurück-Geste
+
+    /// Name der Eigenschaft, unter der die Navigation ihre Zurück-Geste über der ganzen Inhaltsfläche führt.
+    static let contentPopGestureKey = "interactiveContentPopGestureRecognizer"
+
+    /// Schaltet die Zurück-Geste der Navigation ab, solange die Zeichenfläche zu sehen ist.
+    ///
+    /// Grund: Ein waagerechter Strich über die Seite würde sonst als
+    /// „Zurück“ gedeutet und die Notiz schließen. Das Wischen vom linken
+    /// Bildschirmrand und der Zurück-Knopf bleiben erhalten.
+    ///
+    /// - Parameter newWindow: Fenster, in das die Fläche kommt, oder `nil` beim Entfernen.
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            setContentPopGesture(enabled: true)
+        }
+    }
+
+    /// Schaltet die Zurück-Geste ab, sobald die Fläche in einem Fenster liegt.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            setContentPopGesture(enabled: false)
+        }
+    }
+
+    /// Schaltet die Zurück-Geste über der Inhaltsfläche der umgebenden Navigation ein oder aus.
+    ///
+    /// - Parameter enabled: `true` = Geste erlaubt.
+    func setContentPopGesture(enabled: Bool) {
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let navigation = current as? UINavigationController {
+                Self.contentPopGesture(of: navigation)?.isEnabled = enabled
+            }
+            responder = current.next
+        }
+    }
+
+    /// Zurück-Geste über der Inhaltsfläche einer Navigation.
+    ///
+    /// - Parameter object: Navigation (oder ein anderes Objekt).
+    /// - Returns: Geste oder `nil`, wenn das Objekt keine solche Geste führt.
+    static func contentPopGesture(of object: NSObject) -> UIGestureRecognizer? {
+        guard object.responds(to: NSSelectorFromString(contentPopGestureKey)) else {
+            return nil
+        }
+        return object.value(forKey: contentPopGestureKey) as? UIGestureRecognizer
+    }
+
+    // MARK: - Inhalt
+
+    /// Zeigt eine Seite.
+    ///
+    /// - Parameters:
+    ///   - pageSize: Größe der Seite in Punkt.
+    ///   - paperStyle: Lineatur; bei einem Hintergrundbild wird kein Muster gezeichnet.
+    ///   - background: Bild der PDF-Seite oder `nil`.
+    ///   - drawing: Handschrift der Seite.
+    func load(pageSize: CGSize, paperStyle: PaperStyle, background: UIImage?, drawing: PKDrawing) {
+        self.pageSize = pageSize
+        underlay.bounds = CGRect(origin: .zero, size: pageSize)
+        elementsView.bounds = CGRect(origin: .zero, size: pageSize)
+        underlay.paperStyle = background == nil ? paperStyle : .blank
+        underlay.backgroundImage = background
+        isSettingDrawing = true
+        canvas.drawing = drawing
+        isSettingDrawing = false
+        knownStrokeCount = drawing.strokes.count
+        endedWithHold = false
+        canvas.undoManager?.removeAllActions()
+        fittedSize = .zero
+        fitToWidth()
+    }
+
+    /// Ändert Papier und Größe der gezeigten Seite, ohne die Handschrift anzufassen.
+    ///
+    /// - Parameters:
+    ///   - pageSize: neue Größe der Seite.
+    ///   - paperStyle: neue Lineatur.
+    func updatePaper(pageSize: CGSize, paperStyle: PaperStyle) {
+        let sizeChanged = pageSize != self.pageSize
+        self.pageSize = pageSize
+        underlay.bounds = CGRect(origin: .zero, size: pageSize)
+        elementsView.bounds = CGRect(origin: .zero, size: pageSize)
+        if underlay.backgroundImage == nil {
+            underlay.paperStyle = paperStyle
+        }
+        underlay.setNeedsDisplay()
+        if sizeChanged {
+            fittedSize = .zero
+            fitToWidth()
+        }
+    }
+
+    /// Setzt Werkzeug, Eingabeart und Lineal nach dem Zustand der Stiftleiste.
+    ///
+    /// - Parameters:
+    ///   - state: Zustand der Stiftleiste.
+    ///   - isRulerOn: Lineal einblenden (nur mit Stift).
+    ///   - isReadOnly: `true` sperrt das Zeichnen (iPhone).
+    func apply(_ state: ToolboxState, isRulerOn: Bool, isReadOnly: Bool) {
+        let setting = AppliedTool(state: state, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
+        guard setting != appliedTool else {
+            return
+        }
+        appliedTool = setting
+        isShapeAssistOn = state.isShapeAssistOn
+        canvas.tool = InkMapping.tool(for: state)
+        canvas.drawingPolicy = state.isFingerDrawingOn ? .anyInput : .pencilOnly
+        canvas.isRulerActive = isRulerOn && state.activeTool == .pen && !isReadOnly
+        canvas.drawingGestureRecognizer.isEnabled = !isReadOnly && state.activeTool != .elements
+        let editsElements = isReadOnly || state.activeTool == .elements
+        elementsView.isEditingEnabled = editsElements
+        if editsElements {
+            enableElementEditing()
+        } else {
+            canvas.insertSubview(elementsView, aboveSubview: underlay)
+        }
+    }
+
+    // MARK: - Textfelder und Bilder
+
+    /// Zeigt die Textfelder und Bilder der Seite.
+    ///
+    /// - Parameters:
+    ///   - elements: Elemente in Zeichenreihenfolge.
+    ///   - images: Bilder der Bildelemente nach Dateiname.
+    func showElements(_ elements: [PageElement], images: [String: UIImage]) {
+        elementsView.show(elements, images: images)
+    }
+
+    /// Mitte des sichtbaren Ausschnitts in Seitenkoordinaten.
+    var visibleCenter: CGPoint {
+        let zoom = max(canvas.zoomScale, 0.01)
+        let center = CGPoint(x: canvas.contentOffset.x + canvas.bounds.width / 2, y: canvas.contentOffset.y + canvas.bounds.height / 2)
+        return CGPoint(
+            x: min(max(center.x / zoom, 0), pageSize.width),
+            y: min(max(center.y / zoom, 0), pageSize.height)
+        )
+    }
+
+    /// Macht Textfelder und Bilder bedienbar und legt sie über die Handschrift.
+    private func enableElementEditing() {
+        elementsView.isEditingEnabled = true
+        canvas.bringSubviewToFront(elementsView)
+    }
+
+    /// Wartezeit, bevor die Eingabe in einem neuen Textfeld beginnt. Das Menü, aus dem das
+    /// Textfeld eingefügt wurde, schließt sich erst und nimmt der Eingabe dabei die Tastatur;
+    /// deshalb wird nach der doppelten Zeit noch einmal geprüft und die Eingabe nötigenfalls neu begonnen.
+    static let editingDelay: TimeInterval = 0.5
+
+    /// Fügt in der Mitte des sichtbaren Ausschnitts ein leeres Textfeld ein und beginnt die Eingabe.
+    func insertText() {
+        enableElementEditing()
+        let size = PageElementsView.newTextSize
+        let center = visibleCenter
+        let frame = PageFrame(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+            .clamped(to: PageSize(pageSize))
+        let element = PageElement.text(frame: frame, text: "")
+        elementsView.add(element, image: nil, editing: false)
+        for attempt in 1...2 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.editingDelay * Double(attempt)) { [weak self] in
+                guard let elements = self?.elementsView, elements.selectedID == element.id, !elements.isEditing(element.id) else {
+                    return
+                }
+                elements.beginEditing(element.id)
+            }
+        }
+    }
+
+    /// Fügt in der Mitte des sichtbaren Ausschnitts ein Bild ein.
+    ///
+    /// - Parameters:
+    ///   - image: Bild.
+    ///   - attachment: Dateiname des Bilds im Anhangsordner.
+    func insertImage(_ image: UIImage, attachment: String) {
+        enableElementEditing()
+        let longest = max(image.size.width, image.size.height, 1)
+        let scale = min(PageElementsView.newImageSide / longest, 1)
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let center = visibleCenter
+        let frame = PageFrame(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+            .clamped(to: PageSize(pageSize))
+        elementsView.add(.image(frame: frame, attachment: attachment), image: image, editing: false)
+    }
+
+    /// Gibt geänderte Elemente weiter.
+    func elementsViewDidChange(_ view: PageElementsView) {
+        delegate?.pageCanvas(self, didChange: view.elements)
+    }
+
+    /// Gibt die geänderte Auswahl weiter.
+    func elementsViewDidChangeSelection(_ view: PageElementsView) {
+        delegate?.pageCanvas(self, didSelect: view.selectedElement)
+    }
+
+    // MARK: - Zoom und Lage
+
+    /// Passt das Blatt beim ersten Aufbau und nach Größenänderungen (Drehen, geteilte Ansicht) neu ein.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if bounds.size != fittedSize {
+            fitToWidth()
+        }
+    }
+
+    /// Zoomt so, dass das Blatt die Breite der Ansicht füllt, und springt an den Seitenanfang.
+    func fitToWidth() {
+        guard bounds.width > 2 * Self.margin, bounds.height > 2 * Self.margin, pageSize.width > 0, pageSize.height > 0 else {
+            return
+        }
+        fittedSize = bounds.size
+        let widthScale = (bounds.width - 2 * Self.margin) / pageSize.width
+        let heightScale = (bounds.height - 2 * Self.margin) / pageSize.height
+        canvas.minimumZoomScale = min(widthScale, heightScale) * 0.8
+        canvas.maximumZoomScale = max(widthScale * 4, 4)
+        canvas.zoomScale = widthScale
+        updateLayout()
+        canvas.contentOffset = CGPoint(x: -canvas.adjustedContentInset.left, y: -canvas.adjustedContentInset.top)
+        refreshContentScale()
+    }
+
+    /// Legt Blatt, Inhaltsgröße und Ränder zur aktuellen Zoomstufe fest.
+    private func updateLayout() {
+        let zoom = canvas.zoomScale
+        let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
+        canvas.contentSize = content
+        for sheet in [underlay, elementsView] {
+            sheet.transform = CGAffineTransform(scaleX: zoom, y: zoom)
+            sheet.center = CGPoint(x: content.width / 2, y: content.height / 2)
+        }
+        let horizontal = max((bounds.width - content.width) / 2, Self.margin)
+        let visibleHeight = bounds.height - safeAreaInsets.top - safeAreaInsets.bottom
+        let vertical = max((visibleHeight - content.height) / 2, Self.margin)
+        canvas.contentInset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical + Self.bottomSpace, right: horizontal)
+    }
+
+    /// Zeichnet das Blatt in der zur Zoomstufe passenden Auflösung neu.
+    private func refreshContentScale() {
+        let screenScale = window?.screen.scale ?? traitCollection.displayScale
+        let scale = min(max(screenScale, 1) * canvas.zoomScale, Self.maximumContentScale)
+        underlay.contentScaleFactor = scale
+        underlay.setNeedsDisplay()
+        elementsView.setContentScale(scale)
+    }
+
+    /// Hält Blatt und Ränder beim Zoomen passend.
+    ///
+    /// - Parameter scrollView: PencilKit-Fläche.
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        updateLayout()
+    }
+
+    /// Schärft das Blatt nach dem Zoomen.
+    ///
+    /// - Parameters:
+    ///   - scrollView: PencilKit-Fläche.
+    ///   - view: gezoomte Ansicht.
+    ///   - scale: erreichte Zoomstufe.
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        refreshContentScale()
+    }
+
+    // MARK: - Änderungen der Zeichnung
+
+    /// Verfolgt eine Berührung für die Erkennung des ruhig gehaltenen Stifts.
+    ///
+    /// - Parameters:
+    ///   - phase: Abschnitt der Berührung.
+    ///   - point: Ort in der Fläche.
+    ///   - time: Zeitpunkt in Sekunden.
+    func track(_ phase: TouchObserver.Phase, at point: CGPoint, time: TimeInterval) {
+        switch phase {
+        case .began:
+            endedWithHold = false
+            holdTracker.began(at: point, time: time)
+        case .moved:
+            holdTracker.moved(to: point, time: time)
+        case .ended:
+            endedWithHold = holdTracker.ended(time: time)
+        }
+    }
+
+    /// Reagiert auf eine Änderung der Zeichnung durch den Nutzer.
+    ///
+    /// Verarbeitung: Kam genau ein Strich hinzu und endete er mit ruhig
+    /// gehaltenem Stift, wird er – bei eingeschalteter Formenerkennung –
+    /// durch die erkannte Form ersetzt. Danach wird die Änderung gemeldet.
+    ///
+    /// - Parameter canvasView: PencilKit-Fläche.
+    func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+        guard !isSettingDrawing else {
+            return
+        }
+        let count = canvasView.drawing.strokes.count
+        let strokeAdded = count == knownStrokeCount + 1
+        knownStrokeCount = count
+        let held = endedWithHold
+        endedWithHold = false
+        if strokeAdded, held, isShapeAssistOn, canvasView.tool is PKInkingTool {
+            DispatchQueue.main.async { [weak self] in
+                self?.replaceLastStrokeWithShape()
+            }
+        }
+        delegate?.pageCanvasDrawingDidChange(self)
+    }
+
+    /// Ersetzt den zuletzt gezeichneten Strich durch die darin erkannte Form.
+    ///
+    /// - Returns: `true`, wenn eine Form erkannt und eingesetzt wurde.
+    @discardableResult
+    func replaceLastStrokeWithShape() -> Bool {
+        guard let replaced = ShapeAssist.replacingLastStroke(in: canvas.drawing) else {
+            return false
+        }
+        setDrawing(replaced, undoingTo: canvas.drawing)
+        return true
+    }
+
+    /// Setzt die Zeichnung vom Programm aus, so dass sich der Schritt zurücknehmen lässt.
+    ///
+    /// - Parameters:
+    ///   - drawing: neue Zeichnung.
+    ///   - previous: Zeichnung, zu der „Rückgängig“ zurückkehrt.
+    func setDrawing(_ drawing: PKDrawing, undoingTo previous: PKDrawing) {
+        canvas.undoManager?.registerUndo(withTarget: self) { target in
+            target.setDrawing(previous, undoingTo: drawing)
+        }
+        isSettingDrawing = true
+        canvas.drawing = drawing
+        isSettingDrawing = false
+        knownStrokeCount = drawing.strokes.count
+        delegate?.pageCanvasDrawingDidChange(self)
+    }
+
+    /// Nimmt den letzten Schritt zurück.
+    func undo() {
+        canvas.undoManager?.undo()
+    }
+
+    /// Stellt den zuletzt zurückgenommenen Schritt wieder her.
+    func redo() {
+        canvas.undoManager?.redo()
+    }
+
+    /// `true`, wenn sich ein Schritt zurücknehmen lässt.
+    var canUndo: Bool {
+        canvas.undoManager?.canUndo ?? false
+    }
+
+    /// `true`, wenn sich ein Schritt wiederherstellen lässt.
+    var canRedo: Bool {
+        canvas.undoManager?.canRedo ?? false
+    }
+
+    // MARK: - Gesten
+
+    /// Der Beobachter läuft neben allen anderen Gesten mit.
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+
+    /// Doppeltippen am Apple Pencil.
+    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+        delegate?.pageCanvas(self, didReceive: .doubleTap)
+    }
+
+    /// Drücken des Apple Pencil; gemeldet wird das Ende der Geste.
+    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+        if squeeze.phase == .ended {
+            delegate?.pageCanvas(self, didReceive: .squeeze)
+        }
+    }
+}

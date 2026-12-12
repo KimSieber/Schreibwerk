@@ -1,0 +1,664 @@
+//
+//  EditorCanvasTests.swift
+//  SchreibwerkTests
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 12.12.2026
+//
+//  Zweck: Prüft die Bausteine des Editors unterhalb der Oberfläche –
+//  Übersetzung der Stiftleiste in PencilKit-Werkzeuge, Speicherung der
+//  Stiftleiste, Zeichenfläche (Laden, Werkzeug, Formenerkennung,
+//  Rückgängig), Textfelder und Bilder, Seitenzeichner, PDF-Hilfen und die
+//  Vermittlung zwischen Fläche und Modell.
+//
+//  Abhängigkeiten: Testing, Foundation, PDFKit, PencilKit, UIKit,
+//  SchreibwerkKern, Schreibwerk.
+//
+
+import Foundation
+import PDFKit
+import PencilKit
+import SchreibwerkKern
+import Testing
+import UIKit
+@testable import Schreibwerk
+
+/// Zeichnet die Ereignisse einer Zeichenfläche auf.
+final class CanvasRecorder: PageCanvasViewDelegate {
+    /// Anzahl gemeldeter Änderungen der Zeichnung.
+    var drawingChanges = 0
+    /// Gemeldete Pencil-Gesten.
+    var gestures: [PencilGestureKind] = []
+    /// Zuletzt gemeldete Elemente.
+    var elements: [PageElement] = []
+    /// Anzahl gemeldeter Änderungen der Elemente.
+    var elementChanges = 0
+    /// Zuletzt gemeldete Auswahl.
+    var selection: PageElement?
+
+    func pageCanvasDrawingDidChange(_ view: PageCanvasView) {
+        drawingChanges += 1
+    }
+
+    func pageCanvas(_ view: PageCanvasView, didReceive gesture: PencilGestureKind) {
+        gestures.append(gesture)
+    }
+
+    func pageCanvas(_ view: PageCanvasView, didChange elements: [PageElement]) {
+        self.elements = elements
+        elementChanges += 1
+    }
+
+    func pageCanvas(_ view: PageCanvasView, didSelect element: PageElement?) {
+        selection = element
+    }
+}
+
+/// Zeichnet die Ereignisse der Elemente einer Seite auf.
+final class ElementsRecorder: PageElementsViewDelegate {
+    /// Anzahl gemeldeter Änderungen.
+    var changes = 0
+    /// Anzahl gemeldeter Auswahlwechsel.
+    var selections = 0
+
+    func elementsViewDidChange(_ view: PageElementsView) {
+        changes += 1
+    }
+
+    func elementsViewDidChangeSelection(_ view: PageElementsView) {
+        selections += 1
+    }
+}
+
+@Suite("Stiftleiste und Tinten")
+struct InkMappingTests {
+    @Test("Jede Stiftart hat Tinte, Namen, vorhandenes Symbol und zulässige Breite")
+    func kinds() {
+        #expect(Set(PenKind.allCases.map { InkMapping.inkType(for: $0).rawValue }).count == PenKind.allCases.count)
+        #expect(Set(PenKind.allCases.map(\.displayName)).count == PenKind.allCases.count)
+        for kind in PenKind.allCases {
+            #expect(UIImage(systemName: kind.systemImage) != nil, "Symbol fehlt: \(kind.systemImage)")
+            let range = InkMapping.inkType(for: kind).validWidthRange
+            #expect(InkMapping.width(for: PenPreset(kind: kind, width: 0)) == range.lowerBound)
+            #expect(InkMapping.width(for: PenPreset(kind: kind, width: 1)) == range.upperBound)
+            let tool = InkMapping.inkingTool(for: PenPreset(kind: kind))
+            #expect(tool.inkType == InkMapping.inkType(for: kind))
+        }
+        for name in PaperStyle.allCases.map(\.systemImage) + ["lasso", "eraser", "ruler", "square.on.circle", "hand.draw",
+            "circle.hexagongrid", "textformat", "character.textbox", "plus.rectangle.on.rectangle", "doc.richtext",
+            "textformat.size.smaller", "textformat.size.larger", "lineweight", "line.3.horizontal", "folder.badge.gearshape",
+            "trash.slash", "book.closed", "doc.badge.plus", "externaldrive.badge.exclamationmark", "internaldrive",
+            "pencil.and.scribble", "folder.badge.plus", "arrow.up.forward.square", "plus.square.on.square"] {
+            #expect(UIImage(systemName: name) != nil, "Symbol fehlt: \(name)")
+        }
+        #expect(Set(EraserMode.allCases.map(\.displayName)).count == 2)
+        #expect(Set(PencilGestureAction.allCases.map(\.displayName)).count == 5)
+    }
+
+    @Test("Farben und Radiererbreite")
+    func colorsAndEraser() {
+        #expect(InkMapping.hex(for: InkMapping.color(hex: "#3A6FE8")) == "#3A6FE8")
+        #expect(InkMapping.hex(for: InkMapping.color(hex: "unsinn")) == "#000000")
+        #expect(InkMapping.hex(for: UIColor(red: 2, green: -1, blue: 0.5, alpha: 1)) == "#FF0080")
+        #expect(InkMapping.eraserWidth(0) == InkMapping.minimumEraserWidth)
+        #expect(InkMapping.eraserWidth(5) == InkMapping.maximumEraserWidth)
+    }
+
+    @Test("Werkzeug zum Zustand der Stiftleiste")
+    func tools() {
+        var state = ToolboxState.standard()
+        #expect(InkMapping.tool(for: state) is PKInkingTool)
+        state.select(.elements)
+        #expect(InkMapping.tool(for: state) is PKInkingTool)
+        state.select(.lasso)
+        #expect(InkMapping.tool(for: state) is PKLassoTool)
+        state.select(.eraser)
+        #expect((InkMapping.tool(for: state) as? PKEraserTool)?.eraserType == .vector)
+        state.eraserMode = .pixel
+        #expect((InkMapping.tool(for: state) as? PKEraserTool)?.eraserType == .fixedWidthBitmap)
+    }
+
+    @Test("Stiftleiste wird je Gerät gespeichert")
+    func toolboxStore() {
+        let defaults = Support.defaults()
+        let store = ToolboxStore(defaults: defaults)
+        #expect(store.state == ToolboxState.decode(nil).self || store.state.pens.count == 4)
+        store.update { $0.select(.pen) }
+        #expect(defaults.data(forKey: ToolboxStore.key) == nil)
+        store.update { $0.addPen(kind: .crayon) }
+        store.update { $0.isShapeAssistOn = false }
+        let again = ToolboxStore(defaults: defaults)
+        #expect(again.state == store.state)
+        #expect(again.state.pens.count == 5)
+        #expect(!again.state.isShapeAssistOn)
+    }
+}
+
+@Suite("Zeichenfläche")
+struct PageCanvasViewTests {
+    /// Zeichenfläche in einem Fenster mit Aufzeichnung ihrer Ereignisse.
+    private func makeCanvas() -> (view: PageCanvasView, recorder: CanvasRecorder, window: UIWindow) {
+        let view = PageCanvasView(frame: CGRect(x: 0, y: 0, width: 800, height: 1000))
+        let recorder = CanvasRecorder()
+        view.delegate = recorder
+        let window = Support.host(view)
+        return (view, recorder, window)
+    }
+
+    @Test("Seite laden: Größe, Papier, Einpassen in die Breite")
+    func load() {
+        let (view, _, window) = makeCanvas()
+        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .squared, background: nil, drawing: EditorFixture.sketch)
+        #expect(view.pageSize == PaperFormat.a4Portrait.size)
+        #expect(view.underlay.paperStyle == .squared)
+        #expect(view.canvas.drawing.strokes.count == 1)
+        #expect(abs(view.canvas.zoomScale - (800 - 2 * PageCanvasView.margin) / 595) < 0.01)
+        #expect(abs(view.canvas.contentSize.width - 760) < 1)
+        #expect(view.underlay.bounds.size == PaperFormat.a4Portrait.size)
+        #expect(view.elementsView.bounds.size == PaperFormat.a4Portrait.size)
+        view.underlay.setNeedsDisplay()
+        view.underlay.layer.displayIfNeeded()
+
+        view.load(pageSize: CGSize(width: 300, height: 200), paperStyle: .lined, background: Support.picture().image, drawing: PKDrawing())
+        #expect(view.underlay.paperStyle == .blank)
+        #expect(view.underlay.backgroundImage != nil)
+        view.underlay.layer.displayIfNeeded()
+        view.updatePaper(pageSize: CGSize(width: 300, height: 200), paperStyle: .dotted)
+        #expect(view.underlay.paperStyle == .blank)
+
+        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .lined, background: nil, drawing: PKDrawing())
+        view.updatePaper(pageSize: PaperFormat.a5Portrait.size, paperStyle: .dotted)
+        #expect(view.underlay.paperStyle == .dotted)
+        #expect(view.pageSize == PaperFormat.a5Portrait.size)
+        view.canvas.zoomScale = 2
+        view.scrollViewDidZoom(view.canvas)
+        view.scrollViewDidEndZooming(view.canvas, with: nil, atScale: 2)
+        #expect(abs(view.canvas.contentSize.width - 840) < 1)
+        #expect(view.visibleCenter.x >= 0)
+        #expect(PageCanvasView(coder: NSCoder()) == nil)
+        window.isHidden = true
+    }
+
+    @Test("Werkzeug, Eingabeart, Lineal und Bearbeiten von Elementen folgen der Stiftleiste")
+    func applyTools() {
+        let (view, _, window) = makeCanvas()
+        var state = ToolboxState.standard()
+        view.apply(state, isRulerOn: false, isReadOnly: false)
+        #expect(view.canvas.tool is PKInkingTool)
+        #expect(view.canvas.drawingPolicy == .anyInput)
+        #expect(view.canvas.drawingGestureRecognizer.isEnabled)
+        #expect(!view.elementsView.isEditingEnabled)
+        #expect(view.isShapeAssistOn)
+        view.apply(state, isRulerOn: true, isReadOnly: false)
+        #expect(view.canvas.isRulerActive)
+        state.isFingerDrawingOn = false
+        state.isShapeAssistOn = false
+        state.select(.eraser)
+        view.apply(state, isRulerOn: true, isReadOnly: false)
+        #expect(view.canvas.tool is PKEraserTool)
+        #expect(view.canvas.drawingPolicy == .pencilOnly)
+        #expect(!view.canvas.isRulerActive)
+        #expect(!view.isShapeAssistOn)
+        state.select(.lasso)
+        view.apply(state, isRulerOn: false, isReadOnly: false)
+        #expect(view.canvas.tool is PKLassoTool)
+        state.select(.elements)
+        view.apply(state, isRulerOn: false, isReadOnly: false)
+        #expect(!view.canvas.drawingGestureRecognizer.isEnabled)
+        #expect(view.elementsView.isEditingEnabled)
+        state.select(.pen)
+        view.apply(state, isRulerOn: false, isReadOnly: true)
+        #expect(!view.canvas.drawingGestureRecognizer.isEnabled)
+        #expect(view.elementsView.isEditingEnabled)
+        view.apply(state, isRulerOn: false, isReadOnly: true)
+        window.isHidden = true
+    }
+
+    @Test("Formenerkennung ersetzt den gehaltenen Strich; Rückgängig bringt ihn zurück")
+    func shapeAssist() async throws {
+        let (view, recorder, window) = makeCanvas()
+        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .blank, background: nil, drawing: PKDrawing())
+        view.apply(ToolboxState.standard(), isRulerOn: false, isReadOnly: false)
+        let circle = Support.stroke(Support.circlePoints(center: CGPoint(x: 200, y: 200), radius: 80))
+        let handDrawn = PKDrawing(strokes: [circle])
+
+        view.track(.began, at: CGPoint(x: 280, y: 200), time: 0)
+        view.track(.moved, at: CGPoint(x: 120, y: 200), time: 0.2)
+        view.track(.ended, at: CGPoint(x: 280, y: 200), time: 1.0)
+        #expect(view.endedWithHold)
+        view.canvas.drawing = handDrawn
+        if view.endedWithHold {
+            view.canvasViewDrawingDidChange(view.canvas)
+        }
+        #expect(!view.endedWithHold)
+        try await Task.sleep(for: .milliseconds(200))
+        let replaced = view.canvas.drawing
+        #expect(replaced.strokes.count == 1)
+        #expect(replaced.strokes[0].path.count != circle.path.count)
+        #expect(recorder.drawingChanges >= 2)
+        #expect(view.canUndo)
+        view.undo()
+        #expect(view.canvas.drawing.strokes[0].path.count == circle.path.count)
+        #expect(view.canRedo)
+        view.redo()
+        #expect(view.canvas.drawing.strokes[0].path.count == replaced.strokes[0].path.count)
+
+        let scribble = Support.stroke([CGPoint(x: 0, y: 0), CGPoint(x: 40, y: 60), CGPoint(x: 80, y: 0), CGPoint(x: 120, y: 60), CGPoint(x: 160, y: 0)])
+        view.setDrawing(PKDrawing(strokes: [scribble]), undoingTo: replaced)
+        #expect(!view.replaceLastStrokeWithShape())
+        view.setDrawing(PKDrawing(), undoingTo: replaced)
+        #expect(!view.replaceLastStrokeWithShape())
+
+        view.track(.began, at: .zero, time: 5)
+        view.track(.ended, at: .zero, time: 5.1)
+        #expect(!view.endedWithHold)
+        #expect(view.gestureRecognizer(UITapGestureRecognizer(), shouldRecognizeSimultaneouslyWith: UITapGestureRecognizer()))
+        window.isHidden = true
+    }
+
+    @Test("Die Zurück-Geste über dem Inhalt ruht, solange die Zeichenfläche zu sehen ist")
+    func contentPopGesture() {
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 1000))
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        let gesture = PageCanvasView.contentPopGesture(of: navigation)
+        #expect(PageCanvasView.contentPopGesture(of: NSObject()) == nil)
+        navigation.view.layoutIfNeeded()
+        let view = PageCanvasView(frame: CGRect(x: 0, y: 0, width: 800, height: 1000))
+        navigation.topViewController?.view.addSubview(view)
+        view.setContentPopGesture(enabled: false)
+        if let gesture {
+            #expect(!gesture.isEnabled)
+        }
+        view.setContentPopGesture(enabled: true)
+        view.didMoveToWindow()
+        view.removeFromSuperview()
+        if let gesture {
+            #expect(gesture.isEnabled)
+        }
+        window.isHidden = true
+    }
+
+    @Test("Saubere Striche übernehmen Tinte und Stärke der Vorlage")
+    func shapeStrokes() {
+        let template = Support.stroke([CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0)], ink: .marker)
+        let strokes = ShapeAssist.strokes(for: .arrow(from: .zero, to: CGPoint(x: 100, y: 0)), like: template)
+        #expect(strokes.count == 2)
+        #expect(strokes.allSatisfy { $0.ink.inkType == .marker })
+        #expect(ShapeAssist.points(of: template).count > 10)
+        let line = PKDrawing(strokes: [Support.stroke((0...20).map { CGPoint(x: 10 + CGFloat($0) * 10, y: 50) })])
+        #expect(ShapeAssist.replacingLastStroke(in: line)?.strokes.count == 1)
+        #expect(ShapeAssist.replacingLastStroke(in: PKDrawing()) == nil)
+    }
+
+    @Test("Ein eingefügtes Textfeld bekommt nach kurzer Pause die Tastatur")
+    func insertedTextGetsKeyboard() async throws {
+        let (view, recorder, window) = makeCanvas()
+        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .blank, background: nil, drawing: PKDrawing())
+        var state = ToolboxState.standard()
+        state.select(.elements)
+        view.apply(state, isRulerOn: false, isReadOnly: false)
+        view.insertText()
+        let id = try #require(recorder.elements.first?.id)
+        try await Task.sleep(for: .milliseconds(1300))
+        let textView = try #require(view.elementsView.itemView(for: id)?.textView)
+        #expect(textView.isEditable)
+        #expect(textView.isFirstResponder)
+        #expect(textView.window != nil)
+        window.isHidden = true
+    }
+
+    @Test("Textfeld und Bild über die Zeichenfläche einfügen")
+    func insertElements() {
+        let (view, recorder, window) = makeCanvas()
+        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .blank, background: nil, drawing: PKDrawing())
+        view.insertText()
+        #expect(recorder.elements.count == 1)
+        #expect(recorder.elements.first?.kind == .text)
+        #expect(recorder.selection?.id == recorder.elements.first?.id)
+        view.elementsView.updateSelected { $0.text = "Bleibt" }
+        view.insertImage(Support.picture(size: CGSize(width: 1000, height: 500)).image, attachment: "bild.jpg")
+        #expect(recorder.elements.count == 2)
+        #expect(recorder.elements.last?.frame.width == Double(PageElementsView.newImageSide))
+        #expect(recorder.elements.last?.frame.height == Double(PageElementsView.newImageSide) / 2)
+        view.insertImage(Support.picture().image, attachment: "klein.jpg")
+        #expect(recorder.elements.count == 3)
+        #expect(recorder.elements.last?.frame.width == 40)
+        view.insertText()
+        view.insertImage(Support.picture().image, attachment: "noch.jpg")
+        #expect(recorder.elements.count == 4)
+        #expect(recorder.elements.filter { $0.kind == .text }.count == 1)
+        #expect(view.accessibilityElements?.count == 1 + view.elementsView.accessibleViews.count)
+        #expect(view.elementsView.accessibleViews.count == 4 + 2)
+        view.accessibilityElements = nil
+        view.showElements([], images: [:])
+        #expect(view.elementsView.elements.isEmpty)
+        #expect(view.accessibilityElements?.count == 1)
+        window.isHidden = true
+    }
+}
+
+@Suite("Textfelder und Bilder")
+struct PageElementsViewTests {
+    /// Ansicht der Elemente einer A4-Seite mit Aufzeichnung.
+    private func makeView() -> (view: PageElementsView, recorder: ElementsRecorder, window: UIWindow) {
+        let view = PageElementsView(frame: CGRect(x: 0, y: 0, width: 595, height: 842))
+        let recorder = ElementsRecorder()
+        view.delegate = recorder
+        view.isEditingEnabled = true
+        let window = Support.host(view, size: CGSize(width: 595, height: 842))
+        return (view, recorder, window)
+    }
+
+    @Test("Auswählen, Eingabe beginnen, Text übernehmen, leeres Feld verschwindet")
+    func textEditing() throws {
+        let (view, recorder, window) = makeView()
+        let element = PageElement.text(frame: PageFrame(x: 50, y: 50, width: 200, height: 40), text: "Hallo")
+        view.add(element, image: nil, editing: false)
+        #expect(view.elements == [element])
+        #expect(view.selectedElement == element)
+        #expect(recorder.changes == 1)
+        view.tap(at: CGPoint(x: 400, y: 700))
+        #expect(view.selectedID == nil)
+        view.tap(at: CGPoint(x: 60, y: 60))
+        #expect(view.selectedID == element.id)
+        let item = try #require(view.itemView(for: element.id))
+        let textView = try #require(item.textView)
+        #expect(!textView.isEditable)
+        #expect(item.isSelected)
+        view.tap(at: CGPoint(x: 60, y: 60))
+        #expect(textView.isEditable)
+
+        textView.text = "Erste Zeile\nZweite Zeile\nDritte Zeile\nVierte Zeile"
+        view.textViewDidChange(textView)
+        #expect(view.elements[0].text == textView.text)
+        #expect(view.elements[0].frame.height > 40)
+        if textView.isFirstResponder {
+            textView.resignFirstResponder()
+        } else {
+            view.textViewDidEndEditing(textView)
+        }
+        #expect(!textView.isEditable)
+        #expect(recorder.changes == 2)
+
+        view.updateSelected { $0.fontSize = 30 }
+        #expect(view.elements[0].fontSize == 30)
+        #expect(textView.font?.pointSize == 30)
+        view.updateSelected { $0.colorHex = "#E24B4A" }
+        #expect(recorder.changes == 4)
+
+        textView.text = "  "
+        view.textViewDidChange(textView)
+        view.textViewDidEndEditing(textView)
+        #expect(view.elements.count == 1)
+        #expect(!view.isEditing(element.id))
+        view.select(nil)
+        #expect(view.elements.isEmpty)
+        #expect(view.selectedID == nil)
+        view.updateSelected { $0.fontSize = 10 }
+        view.delete(UUID())
+        view.beginEditing(UUID())
+        view.textViewDidChange(UITextView())
+        view.textViewDidEndEditing(UITextView())
+        #expect(recorder.changes == 5)
+        #expect(PageElementsView(coder: NSCoder()) == nil)
+        window.isHidden = true
+    }
+
+    @Test("Verschieben und Größe ändern: begrenzt auf die Seite, Bilder behalten ihr Seitenverhältnis")
+    func dragging() throws {
+        let (view, recorder, window) = makeView()
+        let image = PageElement.image(frame: PageFrame(x: 100, y: 100, width: 200, height: 100), attachment: "a.jpg")
+        let text = PageElement.text(frame: PageFrame(x: 100, y: 300, width: 200, height: 40), text: "Text")
+        view.show([image, text], images: ["a.jpg": Support.picture().image])
+        #expect(view.itemView(for: image.id)?.imageView?.image != nil)
+        view.drag(image.id, translation: CGPoint(x: 10, y: 10), state: .began, resizing: false)
+        #expect(view.elements[0].frame == image.frame)
+
+        view.select(image.id)
+        view.drag(image.id, translation: .zero, state: .began, resizing: false)
+        view.drag(image.id, translation: CGPoint(x: 30, y: -20), state: .changed, resizing: false)
+        #expect(view.elements[0].frame == PageFrame(x: 130, y: 80, width: 200, height: 100))
+        view.drag(image.id, translation: CGPoint(x: 900, y: 900), state: .ended, resizing: false)
+        #expect(view.elements[0].frame == PageFrame(x: 395, y: 742, width: 200, height: 100))
+        #expect(recorder.changes == 1)
+
+        view.drag(image.id, translation: .zero, state: .began, resizing: true)
+        view.drag(image.id, translation: CGPoint(x: -100, y: 500), state: .ended, resizing: true)
+        #expect(view.elements[0].frame.width == 100)
+        #expect(view.elements[0].frame.height == 50)
+
+        view.select(text.id)
+        view.drag(text.id, translation: .zero, state: .began, resizing: true)
+        view.drag(text.id, translation: CGPoint(x: 50, y: 60), state: .ended, resizing: true)
+        #expect(view.elements[1].frame == PageFrame(x: 100, y: 300, width: 250, height: 100))
+        view.drag(text.id, translation: .zero, state: .began, resizing: true)
+        view.drag(text.id, translation: CGPoint(x: -900, y: -900), state: .cancelled, resizing: true)
+        #expect(view.elements[1].frame.width == Double(PageElementsView.minimumSide))
+        view.setFrame(.zero, of: UUID())
+        view.setContentScale(3)
+        #expect(view.itemView(for: text.id)?.contentScaleFactor == 3)
+        window.isHidden = true
+    }
+
+    @Test("Griffe, Löschknopf und Anzeigen geänderter Elemente")
+    func chromeAndShow() throws {
+        let (view, recorder, window) = makeView()
+        let text = PageElement.text(frame: PageFrame(x: 100, y: 100, width: 200, height: 40), text: "A")
+        let image = PageElement.image(frame: PageFrame(x: 100, y: 200, width: 100, height: 100), attachment: "fehlt.jpg")
+        view.show([text, image], images: [:])
+        let item = try #require(view.itemView(for: text.id))
+        item.layoutIfNeeded()
+        #expect(item.point(inside: CGPoint(x: 10, y: 10), with: nil))
+        #expect(!item.point(inside: CGPoint(x: 200, y: -10), with: nil))
+        view.select(text.id)
+        item.layoutIfNeeded()
+        #expect(!item.moveGrip.isHidden)
+        #expect(item.point(inside: CGPoint(x: 200, y: -8), with: nil))
+        #expect(!item.point(inside: CGPoint(x: 500, y: 500), with: nil))
+        let imageItem = try #require(view.itemView(for: image.id))
+        view.select(image.id)
+        #expect(imageItem.moveGrip.isHidden)
+        #expect(!imageItem.resizeHandle.isHidden)
+        #expect(!item.isSelected)
+
+        var moved = text
+        moved.frame = PageFrame(x: 10, y: 10, width: 200, height: 40)
+        moved.text = "B"
+        view.show([moved], images: [:])
+        #expect(view.elements == [moved])
+        #expect(view.itemView(for: image.id) == nil)
+        #expect(view.selectedID == nil)
+        #expect(item.frame.origin == CGPoint(x: 10, y: 10))
+        #expect(item.textView?.text == "B")
+        view.show([moved], images: [:])
+
+        view.select(text.id)
+        item.deleteButton.sendActions(for: .touchUpInside)
+        #expect(view.elements.isEmpty)
+        #expect(recorder.changes == 1)
+        view.isEditingEnabled = false
+        view.isEditingEnabled = false
+        #expect(!view.isUserInteractionEnabled)
+        #expect(ElementItemView(coder: NSCoder()) == nil)
+        window.isHidden = true
+    }
+}
+
+@Suite("Seitenzeichner und PDF")
+struct PageRendererTests {
+    /// Farbe eines Pixels als Anteile von 0 bis 1.
+    private func pixel(_ image: UIImage, x: Int, y: Int) -> (red: CGFloat, green: CGFloat, blue: CGFloat) {
+        var bytes = [UInt8](repeating: 0, count: 4)
+        guard let cgImage = image.cgImage, let context = CGContext(
+            data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return (0, 0, 0)
+        }
+        context.draw(cgImage, in: CGRect(x: -CGFloat(x), y: CGFloat(y) - CGFloat(cgImage.height) + 1, width: CGFloat(cgImage.width), height: CGFloat(cgImage.height)))
+        return (CGFloat(bytes[0]) / 255, CGFloat(bytes[1]) / 255, CGFloat(bytes[2]) / 255)
+    }
+
+    @Test("Seite mit Bild, Text und Handschrift wird gezeichnet")
+    func rendersPage() {
+        var page = PageMetadata(paper: PaperSettings(style: .blank, format: .a4Portrait), createdAt: Date(), modifiedAt: Date())
+        page.elements = [
+            .image(frame: PageFrame(x: 0, y: 0, width: 100, height: 100), attachment: "rot.png"),
+            .image(frame: PageFrame(x: 0, y: 0, width: 10, height: 10), attachment: "fehlt.png"),
+            .text(frame: PageFrame(x: 100, y: 300, width: 300, height: 60), text: "Zelle"),
+        ]
+        let drawing = PKDrawing(strokes: [Support.stroke((0...20).map { CGPoint(x: 300 + CGFloat($0) * 10, y: 600) })])
+        let input = PageRenderInput(page: page, drawing: drawing, images: ["rot.png": Support.picture().image])
+        let image = PageRenderer.image(input, width: 595)
+        #expect(image.size == CGSize(width: 595, height: 842))
+        let red = pixel(image, x: 50, y: 50)
+        #expect(red.red > 0.8 && red.green < 0.5)
+        let paper = pixel(image, x: 550, y: 800)
+        #expect(paper.red > 0.95 && paper.green > 0.95 && paper.blue > 0.95)
+        let ink = pixel(image, x: 400, y: 600)
+        #expect(ink.red < 0.6)
+        #expect(PageRenderer.previewData(input) != nil)
+        #expect(PageRenderer.image(input, width: PageRenderer.previewWidth).size.width == PageRenderer.previewWidth)
+        let empty = PageRenderInput(page: page, drawing: nil, background: Support.picture().image)
+        #expect(pixel(PageRenderer.image(empty, width: 595), x: 550, y: 800).green < 0.5)
+    }
+
+    @Test("PDF-Hilfen: Seitengrößen, Bild und Text einer Seite")
+    func pdfSupport() {
+        let data = Support.pdf(sizes: [CGSize(width: 300, height: 400), CGSize(width: 500, height: 200)])
+        #expect(PDFSupport.pageSizes(of: data) == [PageSize(width: 300, height: 400), PageSize(width: 500, height: 200)])
+        #expect(PDFSupport.pageSizes(of: Data("x".utf8)).isEmpty)
+        #expect(PDFSupport.image(of: data, pageIndex: 1)?.size == CGSize(width: 500, height: 200))
+        #expect(PDFSupport.image(of: data, pageIndex: 5) == nil)
+        #expect(PDFSupport.image(of: Data(), pageIndex: 0) == nil)
+        #expect(PDFSupport.text(of: data, pageIndex: 1).contains("Seite 2"))
+        #expect(PDFSupport.text(of: data, pageIndex: 9).isEmpty)
+    }
+
+    @Test("Export: Dateiname, Seiten in eigener Größe, PDF-Seite als Hintergrund")
+    func exporter() throws {
+        #expect(PDFExporter.fileName(for: "Mathe 7b") == "Mathe 7b.pdf")
+        #expect(PDFExporter.fileName(for: "a/b:c") == "a b c.pdf")
+        #expect(PDFExporter.fileName(for: " ") == "Schreibwerk.pdf")
+        #expect(PDFExporter.fileName(for: String(repeating: "x", count: 200)).count == 84)
+        let source = try #require(PDFDocument(data: Support.pdf(sizes: [CGSize(width: 300, height: 400)])))
+        let plain = PageMetadata(paper: .standard, createdAt: Date(), modifiedAt: Date())
+        var withPDF = PageRenderInput(
+            page: PageMetadata(paper: .standard, size: PageSize(width: 300, height: 400), createdAt: Date(), modifiedAt: Date()),
+            drawing: nil
+        )
+        withPDF.pdfPage = source.page(at: 0)
+        let url = try PDFExporter.write([PageRenderInput(page: plain, drawing: EditorFixture.sketch), withPDF], title: "Test")
+        let document = try #require(PDFDocument(url: url))
+        #expect(document.pageCount == 2)
+        #expect(document.page(at: 1)?.string?.contains("Seite 1") == true)
+        #expect(!PDFExporter.data(for: []).isEmpty)
+    }
+}
+
+@Suite("Vermittlung zwischen Fläche und Modell")
+struct CanvasCoordinatorTests {
+    @Test("Pencil-Gesten, Änderungen und Auswahl werden weitergegeben")
+    func coordinator() async throws {
+        let fixture = try EditorFixture()
+        await fixture.model.open()
+        let toolbox = ToolboxStore(defaults: fixture.defaults)
+        let proxy = CanvasProxy()
+        let coordinator = PageCanvas.Coordinator(model: fixture.model, toolbox: toolbox, proxy: proxy)
+        let view = PageCanvasView(frame: CGRect(x: 0, y: 0, width: 800, height: 1000))
+        view.delegate = coordinator
+        let window = Support.host(view)
+        proxy.view = view
+        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .lined, background: nil, drawing: PKDrawing())
+
+        coordinator.pageCanvas(view, didReceive: .doubleTap)
+        #expect(toolbox.state.activeTool == .eraser)
+        coordinator.pageCanvas(view, didReceive: .squeeze)
+        #expect(proxy.isRingShown)
+        toolbox.update { $0.doubleTapAction = .undo; $0.squeezeAction = .none }
+        coordinator.pageCanvas(view, didReceive: .doubleTap)
+        coordinator.pageCanvas(view, didReceive: .squeeze)
+        #expect(toolbox.state.activeTool == .eraser)
+
+        view.setDrawing(EditorFixture.sketch, undoingTo: PKDrawing())
+        #expect(fixture.model.drawing.strokes.count == 1)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(proxy.canUndo)
+        proxy.undo()
+        #expect(fixture.model.drawing.strokes.isEmpty)
+        #expect(proxy.canRedo)
+        proxy.redo()
+        #expect(fixture.model.drawing.strokes.count == 1)
+
+        proxy.insertText()
+        #expect(proxy.selectedElement?.kind == .text)
+        proxy.updateSelectedElement { $0.text = "Notiz am Rand" }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(fixture.model.page?.elements.first?.text == "Notiz am Rand")
+        proxy.insertImage(Support.picture().image, attachment: "b.jpg")
+        #expect(view.elementsView.elements.count == 2)
+        proxy.deleteSelectedElement()
+        #expect(view.elementsView.elements.count == 1)
+        #expect(proxy.selectedElement == nil)
+        proxy.deleteSelectedElement()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(fixture.model.page?.elements.count == 1)
+
+        let detached = CanvasProxy()
+        detached.refresh()
+        detached.undo()
+        detached.redo()
+        detached.insertText()
+        #expect(!detached.canUndo && !detached.canRedo)
+        window.isHidden = true
+    }
+}
+
+@Suite("Texterkennung")
+struct TextRecognitionTests {
+    @Test("Gedruckter Text in einem Bild wird erkannt")
+    func recognizesPrintedText() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 1400, height: 320), format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1400, height: 320))
+            ("Zellkern 2026" as NSString).draw(at: CGPoint(x: 60, y: 90), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 120, weight: .medium), .foregroundColor: UIColor.black,
+            ])
+        }
+        let text = await TextRecognizer.recognize(try #require(image.cgImage))
+        #expect(text.localizedCaseInsensitiveContains("Zellkern"))
+        #expect(text.contains("2026"))
+    }
+
+    @Test("Text einer Seite: PDF-Text und Handschrift; leere Seiten ergeben leeren Text")
+    func pageText() async throws {
+        let plain = PageMetadata(paper: .standard, createdAt: Date(), modifiedAt: Date())
+        #expect(await SearchIndexer.text(of: plain, drawing: nil, pdf: nil) == "")
+        #expect(await SearchIndexer.text(of: plain, drawing: PKDrawing().dataRepresentation(), pdf: nil) == "")
+        #expect(await SearchIndexer.text(of: plain, drawing: Data("kaputt".utf8), pdf: nil) == "")
+        var withPDF = plain
+        withPDF.background = PageBackground(attachment: "a.pdf", pageIndex: 1)
+        let pdf = Support.pdf(sizes: [CGSize(width: 300, height: 400), CGSize(width: 300, height: 400)])
+        let text = await SearchIndexer.text(of: withPDF, drawing: EditorFixture.sketch.dataRepresentation(), pdf: pdf)
+        #expect(text.contains("Seite 2"))
+        #expect(await SearchIndexer.text(of: plain, drawing: nil, pdf: pdf) == "")
+    }
+
+    @Test("Seiten mit PDF-Text werden für die Suche erschlossen")
+    func indexesImportedPDF() async throws {
+        let fixture = try EditorFixture()
+        await fixture.model.open()
+        await fixture.model.importPDF(Support.pdf(sizes: [CGSize(width: 300, height: 400)]))
+        let note = try fixture.store.loadNote(fixture.note.id)
+        #expect(fixture.store.pagesNeedingRecognition(of: note).count == 2)
+        #expect(await SearchIndexer.indexMissingPages(of: note, service: fixture.model.service) == 2)
+        let texts = fixture.store.searchTexts(of: note)
+        #expect(texts.count == 2)
+        #expect(texts.last?.text.contains("Seite 1") == true)
+        #expect(NoteSearch.hit(for: NoteSearch.terms("seite"), in: note, pages: texts)?.pageNumber == 2)
+    }
+}

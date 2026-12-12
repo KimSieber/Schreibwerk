@@ -76,6 +76,19 @@ final class SchreibwerkUITests: XCTestCase {
         }
     }
 
+    /// Verlässt die geöffnete Notiz über den Zurück-Knopf der Leiste.
+    private func leaveEditor() {
+        let bar = app.navigationBars.firstMatch
+        for label in ["Alle Notizen", "Notizbücher", "Zurück", "Back"] {
+            let button = bar.buttons[label]
+            if button.exists {
+                button.tap()
+                return
+            }
+        }
+        bar.buttons.firstMatch.tap()
+    }
+
     /// Öffnet das Kontextmenü einer Notizkarte und wählt einen Eintrag.
     ///
     /// - Parameters:
@@ -127,8 +140,9 @@ final class SchreibwerkUITests: XCTestCase {
         shot("04-Ordner")
 
         notebook.tap()
-        XCTAssertTrue(element("editor").waitForExistence(timeout: 8))
+        XCTAssertTrue(element("editor.canvas").waitForExistence(timeout: 8))
         shot("05-Notiz")
+        leaveEditor()
         showSidebar()
         tap(element("section.all"))
         XCTAssertTrue(loose.waitForExistence(timeout: 8))
@@ -214,5 +228,178 @@ final class SchreibwerkUITests: XCTestCase {
         tap(app.navigationBars["Über Schreibwerk"].buttons.firstMatch)
         tap(app.buttons["settings.done"])
         XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 8))
+    }
+
+    /// Legt ein Notizbuch mit Titel an und öffnet es.
+    ///
+    /// - Parameter title: Titel des Notizbuchs.
+    /// - Returns: Zeichenfläche des geöffneten Notizbuchs.
+    private func openNewNotebook(_ title: String) -> XCUIElement {
+        XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 20))
+        tap(app.buttons["note.add"])
+        tap(app.buttons["note.add.notebook"])
+        let field = app.textFields["note.form.title"]
+        tap(field)
+        field.typeText(title)
+        tap(app.buttons["form.save"])
+        tap(app.buttons["note." + title])
+        let canvas = element("editor.canvas")
+        XCTAssertTrue(canvas.waitForExistence(timeout: 10))
+        return canvas
+    }
+
+    /// Zieht mit dem Finger einen Strich über die Zeichenfläche.
+    ///
+    /// - Parameters:
+    ///   - canvas: Zeichenfläche.
+    ///   - points: Anfang und Ende als Anteile der Fläche (0 bis 1).
+    ///   - hold: Sekunden, die der Finger am Ende ruht (für die Formenerkennung).
+    private func draw(on canvas: XCUIElement, _ points: (CGVector, CGVector), hold: TimeInterval = 0) {
+        let start = canvas.coordinate(withNormalizedOffset: points.0)
+        let end = canvas.coordinate(withNormalizedOffset: points.1)
+        if hold > 0 {
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .default, thenHoldForDuration: hold)
+        } else {
+            start.press(forDuration: 0.1, thenDragTo: end)
+        }
+    }
+
+    /// Wartet, bis das neu eingefügte Textfeld die Tastatur hat, und tippt dann.
+    ///
+    /// - Parameter text: Text, der getippt wird.
+    private func typeIntoNewTextBox(_ text: String) {
+        let focused = NSPredicate(format: "identifier == 'element.text' AND hasKeyboardFocus == true")
+        let field = app.textViews.matching(focused).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Textfeld mit Tastatur fehlt")
+        field.typeText(text)
+    }
+
+    /// Editor: schreiben, Stifte, Radierer, Formenerkennung, Stiftpalette, Rückgängig.
+    func testEditorDrawing() {
+        let canvas = openNewNotebook("Mathe")
+        draw(on: canvas, (CGVector(dx: 0.25, dy: 0.30), CGVector(dx: 0.55, dy: 0.34)))
+        draw(on: canvas, (CGVector(dx: 0.25, dy: 0.40), CGVector(dx: 0.45, dy: 0.50)))
+        tap(app.buttons["pen.3"])
+        draw(on: canvas, (CGVector(dx: 0.25, dy: 0.32), CGVector(dx: 0.50, dy: 0.32)))
+        tap(app.buttons["pen.1"])
+        draw(on: canvas, (CGVector(dx: 0.30, dy: 0.60), CGVector(dx: 0.70, dy: 0.66)), hold: 1.0)
+        shot("10-Editor")
+
+        tap(app.buttons["editor.undo"])
+        tap(app.buttons["editor.undo"])
+        tap(app.buttons["editor.redo"])
+
+        tap(app.buttons["pen.1"])
+        tap(app.buttons["color.9"])
+        shot("11-Stift-Einstellungen")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.9)).tap()
+        draw(on: canvas, (CGVector(dx: 0.60, dy: 0.40), CGVector(dx: 0.75, dy: 0.50)))
+
+        tap(app.buttons["pen.add"])
+        tap(app.buttons["Aquarell"])
+        XCTAssertTrue(app.buttons["pen.4"].waitForExistence(timeout: 5))
+        draw(on: canvas, (CGVector(dx: 0.30, dy: 0.75), CGVector(dx: 0.60, dy: 0.72)))
+
+        tap(app.buttons["tool.eraser"])
+        draw(on: canvas, (CGVector(dx: 0.35, dy: 0.25), CGVector(dx: 0.35, dy: 0.55)))
+        tap(app.buttons["tool.eraser"])
+        tap(app.buttons["Punktgenau"])
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.9)).tap()
+        draw(on: canvas, (CGVector(dx: 0.55, dy: 0.60), CGVector(dx: 0.55, dy: 0.70)))
+
+        tap(app.buttons["tool.lasso"])
+        draw(on: canvas, (CGVector(dx: 0.58, dy: 0.38), CGVector(dx: 0.78, dy: 0.52)))
+        tap(app.buttons["tool.ruler"])
+        tap(app.buttons["tool.ruler"])
+        tap(app.buttons["tool.shapes"])
+        tap(app.buttons["tool.shapes"])
+        tap(app.buttons["tool.finger"])
+        tap(app.buttons["tool.finger"])
+
+        tap(app.buttons["tool.ring"])
+        tap(app.buttons["ring.pen.0"])
+        tap(app.buttons["ring.color.3"])
+        shot("12-Stiftring")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        XCTAssertFalse(app.buttons["ring.pen.0"].waitForExistence(timeout: 1))
+        draw(on: canvas, (CGVector(dx: 0.25, dy: 0.82), CGVector(dx: 0.70, dy: 0.80)))
+        shot("13-Editor-Ende")
+
+        leaveEditor()
+        XCTAssertTrue(app.buttons["note.Mathe"].waitForExistence(timeout: 8))
+    }
+
+    /// Editor: Seiten, Papier, Textfeld, Seitenübersicht.
+    func testEditorPagesAndText() {
+        let canvas = openNewNotebook("Physik")
+        draw(on: canvas, (CGVector(dx: 0.25, dy: 0.30), CGVector(dx: 0.55, dy: 0.40)))
+        let indicator = element("page.indicator")
+        tap(app.buttons["page.add"])
+        XCTAssertTrue(indicator.waitForExistence(timeout: 5))
+        XCTAssertEqual(indicator.value as? String, "2 / 2")
+        tap(app.buttons["page.previous"])
+        XCTAssertEqual(indicator.value as? String, "1 / 2")
+        tap(app.buttons["page.next"])
+
+        tap(app.buttons["editor.more"])
+        tap(app.buttons["Lineatur"])
+        tap(app.buttons["Kariert"])
+        tap(app.buttons["editor.more"])
+        tap(app.buttons["Format"])
+        tap(app.buttons["A4 quer"])
+
+        tap(app.buttons["editor.insert"])
+        tap(app.buttons["insert.text"])
+        typeIntoNewTextBox("Satz des Pythagoras")
+        tap(app.buttons["element.larger"])
+        tap(app.buttons["element.larger"])
+        tap(app.buttons["element.smaller"])
+        tap(app.buttons["element.color.3"])
+        shot("14-Textfeld")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+        XCTAssertFalse(app.buttons["element.larger"].waitForExistence(timeout: 1))
+
+        let text = element("element.text")
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        let grip = element("element.move")
+        XCTAssertTrue(grip.waitForExistence(timeout: 5))
+        grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.7)))
+        let handle = element("element.resize")
+        handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.85)))
+        shot("15-Textfeld-verschoben")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+
+        tap(app.buttons["editor.insert"])
+        tap(app.buttons["insert.text"])
+        typeIntoNewTextBox("weg")
+        tap(app.buttons["element.remove"])
+
+        tap(indicator)
+        let firstPage = app.buttons["overview.page.1"]
+        XCTAssertTrue(firstPage.waitForExistence(timeout: 5))
+        shot("16-Seiten")
+        firstPage.press(forDuration: 1.0)
+        tap(app.buttons["Seite duplizieren"])
+        XCTAssertTrue(app.buttons["overview.page.3"].waitForExistence(timeout: 5))
+        app.buttons["overview.page.3"].press(forDuration: 1.0)
+        tap(app.buttons["Nach vorn"])
+        app.buttons["overview.page.3"].press(forDuration: 1.0)
+        tap(app.buttons["Seite löschen"])
+        tap(app.buttons["overview.delete.confirm"])
+        XCTAssertFalse(app.buttons["overview.page.3"].waitForExistence(timeout: 2))
+        tap(app.buttons["overview.add"])
+        XCTAssertTrue(app.buttons["overview.page.3"].waitForExistence(timeout: 5))
+        tap(app.buttons["overview.page.1"])
+        XCTAssertEqual(indicator.value as? String, "1 / 3")
+        shot("17-Seite-1")
+
+        tap(app.buttons["editor.more"])
+        tap(app.buttons["editor.export"])
+        let close = app.buttons["Schließen"].firstMatch
+        if close.waitForExistence(timeout: 10) {
+            shot("18-Export")
+            close.tap()
+        }
     }
 }

@@ -39,14 +39,12 @@ struct ViewRenderTests {
         let library = try #require(app.library)
         let folder = await library.createFolder(name: "Studium", colorHex: "#7F77DD")
         let notebook = await library.createNote(kind: .notebook, title: "Biologie", coverColorHex: "#EF9F27", paper: .standard, folderID: folder?.id)
-        let loose = await library.createNote(kind: .looseNote, title: "Einkauf", coverColorHex: "#378ADD", paper: PaperSettings(style: .dotted, format: .square), folderID: nil)
+        _ = await library.createNote(kind: .looseNote, title: "Einkauf", coverColorHex: "#378ADD", paper: PaperSettings(style: .dotted, format: .square), folderID: nil)
         let trashed = await library.createNote(kind: .notebook, title: "Alt", coverColorHex: "#000000", paper: .standard, folderID: nil)
         if let trashed {
             await library.setTrashed(trashed.id, trashed: true)
         }
-        if let loose {
-            library.setSearchHits([loose.id: "… Milch …"])
-        }
+
         Support.render(RootView(app: app))
         Support.render(LibraryView(model: library, app: app), size: CGSize(width: 1180, height: 820))
         Support.render(LibraryView(model: library, app: app).environment(\.colorScheme, .dark), size: CGSize(width: 390, height: 844))
@@ -94,5 +92,50 @@ struct ViewRenderTests {
         try LibraryStore(root: root).savePreview(try #require(image.jpegData(compressionQuality: 0.8)), noteID: note.id, pageID: pageID)
         #expect(await PagePreview.load(noteID: note.id, pageID: pageID, service: model.service) != nil)
         Support.render(NoteCard(note: note, hit: nil, service: model.service), size: CGSize(width: 200, height: 300))
+        Support.render(NoteCard(note: note, hit: "S. 2: … Milch …", service: model.service), size: CGSize(width: 200, height: 300))
+    }
+
+    @Test("Editor und seine Leisten lassen sich aufbauen")
+    func editorViews() async throws {
+        let (library, _) = Support.library()
+        await library.reload()
+        let created = await library.createNote(kind: .notebook, title: "Biologie", coverColorHex: "#1D9E75", paper: .standard, folderID: nil)
+        let note = try #require(created)
+        await Support.renderAndWait(NavigationStack { NoteEditorView(noteID: note.id, library: library) }, size: CGSize(width: 1180, height: 820))
+        await Support.renderAndWait(NavigationStack { NoteEditorView(noteID: note.id, library: library) }, size: CGSize(width: 390, height: 844), milliseconds: 300)
+
+        let defaults = Support.defaults()
+        let toolbox = ToolboxStore(defaults: defaults)
+        let proxy = CanvasProxy()
+        Support.render(PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: .constant(true)), size: CGSize(width: 900, height: 200))
+        toolbox.update { $0.select(.eraser) }
+        toolbox.update { $0.eraserMode = .pixel }
+        Support.render(PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: .constant(false)), size: CGSize(width: 320, height: 200))
+        Support.render(PenEditor(toolbox: toolbox), size: CGSize(width: 340, height: 500))
+        Support.render(EraserEditor(toolbox: toolbox), size: CGSize(width: 340, height: 300))
+        toolbox.update { $0.eraserMode = .stroke }
+        Support.render(EraserEditor(toolbox: toolbox), size: CGSize(width: 340, height: 300))
+        Support.render(PenRing(toolbox: toolbox, proxy: proxy), size: CGSize(width: 820, height: 900))
+        Support.render(ColorDots(colors: toolbox.state.colors, selected: "#111111") { _ in }, size: CGSize(width: 300, height: 200))
+        #expect(PenRing.offset(index: 0, count: 4, radius: 100).height == -100)
+        #expect(abs(PenRing.offset(index: 1, count: 4, radius: 100).width - 100) < 0.001)
+        #expect(PenRing.offset(index: 0, count: 0, radius: 10).height == -10)
+
+        proxy.selectedElement = .text(frame: PageFrame(x: 0, y: 0, width: 100, height: 40), text: "A")
+        Support.render(ElementBar(proxy: proxy, colors: toolbox.state.colors), size: CGSize(width: 600, height: 120))
+        proxy.selectedElement = .image(frame: PageFrame(x: 0, y: 0, width: 100, height: 40), attachment: "a.jpg")
+        Support.render(ElementBar(proxy: proxy, colors: toolbox.state.colors), size: CGSize(width: 600, height: 120))
+        #expect(ElementBar.steppedFontSize(16, direction: 1) == 18)
+        #expect(ElementBar.steppedFontSize(8, direction: -1) == 8)
+        #expect(ElementBar.steppedFontSize(72, direction: 1) == 72)
+
+        let model = NoteEditorModel(noteID: note.id, service: library.service, defaults: defaults)
+        await model.open()
+        await model.addPage()
+        Support.render(PageBar(model: model, isOverviewShown: .constant(false)), size: CGSize(width: 400, height: 120))
+        await Support.renderAndWait(PageOverviewSheet(model: model), milliseconds: 300)
+        Support.render(SettingsView(app: AppModel(arguments: ["-UITestStorage", "keep"], defaults: defaults)))
+        #expect(ExportedFile(url: URL(fileURLWithPath: "/tmp/a.pdf")).id == "/tmp/a.pdf")
+        #expect(model.pageCount == 2)
     }
 }
