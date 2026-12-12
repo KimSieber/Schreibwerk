@@ -1,0 +1,110 @@
+//
+//  AppModel.swift
+//  Schreibwerk
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 12.12.2026
+//
+//  Zweck: Zustand der App als Ganzes – findet beim Start den Ordner der
+//  Ablage, öffnet die Bibliothek und wechselt den Ordner, wenn der Nutzer
+//  einen anderen wählt.
+//
+//  Ordnerwechsel: Die Notizen der bisherigen Ablage werden in den neuen
+//  Ordner kopiert; was dort schon liegt, bleibt unberührt. So kommen die
+//  Notizen eines Geräts in den gemeinsamen Ordner, ohne dass dort etwas
+//  überschrieben wird, und die bisherige Ablage bleibt als Sicherung
+//  bestehen.
+//
+//  Abhängigkeiten: Foundation, Observation, SchreibwerkKern,
+//  StorageLocation, LibraryService, LibraryModel, ErrorText.
+//
+
+import Foundation
+import Observation
+import SchreibwerkKern
+
+/// Zustand der App.
+@Observable
+final class AppModel {
+    /// Abschnitt des Starts.
+    enum Phase: Equatable {
+        /// Ablage wird gesucht und geladen.
+        case loading
+        /// Bibliothek steht bereit.
+        case ready
+        /// Der gewählte Ordner ist nicht erreichbar.
+        case storageUnavailable
+    }
+
+    /// Abschnitt des Starts.
+    private(set) var phase: Phase = .loading
+    /// Ordner der Ablage, sobald er feststeht.
+    private(set) var location: StorageLocation?
+    /// Bibliothek, sobald sie geöffnet ist.
+    private(set) var library: LibraryModel?
+    /// Meldung nach einem Ordnerwechsel oder einem Fehler dabei.
+    var notice: String?
+
+    /// Startargumente der App.
+    private let arguments: [String]
+    /// Einstellungen mit dem Lesezeichen des gewählten Ordners.
+    private let defaults: UserDefaults
+
+    /// Legt den App-Zustand an.
+    ///
+    /// - Parameters:
+    ///   - arguments: Startargumente.
+    ///   - defaults: Einstellungen.
+    init(arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard) {
+        self.arguments = arguments
+        self.defaults = defaults
+    }
+
+    /// Sucht den Ablageordner und öffnet die Bibliothek.
+    func start() async {
+        switch StorageLocationResolver.resolve(arguments: arguments, defaults: defaults) {
+        case .ready(let location):
+            await open(location)
+        case .unavailable:
+            library = nil
+            location = nil
+            phase = .storageUnavailable
+        }
+    }
+
+    /// Öffnet die Bibliothek in einem Ordner.
+    ///
+    /// - Parameter location: Ordner der Ablage.
+    private func open(_ location: StorageLocation) async {
+        let model = LibraryModel(service: LibraryService(store: LibraryStore(root: location.root)))
+        await model.reload()
+        self.location = location
+        library = model
+        phase = .ready
+    }
+
+    /// Wechselt in einen vom Nutzer gewählten Ordner und nimmt die bisherigen Notizen mit.
+    ///
+    /// - Parameter url: gewählter Ordner.
+    func useFolder(_ url: URL) async {
+        do {
+            try StorageLocationResolver.saveBookmark(for: url, defaults: defaults)
+            let target = LibraryStore(root: url)
+            var copied = 0
+            if let current = library?.service, location?.root.standardizedFileURL != url.standardizedFileURL {
+                copied = try await current.perform { try $0.copyLibrary(to: target, now: Date()) }
+            }
+            await open(StorageLocation(root: url, kind: .custom))
+            notice = copied > 0
+                ? String(localized: "Der Ordner ist eingerichtet. Deine bisherigen Notizen wurden dorthin kopiert.")
+                : String(localized: "Der Ordner ist eingerichtet.")
+        } catch {
+            notice = ErrorText.message(for: error)
+        }
+    }
+
+    /// Wechselt zurück in den Dokumentenordner der App.
+    func useAppDocuments() async {
+        StorageLocationResolver.clearBookmark(defaults: defaults)
+        await open(StorageLocation(root: StorageLocationResolver.documentsDirectory(), kind: .appDocuments))
+    }
+}

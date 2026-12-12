@@ -1,0 +1,188 @@
+//
+//  NoteFormSheet.swift
+//  Schreibwerk
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 12.12.2026
+//
+//  Zweck: Blatt zum Anlegen und Bearbeiten einer Notiz – Titel,
+//  Einbandfarbe (nur Notizbuch), Papier (Lineatur und Format) und Ordner.
+//  Beim Bearbeiten gilt das Papier für neue Seiten; bestehende Seiten
+//  behalten ihres.
+//
+//  Abhängigkeiten: SwiftUI, SchreibwerkKern, WerkDesign, LibraryModel,
+//  SwatchGrid, DisplayNames.
+//
+
+import SchreibwerkKern
+import SwiftUI
+import WerkDesign
+
+/// Blatt zum Anlegen oder Bearbeiten einer Notiz.
+struct NoteFormSheet: View {
+    /// Anlegen oder Bearbeiten.
+    enum Mode {
+        /// Neue Notiz der angegebenen Art.
+        case create(NoteKind)
+        /// Bestehende Notiz bearbeiten.
+        case edit(NoteMetadata)
+    }
+
+    /// Zustand der Bibliothek.
+    let model: LibraryModel
+    /// Anlegen oder Bearbeiten.
+    let mode: Mode
+
+    /// Schließt das Blatt.
+    @Environment(\.dismiss) private var dismiss
+    /// Titel.
+    @State private var title: String
+    /// Einbandfarbe.
+    @State private var swatch: WerkSwatch
+    /// Lineatur.
+    @State private var style: PaperStyle
+    /// Format.
+    @State private var format: PaperFormat
+    /// Ordner oder `nil`.
+    @State private var folderID: UUID?
+    /// `true`, solange gespeichert wird.
+    @State private var isSaving = false
+
+    /// Legt das Blatt an und füllt die Felder vor.
+    ///
+    /// Beim Anlegen: zufällige Einbandfarbe, Standardpapier und der Ordner
+    /// des gerade gewählten Bereichs. Beim Bearbeiten: die Werte der Notiz.
+    ///
+    /// - Parameters:
+    ///   - model: Zustand der Bibliothek.
+    ///   - mode: Anlegen oder Bearbeiten.
+    init(model: LibraryModel, mode: Mode) {
+        self.model = model
+        self.mode = mode
+        switch mode {
+        case .create:
+            var folder: UUID?
+            if case .folder(let id) = model.section {
+                folder = id
+            }
+            _title = State(initialValue: "")
+            _swatch = State(initialValue: WerkSwatch.allCases.randomElement() ?? .blue)
+            _style = State(initialValue: PaperSettings.standard.style)
+            _format = State(initialValue: PaperSettings.standard.format)
+            _folderID = State(initialValue: folder)
+        case .edit(let note):
+            _title = State(initialValue: note.title)
+            _swatch = State(initialValue: WerkSwatch.from(hex: note.coverColorHex) ?? .blue)
+            _style = State(initialValue: note.defaultPaper.style)
+            _format = State(initialValue: note.defaultPaper.format)
+            _folderID = State(initialValue: note.folderID)
+        }
+    }
+
+    /// Art der Notiz, die angelegt oder bearbeitet wird.
+    private var kind: NoteKind {
+        switch mode {
+        case .create(let kind): return kind
+        case .edit(let note): return note.kind
+        }
+    }
+
+    /// `true` beim Bearbeiten einer bestehenden Notiz.
+    private var isEditing: Bool {
+        if case .edit = mode {
+            return true
+        }
+        return false
+    }
+
+    /// Überschrift des Blatts.
+    private var heading: String {
+        switch (isEditing, kind) {
+        case (true, _): return String(localized: "Notiz bearbeiten")
+        case (false, .notebook): return String(localized: "Neues Notizbuch")
+        case (false, .looseNote): return String(localized: "Neue Notiz")
+        }
+    }
+
+    /// Formular mit Abbrechen und Sichern.
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Titel", text: $title, prompt: Text(verbatim: model.resolvedTitle("", kind: kind)))
+                        .accessibilityIdentifier("note.form.title")
+                }
+                .werkCardRowBackground()
+                if kind == .notebook {
+                    Section("Einband") {
+                        SwatchGrid(selection: $swatch)
+                    }
+                    .werkCardRowBackground()
+                }
+                Section {
+                    Picker("Lineatur", selection: $style) {
+                        ForEach(PaperStyle.allCases) { style in
+                            Label(style.displayName, systemImage: style.systemImage).tag(style)
+                        }
+                    }
+                    .accessibilityIdentifier("note.form.style")
+                    Picker("Format", selection: $format) {
+                        ForEach(PaperFormat.allCases) { format in
+                            Text(verbatim: format.displayName).tag(format)
+                        }
+                    }
+                    .accessibilityIdentifier("note.form.format")
+                } header: {
+                    Text("Papier")
+                } footer: {
+                    if isEditing {
+                        Text("Gilt für neue Seiten. Bestehende Seiten behalten ihr Papier.")
+                    }
+                }
+                .werkCardRowBackground()
+                Section {
+                    Picker("Ordner", selection: $folderID) {
+                        Text("Ohne Ordner").tag(UUID?.none)
+                        ForEach(model.snapshot.sortedFolders) { folder in
+                            Text(verbatim: folder.name).tag(UUID?.some(folder.id))
+                        }
+                    }
+                    .accessibilityIdentifier("note.form.folder")
+                }
+                .werkCardRowBackground()
+            }
+            .werkBackground()
+            .navigationTitle(Text(verbatim: heading))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") {
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("form.cancel")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isEditing ? "Sichern" : "Anlegen") {
+                        save()
+                    }
+                    .disabled(isSaving)
+                    .accessibilityIdentifier("form.save")
+                }
+            }
+        }
+    }
+
+    /// Legt die Notiz an bzw. übernimmt die Änderungen und schließt das Blatt.
+    private func save() {
+        isSaving = true
+        let paper = PaperSettings(style: style, format: format)
+        Task {
+            switch mode {
+            case .create(let kind):
+                await model.createNote(kind: kind, title: title, coverColorHex: swatch.rawValue, paper: paper, folderID: folderID)
+            case .edit(let note):
+                await model.updateNote(note.id, title: title, coverColorHex: swatch.rawValue, paper: paper, folderID: folderID)
+            }
+            dismiss()
+        }
+    }
+}

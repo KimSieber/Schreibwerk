@@ -1,0 +1,110 @@
+//
+//  LibraryView.swift
+//  Schreibwerk
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 12.12.2026
+//
+//  Zweck: Bibliothek als zweispaltige Ansicht – links die Bereiche
+//  (LibrarySidebar), rechts die Notizen des gewählten Bereichs
+//  (NoteGridView); eine geöffnete Notiz schiebt sich in der rechten
+//  Spalte darüber. Auf dem iPhone fallen die Spalten zu einem Stapel
+//  zusammen. Hier hängen auch die Blätter für Anlegen, Bearbeiten und
+//  Einstellungen sowie die Meldung fehlgeschlagener Aktionen.
+//
+//  Abhängigkeiten: SwiftUI, SchreibwerkKern, LibraryModel, AppModel,
+//  LibrarySidebar, NoteGridView, NoteEditorView, NoteFormSheet,
+//  FolderFormSheet, SettingsView.
+//
+
+import SchreibwerkKern
+import SwiftUI
+
+/// Blätter der Bibliothek.
+enum LibrarySheet: Identifiable {
+    /// Neue Notiz der angegebenen Art.
+    case newNote(NoteKind)
+    /// Notiz bearbeiten.
+    case editNote(NoteMetadata)
+    /// Neuer Ordner.
+    case newFolder
+    /// Ordner bearbeiten.
+    case editFolder(LibraryFolder)
+    /// Einstellungen.
+    case settings
+
+    /// Kennung des Blatts.
+    var id: String {
+        switch self {
+        case .newNote(let kind): return "new-" + kind.rawValue
+        case .editNote(let note): return "edit-" + note.id.uuidString
+        case .newFolder: return "new-folder"
+        case .editFolder(let folder): return "folder-" + folder.id.uuidString
+        case .settings: return "settings"
+        }
+    }
+}
+
+/// Bibliothek mit Seitenleiste, Notizraster und geöffneter Notiz.
+struct LibraryView: View {
+    /// Zustand der Bibliothek.
+    @Bindable var model: LibraryModel
+    /// Zustand der App (für die Einstellungen).
+    let app: AppModel
+
+    /// Offenes Blatt.
+    @State private var sheet: LibrarySheet?
+    /// Geöffnete Notiz als Pfad der rechten Spalte.
+    @State private var path: [UUID] = []
+    /// Spalte, die schmale Geräte zuerst zeigen.
+    @State private var compactColumn = NavigationSplitViewColumn.detail
+
+    /// Zweispaltige Ansicht mit Blättern und Fehlermeldung.
+    var body: some View {
+        NavigationSplitView(preferredCompactColumn: $compactColumn) {
+            LibrarySidebar(model: model, sheet: $sheet)
+        } detail: {
+            NavigationStack(path: $path) {
+                NoteGridView(model: model, sheet: $sheet) { noteID in
+                    path = [noteID]
+                }
+                .navigationDestination(for: UUID.self) { noteID in
+                    NoteEditorView(noteID: noteID, library: model)
+                }
+            }
+        }
+        .onChange(of: model.selectedSection) { _, _ in
+            path = []
+        }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .newNote(let kind):
+                NoteFormSheet(model: model, mode: .create(kind))
+            case .editNote(let note):
+                NoteFormSheet(model: model, mode: .edit(note))
+            case .newFolder:
+                FolderFormSheet(model: model, folder: nil)
+            case .editFolder(let folder):
+                FolderFormSheet(model: model, folder: folder)
+            case .settings:
+                SettingsView(app: app)
+            }
+        }
+        .alert("Hinweis", isPresented: errorBinding) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(verbatim: model.errorMessage ?? "")
+        }
+    }
+
+    /// Bindung, die die Fehlermeldung zeigt und beim Schließen zurücksetzt.
+    private var errorBinding: Binding<Bool> {
+        Binding(
+            get: { model.errorMessage != nil },
+            set: { isShown in
+                if !isShown {
+                    model.errorMessage = nil
+                }
+            }
+        )
+    }
+}

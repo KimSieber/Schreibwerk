@@ -1,0 +1,178 @@
+//
+//  AppModelTests.swift
+//  SchreibwerkTests
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 12.12.2026
+//
+//  Zweck: Prüft die Wahl des Ablageordners (Lesezeichen, Testordner,
+//  nicht erreichbarer Ordner), den Ordnerwechsel im App-Zustand, die
+//  Fehlertexte, das Zusammenführen von Zeichnungen und die Anzeigenamen.
+//
+//  Abhängigkeiten: Testing, Foundation, PencilKit, SchreibwerkKern,
+//  WerkDesign, Schreibwerk.
+//
+
+import Foundation
+import PencilKit
+import SchreibwerkKern
+import Testing
+import WerkDesign
+@testable import Schreibwerk
+
+@Suite("Ablageort")
+struct StorageLocationTests {
+    @Test("Ohne Wahl gilt der Dokumentenordner der App")
+    func appDocuments() {
+        let resolution = StorageLocationResolver.resolve(arguments: [], defaults: Support.defaults())
+        #expect(resolution == .ready(StorageLocation(root: StorageLocationResolver.documentsDirectory(), kind: .appDocuments)))
+    }
+
+    @Test("Testordner: leer oder beibehalten")
+    func uiTestDirectory() throws {
+        let defaults = Support.defaults()
+        let fresh = StorageLocationResolver.resolve(arguments: ["-UITestStorage", "fresh"], defaults: defaults)
+        guard case .ready(let location) = fresh else {
+            Issue.record("Testordner fehlt")
+            return
+        }
+        #expect(location.kind == .uiTest)
+        let marker = location.root.appendingPathComponent("bleibt.txt")
+        try Data("x".utf8).write(to: marker)
+        _ = StorageLocationResolver.resolve(arguments: ["-UITestStorage", "keep"], defaults: defaults)
+        #expect(FileManager.default.fileExists(atPath: marker.path))
+        _ = StorageLocationResolver.resolve(arguments: ["-UITestStorage"], defaults: defaults)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+
+    @Test("Gewählter Ordner wird über das Lesezeichen wiedergefunden; fehlt er, wird das gemeldet")
+    func bookmark() throws {
+        let defaults = Support.defaults()
+        let folder = Support.emptyDirectory()
+        try StorageLocationResolver.saveBookmark(for: folder, defaults: defaults)
+        guard case .ready(let location) = StorageLocationResolver.resolve(arguments: [], defaults: defaults) else {
+            Issue.record("Ordner nicht gefunden")
+            return
+        }
+        #expect(location.kind == .custom)
+        #expect(location.root.standardizedFileURL.path == folder.standardizedFileURL.path)
+        try FileManager.default.removeItem(at: folder)
+        #expect(StorageLocationResolver.resolve(arguments: [], defaults: defaults) == .unavailable)
+        defaults.set(Data("kein Lesezeichen".utf8), forKey: StorageLocationResolver.bookmarkKey)
+        #expect(StorageLocationResolver.resolve(arguments: [], defaults: defaults) == .unavailable)
+        StorageLocationResolver.clearBookmark(defaults: defaults)
+        #expect(defaults.data(forKey: StorageLocationResolver.bookmarkKey) == nil)
+    }
+}
+
+@Suite("App-Zustand")
+struct AppModelTests {
+    @Test("Start im Testordner, Wechsel in einen gewählten Ordner nimmt die Notizen mit")
+    func switchFolder() async throws {
+        let defaults = Support.defaults()
+        let app = AppModel(arguments: ["-UITestStorage", "fresh"], defaults: defaults)
+        #expect(app.phase == .loading)
+        await app.start()
+        #expect(app.phase == .ready)
+        #expect(app.location?.kind == .uiTest)
+        let library = try #require(app.library)
+        await library.createNote(kind: .notebook, title: "Mitgenommen", coverColorHex: "#378ADD", paper: .standard, folderID: nil)
+
+        let target = Support.emptyDirectory()
+        await app.useFolder(target)
+        #expect(app.location?.kind == .custom)
+        #expect(app.library?.snapshot.notes.map(\.title) == ["Mitgenommen"])
+        #expect(app.notice == String(localized: "Der Ordner ist eingerichtet. Deine bisherigen Notizen wurden dorthin kopiert."))
+
+        await app.useFolder(target)
+        #expect(app.notice == String(localized: "Der Ordner ist eingerichtet."))
+
+        let restarted = AppModel(arguments: [], defaults: defaults)
+        await restarted.start()
+        #expect(restarted.location?.kind == .custom)
+        #expect(restarted.library?.snapshot.notes.count == 1)
+
+        try FileManager.default.removeItem(at: target)
+        let broken = AppModel(arguments: [], defaults: defaults)
+        await broken.start()
+        #expect(broken.phase == .storageUnavailable)
+        #expect(broken.library == nil)
+        await broken.useAppDocuments()
+        #expect(broken.phase == .ready)
+        #expect(broken.location?.kind == .appDocuments)
+        #expect(defaults.data(forKey: StorageLocationResolver.bookmarkKey) == nil)
+    }
+
+    @Test("Ordner aus neuerer Version wird beim Wechsel abgelehnt")
+    func switchToNewerFolder() async throws {
+        let app = AppModel(arguments: ["-UITestStorage", "fresh"], defaults: Support.defaults())
+        await app.start()
+        let target = Support.emptyDirectory()
+        let store = LibraryStore(root: target)
+        try store.files.write(Data("{\"formatVersion\":99,\"createdAt\":\"2026-01-01T00:00:00Z\"}".utf8), to: store.paths.marker)
+        await app.useFolder(target)
+        #expect(app.notice == ErrorText.message(for: StorageError.newerFormat(99)))
+        #expect(app.location?.kind == .uiTest)
+    }
+}
+
+@Suite("Texte und Zusammenführen")
+struct TextAndMergeTests {
+    @Test("Fehlertexte")
+    func errorTexts() {
+        #expect(ErrorText.message(for: StorageError.notFound("a.json")).contains("a.json"))
+        #expect(ErrorText.message(for: StorageError.unreadable("b.json")).contains("b.json"))
+        #expect(!ErrorText.message(for: StorageError.newerFormat(2)).isEmpty)
+        #expect(!ErrorText.message(for: StorageError.invalid("index")).isEmpty)
+        let foreign = NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Fremd"])
+        #expect(ErrorText.message(for: foreign) == "Fremd")
+    }
+
+    @Test("Anzeigenamen sind vollständig und verschieden")
+    func displayNames() {
+        #expect(Set(WerkSwatch.allCases.map(\.displayName)).count == WerkSwatch.allCases.count)
+        #expect(Set(PaperStyle.allCases.map(\.displayName)).count == PaperStyle.allCases.count)
+        #expect(Set(PaperStyle.allCases.map(\.systemImage)).count == PaperStyle.allCases.count)
+        #expect(Set(PaperFormat.allCases.map(\.displayName)).count == PaperFormat.allCases.count)
+        #expect(Set(NoteSortOrder.allCases.map(\.displayName)).count == NoteSortOrder.allCases.count)
+        let folder = LibraryFolder(name: "Privat", colorHex: "#378ADD", createdAt: Date(), modifiedAt: Date())
+        let snapshot = LibrarySnapshot(folders: [folder])
+        let sections: [LibrarySection] = [.all, .notebooks, .looseNotes, .folder(folder.id), .trash]
+        #expect(Set(sections.map { $0.title(in: snapshot) }).count == 5)
+        #expect(LibrarySection.folder(folder.id).title(in: snapshot) == "Privat")
+        #expect(!LibrarySection.folder(UUID()).title(in: snapshot).isEmpty)
+        #expect(Set(sections.map(\.systemImage)).count == 5)
+        #expect(Set(sections.map(\.testIdentifier)).count == 5)
+        #expect(SettingsView.locationName(nil) == "–")
+        #expect(SettingsView.locationName(StorageLocation(root: URL(fileURLWithPath: "/tmp/Meine Notizen"), kind: .custom)) == "Meine Notizen")
+        #expect(!SettingsView.locationName(StorageLocation(root: URL(fileURLWithPath: "/tmp"), kind: .appDocuments)).isEmpty)
+        #expect(!SettingsView.locationName(StorageLocation(root: URL(fileURLWithPath: "/tmp"), kind: .uiTest)).isEmpty)
+    }
+
+    /// Legt einen Strich mit festem Entstehungszeitpunkt an.
+    private func stroke(at x: CGFloat, created: TimeInterval, ink: PKInkingTool.InkType = .pen) -> PKStroke {
+        let points = [0, 10, 20].map { offset in
+            PKStrokePoint(
+                location: CGPoint(x: x + CGFloat(offset), y: 50), timeOffset: Double(offset) / 100,
+                size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: 0
+            )
+        }
+        let path = PKStrokePath(controlPoints: points, creationDate: Date(timeIntervalSinceReferenceDate: created))
+        return PKStroke(ink: PKInk(ink, color: .black), path: path)
+    }
+
+    @Test("Zeichnungen werden strichweise vereinigt")
+    func mergeDrawings() throws {
+        let shared = stroke(at: 10, created: 100)
+        let onlyFirst = stroke(at: 100, created: 200)
+        let onlySecond = stroke(at: 200, created: 300, ink: .marker)
+        let first = PKDrawing(strokes: [shared, onlyFirst]).dataRepresentation()
+        let second = PKDrawing(strokes: [shared, onlySecond]).dataRepresentation()
+        let merged = try #require(DrawingMerger.merge(primary: first, other: second))
+        #expect(try PKDrawing(data: merged).strokes.count == 3)
+        let again = try #require(DrawingMerger.merge(primary: merged, other: second))
+        #expect(try PKDrawing(data: again).strokes.count == 3)
+        #expect(DrawingMerger.merge(primary: Data("kaputt".utf8), other: second) == nil)
+        #expect(DrawingMerger.merge(primary: first, other: Data([1, 2])) == nil)
+        #expect(DrawingMerger.key(shared) != DrawingMerger.key(onlyFirst))
+    }
+}
