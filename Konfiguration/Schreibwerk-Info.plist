@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Ergaenzende Info.plist-Schluessel, die sich nicht ueber Build-Einstellungen setzen lassen.
+     UIFileSharingEnabled und LSSupportsOpeningDocumentsInPlace machen den Dokumentenordner
+     der App in der Dateien-App sichtbar (Standardablage, solange kein eigener Ordner gewaehlt ist). -->
+<plist version="1.0">
+<dict>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

@@ -1,0 +1,86 @@
+{
+  "sourceLanguage": "de",
+  "strings": {
+    "Fertig": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "Hier erscheinen deine Notizbücher und losen Notizen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your notebooks and loose notes will appear here."
+          }
+        }
+      }
+    },
+    "Noch keine Notizen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No notes yet"
+          }
+        }
+      }
+    },
+    "Notizen und Notizbücher für Stift und Tastatur.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes and notebooks for pencil and keyboard."
+          }
+        }
+      }
+    },
+    "Quelloffen unter der MIT-Lizenz.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open source under the MIT License."
+          }
+        }
+      }
+    },
+    "Quelltext auf GitHub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source code on GitHub"
+          }
+        }
+      }
+    },
+    "Version %@ (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@ (%@)"
+          }
+        }
+      }
+    },
+    "Über Schreibwerk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About Schreibwerk"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
