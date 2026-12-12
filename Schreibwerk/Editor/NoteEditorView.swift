@@ -28,14 +28,6 @@ import WerkDesign
 
 /// Geöffnete Notiz mit Zeichenfläche und Leisten.
 struct NoteEditorView: View {
-    /// Art einer Datei, die eingefügt wird.
-    private enum ImportKind {
-        /// Bilddatei.
-        case image
-        /// PDF-Datei.
-        case pdf
-    }
-
     /// Zustand der Bibliothek (für den Titel, solange die Notiz lädt).
     let library: LibraryModel
 
@@ -56,7 +48,7 @@ struct NoteEditorView: View {
     /// Dateiauswahl offen.
     @State private var isFileImporterShown = false
     /// Art der Datei, die gerade gewählt wird.
-    @State private var importKind = ImportKind.image
+    @State private var importKind = EditorInsertion.FileKind.image
     /// Adresse der exportierten PDF-Datei, solange das Teilen-Blatt offen ist.
     @State private var exportedFile: ExportedFile?
     /// `true`, solange exportiert wird.
@@ -139,13 +131,16 @@ struct NoteEditorView: View {
             pickedPhoto = nil
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
-                    await insertImage(data)
+                    await insertion.insertImage(data)
                 }
             }
         }
         .fileImporter(isPresented: $isFileImporterShown, allowedContentTypes: importKind == .pdf ? [.pdf] : [.image]) { result in
             if case .success(let url) = result {
-                importFile(url)
+                let kind = importKind
+                Task {
+                    await insertion.importFile(url, as: kind)
+                }
             }
         }
         .alert("Hinweis", isPresented: errorBinding) {
@@ -271,38 +266,9 @@ struct NoteEditorView: View {
         toolbox.update { $0.select(.elements) }
     }
 
-    /// Legt Bilddaten als Anhang ab und fügt das Bild auf der Seite ein.
-    ///
-    /// - Parameter data: Bilddaten.
-    private func insertImage(_ data: Data) async {
-        guard let stored = await model.addImage(data) else {
-            return
-        }
-        switchToElements()
-        proxy.insertImage(stored.image, attachment: stored.name)
-    }
-
-    /// Liest eine gewählte Datei und fügt sie als Bild oder als PDF-Seiten ein.
-    ///
-    /// - Parameter url: gewählte Datei.
-    private func importFile(_ url: URL) {
-        let kind = importKind
-        let isScoped = url.startAccessingSecurityScopedResource()
-        let data = try? Data(contentsOf: url)
-        if isScoped {
-            url.stopAccessingSecurityScopedResource()
-        }
-        guard let data else {
-            model.errorMessage = ErrorText.message(for: StorageError.unreadable(url.lastPathComponent))
-            return
-        }
-        Task {
-            if kind == .pdf {
-                await model.importPDF(data)
-            } else {
-                await insertImage(data)
-            }
-        }
+    /// Einfügen von Bildern und Dateien in diese Notiz.
+    private var insertion: EditorInsertion {
+        EditorInsertion(model: model, toolbox: toolbox, proxy: proxy)
     }
 
     /// Exportiert die Notiz als PDF und öffnet das Teilen-Blatt.

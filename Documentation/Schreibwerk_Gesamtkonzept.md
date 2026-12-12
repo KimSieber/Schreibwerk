@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.0.1 (12.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.1 (12.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -80,19 +80,41 @@ Das Format im Einzelnen beschreibt die Entwicklungsdokumentation der Version, di
 
 PencilKit liefert Eingabe mit geringer Latenz, Druck und Neigung sowie die Tinten des Systems. Schreibwerk legt darüber eine eigene Stiftleiste (Lieblingsstifte, Farbspeicher) und eigene Funktionen (Formenerkennung, Papier, Seitenelemente). Die Geometrie der Formenerkennung liegt im Kern.
 
+Aufbau des Seiteneditors:
+
+| Baustein | Aufgabe |
+|---|---|
+| `NoteEditorModel` | Zustand der geöffneten Notiz: Seiten, Papier, Speichern (kurz verzögert, sofort beim Blättern und Schließen), Bilder, PDF-Seiten, Export |
+| `PageCanvasView` | Zeichenfläche einer Seite: Blatt, Handschrift, Zoom, Formenerkennung, Gesten am Apple Pencil |
+| `PageElementsView` | Textfelder und Bilder der Seite: wählen, verschieben, Größe ändern, tippen |
+| `PageRenderer`, `PDFExporter` | Zeichnen einer Seite für Vorschau, Texterkennung und PDF-Export aus einer Quelle |
+| `ToolboxStore`, `PenToolbar`, `PenRing` | Stiftleiste und runde Stiftpalette; der Zustand liegt je Gerät |
+| `EditorInsertion` | Einfügen von Bildern und PDF-Dateien |
+
+Es ist immer eine Seite geöffnet; geblättert wird über die Leiste am unteren Rand oder die Seitenübersicht. Zeichnungen liegen in Seitenkoordinaten und sind damit unabhängig von Gerät und Zoomstufe.
+
 ### 4.6 iPhone
 
-Dieselbe App mit angepasster Oberfläche. Ohne Stift entfällt das Schreiben; alles Übrige bleibt nutzbar.
+Dieselbe App mit angepasster Oberfläche. Ohne Stift entfällt das Schreiben und mit ihm die Stiftleiste; Bibliothek, Suche, Ansehen, Seiten, Papier, Textfelder, Bilder, PDF-Seiten und Export bleiben nutzbar. Die Bibliothek erscheint als Folge von Ansichten statt in Spalten.
 
 ### 4.7 Texte
 
 Quellsprache der Oberfläche ist Deutsch; die englischen Texte stehen in `Werkzeuge/Texte/texte_en.json`, aus der der String-Katalog erzeugt wird. Ein Test stellt sicher, dass kein Text ohne Übersetzung bleibt.
+
+### 4.8 Suche
+
+Die Suche der Bibliothek durchsucht Titel, Textfelder, den Text von PDF-Seiten und die erkannte Handschrift. Die Handschrift erkennt Vision auf dem Gerät, im Hintergrund und nur für Seiten ohne abgelegten Text; das Ergebnis liegt als Textdatei bei der Seite und steht damit allen Geräten zur Verfügung. Vergleich und Fundstellen (ohne Groß-/Kleinschreibung und Akzente, alle Suchwörter müssen vorkommen) liegen im Kern.
+
+### 4.9 Bedienungshilfen
+
+Bedienelemente tragen Beschriftungen für VoiceOver. Textfelder und Bilder einer Seite nennt die Seitenansicht selbst, weil die PencilKit-Fläche ihre Unteransichten nicht weitergibt.
 
 ## 5. Qualität
 
 - Jede Datei trägt einen Kopf mit Zweck, Abgrenzung und Abhängigkeiten; jede Funktion ist beschrieben.
 - Automatische Tests decken jede Funktion ab; Ziel sind mindestens 90 % der Codezeilen. Kernlogik entsteht testgetrieben; Ansichten werden über Oberflächentests geprüft, die zugleich Bildschirmfotos liefern.
 - Jede Version hat eine Entwicklungsdokumentation mit den Änderungen.
+- `Werkzeuge/Doku/doku_pruefen.py` prüft Dateiköpfe und Funktionsbeschreibungen, `Werkzeuge/Texte/texte_pruefen.py` die Vollständigkeit der Übersetzungen.
 - Geprüft wird auf iPad- und iPhone-Simulator. Das Schreibgefühl mit dem Apple Pencil (Druck, Neigung, Gesten am Stift) und der Abgleich über einen Cloud-Ordner lassen sich nur auf echten Geräten beurteilen und sind Teil des manuellen Tests.
 
 ## 6. Versionen
@@ -102,7 +124,15 @@ Quellsprache der Oberfläche ist Deutsch; die englischen Texte stehen in `Werkze
 | 0.0.1 | Projektgerüst, Paket WerkDesign, Papiermuster im Kern, Startansicht, „Über Schreibwerk“ |
 | 0.0.2 | Datenmodell und Ablage im Ordner |
 | 0.0.3 | Bibliothek |
-| 0.0.4 | Seiteneditor mit Stiften und Papier |
+| 0.0.4 | Seiteneditor mit Stiften und Papier (gemeinsam mit 0.0.5 abgelegt) |
 | 0.0.5 | Textfelder, Bilder, PDF-Seiten, PDF-Export |
-| 0.0.6 | Handschriftsuche, iPhone-Feinschliff |
+| 0.0.6 | Suche über Handschrift, Textfelder und PDF-Text; iPhone- und Tastatur-Feinschliff |
 | 0.1 | Gesamtprüfung und Abschluss der Dokumentation |
+
+## 7. Bekannte Grenzen der Version 0.1
+
+- Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen.
+- Der Abgleich über einen Cloud-Ordner hängt vom Anbieter ab; geprüft ist das Zusammenführen von Konfliktkopien, nicht das Verhalten einzelner Anbieter.
+- Eine geöffnete Notiz zeigt Änderungen eines anderen Geräts erst nach erneutem Öffnen.
+- Ein Suchtreffer führt auf die Seite, hebt die Fundstelle dort aber nicht hervor.
+- Das App-Symbol ist ein vorläufiger Entwurf.

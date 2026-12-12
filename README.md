@@ -16,7 +16,11 @@ Notizen und Notizbücher für iPad und iPhone – handschriftlich mit dem Apple 
 | `Pakete/WerkDesign/` | gemeinsames Erscheinungsbild der „…werk“-Apps |
 | `SchreibwerkTests/`, `SchreibwerkUITests/` | Tests der App und der Oberfläche |
 | `Documentation/` | Gesamtkonzept und Entwicklungsdokumentation je Version |
-| `Werkzeuge/` | Hilfsskripte (Bau- und Prüfbrücke, String-Katalog) |
+| `Werkzeuge/` | Hilfsskripte (Bau- und Prüfbrücke, String-Katalog, Prüfung der Quelltext-Dokumentation) |
+
+## Stand
+
+Version 0.1: Bibliothek mit Notizbüchern, losen Notizen, Ordnern und Papierkorb; Seiteneditor mit acht Stiftarten, Radierer, Lasso, Lineal und Formenerkennung; Textfelder, Bilder und PDF-Seiten; Suche über Handschrift und Text; Export als PDF. Auf dem iPhone alles außer der Stifteingabe.
 
 ## Bauen und Prüfen
 

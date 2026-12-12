@@ -660,13 +660,22 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
 
     /// Doppeltippen am Apple Pencil.
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
-        delegate?.pageCanvas(self, didReceive: .doubleTap)
+        reportPencil(.doubleTap, isEnded: true)
     }
 
     /// Drücken des Apple Pencil; gemeldet wird das Ende der Geste.
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
-        if squeeze.phase == .ended {
-            delegate?.pageCanvas(self, didReceive: .squeeze)
+        reportPencil(.squeeze, isEnded: squeeze.phase == .ended)
+    }
+
+    /// Gibt eine Geste am Apple Pencil weiter, sobald sie abgeschlossen ist.
+    ///
+    /// - Parameters:
+    ///   - gesture: Doppeltippen oder Drücken.
+    ///   - isEnded: `true`, wenn die Geste abgeschlossen ist.
+    func reportPencil(_ gesture: PencilGestureKind, isEnded: Bool) {
+        if isEnded {
+            delegate?.pageCanvas(self, didReceive: gesture)
         }
     }
 }

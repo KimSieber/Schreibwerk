@@ -35,19 +35,23 @@ final class CanvasRecorder: PageCanvasViewDelegate {
     /// Zuletzt gemeldete Auswahl.
     var selection: PageElement?
 
+    /// Zählt gemeldete Änderungen der Zeichnung.
     func pageCanvasDrawingDidChange(_ view: PageCanvasView) {
         drawingChanges += 1
     }
 
+    /// Merkt die gemeldete Geste am Apple Pencil.
     func pageCanvas(_ view: PageCanvasView, didReceive gesture: PencilGestureKind) {
         gestures.append(gesture)
     }
 
+    /// Merkt die gemeldeten Elemente der Seite.
     func pageCanvas(_ view: PageCanvasView, didChange elements: [PageElement]) {
         self.elements = elements
         elementChanges += 1
     }
 
+    /// Merkt das gemeldete gewählte Element.
     func pageCanvas(_ view: PageCanvasView, didSelect element: PageElement?) {
         selection = element
     }
@@ -60,10 +64,12 @@ final class ElementsRecorder: PageElementsViewDelegate {
     /// Anzahl gemeldeter Auswahlwechsel.
     var selections = 0
 
+    /// Zählt gemeldete Änderungen der Elemente.
     func elementsViewDidChange(_ view: PageElementsView) {
         changes += 1
     }
 
+    /// Zählt gemeldete Änderungen der Auswahl.
     func elementsViewDidChangeSelection(_ view: PageElementsView) {
         selections += 1
     }
@@ -339,6 +345,52 @@ struct PageCanvasViewTests {
         window.isHidden = true
     }
 
+    @Test("Bild und PDF aus Dateien einfügen; unlesbare Dateien melden einen Fehler")
+    func insertion() async throws {
+        let fixture = try EditorFixture()
+        await fixture.model.open()
+        let toolbox = ToolboxStore(defaults: fixture.defaults)
+        let proxy = CanvasProxy()
+        let (view, recorder, window) = makeCanvas()
+        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .blank, background: nil, drawing: PKDrawing())
+        proxy.view = view
+        let insertion = EditorInsertion(model: fixture.model, toolbox: toolbox, proxy: proxy)
+        let folder = Support.emptyDirectory()
+
+        let picture = folder.appendingPathComponent("bild.png")
+        try Support.picture().data.write(to: picture)
+        #expect(EditorInsertion.read(picture) != nil)
+        await insertion.importFile(picture, as: .image)
+        #expect(recorder.elements.count == 1)
+        #expect(recorder.elements.first?.kind == .image)
+        #expect(toolbox.state.activeTool == .elements)
+
+        #expect(await insertion.insertImage(Data("kein Bild".utf8)) == false)
+        #expect(recorder.elements.count == 1)
+
+        let pdf = folder.appendingPathComponent("blatt.pdf")
+        try Support.pdf(sizes: [CGSize(width: 300, height: 400), CGSize(width: 400, height: 300)]).write(to: pdf)
+        let before = fixture.model.pageCount
+        await insertion.importFile(pdf, as: .pdf)
+        #expect(fixture.model.pageCount == before + 2)
+
+        fixture.model.errorMessage = nil
+        let missing = folder.appendingPathComponent("fehlt.pdf")
+        #expect(EditorInsertion.read(missing) == nil)
+        await insertion.importFile(missing, as: .pdf)
+        #expect(fixture.model.errorMessage == ErrorText.message(for: StorageError.unreadable("fehlt.pdf")))
+        window.isHidden = true
+    }
+
+    @Test("Abgebrochene Berührungen beenden die Verfolgung des Stifts")
+    func cancelledTouches() {
+        let observer = TouchObserver(target: nil, action: nil)
+        var phases: [TouchObserver.Phase] = []
+        observer.handler = { phase, _, _ in phases.append(phase) }
+        observer.touchesCancelled([], with: UIEvent())
+        #expect(phases.isEmpty)
+    }
+
     @Test("Textfeld und Bild über die Zeichenfläche einfügen")
     func insertElements() {
         let (view, recorder, window) = makeCanvas()
@@ -603,7 +655,9 @@ struct CanvasCoordinatorTests {
         proxy.view = view
         view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .lined, background: nil, drawing: PKDrawing())
 
-        coordinator.pageCanvas(view, didReceive: .doubleTap)
+        view.reportPencil(.doubleTap, isEnded: false)
+        #expect(toolbox.state.activeTool != .eraser)
+        view.reportPencil(.doubleTap, isEnded: true)
         #expect(toolbox.state.activeTool == .eraser)
         coordinator.pageCanvas(view, didReceive: .squeeze)
         #expect(proxy.isRingShown)
