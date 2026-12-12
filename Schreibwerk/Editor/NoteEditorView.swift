@@ -64,9 +64,12 @@ struct NoteEditorView: View {
     ///   - library: Zustand der Bibliothek; geänderte Notizen werden dorthin gemeldet.
     init(noteID: UUID, initialPageID: UUID? = nil, library: LibraryModel) {
         self.library = library
-        _model = State(initialValue: NoteEditorModel(noteID: noteID, service: library.service, initialPageID: initialPageID) { [weak library] note in
-            library?.adopt(note)
-        })
+        _model = State(initialValue: NoteEditorModel(
+            noteID: noteID, service: library.service, initialPageID: initialPageID,
+            onNoteChange: { [weak library] note in
+                library?.adopt(note)
+            }
+        ))
     }
 
     /// `true` auf dem iPhone: ansehen und ergänzen, aber nicht zeichnen.

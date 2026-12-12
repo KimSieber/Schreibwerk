@@ -17,8 +17,8 @@ import SchreibwerkKern
 /// Zustand der Stiftleiste mit Speicherung je Gerät.
 @Observable
 final class ToolboxStore {
-    /// Schlüssel in den Einstellungen.
-    static let key = "toolbox.state"
+    /// Schlüssel in den Einstellungen; ohne Bindung an den Hauptakteur, damit ihn auch die Ablage-Auflösung lesen kann.
+    nonisolated static let key = "toolbox.state"
 
     /// Aktueller Zustand.
     private(set) var state: ToolboxState
