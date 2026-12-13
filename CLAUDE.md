@@ -22,9 +22,11 @@ Schreibwerk ist eine Notiz-App für das iPad mit Apple Pencil, nutzbar auch auf 
 - Letzter Prüfstand (0.1): 135 Einzeltests und 7 Oberflächentests bestanden; Zeilenabdeckung 97,0 % (iPad-Simulator), 93,7 % (iPhone-Simulator), 91,4 % nur mit Einzeltests.
 - **Nicht geprüft:** Release-Bau außerhalb des Archivierens, Schreibgefühl und Gesten mit echtem Apple Pencil, Handschrifterkennung mit echter Schrift, Abgleich zwischen zwei Geräten über einen Cloud-Ordner, englische Oberfläche am Bildschirm.
 - **Bekannte Grenzen:** siehe `Documentation/Schreibwerk_Gesamtkonzept.md`, Abschnitt 7. Das App-Symbol ist ein vorläufiger Entwurf.
-- **Spätere Bereiche** (eingeplant, nicht begonnen): Tagebuch/Planer/Kalender, Lernen, Zeichnen, Extras, Mac.
+- **Planung:** 0.2 Testbefunde und Erweiterungen (Auftrag unten), 0.3 Whiteboard, Mindmap und Zeichnen (Zeichenblatt mit Ebenen, Zeichnen lernen); später Tagesseiten, Monats-/Wochenansicht, Ziele, App-Store-Veröffentlichung. Gestrichen: Lernen, Gerätekalender, Freundebuch, Spiele, eigene Mac-Version. Einzelheiten: Gesamtkonzept, Abschnitt 2.2.
 
-**Backlog:** Die Auffälligkeiten aus dem Test und alle weiteren Aufgaben stehen im Jira-Projekt „Schreibwerk“ (Schlüssel `SW`). Jira ist die einzige Quelle für offene Arbeit; hier wird nichts davon wiederholt.
+**Aktueller Auftrag: Version 0.2.** Vollständig beschrieben in `Documentation/Schreibwerk_v0.2_Auftrag.md` – für die Umsetzung die einzige Quelle. Selbstständig umsetzen, ohne Rückfragen, in beliebig vielen Zwischenschritten mit Commits und Marken; fertig ist 0.2 erst nach grünem Lauf auf iPad und iPhone, bestandener Dokumentations- und Textprüfung und geschriebener Entwicklungsdokumentation. Als ersten Commit die vorbereiteten, noch nicht übertragenen Dokumente (diese Datei, Gesamtkonzept, Auftrag) übernehmen.
+
+**Backlog:** Darüber hinaus stehen offene Aufgaben im Jira-Projekt „Schreibwerk“ (Schlüssel `SW`). Bei der Umsetzung wird Jira nicht gebraucht und nicht gepflegt; das Nachziehen erfolgt nach Abschluss einer Version außerhalb von Claude Code.
 
 ## 3. Architektur
 
@@ -136,5 +138,7 @@ Ein voller Lauf mit Oberflächentests dauert etwa 8 bis 9 Minuten, ohne etwa 2 b
 | Ziel, Umfang, Architektur, Grundsatzentscheidungen | `Documentation/Schreibwerk_Gesamtkonzept.md` |
 | Was sich je Version geändert hat und warum | `Documentation/Schreibwerk_v*_Entwicklungsdokumentation.md` |
 | Dateiformat im Einzelnen | Entwicklungsdokumentation 0.0.2 |
-| Offene Aufgaben und Fehler | Jira-Projekt „Schreibwerk“ (`SW`) |
+| Auftrag der laufenden Version | `Documentation/Schreibwerk_v0.2_Auftrag.md` |
+| Beispielbilder und Vorlagen zum Auftrag | `Documentation/Intern/` (nicht versioniert) |
+| Offene Aufgaben über die laufende Version hinaus | Jira-Projekt „Schreibwerk“ (`SW`) |
 | Rechner, Konten, Verteilung | `CLAUDE.local.md` (nicht versioniert) |

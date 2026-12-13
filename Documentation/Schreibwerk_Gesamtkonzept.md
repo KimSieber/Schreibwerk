@@ -25,13 +25,15 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 
 ### 2.2 Spätere Versionen (eingeplant, nicht Teil von 0.1)
 
-| Bereich | Inhalt |
+Stand der Planung: 13.12.2026.
+
+| Version | Inhalt |
 |---|---|
-| Tagebuch, Planer, Kalender | Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Aufgaben, Termine aus dem Gerätekalender, Sperre mit Face ID oder Code |
-| Lernen | Lernkarten mit Fächer-System, Vokabellisten, Übersetzungsvorschlag, Quiz und Lernblatt aus Notizen, Mitrechnen |
-| Zeichnen | Zeichenblatt mit Ebenen, Zeichenkurs |
-| Extras | Whiteboard und Mindmap, Freundebuch, Spiele |
-| Mac | eigene Mac-Version |
+| 0.2 | Befunde aus dem Test von 0.1: Übernahme von Änderungen anderer Geräte in die geöffnete Notiz, Hervorhebung von Suchtreffern, Seitenübersicht als Raster bzw. Leiste, Hinweis zur Ordnerwahl, Kontakt und Copyright, neues App-Symbol. Neu: Lupenleiste, Auftragsliste mit Aufträgen und Delegationen je Notizbuch (Erfassung über die Stiftpalette), optionale Sperre mit Face ID oder Code |
+| 0.3 | Whiteboard (Fläche ohne Seitengrenzen), Mindmap, Zeichenblatt mit Ebenen, Zeichnen lernen (Bildvokabular zum Nachzeichnen und Üben) |
+| später | Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
+
+Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs nach Vorbild, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
 
 Die Architektur (Abschnitt 4) ist so geschnitten, dass diese Bereiche als weitere Dokumentarten und Ansichten hinzukommen, ohne das Dateiformat zu brechen.
 
