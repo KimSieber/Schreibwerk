@@ -160,8 +160,15 @@ struct ViewRenderTests {
         let model = NoteEditorModel(noteID: note.id, service: library.service, defaults: defaults)
         await model.open()
         await model.addPage()
-        Support.render(PageBar(model: model, isOverviewShown: .constant(false)), size: CGSize(width: 400, height: 120))
-        await Support.renderAndWait(PageOverviewSheet(model: model), milliseconds: 300)
+        var toggles = 0
+        Support.render(PageBar(model: model, isOverviewShown: false, toggleOverview: { toggles += 1 }), size: CGSize(width: 460, height: 120))
+        Support.render(PageBar(model: model, isOverviewShown: true, toggleOverview: { toggles += 1 }), size: CGSize(width: 460, height: 120))
+        #expect(toggles == 0)
+        await Support.renderAndWait(PageOverview(model: model, layout: .grid, width: 820, onClose: {}), milliseconds: 300)
+        await Support.renderAndWait(PageOverview(model: model, layout: .grid, width: 390, onClose: {}), size: CGSize(width: 390, height: 800), milliseconds: 300)
+        await Support.renderAndWait(
+            PageOverview(model: model, layout: .strip, onClose: {}), size: CGSize(width: PageOverview.stripWidth, height: 900), milliseconds: 300
+        )
         Support.render(SettingsView(app: AppModel(arguments: ["-UITestStorage", "keep"], defaults: defaults)))
         #expect(ExportedFile(url: URL(fileURLWithPath: "/tmp/a.pdf")).id == "/tmp/a.pdf")
         #expect(model.pageCount == 2)

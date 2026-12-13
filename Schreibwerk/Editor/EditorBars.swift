@@ -18,21 +18,28 @@ import SchreibwerkKern
 import SwiftUI
 import WerkDesign
 
-/// Seitenleiste: blättern, Seitenzahl, neue Seite.
+/// Seitenleiste: Seitenübersicht, blättern, Seitenzahl, neue Seite.
 struct PageBar: View {
     /// Zustand der geöffneten Notiz.
     let model: NoteEditorModel
-    /// Seitenübersicht offen.
-    @Binding var isOverviewShown: Bool
+    /// `true`, solange die Seitenübersicht zu sehen ist.
+    let isOverviewShown: Bool
+    /// Blendet die Seitenübersicht ein oder aus.
+    let toggleOverview: () -> Void
 
     /// Kapsel mit den Knöpfen.
     var body: some View {
         HStack(spacing: WerkSpacing.xSmall) {
+            button("Seitenübersicht", systemImage: "square.grid.2x2", identifier: "page.overview", isDisabled: !model.isLoaded, action: toggleOverview)
+                .foregroundStyle(isOverviewShown ? WerkTheme.accent : Color.primary)
+                .accessibilityAddTraits(isOverviewShown ? .isSelected : [])
+            Divider()
+                .frame(height: 22)
             button("Vorige Seite", systemImage: "chevron.left", identifier: "page.previous", isDisabled: model.pageIndex <= 0) {
                 Task { await model.goToPage(model.pageIndex - 1) }
             }
             Button {
-                isOverviewShown = true
+                toggleOverview()
             } label: {
                 Text(verbatim: "\(model.pageCount == 0 ? 0 : model.pageIndex + 1) / \(model.pageCount)")
                     .font(.subheadline.monospacedDigit().weight(.medium))
@@ -40,7 +47,7 @@ struct PageBar: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text("Seitenübersicht"))
+            .accessibilityLabel(Text("Seite"))
             .accessibilityValue(Text(verbatim: "\(model.pageIndex + 1) / \(model.pageCount)"))
             .accessibilityIdentifier("page.indicator")
             button("Nächste Seite", systemImage: "chevron.right", identifier: "page.next", isDisabled: model.pageIndex >= model.pageCount - 1) {

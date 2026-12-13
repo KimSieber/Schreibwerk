@@ -67,6 +67,7 @@ nonisolated enum StorageLocationResolver {
             if mode != "keep" {
                 defaults.removeObject(forKey: ToolboxStore.key)
                 defaults.removeObject(forKey: AppModel.folderChosenKey)
+                defaults.removeObject(forKey: PageOverview.stripKey)
             }
             return .ready(StorageLocation(root: uiTestDirectory(reset: mode != "keep"), kind: .uiTest))
         }

@@ -13,8 +13,8 @@
 //  Einstellungen sowie die Meldung fehlgeschlagener Aktionen.
 //
 //  Abhängigkeiten: SwiftUI, SchreibwerkKern, LibraryModel, AppModel,
-//  LibrarySidebar, NoteGridView, NoteEditorView, NoteFormSheet,
-//  FolderFormSheet, SettingsView.
+//  SidebarState, LibrarySidebar, NoteGridView, NoteEditorView,
+//  NoteFormSheet, FolderFormSheet, SettingsView.
 //
 
 import SchreibwerkKern
@@ -70,11 +70,11 @@ struct LibraryView: View {
     /// Spalte, die schmale Geräte zuerst zeigen.
     @State private var compactColumn = NavigationSplitViewColumn.detail
     /// Sichtbarkeit der Seitenleiste; eine geöffnete Notiz bekommt die ganze Breite.
-    @State private var columnVisibility = NavigationSplitViewVisibility.automatic
+    @State private var sidebar = SidebarState()
 
     /// Zweispaltige Ansicht mit Blättern und Fehlermeldung.
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
+        NavigationSplitView(columnVisibility: Bindable(sidebar).visibility, preferredCompactColumn: $compactColumn) {
             LibrarySidebar(model: model, sheet: $sheet)
         } detail: {
             NavigationStack(path: $path) {
@@ -83,7 +83,10 @@ struct LibraryView: View {
                     path = [NoteRoute(noteID: noteID, pageID: hitPage, searchQuery: hitPage == nil ? nil : model.searchText)]
                 }
                 .navigationDestination(for: NoteRoute.self) { route in
-                    NoteEditorView(noteID: route.noteID, initialPageID: route.pageID, searchQuery: route.searchQuery, library: model)
+                    NoteEditorView(
+                        noteID: route.noteID, initialPageID: route.pageID, searchQuery: route.searchQuery,
+                        library: model, sidebar: sidebar
+                    )
                 }
             }
         }
@@ -92,7 +95,7 @@ struct LibraryView: View {
         }
         .onChange(of: path) { _, newPath in
             withAnimation(WerkAnimation.standard) {
-                columnVisibility = newPath.isEmpty ? .automatic : .detailOnly
+                sidebar.visibility = newPath.isEmpty ? .automatic : .detailOnly
             }
         }
         .sheet(item: $sheet) { sheet in

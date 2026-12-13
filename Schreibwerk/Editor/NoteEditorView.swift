@@ -6,12 +6,18 @@
 //  Geändert: 12.12.2026 (v0.0.4: Zeichenfläche, Stiftleiste, Seiten;
 //  v0.0.5: Textfelder, Bilder, PDF, Export); 13.12.2026 (v0.1.1:
 //  Rückfragen, wenn ein anderes Gerät die Notiz löscht oder in den
-//  Papierkorb legt)
+//  Papierkorb legt; v0.1.3: Trefferleiste; v0.1.4: Seitenübersicht als
+//  Leiste oder Raster statt als Blatt)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
 //  Rückgängig und Wiederherstellen, Einfügen (Textfeld, Foto, Bild, PDF,
 //  Seite), Papier der Seite und Export als PDF.
+//
+//  Seitenübersicht: auf dem iPad im Querformat eine Leiste links neben
+//  dem Blatt (die Seitenleiste der Bibliothek ist währenddessen
+//  ausgeblendet; ob die Leiste eingeblendet ist, merkt sich das Gerät),
+//  sonst ein Raster anstelle des Blatts.
 //
 //  Auf dem iPhone wird nicht gezeichnet: Die Stiftleiste entfällt,
 //  Textfelder und Bilder lassen sich dort immer bearbeiten.
@@ -19,7 +25,7 @@
 //  Abhängigkeiten: SwiftUI, PhotosUI, UniformTypeIdentifiers,
 //  SchreibwerkKern, WerkDesign, LibraryModel, NoteEditorModel,
 //  ToolboxStore, PageCanvas, PenToolbar, PenRing, EditorBars,
-//  PageOverviewSheet.
+//  PageOverview, SearchHighlight (SearchMarkBar), SidebarState.
 //
 
 import PhotosUI
@@ -41,8 +47,16 @@ struct NoteEditorView: View {
     @State private var proxy = CanvasProxy()
     /// Lineal eingeblendet.
     @State private var isRulerOn = false
-    /// Seitenübersicht offen.
-    @State private var isOverviewShown = false
+    /// Leiste der Seitenübersicht eingeblendet (iPad im Querformat); das Gerät merkt sich die Wahl.
+    @AppStorage(PageOverview.stripKey) private var isStripShown = false
+    /// Raster der Seitenübersicht eingeblendet (Hochformat, schmale Fenster, iPhone).
+    @State private var isGridShown = false
+    /// Größe der Fläche des Editors.
+    @State private var areaSize = CGSize.zero
+    /// Sichtbarkeit der Seitenleiste der Bibliothek oder `nil`, wenn es keine gibt.
+    private let sidebar: SidebarState?
+    /// Breite der Darstellung (schmal in geteilter Ansicht und auf dem iPhone).
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Fotoauswahl offen.
     @State private var isPhotoPickerShown = false
     /// Gewähltes Foto.
@@ -67,8 +81,13 @@ struct NoteEditorView: View {
     ///   - initialPageID: Seite, die zuerst gezeigt wird (z. B. die Fundstelle einer Suche), oder `nil`.
     ///   - searchQuery: Suchtext, dessen Fundstellen hervorgehoben werden, oder `nil`.
     ///   - library: Zustand der Bibliothek; geänderte Notizen werden dorthin gemeldet.
-    init(noteID: UUID, initialPageID: UUID? = nil, searchQuery: String? = nil, library: LibraryModel) {
+    ///   - sidebar: Sichtbarkeit der Seitenleiste der Bibliothek; sie weicht der Leiste der Seitenübersicht.
+    init(
+        noteID: UUID, initialPageID: UUID? = nil, searchQuery: String? = nil, library: LibraryModel,
+        sidebar: SidebarState? = nil
+    ) {
         self.library = library
+        self.sidebar = sidebar
         _model = State(initialValue: NoteEditorModel(
             noteID: noteID, service: library.service, initialPageID: initialPageID, searchQuery: searchQuery,
             onNoteChange: { [weak library] note in
@@ -87,30 +106,74 @@ struct NoteEditorView: View {
         model.note?.title ?? library.snapshot.note(model.noteID)?.title ?? ""
     }
 
-    /// Zeichenfläche mit Leisten, Blättern und Meldungen.
+    /// Form, in der die Seitenübersicht auf dieser Fläche erscheint.
+    private var overviewLayout: PageOverviewLayout {
+        PageOverview.layout(isPad: !isReadOnly, size: areaSize, isCompact: horizontalSizeClass == .compact)
+    }
+
+    /// `true`, wenn die Leiste der Seitenübersicht zu sehen ist: gewählt, Querformat, Seitenleiste der Bibliothek ausgeblendet.
+    private var isStripVisible: Bool {
+        Self.isStripVisible(isChosen: isStripShown, layout: overviewLayout, isSidebarHidden: sidebar?.isHidden ?? true)
+    }
+
+    /// Entscheidet, ob die Leiste der Seitenübersicht zu sehen ist.
+    ///
+    /// - Parameters:
+    ///   - isChosen: Der Nutzer hat die Leiste eingeblendet.
+    ///   - layout: Form der Übersicht auf dieser Fläche.
+    ///   - isSidebarHidden: Die Seitenleiste der Bibliothek ist ausgeblendet (oder es gibt keine).
+    /// - Returns: `true` nur bei gewählter Leiste, Leistenform und ausgeblendeter Seitenleiste der Bibliothek.
+    static func isStripVisible(isChosen: Bool, layout: PageOverviewLayout, isSidebarHidden: Bool) -> Bool {
+        isChosen && layout == .strip && isSidebarHidden
+    }
+
+    /// `true`, wenn das Raster der Seitenübersicht das Blatt verdeckt.
+    private var isGridVisible: Bool {
+        isGridShown && overviewLayout == .grid
+    }
+
+    /// Blendet die Seitenübersicht in der passenden Form ein oder aus.
+    ///
+    /// Mit der Leiste weicht die Seitenleiste der Bibliothek.
+    private func toggleOverview() {
+        withAnimation(WerkAnimation.standard) {
+            switch overviewLayout {
+            case .grid:
+                if !isGridShown {
+                    proxy.endSelection()
+                }
+                isGridShown.toggle()
+            case .strip:
+                if isStripVisible {
+                    isStripShown = false
+                } else {
+                    isStripShown = true
+                    sidebar?.hide()
+                }
+            }
+        }
+    }
+
+    /// Zeichenfläche mit Leisten, Blättern und Meldungen, daneben oder darüber die Seitenübersicht.
     var body: some View {
-        ZStack {
-            PageCanvas(model: model, toolbox: toolbox, proxy: proxy, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
-                .ignoresSafeArea(.container, edges: .bottom)
-            VStack(spacing: WerkSpacing.regular) {
-                if !isReadOnly {
-                    PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn)
-                        .padding(.top, WerkSpacing.regular)
+        HStack(spacing: 0) {
+            if isStripVisible {
+                PageOverview(model: model, layout: .strip) {
+                    withAnimation(WerkAnimation.standard) {
+                        isStripShown = false
+                    }
                 }
-                if !model.search.marks.isEmpty {
-                    SearchMarkBar(search: model.search)
-                        .padding(.top, isReadOnly ? WerkSpacing.regular : 0)
-                }
-                Spacer(minLength: 0)
-                if proxy.selectedElement != nil {
-                    ElementBar(proxy: proxy, colors: toolbox.state.colors)
-                }
-                PageBar(model: model, isOverviewShown: $isOverviewShown)
-                    .padding(.bottom, WerkSpacing.large)
+                .frame(width: PageOverview.stripWidth)
+                .transition(.move(edge: .leading))
+                Divider()
+                    .ignoresSafeArea(.container, edges: .bottom)
             }
-            if proxy.isRingShown, !isReadOnly {
-                PenRing(toolbox: toolbox, proxy: proxy)
-            }
+            sheetArea
+        }
+        .onGeometryChange(for: CGSize.self) { proxy in
+            proxy.size
+        } action: { size in
+            areaSize = size
         }
         .werkBackground()
         .navigationTitle(Text(verbatim: title))
@@ -135,9 +198,6 @@ struct NoteEditorView: View {
             default:
                 Task { await model.flush() }
             }
-        }
-        .sheet(isPresented: $isOverviewShown) {
-            PageOverviewSheet(model: model)
         }
         .sheet(item: $exportedFile) { file in
             ActivityView(items: [file.url])
@@ -190,6 +250,42 @@ struct NoteEditorView: View {
         }
     }
 
+    /// Blatt mit Leisten; im Hochformat und auf dem iPhone liegt das Raster der Seitenübersicht darüber.
+    private var sheetArea: some View {
+        ZStack {
+            PageCanvas(model: model, toolbox: toolbox, proxy: proxy, isRulerOn: isRulerOn, isReadOnly: isReadOnly, isCovered: isGridVisible)
+                .ignoresSafeArea(.container, edges: .bottom)
+            if isGridVisible {
+                PageOverview(model: model, layout: .grid, width: areaSize.width) {
+                    withAnimation(WerkAnimation.standard) {
+                        isGridShown = false
+                    }
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+                .transition(.opacity)
+            }
+            VStack(spacing: WerkSpacing.regular) {
+                if !isReadOnly, !isGridVisible {
+                    PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn)
+                        .padding(.top, WerkSpacing.regular)
+                }
+                if !model.search.marks.isEmpty, !isGridVisible {
+                    SearchMarkBar(search: model.search)
+                        .padding(.top, isReadOnly ? WerkSpacing.regular : 0)
+                }
+                Spacer(minLength: 0)
+                if proxy.selectedElement != nil, !isGridVisible {
+                    ElementBar(proxy: proxy, colors: toolbox.state.colors)
+                }
+                PageBar(model: model, isOverviewShown: isStripVisible || isGridVisible, toggleOverview: toggleOverview)
+                    .padding(.bottom, WerkSpacing.large)
+            }
+            if proxy.isRingShown, !isReadOnly, !isGridVisible {
+                PenRing(toolbox: toolbox, proxy: proxy)
+            }
+        }
+    }
+
     /// Bindung, die eine Rückfrage zu einer Änderung durch ein anderes Gerät zeigt.
     ///
     /// - Parameter notice: Art der Änderung.
@@ -226,14 +322,14 @@ struct NoteEditorView: View {
                 } label: {
                     Label("Rückgängig", systemImage: "arrow.uturn.backward")
                 }
-                .disabled(!proxy.canUndo)
+                .disabled(!proxy.canUndo || isGridVisible)
                 .accessibilityIdentifier("editor.undo")
                 Button {
                     proxy.redo()
                 } label: {
                     Label("Wiederholen", systemImage: "arrow.uturn.forward")
                 }
-                .disabled(!proxy.canRedo)
+                .disabled(!proxy.canRedo || isGridVisible)
                 .accessibilityIdentifier("editor.redo")
             }
         }
@@ -268,6 +364,7 @@ struct NoteEditorView: View {
             } label: {
                 Label("Einfügen", systemImage: "plus.rectangle.on.rectangle")
             }
+            .disabled(isGridVisible)
             .accessibilityIdentifier("editor.insert")
         }
         ToolbarItem(placement: .topBarTrailing) {

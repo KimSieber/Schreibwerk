@@ -73,6 +73,13 @@ final class CanvasProxy {
         view?.elementsView.updateSelected(change)
     }
 
+    /// Beendet Eingabe und Auswahl eines Textfelds oder Bilds und schließt die runde Stiftpalette.
+    func endSelection() {
+        view?.elementsView.endEditing(true)
+        view?.elementsView.select(nil)
+        isRingShown = false
+    }
+
     /// Löscht das gewählte Element.
     func deleteSelectedElement() {
         if let id = selectedElement?.id {
@@ -93,6 +100,8 @@ struct PageCanvas: UIViewRepresentable {
     let isRulerOn: Bool
     /// `true` sperrt das Zeichnen (iPhone).
     let isReadOnly: Bool
+    /// `true`, solange das Raster der Seitenübersicht die Fläche verdeckt: keine Eingabe, für Bedienungshilfen unsichtbar.
+    var isCovered = false
 
     /// Legt den Vermittler zwischen Fläche und Modell an.
     func makeCoordinator() -> Coordinator {
@@ -125,6 +134,8 @@ struct PageCanvas: UIViewRepresentable {
             }
         }
         view.apply(toolbox.state, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
+        view.isUserInteractionEnabled = !isCovered
+        view.accessibilityElementsHidden = isCovered
         coordinator.updateSearch(on: view)
     }
 

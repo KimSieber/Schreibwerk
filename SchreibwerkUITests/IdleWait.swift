@@ -1,0 +1,114 @@
+//
+//  IdleWait.swift
+//  SchreibwerkUITests
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 13.12.2026 (v0.1.4)
+//
+//  Zweck: Schaltet für einzelne Schritte das Warten von XCUITest auf
+//  „App ruht“ ab. Gebraucht wird das am Kontextmenü einer ziehbaren
+//  Miniatur: Solange das Menü offen ist, hält das System die Miniatur
+//  zum Ziehen angehoben; XCUITest wertet das als laufende Bewegung und
+//  wartet vor und nach jedem Schritt 60 Sekunden, obwohl die App ruht.
+//
+//  Abgrenzung: Greift auf eine nicht veröffentlichte Methode von XCTest
+//  zu, nur im Testziel. Fehlt die Methode in einer anderen Fassung von
+//  XCTest, bleibt alles beim Alten – die Tests laufen dann richtig, nur
+//  langsamer. Die App selbst enthält nichts davon.
+//
+//  Abhängigkeiten: XCTest, ObjectiveC.
+//
+
+import ObjectiveC
+import XCTest
+
+/// Zeitweises Abschalten des Wartens auf „App ruht“.
+nonisolated enum IdleWait {
+    /// `true`, solange XCUITest nicht auf „App ruht“ warten soll.
+    nonisolated(unsafe) static var isSkipped = false
+    /// Anzahl der umgelenkten Methoden; 0, wenn XCTest sie unter diesem Namen nicht führt.
+    nonisolated(unsafe) private(set) static var hookCount = 0
+    /// `true`, sobald die Umlenkung versucht wurde.
+    nonisolated(unsafe) private static var isInstalled = false
+
+    /// Lenkt das Warten von XCUITest so um, dass es sich über `isSkipped` abschalten lässt.
+    ///
+    /// Mehrfache Aufrufe wirken nur einmal.
+    static func install() {
+        guard !isInstalled else {
+            return
+        }
+        isInstalled = true
+        guard let type = NSClassFromString("XCUIApplicationProcess") else {
+            return
+        }
+        var count: UInt32 = 0
+        guard let methods = class_copyMethodList(type, &count) else {
+            return
+        }
+        defer { free(methods) }
+        for index in 0 ..< Int(count) where hook(methods[index]) {
+            hookCount += 1
+        }
+    }
+
+    /// Lenkt eine Methode um, wenn sie das Warten auf „App ruht“ ist.
+    ///
+    /// - Parameter method: Methode von `XCUIApplicationProcess`.
+    /// - Returns: `true`, wenn die Methode umgelenkt wurde.
+    private static func hook(_ method: Method) -> Bool {
+        let selector = method_getName(method)
+        guard NSStringFromSelector(selector).hasPrefix("waitForQuiescenceIncludingAnimationsIdle:"),
+              returnsNothing(method) else {
+            return false
+        }
+        let original = method_getImplementation(method)
+        switch method_getNumberOfArguments(method) {
+        case 3 where takesFlags(method, count: 1):
+            typealias Function = @convention(c) (AnyObject, Selector, Bool) -> Void
+            let block: @convention(block) (AnyObject, Bool) -> Void = { object, animations in
+                if !IdleWait.isSkipped {
+                    unsafeBitCast(original, to: Function.self)(object, selector, animations)
+                }
+            }
+            method_setImplementation(method, imp_implementationWithBlock(block))
+            return true
+        case 4 where takesFlags(method, count: 2):
+            typealias Function = @convention(c) (AnyObject, Selector, Bool, Bool) -> Void
+            let block: @convention(block) (AnyObject, Bool, Bool) -> Void = { object, animations, isPreEvent in
+                if !IdleWait.isSkipped {
+                    unsafeBitCast(original, to: Function.self)(object, selector, animations, isPreEvent)
+                }
+            }
+            method_setImplementation(method, imp_implementationWithBlock(block))
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Prüft, ob eine Methode nichts zurückgibt.
+    ///
+    /// - Parameter method: Methode.
+    /// - Returns: `true` bei Rückgabetyp `void`.
+    private static func returnsNothing(_ method: Method) -> Bool {
+        let type = method_copyReturnType(method)
+        defer { free(type) }
+        return String(cString: type) == "v"
+    }
+
+    /// Prüft, ob die Argumente einer Methode nach Empfänger und Selektor Wahrheitswerte sind.
+    ///
+    /// - Parameters:
+    ///   - method: Methode.
+    ///   - count: erwartete Anzahl der Wahrheitswerte.
+    /// - Returns: `true`, wenn alle `count` Argumente Wahrheitswerte sind.
+    private static func takesFlags(_ method: Method, count: Int) -> Bool {
+        (0 ..< count).allSatisfy { index in
+            guard let type = method_copyArgumentType(method, UInt32(index + 2)) else {
+                return false
+            }
+            defer { free(type) }
+            return ["B", "c"].contains(String(cString: type))
+        }
+    }
+}

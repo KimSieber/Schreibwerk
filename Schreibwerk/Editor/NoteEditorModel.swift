@@ -528,12 +528,16 @@ final class NoteEditorModel {
         await loadCurrentPage()
     }
 
-    /// Fügt hinter der gezeigten Seite eine neue Seite ein und zeigt sie.
-    func addPage() async {
+    /// Fügt hinter einer Seite eine neue Seite ein und zeigt sie.
+    ///
+    /// Die neue Seite bekommt das Papier der gezeigten Seite, sofern diese keine PDF-Seite ist.
+    ///
+    /// - Parameter pageID: Seite, hinter der eingefügt wird; `nil` = die gezeigte Seite.
+    func addPage(after pageID: UUID? = nil) async {
         await flush()
         let id = noteID
         let time = now()
-        let current = currentPageID
+        let current = pageID ?? currentPageID
         let paper = page?.background == nil ? page?.paper : nil
         let state = await run { store -> NoteState in
             let note = try store.loadNote(id)
@@ -592,7 +596,20 @@ final class NoteEditorModel {
         guard let from = pageIDs.firstIndex(of: pageID), pageIDs.indices.contains(from + offset) else {
             return
         }
-        let neighbor = pageIDs[from + offset]
+        await movePage(pageID, onto: pageIDs[from + offset])
+    }
+
+    /// Setzt eine Seite an die Stelle einer anderen; die Seiten dazwischen rücken auf.
+    ///
+    /// Die gezeigte Seite bleibt die gezeigte.
+    ///
+    /// - Parameters:
+    ///   - pageID: Kennung der Seite, die verschoben wird.
+    ///   - neighbor: Kennung der Seite, deren Stelle sie einnimmt.
+    func movePage(_ pageID: UUID, onto neighbor: UUID) async {
+        guard pageID != neighbor, pageIDs.contains(pageID), pageIDs.contains(neighbor) else {
+            return
+        }
         let id = noteID
         let time = now()
         let shown = currentPageID

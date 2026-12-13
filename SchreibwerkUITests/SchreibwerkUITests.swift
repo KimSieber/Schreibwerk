@@ -3,13 +3,15 @@
 //  SchreibwerkUITests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
-//  Geändert: 12.12.2026 (v0.0.3: Abläufe der Bibliothek)
+//  Geändert: 12.12.2026 (v0.0.3: Abläufe der Bibliothek); 13.12.2026
+//  (v0.1.1–v0.1.4: Formulare sichern, Sperre, Fundstellen,
+//  Seitenübersicht)
 //
 //  Zweck: Oberflächentests – starten die App auf Deutsch mit einer leeren
 //  Test-Ablage, gehen die Abläufe durch und hängen Bildschirmfotos an das
 //  Testergebnis.
 //
-//  Abhängigkeiten: XCTest.
+//  Abhängigkeiten: XCTest, IdleWait.
 //
 
 import XCTest
@@ -22,6 +24,7 @@ final class SchreibwerkUITests: XCTestCase {
     /// Startet die App vor jedem Test auf Deutsch mit leerer Test-Ablage; iPads im Querformat.
     override func setUp() {
         continueAfterFailure = false
+        IdleWait.isSkipped = false
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCUIDevice.shared.orientation = .landscapeLeft
         }
@@ -63,6 +66,50 @@ final class SchreibwerkUITests: XCTestCase {
         let first = target.firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 8), "Element fehlt: \(target)", file: file, line: line)
         first.tap()
+    }
+
+    /// Öffnet das Kontextmenü einer Miniatur der Seitenübersicht und wählt einen Eintrag.
+    ///
+    /// Solange das Menü einer ziehbaren Miniatur offen ist, wartet XCUITest vergeblich auf
+    /// „App ruht“; für diese Schritte ist das Warten abgeschaltet (siehe `IdleWait`).
+    ///
+    /// - Parameters:
+    ///   - item: Beschriftung des Menüeintrags.
+    ///   - page: Seitenzahl der Miniatur.
+    ///   - file: Datei des Aufrufers (für Fehlermeldungen).
+    ///   - line: Zeile des Aufrufers.
+    private func choosePageMenu(_ item: String, page: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let cell = app.buttons["overview.page.\(page)"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "Miniatur \(page) fehlt", file: file, line: line)
+        IdleWait.install()
+        IdleWait.isSkipped = true
+        cell.press(forDuration: 1.0)
+        let entry = app.buttons[item].firstMatch
+        let isShown = entry.waitForExistence(timeout: 8)
+        Thread.sleep(forTimeInterval: 0.6)
+        if isShown {
+            entry.tap()
+        }
+        IdleWait.isSkipped = false
+        XCTAssertTrue(isShown, "Menüeintrag fehlt: \(item)", file: file, line: line)
+    }
+
+    /// Zieht eine Miniatur der Seitenübersicht auf eine andere.
+    ///
+    /// Gehalten wird eine halbe Sekunde: lang genug, dass das System die Miniatur anhebt, und so
+    /// kurz, dass die Bewegung vor dem Kontextmenü beginnt.
+    ///
+    /// - Parameters:
+    ///   - page: Seitenzahl der gezogenen Miniatur.
+    ///   - target: Seitenzahl der Miniatur, auf der losgelassen wird.
+    private func dragPage(_ page: Int, onto target: Int) {
+        IdleWait.install()
+        IdleWait.isSkipped = true
+        app.buttons["overview.page.\(page)"].press(
+            forDuration: 0.5, thenDragTo: app.buttons["overview.page.\(target)"], withVelocity: .default, thenHoldForDuration: 0.5
+        )
+        Thread.sleep(forTimeInterval: 1.0)
+        IdleWait.isSkipped = false
     }
 
     /// Tippt „Anlegen“ bzw. „Sichern“ eines Formulars und wartet, bis es sich geschlossen hat.
@@ -475,23 +522,43 @@ final class SchreibwerkUITests: XCTestCase {
         tap(app.buttons["element.remove"])
         XCTAssertTrue(leftover.waitForNonExistence(timeout: 5), "Textfeld wurde nicht gelöscht")
 
-        tap(indicator)
+        let shownNumber = (indicator.value as? String)?.split(separator: " ").first.map(String.init) ?? "1"
+        tap(app.buttons["page.overview"])
         let firstPage = app.buttons["overview.page.1"]
         XCTAssertTrue(firstPage.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["overview.page.\(shownNumber)"].isSelected, "Die gezeigte Seite ist in der Übersicht nicht hervorgehoben")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'overview.page.' AND selected == YES")).count, 1)
         shot("16-Seiten")
-        firstPage.press(forDuration: 1.0)
-        tap(app.buttons["Seite duplizieren"])
+        choosePageMenu("Seite duplizieren", page: 1)
         XCTAssertTrue(app.buttons["overview.page.3"].waitForExistence(timeout: 5))
-        app.buttons["overview.page.3"].press(forDuration: 1.0)
-        tap(app.buttons["Nach vorn"])
-        app.buttons["overview.page.3"].press(forDuration: 1.0)
-        tap(app.buttons["Seite löschen"])
+        choosePageMenu("Nach vorn", page: 3)
+        choosePageMenu("Seite löschen", page: 3)
         tap(app.buttons["overview.delete.confirm"])
-        XCTAssertFalse(app.buttons["overview.page.3"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["overview.page.3"].waitForNonExistence(timeout: 5))
         tap(app.buttons["overview.add"])
         XCTAssertTrue(app.buttons["overview.page.3"].waitForExistence(timeout: 5))
+        choosePageMenu("Neue Seite dahinter", page: 1)
+        XCTAssertTrue(app.buttons["overview.page.4"].waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForValue("2 / 4", of: indicator), "Die neue Seite hinter Seite 1 wird nicht gezeigt")
+        choosePageMenu("Seite löschen", page: 2)
+        tap(app.buttons["overview.delete.confirm"])
+        XCTAssertTrue(app.buttons["overview.page.4"].waitForNonExistence(timeout: 5))
         tap(app.buttons["overview.page.1"])
-        XCTAssertEqual(indicator.value as? String, "1 / 3")
+        XCTAssertTrue(waitForValue("1 / 3", of: indicator))
+        let closeOverview = app.buttons["overview.close"]
+        if isPhone {
+            XCTAssertTrue(closeOverview.waitForNonExistence(timeout: 5), "Das Raster weicht nach der Auswahl nicht dem Blatt")
+            tap(indicator)
+        } else {
+            XCTAssertTrue(closeOverview.exists, "Die Leiste bleibt nach der Auswahl nicht stehen")
+            XCTAssertTrue(element("editor.canvas").exists, "Neben der Leiste fehlt das Blatt")
+        }
+        XCTAssertTrue(app.buttons["overview.page.3"].waitForExistence(timeout: 5))
+        dragPage(3, onto: 1)
+        XCTAssertTrue(waitForValue("2 / 3", of: indicator), "Die gezogene Seite steht nicht vor der gezeigten")
+        shot("16b-Seiten-verschoben")
+        tap(closeOverview)
+        XCTAssertTrue(closeOverview.waitForNonExistence(timeout: 5))
         shot("17-Seite-1")
 
         tap(app.buttons["editor.more"])
@@ -504,6 +571,42 @@ final class SchreibwerkUITests: XCTestCase {
     }
 
     /// Suche: Text einer Seite finden, Treffer auf der Karte, kein Treffer; die Notiz öffnet sich auf der
+    /// Seitenübersicht auf dem iPad: Leiste im Querformat, Raster im Hochformat.
+    func testPageOverviewOrientation() throws {
+        try XCTSkipIf(isPhone, "Leiste und Drehen gibt es nur auf dem iPad")
+        addTeardownBlock {
+            XCUIDevice.shared.orientation = .landscapeLeft
+        }
+        _ = openNewNotebook("Erdkunde")
+        let indicator = element("page.indicator")
+        tap(app.buttons["page.add"])
+        XCTAssertTrue(waitForValue("2 / 2", of: indicator))
+        let overview = app.buttons["page.overview"]
+        let close = app.buttons["overview.close"]
+        tap(overview)
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("editor.canvas").exists, "Im Querformat bleibt das Blatt neben der Leiste")
+        XCTAssertTrue(app.buttons["pen.1"].exists, "Im Querformat bleibt die Stiftleiste stehen")
+        shot("18a-Seitenleiste-quer")
+
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(close.waitForNonExistence(timeout: 8), "Im Hochformat steht die Leiste noch")
+        tap(overview)
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["pen.1"].exists, "Das Raster ersetzt das Blatt samt Stiftleiste")
+        shot("18b-Seitenraster-hoch")
+        tap(app.buttons["overview.page.1"])
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "Das Raster weicht nach der Auswahl nicht dem Blatt")
+        XCTAssertTrue(waitForValue("1 / 2", of: indicator))
+        XCTAssertTrue(app.buttons["pen.1"].waitForExistence(timeout: 5))
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(close.waitForExistence(timeout: 8), "Zurück im Querformat fehlt die gewählte Leiste")
+        tap(close)
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        leaveEditor()
+    }
+
     /// Trefferseite mit markierten Fundstellen, Wechsel zwischen ihnen, Ende der Markierung durch Tipp und „Schließen“.
     func testSearch() {
         let canvas = openNewNotebook("Geometrie")
@@ -549,6 +652,17 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(count.waitForExistence(timeout: 8), "Trefferleiste fehlt beim zweiten Öffnen")
         tap(app.buttons["search.marks.close"])
         XCTAssertTrue(count.waitForNonExistence(timeout: 5), "Markierung bleibt nach „Schließen“ stehen")
+    }
+
+    /// Wartet, bis ein Element einen Wert zeigt.
+    ///
+    /// - Parameters:
+    ///   - value: erwarteter Wert.
+    ///   - target: Element.
+    /// - Returns: `true`, wenn der Wert innerhalb von acht Sekunden erscheint.
+    private func waitForValue(_ value: String, of target: XCUIElement) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: target)
+        return XCTWaiter.wait(for: [expectation], timeout: 8) == .completed
     }
 
     /// Wartet, bis ein Element eine bestimmte Beschriftung trägt.

@@ -30,6 +30,23 @@ enum Support {
         return url
     }
 
+    /// Entfernt einen Ordner eines Tests.
+    ///
+    /// Schreibt die App im Hintergrund noch hinein (Suchindex, Vorschau), scheitert das
+    /// Entfernen für einen Augenblick; deshalb wird es kurz wiederholt.
+    ///
+    /// - Parameter url: Adresse des Ordners.
+    /// - Throws: Fehler des Dateisystems, wenn sich der Ordner auch nach mehreren Versuchen nicht entfernen lässt.
+    static func remove(_ url: URL) async throws {
+        for _ in 0..<20 {
+            if (try? FileManager.default.removeItem(at: url)) != nil || !FileManager.default.fileExists(atPath: url.path) {
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        try FileManager.default.removeItem(at: url)
+    }
+
     /// Eigene, leere Einstellungen für einen Test.
     ///
     /// - Returns: Einstellungen in einem eigenen Bereich.

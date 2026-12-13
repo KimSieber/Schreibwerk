@@ -961,6 +961,16 @@
         }
       }
     },
+    "Neue Seite dahinter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Page After This"
+          }
+        }
+      }
+    },
     "Neuer Ordner": {
       "localizations": {
         "en": {
@@ -1401,6 +1411,26 @@
         }
       }
     },
+    "Seite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page"
+          }
+        }
+      }
+    },
+    "Seite %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %@"
+          }
+        }
+      }
+    },
     "Seite duplizieren": {
       "localizations": {
         "en": {
@@ -1457,6 +1487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Page Overview"
+          }
+        }
+      }
+    },
+    "Seitenübersicht schließen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Page Overview"
           }
         }
       }

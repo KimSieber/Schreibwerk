@@ -94,7 +94,7 @@ struct AppModelTests {
         #expect(restarted.location?.kind == .custom)
         #expect(restarted.library?.snapshot.notes.count == 1)
 
-        try FileManager.default.removeItem(at: target)
+        try await Support.remove(target)
         let broken = AppModel(arguments: [], defaults: defaults)
         await broken.start()
         #expect(broken.phase == .storageUnavailable)

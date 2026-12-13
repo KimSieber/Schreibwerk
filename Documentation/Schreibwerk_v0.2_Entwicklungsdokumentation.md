@@ -9,6 +9,7 @@ Stand: 13.12.2026. Version 0.2 „Testbefunde und Erweiterungen“ entsteht in Z
 | `v0.1.1` | Geöffnete Notiz übernimmt Änderungen anderer Geräte | 2.1 |
 | `v0.1.2` | Hinweis zum Cloud-Anbieter, „Über Schreibwerk“, App-Symbol, Sperre | 2.2–2.5 |
 | `v0.1.3` | Suchtreffer hervorheben | 2.6 |
+| `v0.1.4` | Seitenübersicht als Leiste oder Raster | 2.7 |
 
 ## Schritt 0.1.1 – Geöffnete Notiz übernimmt Änderungen anderer Geräte
 
@@ -157,6 +158,53 @@ Neben `text.txt` liegt je Seite eine neue Datei `rahmen.json`: die erkannten Wö
 - App (`SearchHighlightTests`): Zustand und Wechsel, Zerlegen in Wörter, Rahmen aus Bild und PDF, Ablegen und Nacherkennen, Fundstellen im Modell (abgelegt, fehlend, unpassend), Ende der Markierung, Zeichenfläche (Rahmen aus Textfeldern, Anordnen, Zeichnen, Sichtbarmachen, neues Einpassen), Tipp, Vermittler, Leiste.
 - Oberfläche: `testSearch` öffnet den Treffer, prüft „Treffer 1 von 2“, wechselt vor und zurück, beendet die Markierung durch einen Tipp und beim zweiten Öffnen über „Schließen“.
 
+## Schritt 0.1.4 – Seitenübersicht im Notizbuch
+
+### Was sich ändert
+
+Die Seitenübersicht ist kein Blatt mehr, das sich über den Editor legt, sondern ein Teil des Editors, den man ein- und ausblendet: über den neuen Knopf links in der Seitennummern-Leiste (ein Tipp auf die Seitenzahl wirkt wie bisher ebenso) und über „X“ in der Übersicht.
+
+- **iPad im Querformat:** Leiste am linken Rand mit den Miniaturen untereinander. Rechts bleibt das Blatt mit Stiftleiste; ein Tipp auf eine Miniatur zeigt die Seite, die Leiste bleibt stehen und rollt zur gezeigten Seite. Die Seitenleiste der Bibliothek ist währenddessen ausgeblendet.
+- **iPad im Hochformat, schmale Fenster (geteilte Ansicht) und iPhone:** Raster aus Miniaturen anstelle des Blatts, zwei Spalten unter 520 Punkt Breite, sonst drei. Ein Tipp öffnet die Seite und blendet das Raster aus. Solange das Raster steht, entfallen Stiftleiste, Trefferleiste und Elementleiste; „Rückgängig“, „Wiederherstellen“ und „Einfügen“ ruhen.
+- **In beiden Formen:** Die gezeigte Seite ist umrandet, ihre Zahl hervorgehoben. Eine Seite wird verschoben, indem man sie auf eine andere zieht: Sie nimmt deren Stelle ein, die Seiten dazwischen rücken auf. Das Kontextmenü bietet „Neue Seite dahinter“, „Seite duplizieren“, „Nach vorn“, „Nach hinten“ und „Seite löschen“ (mit der bisherigen Rückfrage). „+“ in der Kopfzeile fügt eine Seite hinter der gezeigten ein.
+- Gezeigt werden die abgelegten Vorschaubilder (`vorschau.jpg`); es entsteht keine neue Datei, das Dateiformat bleibt unberührt.
+
+`PageOverviewSheet` ist entfernt; alle seine Funktionen stehen in `PageOverview`.
+
+### Aufbau
+
+| Baustein | Ort | Aufgabe |
+|---|---|---|
+| `PageOverview` | App, `Editor/` | Übersicht in beiden Formen; `layout(isPad:size:isCompact:)` wählt die Form, `columnCount(for:)` die Spalten, `droppedPage` prüft eine abgelegte Seite |
+| `DraggedPage` | App, `Editor/` | gezogene Seite; nur innerhalb der App sichtbar |
+| `NoteEditorView` | App | stellt Leiste neben, Raster über das Blatt; `isStripVisible` entscheidet über die Leiste; merkt die Wahl der Leiste je Gerät (`editor.pageStrip`) |
+| `PageBar` | App | Knopf „Seitenübersicht“ |
+| `NoteEditorModel.movePage(_:onto:)`, `addPage(after:)` | App | Seite an die Stelle einer anderen setzen; Seite hinter einer beliebigen einfügen |
+| `CanvasProxy.endSelection` | App | beendet Texteingabe und Auswahl, bevor das Raster das Blatt verdeckt |
+| `PageCanvas.isCovered` | App | verdecktes Blatt: keine Eingabe, für Bedienungshilfen unsichtbar |
+| `IdleWait` | Oberflächentests | schaltet für die Schritte am Kontextmenü das Warten von XCUITest auf „App ruht“ ab |
+| `LibraryView` | App | reicht die Sichtbarkeit der Seitenleiste der Bibliothek an den Editor |
+
+### Entscheidungen
+
+- **Das Raster liegt über dem Blatt, das Blatt bleibt geladen.** So kostet der Wechsel zurück keine Ladezeit, ungesicherte Striche und der Abgleich mit anderen Geräten (Schritt 0.1.1) laufen unverändert weiter. Für Bedienungshilfen ist das verdeckte Blatt ausgeblendet.
+- **Die Leiste ist eine Einstellung des Geräts, das Raster nicht.** Wer die Leiste einblendet, will sie beim nächsten Öffnen und in der nächsten Notiz wieder vorfinden. Das Raster verdeckt das Blatt; es bleibt nie über das Schließen der Notiz hinaus stehen.
+- **Drehen.** Im Hochformat erscheint bei gewählter Leiste nur das Blatt – das Raster öffnet sich nicht von selbst, weil es das Blatt verdeckte. Zurück im Querformat steht die Leiste wieder.
+- **Leiste und Seitenleiste der Bibliothek schließen einander aus.** Das Einblenden der Leiste blendet die Seitenleiste aus. Holt man die Seitenleiste über den Knopf des Systems zurück, weicht die Leiste, solange die Seitenleiste steht, und kehrt danach zurück.
+- **Sichtbarkeit der Seitenleiste wird an ihrer gespeicherten Form erkannt.** Der Vergleich zweier Sichtbarkeiten der zweispaltigen Ansicht mit `==` ist dafür ungeeignet: Die Vorgabe des Systems gleicht dabei je nach Umgebung „nur Inhalt“ oder „alle Spalten“ – derselbe Test fiel einzeln anders aus als im gesamten Lauf. `SidebarState` vergleicht deshalb die Form, in der das System den Wert zum Wiederherstellen ablegt (mit Feldern in fester Reihenfolge); sie nennt den gesetzten Wert selbst.
+- **Verschieben durch Loslassen auf einer Seite.** Das Ziel ist die Miniatur selbst, sie wird beim Darüberziehen getönt. Die bisherigen Wege „Nach vorn“ und „Nach hinten“ bleiben im Kontextmenü, damit das Verschieben auch ohne Ziehen geht (Bedienungshilfen, Schaltersteuerung).
+- **Die gezeigte Seite bleibt beim Verschieben die gezeigte**, auch wenn sich ihre Seitenzahl ändert.
+- **Texteingabe endet, bevor das Raster erscheint.** Ein offenes Textfeld nähme sonst Eingaben unter dem Raster an. Das verdeckte Blatt nimmt keine Berührung an und ist für Bedienungshilfen ausgeblendet.
+- **Gezogene Seiten bleiben in der App.** Die gezogene Seite ist für andere Apps nicht sichtbar (`visibility(.ownProcess)`); in der geteilten Ansicht lässt sich keine Seitenkennung in eine fremde App ziehen, und fremder Text lässt sich nicht auf eine Seite ablegen.
+- **Ziehen und Kontextmenü an derselben Miniatur** – wie in den Apps des Systems: Halten hebt die Miniatur an und öffnet das Menü; bewegt man den Finger, beginnt das Ziehen. Im Simulator beginnt das Ziehen sicher, wenn die Bewegung nach etwa einer halben Sekunde einsetzt; steht das Menü schon länger, deutet der Simulator die Bewegung teils als Wahl im Menü. Das Verhalten am Gerät steht in der Prüfliste.
+- **Kennungen für Tests.** Trägt ein Behälter eine Kennung für Bedienungshilfen, überschreibt sie unter iOS 27 die Kennungen der Kinder. Behälter mit eigener Kennung (Sperransicht, Seitenübersicht) sind deshalb als eigenes Element mit Kindern ausgewiesen (`accessibilityElement(children: .contain)`).
+- **Warten von XCUITest am Kontextmenü.** Solange das Menü einer ziehbaren Miniatur offen ist, meldet XCUITest „App ruht nicht“ und wartet je Schritt 60 Sekunden, obwohl die App ruht. Für genau diese Schritte schaltet `IdleWait` das Warten ab. Es nutzt dazu eine nicht veröffentlichte Methode von XCTest, ausschließlich im Testziel; fehlt sie, laufen die Tests unverändert richtig, nur langsamer.
+
+### Tests
+
+- App (`PageOverviewTests`): Wahl der Form, Spaltenzahl, Sichtbarkeit der Leiste, Prüfung einer abgelegten Seite, Kennung der gezogenen Seite als Text, verdecktes Blatt, Verschieben an die Stelle einer anderen (vorwärts, rückwärts, ungültige Ziele), Einfügen hinter einer beliebigen Seite, Beenden der Auswahl, Ausgangszustand für Oberflächentests; `ViewRenderTests` zeichnet Leiste und Raster in beiden Spaltenzahlen.
+- Oberfläche: `testEditorPagesAndText` öffnet die Übersicht, prüft die Hervorhebung, dupliziert, verschiebt über das Menü, löscht mit Rückfrage, fügt über „+“ und über „Neue Seite dahinter“ ein, wählt (iPad: Leiste bleibt, iPhone: Raster weicht), zieht Seite 3 auf Seite 1 und schließt über „X“. `testPageOverviewOrientation` (nur iPad) prüft Leiste im Querformat, Raster im Hochformat und die Rückkehr der Leiste nach dem Drehen.
+
 ## Entscheidungen zur Bestätigung
 
 Lücken des Auftrags, die bei der Umsetzung entschieden wurden. Jeweils: gewählter Weg, verworfene Alternative.
@@ -185,3 +233,10 @@ Lücken des Auftrags, die bei der Umsetzung entschieden wurden. Jeweils: gewähl
 | 20 | 2.6 Blättern bei bestehender Markierung | Fundstellen der anderen Seiten werden ebenfalls markiert | Markierung endet beim Blättern – weitere Fundstellen derselben Notiz blieben unentdeckt |
 | 21 | 2.6 Treffer auf einer Seite ohne Rahmen | Diese Seite wird sofort nacherkannt, die Markierung erscheint danach | Warten auf den Durchlauf im Hintergrund – bei großen Ablagen kann der lange dauern |
 | 22 | 2.6 Rahmen, die nicht mehr zur Handschrift passen | Größe und Prüfwert der Handschrift in der Datei; bei Abweichung neu erkennen | Rahmen ungeprüft verwenden – nach einer Änderung durch ein Gerät mit 0.1 stünden Markierungen an falschen Stellen |
+| 23 | 2.7 Aufruf der Übersicht | Eigener Knopf links in der Seitennummern-Leiste; der Tipp auf die Seitenzahl schaltet weiterhin ebenfalls | Nur der neue Knopf – wer die Seitenzahl gewohnt ist, fände die Übersicht nicht mehr |
+| 24 | 2.7 Merken der Übersicht | Die Leiste (Querformat) merkt sich das Gerät über Notizen und Neustarts hinweg; das Raster nie | Nichts merken – die „dauerhafte“ Leiste müsste in jeder Notiz neu eingeblendet werden |
+| 25 | 2.7 Leiste gewählt, Gerät ins Hochformat gedreht | Es bleibt das Blatt; das Raster öffnet sich nur auf Wunsch | Raster von selbst öffnen – das Drehen verdeckte das Blatt, auf dem man gerade schreibt |
+| 26 | 2.7 Seitenleiste der Bibliothek bei eingeblendeter Leiste | Holt man sie zurück, weicht die Leiste so lange | Knopf des Systems sperren – ein Knopf ohne Wirkung; oder beide zeigen – für das Blatt bliebe zu wenig Breite |
+| 27 | 2.7 Ziel beim Ziehen | Loslassen auf einer Seite; die gezogene nimmt deren Stelle ein | Einfügemarke zwischen den Seiten – im Raster am Zeilenende zweideutig und mit dem Finger schwer zu treffen |
+| 28 | 2.7 Neue Seite | „+“ fügt hinter der gezeigten (hervorgehobenen) Seite ein; zusätzlich „Neue Seite dahinter“ im Kontextmenü jeder Seite | Nur „+“ – zum Einfügen an anderer Stelle müsste man die Seite erst öffnen |
+| 29 | 2.7 „Nach vorn“ und „Nach hinten“ | Bleiben im Kontextmenü neben dem Ziehen | Entfernen – Verschieben wäre ohne Ziehgeste nicht mehr möglich |

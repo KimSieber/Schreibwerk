@@ -47,7 +47,7 @@ Der Kern kennt keine Oberfläche; Zeichnungen sind für ihn undurchsichtige Date
 | `App/` | Einstieg, `AppModel` (Ablage bereit / nicht erreichbar), `AppInfo` |
 | `Dienste/` | `StorageLocation` (Ordnerwahl, Lesezeichen), `LibraryService` (Akteur vor der Ablage), `DrawingMerger`, `TextRecognizer`/`SearchIndexer`, `ErrorText` |
 | `Bibliothek/` | `LibraryModel`, `LibraryView` (Spalten auf dem iPad, Stapel auf dem iPhone), Seitenleiste, Raster, Karten, Formulare |
-| `Editor/` | `NoteEditorModel`, `NoteEditorView`, `PageCanvasView` (PencilKit-Fläche über dem Blatt), `PageElementsView` (Textfelder, Bilder), `PageRenderer`/`PDFExporter`, `ToolboxStore`, `PenToolbar`, `PenRing`, `EditorBars`, `PageOverviewSheet`, `EditorInsertion`, `ShapeAssist`, `InkMapping`, `PDFSupport` |
+| `Editor/` | `NoteEditorModel`, `NoteEditorView`, `PageCanvasView` (PencilKit-Fläche über dem Blatt), `PageElementsView` (Textfelder, Bilder), `PageRenderer`/`PDFExporter`, `ToolboxStore`, `PenToolbar`, `PenRing`, `EditorBars`, `PageOverview`, `EditorInsertion`, `ShapeAssist`, `InkMapping`, `PDFSupport` |
 | `Ansichten/` | Wurzelansicht, Papier, Einstellungen, „Über Schreibwerk“ |
 
 ### Dateiformat (Version 1)
