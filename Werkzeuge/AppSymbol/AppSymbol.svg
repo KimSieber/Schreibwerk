@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AppSymbol.svg – Schreibwerk
+  Autor: Kim Sieber (erstellt mit Claude)
+  Erstellt: 13.12.2026 (v0.1.2)
+
+  Zweck: Vektorquelle des App-Symbols im hellen Erscheinungsbild. Ein weißer
+  Stift liegt schräg über drei Schreiblinien; aus seiner Spitze läuft ein
+  geschwungener Strich in Form eines kleinen Schreibschrift-w (für „…werk“).
+  Der Verlauf nutzt die Akzentfarben aus WerkDesign (0x5B8AF0, 0x3A6FE8).
+
+  Die Erscheinungsbilder „dunkel“ und „getönt“ entstehen aus dieser Datei:
+  symbol_erzeugen.py ersetzt Farben der Elemente anhand ihrer Kennung (id)
+  nach erscheinungsbilder.json. Kennungen deshalb nicht umbenennen.
+  Für kleine Größen gibt es die vereinfachte Fassung AppSymbol-klein.svg.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="grund" x1="0" y1="0" x2="1" y2="1">
+      <stop id="grund-oben" offset="0" stop-color="#6A96F3"/>
+      <stop id="grund-mitte" offset="0.45" stop-color="#3A6FE8"/>
+      <stop id="grund-unten" offset="1" stop-color="#2147B6"/>
+    </linearGradient>
+    <linearGradient id="auslauf" gradientUnits="userSpaceOnUse" x1="716" y1="0" x2="900" y2="0">
+      <stop id="strich-anfang" offset="0" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop id="strich-ende" offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Grund: vollflächig, die Rundung schneidet das System -->
+  <rect id="flaeche" width="1024" height="1024" fill="url(#grund)"/>
+
+  <!-- Motiv, als Ganzes leicht nach oben gesetzt, damit es optisch in der Mitte sitzt -->
+  <g id="motiv" transform="translate(0 -14)">
+
+  <!-- Drei Schreiblinien -->
+  <rect id="linie-1" x="186" y="306" width="652" height="24" rx="12" fill="#FFFFFF" fill-opacity="0.50"/>
+  <rect id="linie-2" x="186" y="440" width="652" height="24" rx="12" fill="#FFFFFF" fill-opacity="0.42"/>
+  <rect id="linie-3" x="186" y="574" width="652" height="24" rx="12" fill="#FFFFFF" fill-opacity="0.34"/>
+
+  <!-- Geschwungener Strich aus der Stiftspitze: ein kleines w, das nach rechts ausläuft -->
+  <path id="strich" fill="none" stroke="url(#auslauf)" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"
+        d="M362,770 C376,820 402,872 446,872 C496,872 514,804 528,778 C540,816 566,872 610,872 C662,872 682,808 692,774 C730,800 812,810 898,768"/>
+
+  <!-- Stift: Spitze bei (360, 760), um 52 Grad aufgerichtet; darunter sein Schatten, leicht versetzt -->
+  <g transform="translate(374 778) rotate(-52)">
+    <path id="schatten" d="M4,0 L118,-50 L640,-50 A50,50 0 0 1 640,50 L118,50 Z" fill="#0B1E5E" fill-opacity="0.22"/>
+  </g>
+  <g transform="translate(360 760) rotate(-52)">
+    <path id="schaft" d="M118,-50 L640,-50 A50,50 0 0 1 640,50 L118,50 Z" fill="#FFFFFF"/>
+    <path id="schaft-schatten" d="M118,6 L690,6 A50,50 0 0 1 640,50 L118,50 Z" fill="#DCE6FC"/>
+    <path id="kegel" d="M10,-4.2 Q0,0 10,4.2 L118,50 L118,-50 Z" fill="#F3F6FE"/>
+    <path id="kegel-schatten" d="M10,4.2 L118,50 L118,6 L4,0.6 Z" fill="#CFDCFA"/>
+    <rect id="ring" x="556" y="-50" width="30" height="100" fill="#7FA4F4"/>
+    <rect id="fuge" x="115" y="-50" width="6" height="100" fill="#AFC5F7"/>
+  </g>
+
+  </g>
+</svg>

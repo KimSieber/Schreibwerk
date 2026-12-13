@@ -1,0 +1,37 @@
+{
+  "hinweis": "Farben je Erscheinungsbild und Kennung (id) der Elemente in AppSymbol.svg und AppSymbol-klein.svg. Hell ist die Vektorquelle selbst. Dunkel nutzt die dunklen Flächenfarben aus WerkDesign (0x1C2438, 0x121827) und den dunklen Akzent (0x5B8AF0). Getönt ist ein Graustufenbild auf Schwarz; das System färbt es nach seiner Helligkeit ein.",
+  "dunkel": {
+    "grund-oben": {"stop-color": "#243050"},
+    "grund-mitte": {"stop-color": "#1C2438"},
+    "grund-unten": {"stop-color": "#121827"},
+    "linie-1": {"fill": "#5B8AF0", "fill-opacity": "0.62"},
+    "linie-2": {"fill": "#5B8AF0", "fill-opacity": "0.52"},
+    "linie-3": {"fill": "#5B8AF0", "fill-opacity": "0.42"},
+    "strich-anfang": {"stop-color": "#5B8AF0"},
+    "strich-ende": {"stop-color": "#5B8AF0"},
+    "schatten": {"fill": "#000000", "fill-opacity": "0.35"},
+    "schaft": {"fill": "#F4F7FE"},
+    "schaft-schatten": {"fill": "#CAD7F7"},
+    "kegel": {"fill": "#E6ECFC"},
+    "kegel-schatten": {"fill": "#B9C9F2"},
+    "ring": {"fill": "#5B8AF0"},
+    "fuge": {"fill": "#8FA9E8"}
+  },
+  "getoent": {
+    "grund-oben": {"stop-color": "#1E1E1E"},
+    "grund-mitte": {"stop-color": "#0C0C0C"},
+    "grund-unten": {"stop-color": "#000000"},
+    "linie-1": {"fill": "#FFFFFF", "fill-opacity": "0.40"},
+    "linie-2": {"fill": "#FFFFFF", "fill-opacity": "0.33"},
+    "linie-3": {"fill": "#FFFFFF", "fill-opacity": "0.26"},
+    "strich-anfang": {"stop-color": "#E6E6E6"},
+    "strich-ende": {"stop-color": "#E6E6E6"},
+    "schatten": {"fill": "#000000", "fill-opacity": "0.5"},
+    "schaft": {"fill": "#FFFFFF"},
+    "schaft-schatten": {"fill": "#CFCFCF"},
+    "kegel": {"fill": "#EDEDED"},
+    "kegel-schatten": {"fill": "#BDBDBD"},
+    "ring": {"fill": "#8C8C8C"},
+    "fuge": {"fill": "#A6A6A6"}
+  }
+}

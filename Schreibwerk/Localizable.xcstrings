@@ -131,6 +131,26 @@
         }
       }
     },
+    "Auf diesem Gerät ist weder Face ID oder Touch ID noch ein Code eingerichtet. Richte eines davon in den Einstellungen des Geräts ein, um Schreibwerk sperren zu können.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neither Face ID or Touch ID nor a passcode is set up on this device. Set one up in the device settings to be able to lock Schreibwerk."
+          }
+        }
+      }
+    },
+    "Automatisch sperren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Lock"
+          }
+        }
+      }
+    },
     "Bearbeiten": {
       "localizations": {
         "en": {
@@ -147,6 +167,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep"
+          }
+        }
+      }
+    },
+    "Beim Öffnen fragt Schreibwerk nach Face ID, ersatzweise nach dem Gerätecode. Gilt nur für dieses Gerät.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When opened, Schreibwerk asks for Face ID or, alternatively, the device passcode. Applies to this device only."
+          }
+        }
+      }
+    },
+    "Beim Öffnen fragt Schreibwerk nach Optic ID, ersatzweise nach dem Gerätecode. Gilt nur für dieses Gerät.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When opened, Schreibwerk asks for Optic ID or, alternatively, the device passcode. Applies to this device only."
+          }
+        }
+      }
+    },
+    "Beim Öffnen fragt Schreibwerk nach Touch ID, ersatzweise nach dem Gerätecode. Gilt nur für dieses Gerät.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When opened, Schreibwerk asks for Touch ID or, alternatively, the device passcode. Applies to this device only."
+          }
+        }
+      }
+    },
+    "Beim Öffnen fragt Schreibwerk nach dem Gerätecode. Gilt nur für dieses Gerät.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When opened, Schreibwerk asks for the device passcode. Applies to this device only."
           }
         }
       }
@@ -231,12 +291,32 @@
         }
       }
     },
+    "Das Entsperren ist fehlgeschlagen oder wurde abgebrochen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlocking failed or was cancelled."
+          }
+        }
+      }
+    },
     "Das lässt sich nicht rückgängig machen.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "This cannot be undone."
+          }
+        }
+      }
+    },
+    "Dein Cloud-Anbieter fehlt? Schalte ihn in der Dateien-App unter „Speicherorte“ ein.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing your cloud provider? Turn it on in the Files app under “Locations”."
           }
         }
       }
@@ -447,6 +527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Permanently"
+          }
+        }
+      }
+    },
+    "Entsperren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock"
           }
         }
       }
@@ -791,6 +881,26 @@
         }
       }
     },
+    "Nach 1 Minute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After 1 Minute"
+          }
+        }
+      }
+    },
+    "Nach 5 Minuten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After 5 Minutes"
+          }
+        }
+      }
+    },
     "Nach hinten": {
       "localizations": {
         "en": {
@@ -1011,6 +1121,16 @@
         }
       }
     },
+    "Ordner für deine Notizen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder for Your Notes"
+          }
+        }
+      }
+    },
     "Ordner löschen": {
       "localizations": {
         "en": {
@@ -1211,6 +1331,36 @@
         }
       }
     },
+    "Schreibwerk entsperren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Schreibwerk"
+          }
+        }
+      }
+    },
+    "Schreibwerk ist gesperrt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibwerk is locked."
+          }
+        }
+      }
+    },
+    "Schreibwerk sperren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Schreibwerk"
+          }
+        }
+      }
+    },
     "Schrift größer": {
       "localizations": {
         "en": {
@@ -1301,12 +1451,52 @@
         }
       }
     },
+    "Sofort": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immediately"
+          }
+        }
+      }
+    },
     "Sortierung": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Sort Order"
+          }
+        }
+      }
+    },
+    "Sperre": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock"
+          }
+        }
+      }
+    },
+    "Sperre ausschalten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off the lock"
+          }
+        }
+      }
+    },
+    "Sperre einschalten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on the lock"
           }
         }
       }
@@ -1481,6 +1671,16 @@
         }
       }
     },
+    "Weiter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        }
+      }
+    },
     "Wieder in der App speichern": {
       "localizations": {
         "en": {
@@ -1517,6 +1717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose a folder from your cloud provider in the Files app to use your notes on several devices. Your existing notes will be copied to the new folder."
+          }
+        }
+      }
+    },
+    "Wähle im nächsten Schritt einen Ordner, zum Beispiel bei deinem Cloud-Anbieter. Dein Cloud-Anbieter fehlt? Schalte ihn in der Dateien-App unter „Speicherorte“ ein.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the next step, choose a folder, for example with your cloud provider. Missing your cloud provider? Turn it on in the Files app under “Locations”."
           }
         }
       }

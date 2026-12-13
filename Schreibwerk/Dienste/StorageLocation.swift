@@ -66,6 +66,7 @@ nonisolated enum StorageLocationResolver {
             let mode = arguments.indices.contains(index + 1) ? arguments[index + 1] : "fresh"
             if mode != "keep" {
                 defaults.removeObject(forKey: ToolboxStore.key)
+                defaults.removeObject(forKey: AppModel.folderChosenKey)
             }
             return .ready(StorageLocation(root: uiTestDirectory(reset: mode != "keep"), kind: .uiTest))
         }

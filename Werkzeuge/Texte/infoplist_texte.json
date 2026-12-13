@@ -1,0 +1,6 @@
+{
+  "NSFaceIDUsageDescription": {
+    "de": "Schreibwerk nutzt Face ID, um deine Notizen zu entsperren, wenn du die Sperre eingeschaltet hast.",
+    "en": "Schreibwerk uses Face ID to unlock your notes when you have turned on the lock."
+  }
+}

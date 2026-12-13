@@ -78,7 +78,10 @@ struct AppModelTests {
         await library.createNote(kind: .notebook, title: "Mitgenommen", coverColorHex: "#378ADD", paper: .standard, folderID: nil)
 
         let target = Support.emptyDirectory()
+        #expect(app.isFirstFolderChoice)
+        #expect(!app.lock.isEnabled)
         await app.useFolder(target)
+        #expect(!app.isFirstFolderChoice)
         #expect(app.location?.kind == .custom)
         #expect(app.library?.snapshot.notes.map(\.title) == ["Mitgenommen"])
         #expect(app.notice == String(localized: "Der Ordner ist eingerichtet. Deine bisherigen Notizen wurden dorthin kopiert."))

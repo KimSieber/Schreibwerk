@@ -7,6 +7,7 @@ Stand: 13.12.2026. Version 0.2 „Testbefunde und Erweiterungen“ entsteht in Z
 | Marke | Inhalt | Auftrag |
 |---|---|---|
 | `v0.1.1` | Geöffnete Notiz übernimmt Änderungen anderer Geräte | 2.1 |
+| `v0.1.2` | Hinweis zum Cloud-Anbieter, „Über Schreibwerk“, App-Symbol, Sperre | 2.2–2.5 |
 
 ## Schritt 0.1.1 – Geöffnete Notiz übernimmt Änderungen anderer Geräte
 
@@ -49,7 +50,62 @@ Bisher las der Editor eine Notiz beim Öffnen und schrieb danach nur noch. Hatte
 ### Tests
 
 - Kern (`NoteSyncTests`): Dateistände, Lesen des Notizstands, geschütztes Schreiben von Handschrift und Seitenbeschreibung, Zurückschreiben von Seite und Notiz, Zusammenführen dreier Seitenstände, Auflösen der Konfliktkopien einer Notiz.
+- Oberflächentests auf dem iPad-Simulator: Zwei Eigenheiten des Simulators mit Bildschirmtastatur traten schon mit dem unveränderten Stand von 0.1 auf und sind in den Tests umgangen. (1) Der erste Tipp auf „Anlegen“ oder „Sichern“ unmittelbar nach einer Texteingabe wird verschluckt; die Tests schließen die Eingabe deshalb mit der Eingabetaste ab und tippen einmal nach, falls das Formular offen bleibt (mit Vermerk im Protokoll). (2) Verschwindet ein Textfeld, während die Tastatur ausgeblendet wird, meldet der Simulator dem Testwerkzeug minutenlang keine Ruhe, obwohl die App nachweislich nichts tut; der Test beendet deshalb erst die Eingabe und löscht dann. Beides steht zur Gegenprobe in der Prüfliste für echte Geräte.
 - App (`NoteSyncModelTests`): Das zweite Gerät ist ein zweiter Zugriff auf denselben Ordner. Geprüft: Titel, Papier, neue und verschobene Seiten; fremde Striche bei eigenen ungespeicherten; Schreiben über einen fremden Stand; Warten auf die Schreibpause; Konfliktkopie bei geöffneter Notiz; Elemente beider Geräte; Papierkorb; Löschen mit „Behalten“; kurzzeitig fehlende Notiz; gelöschte Seite mit und ohne eigene Änderung; Seite, die in der Seitenfolge fehlt; fehlende Seitendatei. Dazu das Zusammenführen dreier Zeichnungsstände, der Beobachter und die Übernahme auf der Zeichenfläche.
+
+## Schritt 0.1.2 – Hinweis zum Cloud-Anbieter, „Über Schreibwerk“, App-Symbol, Sperre
+
+### Hinweis zum Cloud-Anbieter (2.2)
+
+Der Satz „Dein Cloud-Anbieter fehlt? Schalte ihn in der Dateien-App unter „Speicherorte“ ein.“ (englisch mit „Files app“ und „Locations“, wie die Dateien-App ihre Bereiche nennt) steht als Baustein `CloudProviderHint` an drei Stellen:
+
+- in den Einstellungen unmittelbar unter „Ordner wählen“,
+- in der Ansicht „Ablage nicht erreichbar“,
+- vor der ersten Ordnerwahl: Die Ordnerwahl selbst ist ein Fenster des Systems und nimmt keinen eigenen Text auf. Deshalb erscheint beim allerersten Mal davor ein kurzer Hinweis „Ordner für deine Notizen“ mit „Weiter“ und „Abbrechen“. Ob schon einmal ein Ordner gewählt wurde, merkt sich das Gerät (`storage.folderChosen`).
+
+### „Über Schreibwerk“ (2.3)
+
+`AppInfo` nennt Inhaber, Kontaktadresse und Webseite an einer Stelle; die Ansicht zeigt Copyright, Kontakt als Mail-Link und Webseite als Link. Das Copyright lautet im ersten Jahr „© 2026 …“, danach „© 2026–<laufendes Jahr> …“.
+
+### App-Symbol (2.4)
+
+- **Quelle:** `Werkzeuge/AppSymbol/AppSymbol.svg` (große Fassung) und `AppSymbol-klein.svg` (vereinfachte Fassung für kleine Größen). `erscheinungsbilder.json` nennt je Erscheinungsbild die Farben der benannten Elemente.
+- **Erzeugung:** `python3 Werkzeuge/AppSymbol/symbol_erzeugen.py` schreibt alle Bilder und die `Contents.json` nach `Assets.xcassets/AppIcon.appiconset`; `--vorschau <Ordner>` legt zusätzlich drei Vorschaubilder (1024 px) ab. Das Skript braucht nur Python und Swift von Xcode (`svg_rendern.swift` zeichnet über AppKit), keine weiteren Werkzeuge. Die Bilder haben keinen Alphakanal.
+- **Inhalt des Katalogs:** je Erscheinungsbild (hell, dunkel, getönt) 1024 px und die Größen für Benachrichtigungen (20 pt), Einstellungen (29 pt), Spotlight (38 und 40 pt) und Home-Bildschirm (60, 64, 68, 76 und 83,5 pt) in den jeweiligen Maßstäben – 48 Bilder. Bis 80 Bildpunkte Kantenlänge dient die vereinfachte Fassung: kräftigere Linien, breiterer Stift ohne Ring und Fuge, der Strich als einfacher Bogen statt als „w“.
+- **Farben:** Grund im Verlauf um die Akzentfarbe aus `WerkDesign` (`0x3A6FE8`); dunkel mit den dunklen Flächenfarben und dem dunklen Akzent aus `WerkDesign`; getönt als Graustufenbild auf Schwarz.
+- **Vergleich mit bekannten Notiz-Apps:** Verglichen wurden die Symbole, die der deutsche App Store am 13.12.2026 zeigt, von Goodnotes, Notability, Noteshelf 3, MyScript Notes (Nebo), Microsoft OneNote, CollaNote, Apple Notizen, Stiftwerk, Penbook, Noteful, Freenotes, Bear, Notes Writer, ZoomNotes, Kilonotes, Evernote, Notizen+, Notebook, Flexcil und MarginNote 5. Befund: Ein schräg stehender Stift ist das häufigste Motiv der Gattung; Blau ist die häufigste Grundfarbe. Am nächsten kommen im Aufbau Goodnotes (Linien, Bogen, Stift rechts – aber türkis und schwarz auf Weiß) und Freenotes (Stift über einer Wellenlinie – aber Umrisszeichnung auf Schwarz), in der Farbe ZoomNotes, CollaNote und Flexcil (anderes Motiv). Kein Symbol verbindet Linien, querenden Stift und Schriftzug.
+- **Abweichungen von der Vorlage:** (1) Der Strich unter dem Stift ist kein beliebiger Schnörkel, sondern ein geschriebenes kleines „w“ – das Zeichen der „…werk“-Familie und das Merkmal, das dieses Symbol von den verglichenen unterscheidet. (2) Der Stift ist flächig mit einer Kante statt plastisch mit Glanz, Ring in der Akzentfarbe. (3) Der Grund ist heller und folgt der Akzentfarbe aus `WerkDesign` statt eines dunklen Marineblaus. (4) Stift, Linien und Strich sind als Gruppe gemittelt; die Stiftspitze sitzt genau am Anfang des Strichs. Die Grundidee – weißer Stift schräg über drei Linien, geschwungener Strich darunter, blauer Verlauf – bleibt erkennbar.
+
+### Sperre (2.5)
+
+| Baustein | Ort | Aufgabe |
+|---|---|---|
+| `LockState`, `LockDelay` | Kern | Regeln: eingeschaltet, Verzögerung (sofort, 1 Minute, 5 Minuten), gesperrt, Abdeckung nötig |
+| `DeviceAuthenticator` | App | Ausweisen über `LocalAuthentication` (Face ID, Touch ID, Gerätecode); meldet, was das Gerät kann |
+| `LockModel` | App | Einstellung je Gerät, Zeitmessung im Hintergrund, Entsperren |
+| `LockCover` | App | Sperransicht und Abdeckung als eigenes Fenster über allem |
+
+- Die Sperre ist aus, solange sie niemand einschaltet; die Einstellung liegt in den Einstellungen des Geräts, nicht in der Ablage.
+- Gesperrt wird beim Start und bei der Rückkehr aus dem Hintergrund, wenn die gewählte Zeit abgelaufen ist. Gemessen wird mit einer durchlaufenden Uhr; das Verstellen der Uhrzeit des Geräts ändert nichts.
+- Die Abdeckung liegt über dem Inhalt, sobald die App nicht mehr aktiv ist (App-Umschalter), aber nur bei eingeschalteter Sperre.
+- Kann sich das Gerät weder mit Face ID oder Touch ID noch mit einem Code ausweisen, ist der Schalter nicht bedienbar; darunter steht der Grund.
+- Schlägt das Entsperren fehl oder wird es abgebrochen, bleibt die Sperransicht stehen und bietet „Erneut versuchen“. Einen anderen Weg gibt es nicht.
+- Die Begründung für Face ID (`NSFaceIDUsageDescription`) steht deutsch in den Build-Einstellungen und englisch in `InfoPlist.xcstrings`; beides erzeugt `texte_erzeugen.py` aus `Werkzeuge/Texte/infoplist_texte.json`.
+
+### Entscheidungen
+
+- **Abdeckung als eigenes Fenster.** Eine Abdeckung innerhalb der Wurzelansicht läge unter Formularen, Hinweisen und Menüs; die blieben im App-Umschalter und hinter der Sperre lesbar. Ein eigenes Fenster oberhalb der Hinweisebene deckt alles ab.
+- **Ein- und Ausschalten verlangen den Ausweis.** Einschalten ohne Ausweis könnte den Nutzer aussperren (Face ID gerade nicht nutzbar); Ausschalten ohne Ausweis ließe jeden, der das entsperrte Gerät kurz in der Hand hat, den Schutz aufheben.
+- **Ausweis mit Rückfall auf den Gerätecode** (`deviceOwnerAuthentication`): Wer Face ID nicht nutzen kann oder will, kommt mit dem Code hinein; ohne diesen Rückfall wäre die App nach mehreren Fehlversuchen nicht mehr zu öffnen.
+- **Von selbst gefragt wird einmal je Sperrung.** Die Abfrage des Systems lässt die App kurz inaktiv und wieder aktiv werden; ohne diese Grenze folgte auf einen Abbruch sofort die nächste Abfrage.
+- **Oberflächentests** geben das Ausweisen über ein Startargument vor (`-UITestAuthentication`), weil der Simulator Face ID nicht ohne Eingriff von außen bestätigt. Dieses Startargument und das Zurücksetzen der Sperre für Tests wirken nur in Debug-Bauten; in der veröffentlichten App führt kein Startargument an der Sperre vorbei.
+
+### Tests
+
+- Kern (`LockStateTests`): Regeln der Sperre und der Verzögerung.
+- App (`LockTests`, `AppInfoTests`, `AppModelTests`, `ViewRenderTests`): Einschalten und Ausschalten mit und ohne Ausweis, Rückkehr aus dem Hintergrund vor und nach Ablauf der Zeit, Fehlversuch, Abdeckung je Szene, Adressen und Copyright, erste Ordnerwahl, Darstellung der neuen Ansichten.
+- Oberfläche: `testSettingsAndAbout` prüft Hinweis, Links und Copyright; `testLock` schaltet die Sperre ein, wechselt in den Hintergrund und zurück, scheitert einmal am Ausweis und entsperrt dann.
+- Archivieren (Release, ohne Signatur): erfolgreich, keine Warnung zum Symbol; das Paket enthält das Symbol in allen Größen und in den drei Erscheinungsbildern sowie die Begründung für Face ID auf Deutsch und Englisch. Die Prüfung beim Hochladen zu App Store Connect lässt sich nur mit Signatur durchführen und steht in der Prüfliste.
 
 ## Entscheidungen zur Bestätigung
 
@@ -64,3 +120,12 @@ Lücken des Auftrags, die bei der Umsetzung entschieden wurden. Jeweils: gewähl
 | 5 | 2.1 Notiz woanders im Papierkorb | Hinweis mit „Wiederherstellen“ / „Notiz schließen“; die Notiz bleibt bis dahin offen und speichert weiter | Editor sofort schließen |
 | 6 | 2.1 Gezeigte Seite woanders gelöscht, hier geändert | Seite bleibt und wird zurückgeschrieben, mit Hinweis | Seite verwerfen – eigene Änderungen gingen verloren |
 | 7 | 2.1 Wartezeit, bevor Fehlendes als gelöscht gilt | 4 Sekunden | Sofort – ein Anbieter, der Dateien beim Austausch kurz entfernt, löste falsche Meldungen aus |
+| 8 | 2.2 Hinweis bei der ersten Ordnerwahl | Eigener kurzer Hinweis vor dem Fenster des Systems, nur beim allerersten Mal | Hinweis nur in den Ansichten dahinter – während der Wahl, wo er gebraucht wird, wäre er nicht zu sehen |
+| 9 | 2.3 Jahr im Copyright | „© 2026“, ab dem Folgejahr „© 2026–<Jahr>“ | Nur das laufende Jahr – das Jahr der ersten Veröffentlichung ginge verloren |
+| 10 | 2.4 Unterscheidungsmerkmal des Symbols | Der Strich ist ein geschriebenes „w“ (Familie „…werk“) | Schnörkel der Vorlage – verwechselbar mit den Wellenlinien anderer Symbole |
+| 11 | 2.4 Dunkles Symbol | Deckend mit den dunklen Flächenfarben aus `WerkDesign` | Durchsichtiger Grund, den das System füllt – Farbton nicht aus der Familie, und Bilder mit Alphakanal sind eine bekannte Quelle für Warnungen beim Hochladen |
+| 12 | 2.4 Kleine Größen | Vereinfachte Fassung bis 80 Bildpunkte | Große Fassung verkleinern – dünne Linien, Ring und das „w“ verschwimmen |
+| 13 | 2.5 Ein- und Ausschalten der Sperre | Beides verlangt den Ausweis | Ohne Ausweis – siehe Entscheidungen zu Schritt 0.1.2 |
+| 14 | 2.5 Art des Ausweises | Face ID oder Touch ID, sonst Gerätecode | Nur Biometrie – nach Fehlversuchen käme niemand mehr hinein |
+| 15 | 2.5 Abdeckung | Eigenes Fenster über allem, sobald die App inaktiv wird | Abdeckung in der Wurzelansicht – Formulare und Hinweise blieben sichtbar |
+| 16 | 2.5 Start der App | Immer gesperrt, wenn die Sperre eingeschaltet ist, unabhängig von der Verzögerung | Verzögerung auch über einen Neustart hinweg – verlangte eine gespeicherte Uhrzeit, die sich verstellen lässt |

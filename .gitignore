@@ -4,3 +4,7 @@ xcuserdata/
 Webseite/
 Documentation/Intern/
 CLAUDE.local.md
+
+# Python-Zwischendateien
+__pycache__/
+*.pyc

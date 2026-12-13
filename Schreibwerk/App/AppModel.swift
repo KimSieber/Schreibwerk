@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 13.12.2026 (v0.1.2: App-Sperre, Hinweis vor der ersten Ordnerwahl)
 //
 //  Zweck: Zustand der App als Ganzes – findet beim Start den Ordner der
 //  Ablage, öffnet die Bibliothek und wechselt den Ordner, wenn der Nutzer
@@ -15,7 +16,7 @@
 //  bestehen.
 //
 //  Abhängigkeiten: Foundation, Observation, SchreibwerkKern,
-//  StorageLocation, LibraryService, LibraryModel, ErrorText.
+//  StorageLocation, LibraryService, LibraryModel, LockModel, ErrorText.
 //
 
 import Foundation
@@ -43,6 +44,11 @@ final class AppModel {
     private(set) var library: LibraryModel?
     /// Meldung nach einem Ordnerwechsel oder einem Fehler dabei.
     var notice: String?
+    /// Zustand der App-Sperre auf diesem Gerät.
+    let lock: LockModel
+
+    /// Schlüssel der Einstellung „Es wurde schon einmal ein Ordner gewählt“.
+    nonisolated static let folderChosenKey = "storage.folderChosen"
 
     /// Startargumente der App.
     private let arguments: [String]
@@ -57,6 +63,13 @@ final class AppModel {
     init(arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard) {
         self.arguments = arguments
         self.defaults = defaults
+        lock = LockModel(defaults: defaults, arguments: arguments)
+    }
+
+    /// `true`, solange auf diesem Gerät noch nie ein eigener Ordner gewählt wurde;
+    /// vor der ersten Wahl erklärt die App, wo Cloud-Anbieter eingeschaltet werden.
+    var isFirstFolderChoice: Bool {
+        !defaults.bool(forKey: Self.folderChosenKey) && defaults.data(forKey: StorageLocationResolver.bookmarkKey) == nil
     }
 
     /// Sucht den Ablageordner und öffnet die Bibliothek.
@@ -94,6 +107,7 @@ final class AppModel {
                 copied = try await current.perform { try $0.copyLibrary(to: target, now: Date()) }
             }
             await open(StorageLocation(root: url, kind: .custom))
+            defaults.set(true, forKey: Self.folderChosenKey)
             notice = copied > 0
                 ? String(localized: "Der Ordner ist eingerichtet. Deine bisherigen Notizen wurden dorthin kopiert.")
                 : String(localized: "Der Ordner ist eingerichtet.")

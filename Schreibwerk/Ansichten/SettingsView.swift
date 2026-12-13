@@ -3,23 +3,44 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 13.12.2026 (v0.1.2: Hinweis zu Cloud-Anbietern, App-Sperre)
 //
 //  Zweck: Einstellungen – zeigt, wo die Notizen liegen, lässt einen
 //  eigenen Ordner wählen (auch bei einem Cloud-Anbieter der Dateien-App)
-//  oder zurück in die App wechseln, belegt die Gesten am Apple Pencil
-//  (iPad) und führt zu „Über Schreibwerk“.
+//  oder zurück in die App wechseln, schaltet die App-Sperre, belegt die
+//  Gesten am Apple Pencil (iPad) und führt zu „Über Schreibwerk“.
 //
 //  - `StorageFolderPicker`: Baustein mit der Ordnerwahl des Systems; auch
-//    vom Hinweis „Ordner nicht erreichbar“ genutzt.
+//    vom Hinweis „Ordner nicht erreichbar“ genutzt. Vor der ersten Wahl
+//    erklärt er, wo Cloud-Anbieter eingeschaltet werden.
+//  - `CloudProviderHint`: der Hinweis „Dein Cloud-Anbieter fehlt?“. Die
+//    Ordnerwahl des Systems zeigt nur Anbieter, die in der Dateien-App
+//    unter „Speicherorte“ eingeschaltet sind.
 //
 //  Abhängigkeiten: SwiftUI, UniformTypeIdentifiers, SchreibwerkKern,
-//  WerkDesign, AppModel, StorageLocation, ToolboxStore, InkMapping, AboutView.
+//  WerkDesign, AppModel, LockModel, StorageLocation, ToolboxStore,
+//  InkMapping, AboutView.
 //
 
 import SchreibwerkKern
 import SwiftUI
 import UniformTypeIdentifiers
 import WerkDesign
+
+/// Hinweis, wo ein fehlender Cloud-Anbieter eingeschaltet wird.
+struct CloudProviderHint: View {
+    /// Kleiner Text mit Symbol; „Speicherorte“ heißt der Abschnitt in der Dateien-App.
+    var body: some View {
+        Label {
+            Text("Dein Cloud-Anbieter fehlt? Schalte ihn in der Dateien-App unter „Speicherorte“ ein.")
+        } icon: {
+            Image(systemName: "questionmark.folder")
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .accessibilityIdentifier("storage.cloudHint")
+    }
+}
 
 /// Knopf, der die Ordnerwahl des Systems öffnet und den gewählten Ordner übernimmt.
 struct StorageFolderPicker: View {
@@ -30,15 +51,30 @@ struct StorageFolderPicker: View {
 
     /// `true`, solange die Ordnerwahl offen ist.
     @State private var isPickerShown = false
+    /// `true`, solange die Erklärung vor der ersten Ordnerwahl offen ist.
+    @State private var isIntroductionShown = false
 
-    /// Knopf mit angehängter Ordnerwahl.
+    /// Knopf mit angehängter Ordnerwahl; vor der ersten Wahl mit Erklärung.
     var body: some View {
         Button {
-            isPickerShown = true
+            if app.isFirstFolderChoice {
+                isIntroductionShown = true
+            } else {
+                isPickerShown = true
+            }
         } label: {
             Label(title, systemImage: "folder.badge.gearshape")
         }
         .accessibilityIdentifier("storage.choose")
+        .alert("Ordner für deine Notizen", isPresented: $isIntroductionShown) {
+            Button("Weiter") {
+                isPickerShown = true
+            }
+            .accessibilityIdentifier("storage.introduction.continue")
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Wähle im nächsten Schritt einen Ordner, zum Beispiel bei deinem Cloud-Anbieter. Dein Cloud-Anbieter fehlt? Schalte ihn in der Dateien-App unter „Speicherorte“ ein.")
+        }
         .fileImporter(isPresented: $isPickerShown, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 Task { await app.useFolder(url) }
@@ -56,7 +92,7 @@ struct SettingsView: View {
     /// Zustand der Stiftleiste (Belegung der Gesten am Apple Pencil).
     @State private var toolbox = ToolboxStore()
 
-    /// Formular mit Ablage, Apple Pencil und „Über Schreibwerk“.
+    /// Formular mit Ablage, Sperre, Apple Pencil und „Über Schreibwerk“.
     var body: some View {
         NavigationStack {
             Form {
@@ -66,6 +102,7 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("storage.location")
                     StorageFolderPicker(app: app, title: "Ordner wählen …")
+                    CloudProviderHint()
                     if app.location?.kind == .custom {
                         Button {
                             Task { await app.useAppDocuments() }
@@ -78,6 +115,27 @@ struct SettingsView: View {
                     Text("Ablage")
                 } footer: {
                     Text("Wähle einen Ordner bei deinem Cloud-Anbieter in der Dateien-App, um die Notizen auf mehreren Geräten zu nutzen. Deine bisherigen Notizen werden in den neuen Ordner kopiert.")
+                }
+                .werkCardRowBackground()
+                Section {
+                    Toggle(isOn: lockBinding) {
+                        Label("Schreibwerk sperren", systemImage: "lock")
+                    }
+                    .disabled(app.lock.capability == .unavailable || app.lock.isAuthenticating)
+                    .accessibilityIdentifier("lock.toggle")
+                    if app.lock.isEnabled {
+                        Picker("Automatisch sperren", selection: delayBinding) {
+                            ForEach(LockDelay.allCases) { delay in
+                                Text(verbatim: SettingsView.delayName(delay)).tag(delay)
+                            }
+                        }
+                        .accessibilityIdentifier("lock.delay")
+                    }
+                } header: {
+                    Text("Sperre")
+                } footer: {
+                    Text(verbatim: SettingsView.lockExplanation(app.lock.capability))
+                        .accessibilityIdentifier("lock.explanation")
                 }
                 .werkCardRowBackground()
                 if UIDevice.current.userInterfaceIdiom == .pad {
@@ -142,6 +200,55 @@ struct SettingsView: View {
         )
     }
 
+    /// Bindung für den Schalter der App-Sperre; umgeschaltet wird erst, wenn sich der Nutzer ausgewiesen hat.
+    private var lockBinding: Binding<Bool> {
+        Binding(
+            get: { app.lock.isEnabled },
+            set: { isOn in
+                Task { await app.lock.setEnabled(isOn) }
+            }
+        )
+    }
+
+    /// Bindung für die Verzögerung der App-Sperre.
+    private var delayBinding: Binding<LockDelay> {
+        Binding(
+            get: { app.lock.delay },
+            set: { app.lock.setDelay($0) }
+        )
+    }
+
+    /// Bezeichnung einer Verzögerung der App-Sperre.
+    ///
+    /// - Parameter delay: Verzögerung.
+    /// - Returns: Text für die Auswahl.
+    static func delayName(_ delay: LockDelay) -> String {
+        switch delay {
+        case .immediately: return String(localized: "Sofort")
+        case .oneMinute: return String(localized: "Nach 1 Minute")
+        case .fiveMinutes: return String(localized: "Nach 5 Minuten")
+        }
+    }
+
+    /// Erklärung unter dem Schalter der App-Sperre.
+    ///
+    /// - Parameter capability: womit sich der Nutzer auf diesem Gerät ausweisen kann.
+    /// - Returns: Erklärung; ohne Biometrie und Code der Grund, warum der Schalter nicht bedienbar ist.
+    static func lockExplanation(_ capability: LockCapability) -> String {
+        switch capability {
+        case .faceID:
+            return String(localized: "Beim Öffnen fragt Schreibwerk nach Face ID, ersatzweise nach dem Gerätecode. Gilt nur für dieses Gerät.")
+        case .touchID:
+            return String(localized: "Beim Öffnen fragt Schreibwerk nach Touch ID, ersatzweise nach dem Gerätecode. Gilt nur für dieses Gerät.")
+        case .opticID:
+            return String(localized: "Beim Öffnen fragt Schreibwerk nach Optic ID, ersatzweise nach dem Gerätecode. Gilt nur für dieses Gerät.")
+        case .passcode:
+            return String(localized: "Beim Öffnen fragt Schreibwerk nach dem Gerätecode. Gilt nur für dieses Gerät.")
+        case .unavailable:
+            return String(localized: "Auf diesem Gerät ist weder Face ID oder Touch ID noch ein Code eingerichtet. Richte eines davon in den Einstellungen des Geräts ein, um Schreibwerk sperren zu können.")
+        }
+    }
+
     /// Bindung für die Belegung einer Geste am Apple Pencil.
     ///
     /// - Parameter keyPath: Doppeltippen oder Drücken im Zustand der Stiftleiste.
@@ -174,12 +281,15 @@ struct StorageUnavailableView: View {
     /// Zustand der App.
     let app: AppModel
 
-    /// Hinweis mit „Erneut versuchen“, Ordnerwahl und Wechsel in die App.
+    /// Hinweis mit „Erneut versuchen“, Ordnerwahl, Wechsel in die App und dem Hinweis zu Cloud-Anbietern.
     var body: some View {
         ContentUnavailableView {
             Label("Ordner nicht erreichbar", systemImage: "externaldrive.badge.exclamationmark")
         } description: {
-            Text("Der gewählte Ordner für deine Notizen lässt sich gerade nicht öffnen. Deine Notizen sind dort weiterhin gespeichert.")
+            VStack(spacing: WerkSpacing.regular) {
+                Text("Der gewählte Ordner für deine Notizen lässt sich gerade nicht öffnen. Deine Notizen sind dort weiterhin gespeichert.")
+                CloudProviderHint()
+            }
         } actions: {
             Button {
                 Task { await app.start() }

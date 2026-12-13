@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AppSymbol-klein.svg – Schreibwerk
+  Autor: Kim Sieber (erstellt mit Claude)
+  Erstellt: 13.12.2026 (v0.1.2)
+
+  Zweck: Vereinfachte Fassung des App-Symbols für kleine Größen (bis 80
+  Bildpunkte Kantenlänge: Benachrichtigungen, Einstellungen, Spotlight).
+  Gegenüber AppSymbol.svg: kräftigere Linien, breiterer Stift, der Strich
+  als einfacher Bogen statt als w, kein Ring und keine Fuge am Stift.
+  Kennungen (id) wie in AppSymbol.svg, damit erscheinungsbilder.json für
+  beide Dateien gilt.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="grund" x1="0" y1="0" x2="1" y2="1">
+      <stop id="grund-oben" offset="0" stop-color="#6A96F3"/>
+      <stop id="grund-mitte" offset="0.45" stop-color="#3A6FE8"/>
+      <stop id="grund-unten" offset="1" stop-color="#2147B6"/>
+    </linearGradient>
+    <linearGradient id="auslauf" gradientUnits="userSpaceOnUse" x1="690" y1="0" x2="884" y2="0">
+      <stop id="strich-anfang" offset="0" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop id="strich-ende" offset="1" stop-color="#FFFFFF" stop-opacity="0.55"/>
+    </linearGradient>
+  </defs>
+
+  <rect id="flaeche" width="1024" height="1024" fill="url(#grund)"/>
+
+  <rect id="linie-1" x="170" y="286" width="684" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.55"/>
+  <rect id="linie-2" x="170" y="430" width="684" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.48"/>
+  <rect id="linie-3" x="170" y="574" width="684" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.40"/>
+
+  <path id="strich" fill="none" stroke="url(#auslauf)" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"
+        d="M352,790 C420,880 560,880 640,820 C720,762 800,772 868,800"/>
+
+  <g transform="translate(336 770) rotate(-52)">
+    <path id="schaft" d="M130,-64 L660,-64 A64,64 0 0 1 660,64 L130,64 Z" fill="#FFFFFF"/>
+    <path id="schaft-schatten" d="M130,10 L723,10 A64,64 0 0 1 660,64 L130,64 Z" fill="#DCE6FC"/>
+    <path id="kegel" d="M12,-6 Q0,0 12,6 L130,64 L130,-64 Z" fill="#F3F6FE"/>
+    <path id="kegel-schatten" d="M12,6 L130,64 L130,10 L4,1 Z" fill="#CFDCFA"/>
+  </g>
+</svg>

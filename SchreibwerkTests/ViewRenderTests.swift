@@ -73,7 +73,35 @@ struct ViewRenderTests {
         Support.render(SettingsView(app: app))
         Support.render(NavigationStack { AboutView() })
         Support.render(StorageUnavailableView(app: app))
+        Support.render(StorageUnavailableView(app: app), size: CGSize(width: 390, height: 844))
+        Support.render(CloudProviderHint(), size: CGSize(width: 390, height: 120))
+        Support.render(StorageFolderPicker(app: app, title: "Ordner wählen …"), size: CGSize(width: 390, height: 120))
         #expect(app.phase == .ready)
+    }
+
+    @Test("Einstellungen der Sperre: Schalter, Verzögerung und Erklärung je Gerät")
+    func lockSettings() async {
+        let defaults = Support.defaults()
+        let app = AppModel(arguments: ["-UITestStorage", "fresh", "-UITestAuthentication", "ok"], defaults: defaults)
+        await app.start()
+        Support.render(SettingsView(app: app))
+        let enabled = await app.lock.setEnabled(true)
+        #expect(enabled)
+        Support.render(SettingsView(app: app))
+        Support.render(SettingsView(app: app), size: CGSize(width: 390, height: 844))
+        let unavailable = AppModel(arguments: ["-UITestStorage", "keep", "-UITestAuthentication", "unavailable"], defaults: Support.defaults())
+        Support.render(SettingsView(app: unavailable))
+        #expect(unavailable.lock.capability == .unavailable)
+
+        let names = LockDelay.allCases.map(SettingsView.delayName)
+        #expect(names[0] != names[1] && names[1] != names[2] && names[0] != names[2])
+        let capabilities: [LockCapability] = [.faceID, .touchID, .opticID, .passcode, .unavailable]
+        let texts = capabilities.map(SettingsView.lockExplanation)
+        for first in texts.indices {
+            for second in texts.indices where second > first {
+                #expect(texts[first] != texts[second])
+            }
+        }
     }
 
     @Test("Vorschaubild einer Seite wird geladen, wenn es vorliegt")

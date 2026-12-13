@@ -1,0 +1,23 @@
+{
+  "sourceLanguage": "de",
+  "strings": {
+    "NSFaceIDUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibwerk nutzt Face ID, um deine Notizen zu entsperren, wenn du die Sperre eingeschaltet hast."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibwerk uses Face ID to unlock your notes when you have turned on the lock."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

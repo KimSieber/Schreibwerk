@@ -238,7 +238,8 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(app.buttons["note.Notizbuch"].waitForExistence(timeout: 8))
     }
 
-    /// Einstellungen zeigen den Ablageort; „Über Schreibwerk“ zeigt die Version.
+    /// Einstellungen zeigen den Ablageort und den Hinweis zu Cloud-Anbietern; „Über Schreibwerk“
+    /// zeigt Version, Kontakt, Webseite und Copyright.
     func testSettingsAndAbout() {
         XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 20))
         showSidebar()
@@ -246,15 +247,72 @@ final class SchreibwerkUITests: XCTestCase {
         let location = element("storage.location")
         XCTAssertTrue(location.waitForExistence(timeout: 8))
         XCTAssertTrue(location.label.contains("Testordner") || app.staticTexts["Testordner"].exists)
+        XCTAssertTrue(element("storage.cloudHint").exists)
+        XCTAssertTrue(element("lock.toggle").exists)
         shot("08-Einstellungen")
+        tap(app.buttons["storage.choose"])
+        let introduction = app.alerts["Ordner für deine Notizen"]
+        XCTAssertTrue(introduction.waitForExistence(timeout: 8))
+        XCTAssertTrue(introduction.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Speicherorte'")).firstMatch.exists)
+        shot("08a-Erste-Ordnerwahl")
+        introduction.buttons["Abbrechen"].tap()
         tap(element("about.open"))
         let version = app.staticTexts["about.version"]
         XCTAssertTrue(version.waitForExistence(timeout: 8))
         XCTAssertTrue(version.label.hasPrefix("Version "))
+        XCTAssertTrue(element("about.contact").exists)
+        XCTAssertTrue(element("about.website").exists)
+        XCTAssertTrue(app.staticTexts["about.copyright"].label.hasPrefix("©"))
         shot("09-Ueber")
         tap(app.navigationBars["Über Schreibwerk"].buttons.firstMatch)
         tap(app.buttons["settings.done"])
         XCTAssertTrue(app.buttons["settings.open"].waitForExistence(timeout: 8))
+    }
+
+    /// Sperre einschalten, App verlassen und zurückkehren: gesperrt. Ein Fehlschlag lässt sie
+    /// gesperrt; „Erneut versuchen“ entsperrt. Das Ausweisen ist für den Test vorgegeben.
+    func testLock() {
+        app.terminate()
+        app.launchArguments += ["-UITestAuthentication", "ok,fail,ok"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 20))
+        showSidebar()
+        tap(app.buttons["settings.open"])
+        let toggle = app.switches["lock.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 8))
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(element("lock.delay").waitForExistence(timeout: 8))
+        shot("23-Sperre-Einstellungen")
+        tap(app.buttons["settings.done"])
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(waitForBackground(), "Die App ist nicht in den Hintergrund gegangen")
+        app.activate()
+        let unlock = app.buttons["lock.unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Erneut versuchen"].waitForExistence(timeout: 8))
+        shot("24-Gesperrt")
+        unlock.tap()
+        XCTAssertTrue(app.buttons["settings.open"].waitForExistence(timeout: 8))
+        XCTAssertFalse(unlock.exists)
+
+        tap(app.buttons["settings.open"])
+        XCTAssertTrue(toggle.waitForExistence(timeout: 8))
+        toggle.switches.firstMatch.tap()
+        XCTAssertFalse(element("lock.delay").waitForExistence(timeout: 2))
+        tap(app.buttons["settings.done"])
+    }
+
+    /// Wartet, bis die App im Hintergrund ist; erst dann greift die Sperre.
+    ///
+    /// - Returns: `true`, wenn die App innerhalb von zehn Sekunden den Vordergrund verlassen hat.
+    private func waitForBackground() -> Bool {
+        let app: XCUIApplication = self.app
+        let left = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in app.state == .runningBackground || app.state == .runningBackgroundSuspended },
+            object: nil
+        )
+        return XCTWaiter.wait(for: [left], timeout: 10) == .completed
     }
 
     /// Legt ein Notizbuch mit Titel an und öffnet es.

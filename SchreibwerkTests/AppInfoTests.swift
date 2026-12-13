@@ -35,4 +35,17 @@ struct AppInfoTests {
         #expect(AppInfo.build != AppInfo.unknown)
         #expect(AppInfo.repositoryURL?.host() == "github.com")
     }
+
+    @Test("Copyright, Kontakt und Webseite stehen an einer Stelle")
+    func contact() {
+        #expect(AppInfo.copyright(year: 2026) == "© 2026 Kim Sieber")
+        #expect(AppInfo.copyright(year: 2025) == "© 2026 Kim Sieber")
+        #expect(AppInfo.copyright(year: 2028) == "© 2026–2028 Kim Sieber")
+        #expect(AppInfo.copyright.hasPrefix("© 2026"))
+        #expect(AppInfo.copyright.hasSuffix(AppInfo.copyrightHolder))
+        #expect(AppInfo.contactURL?.scheme == "mailto")
+        #expect(AppInfo.contactURL?.absoluteString == "mailto:" + AppInfo.contactAddress)
+        #expect(AppInfo.websiteURL?.scheme == "https")
+        #expect(AppInfo.websiteName == "schreibwerk.sieber-bw.de")
+    }
 }

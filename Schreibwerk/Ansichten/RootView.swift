@@ -3,14 +3,18 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
-//  Geändert: 12.12.2026 (v0.0.3: Bibliothek statt leerem Zustand)
+//  Geändert: 12.12.2026 (v0.0.3: Bibliothek statt leerem Zustand);
+//  13.12.2026 (v0.1.2: Abdeckung bei eingeschalteter App-Sperre)
 //
 //  Zweck: Startansicht der App. Zeigt je nach Abschnitt des Starts den
 //  Ladezustand, die Bibliothek oder den Hinweis, dass der gewählte
 //  Ablageordner nicht erreichbar ist.
 //
+//  Bei eingeschalteter App-Sperre meldet die Ansicht ihre Szene an
+//  `LockCoverController`, der den Inhalt mit einem eigenen Fenster abdeckt.
+//
 //  Abhängigkeiten: SwiftUI, WerkDesign, AppModel, LibraryView,
-//  StorageUnavailableView.
+//  StorageUnavailableView, LockCover.
 //
 
 import SwiftUI
@@ -22,6 +26,8 @@ struct RootView: View {
     let app: AppModel
     /// Abschnitt der Szene (aktiv, im Hintergrund).
     @Environment(\.scenePhase) private var scenePhase
+    /// Verwaltung der Abdeckfenster der App-Sperre.
+    @State private var lockCover = LockCoverController()
 
     /// Ansicht zum aktuellen Abschnitt des Starts.
     var body: some View {
@@ -39,6 +45,7 @@ struct RootView: View {
                 }
             }
         }
+        .background(LockSceneAttacher(controller: lockCover, model: app.lock))
         .task {
             await app.start()
         }
