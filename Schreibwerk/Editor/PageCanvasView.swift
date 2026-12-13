@@ -26,7 +26,8 @@
 //  damit Tinten auf dem weißen Papier nicht umgefärbt werden.
 //
 //  Abhängigkeiten: PencilKit, UIKit, SchreibwerkKern, PaperView
-//  (PaperPainter), PageElementsView, InkMapping, ShapeAssist.
+//  (PaperPainter), PageElementsView, SearchHighlight (SearchMarksView),
+//  InkMapping, ShapeAssist.
 //
 
 import PencilKit
@@ -69,6 +70,11 @@ protocol PageCanvasViewDelegate: AnyObject {
     ///   - view: Zeichenfläche.
     ///   - element: gewähltes Element oder `nil`.
     func pageCanvas(_ view: PageCanvasView, didSelect element: PageElement?)
+
+    /// Die Seite wurde kurz angetippt (ohne Strich, ohne Verschieben).
+    ///
+    /// - Parameter view: Zeichenfläche.
+    func pageCanvasDidTap(_ view: PageCanvasView)
 }
 
 /// Blatt unter den Strichen: Papier und optional ein Hintergrundbild (PDF-Seite).
@@ -162,6 +168,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     let underlay = PageUnderlayView()
     /// Textfelder und Bilder der Seite.
     let elementsView = PageElementsView(frame: .zero)
+    /// Hervorgehobene Fundstellen der Suche, über Blatt, Elementen und Handschrift.
+    let marksView = SearchMarksView(frame: .zero)
     /// Empfänger der Ereignisse.
     weak var delegate: PageCanvasViewDelegate?
 
@@ -193,6 +201,18 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private var idleAction: (() -> Void)?
     /// Prüft regelmäßig, ob die Schreibpause erreicht ist.
     private var idleTimer: Timer?
+    /// Längste Dauer einer Berührung, die noch als Tipp gilt, in Sekunden.
+    static let tapDuration: TimeInterval = 0.35
+    /// Weitester Weg einer Berührung, die noch als Tipp gilt, in Punkt.
+    static let tapDistance: CGFloat = 10
+    /// Ort und Zeitpunkt, an dem die laufende Berührung begann.
+    private var touchStart: (point: CGPoint, time: TimeInterval)?
+    /// Weitester Abstand der laufenden Berührung von ihrem Anfang.
+    private var touchTravel: CGFloat = 0
+    /// Freiraum am oberen Rand für Stiftleiste und Trefferleiste, wenn eine Fundstelle sichtbar gemacht wird.
+    static let topBarSpace: CGFloat = 124
+    /// Rahmen, der zuletzt sichtbar gemacht wurde; nach neuem Einpassen des Blatts wird er wieder gezeigt.
+    private(set) var revealedFrame: PageFrame?
 
     /// Werkzeugeinstellung, wie sie zuletzt auf die Fläche gesetzt wurde.
     private struct AppliedTool: Equatable {
@@ -241,6 +261,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.insertSubview(underlay, at: 0)
         elementsView.delegate = self
         canvas.insertSubview(elementsView, aboveSubview: underlay)
+        canvas.addSubview(marksView)
 
         let observer = TouchObserver(target: nil, action: nil)
         observer.cancelsTouchesInView = false
@@ -330,6 +351,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         self.pageSize = pageSize
         underlay.bounds = CGRect(origin: .zero, size: pageSize)
         elementsView.bounds = CGRect(origin: .zero, size: pageSize)
+        marksView.bounds = CGRect(origin: .zero, size: pageSize)
+        marksView.show([], currentIndex: nil)
+        revealedFrame = nil
         underlay.paperStyle = background == nil ? paperStyle : .blank
         underlay.backgroundImage = background
         isSettingDrawing = true
@@ -352,6 +376,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         self.pageSize = pageSize
         underlay.bounds = CGRect(origin: .zero, size: pageSize)
         elementsView.bounds = CGRect(origin: .zero, size: pageSize)
+        marksView.bounds = CGRect(origin: .zero, size: pageSize)
         if underlay.backgroundImage == nil {
             underlay.paperStyle = paperStyle
         }
@@ -386,6 +411,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         } else {
             canvas.insertSubview(elementsView, aboveSubview: underlay)
         }
+        canvas.bringSubviewToFront(marksView)
     }
 
     // MARK: - Textfelder und Bilder
@@ -413,6 +439,84 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private func enableElementEditing() {
         elementsView.isEditingEnabled = true
         canvas.bringSubviewToFront(elementsView)
+        canvas.bringSubviewToFront(marksView)
+    }
+
+    // MARK: - Fundstellen der Suche
+
+    /// Ordnet die Fundstellen der Seite: rechnet die Stellen in Textfeldern in Rahmen um und bringt alles in Lesereihenfolge.
+    ///
+    /// - Parameters:
+    ///   - layoutMarks: Fundstellen in Handschrift und PDF-Text.
+    ///   - elementRanges: Stellen in den Textfeldern nach Kennung des Textfelds.
+    /// - Returns: alle Fundstellen in Lesereihenfolge.
+    func resolveSearchMarks(layoutMarks: [SearchMark], elementRanges: [UUID: [NSRange]]) -> [SearchMark] {
+        var marks = layoutMarks
+        for (id, ranges) in elementRanges {
+            marks += elementsView.textRects(for: id, ranges: ranges).map { SearchMark(frame: PageFrame($0), origin: .element(id)) }
+        }
+        return NoteSearch.ordered(marks)
+    }
+
+    /// Zeigt die Fundstellen über der Seite.
+    ///
+    /// - Parameters:
+    ///   - marks: Fundstellen in Lesereihenfolge.
+    ///   - currentIndex: Position der aktuellen Fundstelle oder `nil`.
+    func showSearchMarks(_ marks: [SearchMark], currentIndex: Int?) {
+        marksView.show(marks, currentIndex: currentIndex)
+        canvas.bringSubviewToFront(marksView)
+        if marks.isEmpty {
+            revealedFrame = nil
+        }
+    }
+
+    /// Rollt die Seite so, dass ein Rahmen zwischen den Leisten am oberen und unteren Rand zu sehen ist.
+    ///
+    /// Liegt der Rahmen schon im freien Bereich, bleibt die Seite stehen; der Zoom ändert sich nie.
+    /// Hat die Fläche noch keine Größe oder wird das Blatt danach neu eingepasst
+    /// (die Seitenleiste weicht der geöffneten Notiz), wird der Rahmen dann gezeigt.
+    ///
+    /// - Parameters:
+    ///   - frame: Rahmen in Seitenkoordinaten, z. B. einer Fundstelle.
+    ///   - animated: `true` rollt weich.
+    func reveal(_ frame: PageFrame, animated: Bool) {
+        revealedFrame = frame
+        guard canvas.bounds.width > 0, canvas.bounds.height > 0 else {
+            return
+        }
+        canvas.setContentOffset(revealOffset(for: frame), animated: animated)
+    }
+
+    /// Lage des Ausschnitts, in der ein Rahmen im freien Bereich zu sehen ist.
+    ///
+    /// - Parameter frame: Rahmen in Seitenkoordinaten.
+    /// - Returns: Versatz der Fläche; der aktuelle, wenn der Rahmen schon zu sehen ist.
+    func revealOffset(for frame: PageFrame) -> CGPoint {
+        let zoom = canvas.zoomScale
+        let rect = CGRect(x: frame.x * zoom, y: frame.y * zoom, width: frame.width * zoom, height: frame.height * zoom)
+            .insetBy(dx: -Self.margin, dy: -Self.margin)
+        let inset = canvas.adjustedContentInset
+        var offset = canvas.contentOffset
+        let freeTop = safeAreaInsets.top + Self.topBarSpace
+        let freeBottom = max(canvas.bounds.height - safeAreaInsets.bottom - Self.bottomSpace, freeTop + 1)
+        if rect.maxY - offset.y > freeBottom {
+            offset.y = rect.maxY - freeBottom
+        }
+        if rect.minY - offset.y < freeTop {
+            offset.y = rect.minY - freeTop
+        }
+        if rect.maxX - offset.x > canvas.bounds.width {
+            offset.x = rect.maxX - canvas.bounds.width
+        }
+        if rect.minX - offset.x < 0 {
+            offset.x = rect.minX
+        }
+        let lowestY = -inset.top
+        let highestY = max(canvas.contentSize.height + inset.bottom - canvas.bounds.height, lowestY)
+        let lowestX = -inset.left
+        let highestX = max(canvas.contentSize.width + inset.right - canvas.bounds.width, lowestX)
+        return CGPoint(x: min(max(offset.x, lowestX), highestX), y: min(max(offset.y, lowestY), highestY))
     }
 
     /// Wartezeit, bevor die Eingabe in einem neuen Textfeld beginnt. Das Menü, aus dem das
@@ -529,6 +633,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.zoomScale = widthScale
         updateLayout()
         canvas.contentOffset = CGPoint(x: -canvas.adjustedContentInset.left, y: -canvas.adjustedContentInset.top)
+        if let revealedFrame {
+            canvas.contentOffset = revealOffset(for: revealedFrame)
+        }
         refreshContentScale()
     }
 
@@ -537,7 +644,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         let zoom = canvas.zoomScale
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
         canvas.contentSize = content
-        for sheet in [underlay, elementsView] {
+        for sheet in [underlay, elementsView, marksView] {
             sheet.transform = CGAffineTransform(scaleX: zoom, y: zoom)
             sheet.center = CGPoint(x: content.width / 2, y: content.height / 2)
         }
@@ -665,12 +772,22 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             hasActiveTouch = true
             endedWithHold = false
             holdTracker.began(at: point, time: time)
+            touchStart = (point, time)
+            touchTravel = 0
         case .moved:
             holdTracker.moved(to: point, time: time)
+            if let start = touchStart {
+                touchTravel = max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y))
+            }
         case .ended:
             hasActiveTouch = false
             lastActivity = uptime
             endedWithHold = holdTracker.ended(time: time)
+            if let start = touchStart, time - start.time <= Self.tapDuration,
+               max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y)) <= Self.tapDistance {
+                delegate?.pageCanvasDidTap(self)
+            }
+            touchStart = nil
         }
     }
 

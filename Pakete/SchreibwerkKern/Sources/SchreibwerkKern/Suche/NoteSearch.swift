@@ -148,11 +148,17 @@ public extension LibraryStore {
         }
     }
 
-    /// Seiten einer Notiz, deren Text noch nicht erkannt wurde.
+    /// Seiten einer Notiz, deren Text noch nicht oder noch ohne die Lage der Wörter erkannt wurde.
+    ///
+    /// Seiten aus älteren Ablagen tragen nur den Text; sie werden nacherkannt,
+    /// damit Fundstellen hervorgehoben werden können.
     ///
     /// - Parameter note: Notiz.
-    /// - Returns: Kennungen der Seiten ohne abgelegten erkannten Text, in Seitenreihenfolge.
+    /// - Returns: Kennungen der Seiten, denen `text.txt` oder `rahmen.json` fehlt, in Seitenreihenfolge.
     func pagesNeedingRecognition(of note: NoteMetadata) -> [UUID] {
-        existingPageIDs(of: note).filter { !files.exists(paths.pageItem(StoragePaths.textFile, note.id, $0)) }
+        existingPageIDs(of: note).filter { pageID in
+            !files.exists(paths.pageItem(StoragePaths.textFile, note.id, pageID))
+                || !files.exists(paths.pageItem(StoragePaths.layoutFile, note.id, pageID))
+        }
     }
 }

@@ -8,6 +8,7 @@ Stand: 13.12.2026. Version 0.2 „Testbefunde und Erweiterungen“ entsteht in Z
 |---|---|---|
 | `v0.1.1` | Geöffnete Notiz übernimmt Änderungen anderer Geräte | 2.1 |
 | `v0.1.2` | Hinweis zum Cloud-Anbieter, „Über Schreibwerk“, App-Symbol, Sperre | 2.2–2.5 |
+| `v0.1.3` | Suchtreffer hervorheben | 2.6 |
 
 ## Schritt 0.1.1 – Geöffnete Notiz übernimmt Änderungen anderer Geräte
 
@@ -107,6 +108,55 @@ Der Satz „Dein Cloud-Anbieter fehlt? Schalte ihn in der Dateien-App unter „S
 - Oberfläche: `testSettingsAndAbout` prüft Hinweis, Links und Copyright; `testLock` schaltet die Sperre ein, wechselt in den Hintergrund und zurück, scheitert einmal am Ausweis und entsperrt dann.
 - Archivieren (Release, ohne Signatur): erfolgreich, keine Warnung zum Symbol; das Paket enthält das Symbol in allen Größen und in den drei Erscheinungsbildern sowie die Begründung für Face ID auf Deutsch und Englisch. Die Prüfung beim Hochladen zu App Store Connect lässt sich nur mit Signatur durchführen und steht in der Prüfliste.
 
+## Schritt 0.1.3 – Suchtreffer hervorheben
+
+### Was sich ändert
+
+Öffnet man eine Notiz aus der Suche, sind die Fundstellen auf der Trefferseite markiert; die erste liegt im sichtbaren Ausschnitt. Eine kleine Leiste unter der Stiftleiste zeigt „Treffer 1 von 3“ und wechselt mit zwei Pfeilen zwischen den Fundstellen (nach der letzten folgt die erste). Die Markierung endet beim Weiterschreiben, beim Ändern eines Textfelds oder Bilds, nach einem Tipp auf die Seite oder über „Schließen“ in der Leiste. Solange sie besteht, werden beim Blättern auch die Fundstellen der anderen Seiten markiert.
+
+- **Handschrift:** markiert wird das ganze erkannte Wort, das das Suchwort enthält.
+- **PDF-Text:** markiert wird das Wort der PDF-Seite.
+- **Textfelder:** markiert wird genau die Stelle im Text.
+
+### Dateiformat
+
+Neben `text.txt` liegt je Seite eine neue Datei `rahmen.json`: die erkannten Wörter aus Handschrift und PDF-Text, zeilenweise, mit Rahmen in Seitenkoordinaten, dazu Größe und Prüfwert der Handschriftdatei, zu der sie gehören. Es ist eine zusätzliche Datei; die Formatversion bleibt 1, und 0.1 übergeht sie. Unbekannte Felder und unbekannte Herkünfte werden beim Lesen geduldet.
+
+```
+{"drawingDigest":"…","drawingSize":1234,"lines":[{"source":"ink","words":[{"frame":{"x":…,"y":…,"width":…,"height":…},"text":"Zellkern"}]}]}
+```
+
+### Aufbau
+
+| Baustein | Ort | Aufgabe |
+|---|---|---|
+| `RecognizedLayout`, `RecognizedLine`, `RecognizedWord` | Kern | Lage der erkannten Wörter; `matches(drawing:)` prüft, ob sie zur Handschrift gehört |
+| `NoteSearch.marks`, `ranges`, `ordered` | Kern | Fundstellen in erkannten Wörtern, Stellen in getipptem Text, Lesereihenfolge |
+| `LibraryStore.saveRecognition`, `loadRecognizedLayout` | Kern | Schreiben und Lesen; `pagesNeedingRecognition` nennt auch Seiten ohne `rahmen.json` |
+| `TextRecognizer.recognizeLines` | App | Texterkennung mit Rahmen je Wort |
+| `PDFSupport.lines` | App | Wörter einer PDF-Seite mit Rahmen |
+| `SearchIndexer.recognition`, `indexPage` | App | Text und Lage einer Seite erkennen und ablegen |
+| `SearchHighlight` | App | Zustand: Suchwörter, Fundstellen, aktuelle Fundstelle |
+| `SearchMarksView`, `SearchMarkBar` | App | Markierungen über der Seite, Leiste zum Wechseln |
+| `NoteEditorModel.refreshSearchMarks` | App | Fundstellen der gezeigten Seite bestimmen |
+
+### Entscheidungen
+
+- **Ältere Ablagen.** Seiten ohne `rahmen.json` gelten als noch nicht erkannt; die Erkennung im Hintergrund holt sie beim nächsten Durchlauf nach. Öffnet man vorher einen Treffer auf einer solchen Seite, wird genau diese Seite sofort nacherkannt; die Markierung erscheint, sobald das fertig ist.
+- **Zugehörigkeit zur Handschrift.** Ein Gerät mit 0.1 löscht bei geänderter Handschrift nur `text.txt` und kennt `rahmen.json` nicht; die Rahmen passten dann nicht mehr zur Seite. Deshalb nennt die Datei Größe und Prüfwert der Handschrift. Der Editor vergleicht beides mit der Handschrift, die er zeigt, und erkennt bei Abweichung neu, statt falsche Stellen zu markieren.
+- **Die Suche selbst bleibt auf `text.txt`.** Welche Notiz passt, entscheidet weiter der erkannte Text; die Rahmen dienen nur dem Hervorheben. So finden 0.1 und 0.2 dasselbe.
+- **Erkennung überschreibt keine neuere Handschrift.** Bevor Text und Rahmen abgelegt werden, wird geprüft, ob die Handschrift der Seite noch die erkannte ist. Sonst wird nichts geschrieben und beim nächsten Durchlauf neu erkannt.
+- **Markierung als eigene Schicht.** Die Fundstellen liegen als Vektorschicht über Blatt, Elementen und Handschrift, in Seitenkoordinaten; sie bleiben bei jedem Zoom scharf und verändern weder Handschrift noch Textfelder.
+- **Sichtbar machen ohne Zoom.** Die Seite rollt so, dass die aktuelle Fundstelle zwischen den Leisten liegt; der Zoom bleibt. Passt sich das Blatt danach neu ein (die Seitenleiste weicht der geöffneten Notiz), wird die Fundstelle wieder gezeigt.
+- **Ein Tipp** ist eine Berührung von höchstens 0,35 s und 10 Punkt Weg. Rollen und Zoomen zum Ansehen der Fundstellen beenden die Markierung nicht.
+- **Treffer nur im Titel:** Die Notiz öffnet sich wie bisher ohne Markierung.
+
+### Tests
+
+- Kern (`SearchMarkTests`): Prüfwert, Zugehörigkeit zur Handschrift, Fundstellen in Wörtern, Stellen in Text, Lesereihenfolge, Schreiben, Lesen und Löschen der Datei, Duldung unbekannter Felder.
+- App (`SearchHighlightTests`): Zustand und Wechsel, Zerlegen in Wörter, Rahmen aus Bild und PDF, Ablegen und Nacherkennen, Fundstellen im Modell (abgelegt, fehlend, unpassend), Ende der Markierung, Zeichenfläche (Rahmen aus Textfeldern, Anordnen, Zeichnen, Sichtbarmachen, neues Einpassen), Tipp, Vermittler, Leiste.
+- Oberfläche: `testSearch` öffnet den Treffer, prüft „Treffer 1 von 2“, wechselt vor und zurück, beendet die Markierung durch einen Tipp und beim zweiten Öffnen über „Schließen“.
+
 ## Entscheidungen zur Bestätigung
 
 Lücken des Auftrags, die bei der Umsetzung entschieden wurden. Jeweils: gewählter Weg, verworfene Alternative.
@@ -129,3 +179,9 @@ Lücken des Auftrags, die bei der Umsetzung entschieden wurden. Jeweils: gewähl
 | 14 | 2.5 Art des Ausweises | Face ID oder Touch ID, sonst Gerätecode | Nur Biometrie – nach Fehlversuchen käme niemand mehr hinein |
 | 15 | 2.5 Abdeckung | Eigenes Fenster über allem, sobald die App inaktiv wird | Abdeckung in der Wurzelansicht – Formulare und Hinweise blieben sichtbar |
 | 16 | 2.5 Start der App | Immer gesperrt, wenn die Sperre eingeschaltet ist, unabhängig von der Verzögerung | Verzögerung auch über einen Neustart hinweg – verlangte eine gespeicherte Uhrzeit, die sich verstellen lässt |
+| 17 | 2.6 Ablage der Rahmen | Zusätzliche Datei `rahmen.json` je Seite, Formatversion bleibt 1 | Rahmen in `text.txt` oder `seite.json` – hätte eine bestehende Datei geändert und Formatversion 2 verlangt |
+| 18 | 2.6 Was in der Handschrift markiert wird | Das ganze erkannte Wort | Der Teil des Worts – die Texterkennung liefert für Wortteile nur geschätzte Rahmen |
+| 19 | 2.6 Wechsel zwischen den Treffern | Leiste mit zwei Pfeilen und Zähler, im Kreis | Wechsel durch Tippen auf die Markierung – ein Tipp soll die Markierung beenden |
+| 20 | 2.6 Blättern bei bestehender Markierung | Fundstellen der anderen Seiten werden ebenfalls markiert | Markierung endet beim Blättern – weitere Fundstellen derselben Notiz blieben unentdeckt |
+| 21 | 2.6 Treffer auf einer Seite ohne Rahmen | Diese Seite wird sofort nacherkannt, die Markierung erscheint danach | Warten auf den Durchlauf im Hintergrund – bei großen Ablagen kann der lange dauern |
+| 22 | 2.6 Rahmen, die nicht mehr zur Handschrift passen | Größe und Prüfwert der Handschrift in der Datei; bei Abweichung neu erkennen | Rahmen ungeprüft verwenden – nach einer Änderung durch ein Gerät mit 0.1 stünden Markierungen an falschen Stellen |

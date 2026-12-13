@@ -6,11 +6,15 @@
 //
 //  Zweck: Texterkennung für die Handschriftsuche.
 //  - `TextRecognizer`: erkennt Text in einem Bild mit der Texterkennung
-//    des Systems; alles läuft auf dem Gerät.
+//    des Systems, Zeile für Zeile mit der Lage jedes Worts; alles läuft
+//    auf dem Gerät.
 //  - `SearchIndexer`: erkennt den Text der Seiten einer Notiz, für die
 //    noch keiner abgelegt ist (Handschrift und Text der PDF-Seite), und
-//    legt ihn als `text.txt` neben die Seite. Ändert sich die Handschrift,
-//    löscht der Editor die Datei; die Seite wird dann neu erkannt.
+//    legt ihn als `text.txt` neben die Seite, dazu die Lage der Wörter
+//    als `rahmen.json` (für das Hervorheben von Fundstellen). Ändert sich
+//    die Handschrift, löscht der Editor beide Dateien; die Seite wird
+//    dann neu erkannt. Seiten älterer Ablagen ohne `rahmen.json` werden
+//    nacherkannt.
 //
 //  Abhängigkeiten: Vision, PencilKit, UIKit, SchreibwerkKern,
 //  LibraryService, PageRenderer, PDFSupport.
@@ -26,11 +30,35 @@ nonisolated enum TextRecognizer {
     /// Sprachen, in denen bevorzugt erkannt wird.
     static let languages = ["de-DE", "en-US"]
 
+    /// Erkanntes Wort mit seiner Lage im Bild.
+    struct Word: Equatable, Sendable {
+        /// Text des Worts.
+        let text: String
+        /// Rahmen im Bild, in Anteilen von Breite und Höhe (0…1), Ursprung oben links.
+        let box: CGRect
+    }
+
+    /// Erkannte Zeile.
+    struct Line: Equatable, Sendable {
+        /// Text der Zeile.
+        let text: String
+        /// Wörter der Zeile mit ihrer Lage; Wörter, deren Lage die Erkennung nicht liefert, fehlen.
+        let words: [Word]
+    }
+
     /// Erkennt Text in einem Bild.
     ///
     /// - Parameter image: Bild, z. B. die Handschrift einer Seite auf weißem Grund.
     /// - Returns: erkannte Zeilen, durch Zeilenumbrüche getrennt; leer, wenn nichts erkannt wurde.
     static func recognize(_ image: CGImage) async -> String {
+        await recognizeLines(image).map(\.text).joined(separator: "\n")
+    }
+
+    /// Erkennt Text in einem Bild, Zeile für Zeile mit der Lage jedes Worts.
+    ///
+    /// - Parameter image: Bild, z. B. die Handschrift einer Seite auf weißem Grund.
+    /// - Returns: erkannte Zeilen in der Reihenfolge der Erkennung; leer, wenn nichts erkannt wurde.
+    static func recognizeLines(_ image: CGImage) async -> [Line] {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 let request = VNRecognizeTextRequest()
@@ -38,10 +66,48 @@ nonisolated enum TextRecognizer {
                 request.recognitionLanguages = languages
                 request.usesLanguageCorrection = true
                 try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-                let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                continuation.resume(returning: lines.joined(separator: "\n"))
+                let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first }.map { candidate in
+                    Line(text: candidate.string, words: words(of: candidate))
+                }
+                continuation.resume(returning: lines)
             }
         }
+    }
+
+    /// Wörter einer erkannten Zeile mit ihrer Lage.
+    ///
+    /// - Parameter candidate: erkannte Zeile.
+    /// - Returns: Wörter (durch Leerraum getrennt) mit Rahmen in Anteilen des Bilds, Ursprung oben links.
+    static func words(of candidate: VNRecognizedText) -> [Word] {
+        wordRanges(in: candidate.string).compactMap { range in
+            guard let box = (try? candidate.boundingBox(for: range))?.boundingBox, box.width > 0, box.height > 0 else {
+                return nil
+            }
+            return Word(text: String(candidate.string[range]), box: CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height))
+        }
+    }
+
+    /// Zerlegt einen Text an Leerraum in Wörter.
+    ///
+    /// - Parameter text: Text einer Zeile.
+    /// - Returns: Bereiche der Wörter in Leserichtung.
+    static func wordRanges(in text: String) -> [Range<String.Index>] {
+        var ranges: [Range<String.Index>] = []
+        var start: String.Index?
+        for index in text.indices {
+            if text[index].isWhitespace {
+                if let begin = start {
+                    ranges.append(begin..<index)
+                    start = nil
+                }
+            } else if start == nil {
+                start = index
+            }
+        }
+        if let begin = start {
+            ranges.append(begin..<text.endIndex)
+        }
+        return ranges
     }
 }
 
@@ -84,17 +150,67 @@ enum SearchIndexer {
             if Task.isCancelled {
                 break
             }
-            let text = await text(of: item.page, drawing: item.drawing, pdf: item.pdf)
-            let pageID = item.page.id
-            let saved: Bool? = try? await service.perform { store in
-                try store.saveRecognizedText(text, noteID: noteID, pageID: pageID)
-                return true
-            }
-            if saved == true {
+            if await save(recognition(of: item.page, drawing: item.drawing, pdf: item.pdf), for: item, noteID: noteID, service: service) {
                 indexed += 1
             }
         }
         return indexed
+    }
+
+    /// Erkennt den Text einer einzelnen Seite neu und legt ihn mit der Lage der Wörter ab.
+    ///
+    /// Dient dem Editor, wenn eine Fundstelle auf einer Seite gezeigt werden
+    /// soll, deren Wörter noch keine Lage haben.
+    ///
+    /// - Parameters:
+    ///   - pageID: Kennung der Seite.
+    ///   - noteID: Kennung der Notiz.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: `true`, wenn Text und Lage abgelegt wurden.
+    @discardableResult
+    static func indexPage(_ pageID: UUID, noteID: UUID, service: LibraryService) async -> Bool {
+        let pending = try? await service.perform { store -> PendingPage in
+            let page = try store.loadPage(noteID: noteID, pageID: pageID)
+            let drawing = try store.loadDrawing(noteID: noteID, pageID: pageID)
+            let pdf = page.background.flatMap { try? store.loadAttachment($0.attachment, noteID: noteID) }
+            return PendingPage(page: page, drawing: drawing, pdf: pdf)
+        }
+        guard let pending else {
+            return false
+        }
+        return await save(recognition(of: pending.page, drawing: pending.drawing, pdf: pending.pdf), for: pending, noteID: noteID, service: service)
+    }
+
+    /// Legt das Ergebnis einer Erkennung ab, wenn die Handschrift der Seite noch dieselbe ist.
+    ///
+    /// Hat der Editor die Handschrift inzwischen geändert, wird nichts
+    /// geschrieben; die Seite wird beim nächsten Durchlauf neu erkannt.
+    ///
+    /// - Parameters:
+    ///   - recognition: erkannter Text und Lage der Wörter.
+    ///   - item: Inhalt der Seite, aus dem erkannt wurde.
+    ///   - noteID: Kennung der Notiz.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: `true`, wenn geschrieben wurde.
+    private static func save(_ recognition: Recognition, for item: PendingPage, noteID: UUID, service: LibraryService) async -> Bool {
+        let pageID = item.page.id
+        let recognized = item.drawing
+        let saved: Bool? = try? await service.perform { store in
+            guard try store.loadDrawing(noteID: noteID, pageID: pageID) == recognized else {
+                return false
+            }
+            try store.saveRecognition(text: recognition.text, layout: recognition.layout, noteID: noteID, pageID: pageID)
+            return true
+        }
+        return saved == true
+    }
+
+    /// Ergebnis der Erkennung einer Seite.
+    struct Recognition: Equatable, Sendable {
+        /// Durchsuchbarer Text.
+        let text: String
+        /// Lage der erkannten Wörter.
+        let layout: RecognizedLayout
     }
 
     /// Durchsuchbarer Text einer Seite: erkannte Handschrift und Text der PDF-Seite.
@@ -105,7 +221,24 @@ enum SearchIndexer {
     ///   - pdf: PDF-Datei des Hintergrunds oder `nil`.
     /// - Returns: Text; leer, wenn die Seite weder Handschrift noch PDF-Text trägt.
     static func text(of page: PageMetadata, drawing: Data?, pdf: Data?) async -> String {
+        await recognition(of: page, drawing: drawing, pdf: pdf).text
+    }
+
+    /// Durchsuchbarer Text einer Seite und die Lage seiner Wörter.
+    ///
+    /// Verarbeitung: Die Handschrift wird ohne Papier, Hintergrund und
+    /// Elemente gezeichnet und erkannt; die Rahmen der Wörter werden vom
+    /// Bild auf die Seite umgerechnet. Vom PDF-Hintergrund kommen Text und
+    /// Rahmen aus der PDF-Datei selbst.
+    ///
+    /// - Parameters:
+    ///   - page: Beschreibung der Seite.
+    ///   - drawing: Daten der Handschrift oder `nil`.
+    ///   - pdf: PDF-Datei des Hintergrunds oder `nil`.
+    /// - Returns: Text (leer, wenn die Seite weder Handschrift noch PDF-Text trägt) und Lage der Wörter.
+    static func recognition(of page: PageMetadata, drawing: Data?, pdf: Data?) async -> Recognition {
         var parts: [String] = []
+        var lines: [RecognizedLine] = []
         if let drawing, let ink = try? PKDrawing(data: drawing), !ink.strokes.isEmpty {
             var plain = page
             plain.paper.style = .blank
@@ -113,12 +246,23 @@ enum SearchIndexer {
             plain.elements = []
             let image = PageRenderer.image(PageRenderInput(page: plain, drawing: ink), width: recognitionWidth)
             if let cgImage = image.cgImage {
-                parts.append(await TextRecognizer.recognize(cgImage))
+                let recognized = await TextRecognizer.recognizeLines(cgImage)
+                parts.append(recognized.map(\.text).joined(separator: "\n"))
+                lines += recognized.map { line in
+                    RecognizedLine(source: .handwriting, words: line.words.map { word in
+                        RecognizedWord(text: word.text, frame: PageFrame(
+                            x: word.box.minX * page.size.width, y: word.box.minY * page.size.height,
+                            width: word.box.width * page.size.width, height: word.box.height * page.size.height
+                        ))
+                    })
+                }
             }
         }
         if let pdf, let reference = page.background {
             parts.append(PDFSupport.text(of: pdf, pageIndex: reference.pageIndex))
+            lines += PDFSupport.lines(of: pdf, pageIndex: reference.pageIndex, pageSize: page.size.cgSize)
         }
-        return parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
+        let text = parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
+        return Recognition(text: text, layout: RecognizedLayout(drawing: drawing, lines: lines.filter { !$0.words.isEmpty }))
     }
 }

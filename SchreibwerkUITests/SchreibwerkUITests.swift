@@ -503,13 +503,14 @@ final class SchreibwerkUITests: XCTestCase {
         }
     }
 
-    /// Suche: Text einer Seite finden, Treffer auf der Karte, Notiz öffnet sich auf der Trefferseite, kein Treffer.
+    /// Suche: Text einer Seite finden, Treffer auf der Karte, kein Treffer; die Notiz öffnet sich auf der
+    /// Trefferseite mit markierten Fundstellen, Wechsel zwischen ihnen, Ende der Markierung durch Tipp und „Schließen“.
     func testSearch() {
         let canvas = openNewNotebook("Geometrie")
         tap(app.buttons["page.add"])
         tap(app.buttons["editor.insert"])
         tap(app.buttons["insert.text"])
-        typeIntoNewTextBox("Satz des Pythagoras")
+        typeIntoNewTextBox("Satz des Pythagoras, Pythagoras")
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2)).tap()
         tap(app.buttons["page.previous"])
         leaveEditor()
@@ -531,6 +532,34 @@ final class SchreibwerkUITests: XCTestCase {
         let indicator = element("page.indicator")
         XCTAssertTrue(indicator.waitForExistence(timeout: 8))
         XCTAssertEqual(indicator.value as? String, "2 / 2")
+
+        let count = element("search.marks.count")
+        XCTAssertTrue(count.waitForExistence(timeout: 8), "Trefferleiste fehlt")
+        XCTAssertEqual(count.label, "Treffer 1 von 2")
+        shot("21-Fundstellen")
+        tap(app.buttons["search.marks.next"])
+        XCTAssertTrue(waitForLabel("Treffer 2 von 2", of: count))
+        tap(app.buttons["search.marks.previous"])
+        XCTAssertTrue(waitForLabel("Treffer 1 von 2", of: count))
+        element("editor.canvas").coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2)).tap()
+        XCTAssertTrue(count.waitForNonExistence(timeout: 5), "Markierung bleibt nach dem Tipp stehen")
+
+        leaveEditor()
+        tap(card)
+        XCTAssertTrue(count.waitForExistence(timeout: 8), "Trefferleiste fehlt beim zweiten Öffnen")
+        tap(app.buttons["search.marks.close"])
+        XCTAssertTrue(count.waitForNonExistence(timeout: 5), "Markierung bleibt nach „Schließen“ stehen")
+    }
+
+    /// Wartet, bis ein Element eine bestimmte Beschriftung trägt.
+    ///
+    /// - Parameters:
+    ///   - label: erwartete Beschriftung.
+    ///   - target: Element.
+    /// - Returns: `true`, wenn die Beschriftung innerhalb von fünf Sekunden erscheint.
+    private func waitForLabel(_ label: String, of target: XCUIElement) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: target)
+        return XCTWaiter().wait(for: [expectation], timeout: 5) == .completed
     }
 
     /// Dunkles Erscheinungsbild: Bibliothek und Notiz bleiben bedienbar; das Blatt bleibt hell.

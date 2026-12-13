@@ -65,11 +65,12 @@ struct NoteEditorView: View {
     /// - Parameters:
     ///   - noteID: Kennung der Notiz.
     ///   - initialPageID: Seite, die zuerst gezeigt wird (z. B. die Fundstelle einer Suche), oder `nil`.
+    ///   - searchQuery: Suchtext, dessen Fundstellen hervorgehoben werden, oder `nil`.
     ///   - library: Zustand der Bibliothek; geänderte Notizen werden dorthin gemeldet.
-    init(noteID: UUID, initialPageID: UUID? = nil, library: LibraryModel) {
+    init(noteID: UUID, initialPageID: UUID? = nil, searchQuery: String? = nil, library: LibraryModel) {
         self.library = library
         _model = State(initialValue: NoteEditorModel(
-            noteID: noteID, service: library.service, initialPageID: initialPageID,
+            noteID: noteID, service: library.service, initialPageID: initialPageID, searchQuery: searchQuery,
             onNoteChange: { [weak library] note in
                 library?.adopt(note)
             }
@@ -95,6 +96,10 @@ struct NoteEditorView: View {
                 if !isReadOnly {
                     PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn)
                         .padding(.top, WerkSpacing.regular)
+                }
+                if !model.search.marks.isEmpty {
+                    SearchMarkBar(search: model.search)
+                        .padding(.top, isReadOnly ? WerkSpacing.regular : 0)
                 }
                 Spacer(minLength: 0)
                 if proxy.selectedElement != nil {

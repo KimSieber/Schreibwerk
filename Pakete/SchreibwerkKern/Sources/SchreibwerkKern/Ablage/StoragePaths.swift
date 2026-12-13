@@ -15,6 +15,7 @@
 //            seite.json                      Beschreibung der Seite
 //            zeichnung.data                  Handschrift (PencilKit)
 //            text.txt                        erkannter Text (Suche)
+//            rahmen.json                     Lage der erkannten Wörter (Fundstellen)
 //            vorschau.jpg                    Vorschaubild
 //          Anhaenge/<Name>                   Bilder und PDF-Dateien
 //
@@ -43,6 +44,8 @@ public struct StoragePaths: Sendable {
     public static let drawingFile = "zeichnung.data"
     /// Erkannter Text einer Seite.
     public static let textFile = "text.txt"
+    /// Lage der erkannten Wörter einer Seite (seit 0.2; ältere Versionen übergehen die Datei).
+    public static let layoutFile = "rahmen.json"
     /// Vorschaubild einer Seite.
     public static let previewFile = "vorschau.jpg"
 

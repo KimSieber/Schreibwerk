@@ -871,6 +871,16 @@
         }
       }
     },
+    "Markierung schließen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Highlighting"
+          }
+        }
+      }
+    },
     "Mit dem Finger zeichnen": {
       "localizations": {
         "en": {
@@ -1077,6 +1087,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next Page"
+          }
+        }
+      }
+    },
+    "Nächster Treffer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Match"
           }
         }
       }
@@ -1621,6 +1641,16 @@
         }
       }
     },
+    "Treffer %@ von %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match %@ of %@"
+          }
+        }
+      }
+    },
     "Türkis": {
       "localizations": {
         "en": {
@@ -1657,6 +1687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Previous Page"
+          }
+        }
+      }
+    },
+    "Voriger Treffer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Match"
           }
         }
       }

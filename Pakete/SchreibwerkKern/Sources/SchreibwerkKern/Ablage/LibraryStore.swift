@@ -519,7 +519,7 @@ public struct LibraryStore: Sendable {
         try files.write(Data(text.utf8), to: paths.pageItem(StoragePaths.textFile, noteID, pageID))
     }
 
-    /// Löscht den erkannten Text einer Seite, damit er neu erkannt wird.
+    /// Löscht den erkannten Text einer Seite und die Lage seiner Wörter, damit neu erkannt wird.
     ///
     /// - Parameters:
     ///   - noteID: Kennung der Notiz.
@@ -527,6 +527,7 @@ public struct LibraryStore: Sendable {
     /// - Throws: Fehler des Dateisystems.
     public func removeRecognizedText(noteID: UUID, pageID: UUID) throws {
         try files.remove(paths.pageItem(StoragePaths.textFile, noteID, pageID))
+        try files.remove(paths.pageItem(StoragePaths.layoutFile, noteID, pageID))
     }
 
     /// Liest das Vorschaubild einer Seite.

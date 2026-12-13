@@ -125,6 +125,7 @@ struct PageCanvas: UIViewRepresentable {
             }
         }
         view.apply(toolbox.state, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
+        coordinator.updateSearch(on: view)
     }
 
     /// Vermittelt Ereignisse der Zeichenfläche an Modell und Stiftleiste.
@@ -139,6 +140,12 @@ struct PageCanvas: UIViewRepresentable {
         var shownContent = -1
         /// Stand von Papier und Elementen, den die Fläche zeigt.
         var shownPage = -1
+        /// Stand der Fundstellen, den die Fläche zuletzt angeordnet hat.
+        var resolvedSearch = -1
+        /// Stand der Fundstellen, den die Fläche zeigt.
+        var shownSearch = -1
+        /// Stand, zu dem die aktuelle Fundstelle zuletzt sichtbar gemacht wurde.
+        var revealedSearch = 0
 
         /// Legt den Vermittler an.
         ///
@@ -177,6 +184,41 @@ struct PageCanvas: UIViewRepresentable {
                 view?.adoptExternalDrawing(drawing)
                 proxy.refresh()
             }
+        }
+
+        /// Bringt die Fundstellen der Suche auf die Fläche.
+        ///
+        /// Verarbeitung: Neue Fundstellen des Modells werden auf der Fläche
+        /// angeordnet (Textfelder brauchen dafür ihren gesetzten Text) und
+        /// dem Zustand gemeldet; geänderte Fundstellen werden gezeichnet;
+        /// die aktuelle Fundstelle wird in den sichtbaren Ausschnitt gebracht.
+        ///
+        /// - Parameter view: Zeichenfläche.
+        func updateSearch(on view: PageCanvasView) {
+            let search = model.search
+            if resolvedSearch != search.inputVersion {
+                resolvedSearch = search.inputVersion
+                let marks = view.resolveSearchMarks(layoutMarks: search.layoutMarks, elementRanges: search.elementRanges)
+                DispatchQueue.main.async {
+                    search.show(marks)
+                }
+            }
+            if shownSearch != search.displayVersion {
+                shownSearch = search.displayVersion
+                view.showSearchMarks(search.marks, currentIndex: search.marks.isEmpty ? nil : search.currentIndex)
+            }
+            if revealedSearch != search.revealVersion {
+                revealedSearch = search.revealVersion
+                if let mark = search.current {
+                    view.layoutIfNeeded()
+                    view.reveal(mark.frame, animated: view.window != nil)
+                }
+            }
+        }
+
+        /// Ein Tipp auf die Seite beendet das Hervorheben der Fundstellen.
+        func pageCanvasDidTap(_ view: PageCanvasView) {
+            model.search.clear()
         }
 
         /// Gibt die geänderte Handschrift an das Modell weiter.

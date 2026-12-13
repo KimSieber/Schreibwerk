@@ -52,6 +52,8 @@ struct NoteRoute: Hashable {
     let noteID: UUID
     /// Seite, die zuerst gezeigt wird, oder `nil` für die zuletzt gezeigte.
     let pageID: UUID?
+    /// Suchtext, dessen Fundstellen in der Notiz hervorgehoben werden, oder `nil`.
+    var searchQuery: String?
 }
 
 /// Bibliothek mit Seitenleiste, Notizraster und geöffneter Notiz.
@@ -77,10 +79,11 @@ struct LibraryView: View {
         } detail: {
             NavigationStack(path: $path) {
                 NoteGridView(model: model, sheet: $sheet) { noteID in
-                    path = [NoteRoute(noteID: noteID, pageID: model.searchHits?[noteID]?.pageID)]
+                    let hitPage = model.searchHits?[noteID]?.pageID
+                    path = [NoteRoute(noteID: noteID, pageID: hitPage, searchQuery: hitPage == nil ? nil : model.searchText)]
                 }
                 .navigationDestination(for: NoteRoute.self) { route in
-                    NoteEditorView(noteID: route.noteID, initialPageID: route.pageID, library: model)
+                    NoteEditorView(noteID: route.noteID, initialPageID: route.pageID, searchQuery: route.searchQuery, library: model)
                 }
             }
         }

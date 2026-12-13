@@ -27,9 +27,12 @@
 //  zusammengeführt. Wird die Notiz woanders in den Papierkorb gelegt oder
 //  gelöscht, steht das in `externalNotice`.
 //
+//  Fundstellen: Wird die Notiz aus der Suche geöffnet, bestimmt das Modell
+//  die Fundstellen der gezeigten Seite (`search`, `refreshSearchMarks`).
+//
 //  Abhängigkeiten: Foundation, Observation, PencilKit, UIKit,
 //  SchreibwerkKern, LibraryService, NoteWatcher, DrawingMerger,
-//  PageRenderer, ErrorText.
+//  PageRenderer, SearchHighlight, TextRecognizer (SearchIndexer), ErrorText.
 //
 
 import Foundation
@@ -88,6 +91,8 @@ final class NoteEditorModel {
     var errorMessage: String?
     /// Änderung der ganzen Notiz durch ein anderes Gerät, die der Nutzer noch nicht beantwortet hat.
     private(set) var externalNotice: ExternalNotice?
+    /// Hervorgehobene Fundstellen, wenn die Notiz aus der Suche geöffnet wurde.
+    let search: SearchHighlight
 
     /// Wird aufgerufen, wenn fremde Striche auf das Zusammenführen warten; die Zeichenfläche
     /// ruft dann `mergeRemoteDrawing()`, sobald gerade nicht geschrieben wird.
@@ -147,6 +152,10 @@ final class NoteEditorModel {
     private(set) var isSuspended = false
     /// `true`, wenn in die gezeigte Seite geschrieben wurde, während ihre Dateien in der Ablage fehlten.
     private var wroteWhilePageMissing = false
+    /// Seite, für die das Nacherkennen der Wortlage schon angestoßen wurde (einmal je gezeigter Seite).
+    private var layoutRequestedFor: UUID?
+    /// Laufendes Nacherkennen der Wortlage der gezeigten Seite.
+    private var layoutTask: Task<Void, Never>?
     /// Beobachter der Dateien der Notiz.
     private var watcher: NoteWatcher?
     /// Regelmäßige Prüfung der Dateien der Notiz.
@@ -159,6 +168,7 @@ final class NoteEditorModel {
     ///   - service: Zugriff auf die Ablage.
     ///   - defaults: Einstellungen des Geräts.
     ///   - initialPageID: Seite, die zuerst gezeigt wird, oder `nil` für die zuletzt gezeigte.
+    ///   - searchQuery: Suchtext, dessen Fundstellen hervorgehoben werden, oder `nil`.
     ///   - now: liefert den aktuellen Zeitpunkt.
     ///   - onNoteChange: wird mit der geänderten Notiz aufgerufen.
     init(
@@ -166,6 +176,7 @@ final class NoteEditorModel {
         service: LibraryService,
         defaults: UserDefaults = .standard,
         initialPageID: UUID? = nil,
+        searchQuery: String? = nil,
         now: @escaping () -> Date = Date.init,
         onNoteChange: @escaping (NoteMetadata) -> Void = { _ in }
     ) {
@@ -173,6 +184,7 @@ final class NoteEditorModel {
         self.service = service
         self.defaults = defaults
         self.initialPageID = initialPageID
+        search = SearchHighlight(query: searchQuery)
         self.now = now
         self.onNoteChange = onNoteChange
     }
@@ -317,6 +329,9 @@ final class NoteEditorModel {
         wroteWhilePageMissing = false
         defaults.set(pageID.uuidString, forKey: lastPageKey)
         contentVersion += 1
+        layoutTask?.cancel()
+        layoutRequestedFor = nil
+        await refreshSearchMarks()
     }
 
     /// Speichert alles Offene, beendet die Beobachtung und vermerkt die Änderung an der Notiz.
@@ -328,6 +343,7 @@ final class NoteEditorModel {
     /// nichts stillschweigend verloren geht.
     func close() async {
         stopWatching()
+        layoutTask?.cancel()
         if isSuspended, externalNotice == nil {
             deletionGrace = .zero
             await syncAfterRunningPass()
@@ -355,6 +371,7 @@ final class NoteEditorModel {
     ///
     /// - Parameter drawing: aktuelle Handschrift.
     func drawingChanged(_ drawing: PKDrawing) {
+        search.clear()
         self.drawing = drawing
         hasUnsavedDrawing = true
         isPageDirty = true
@@ -647,8 +664,56 @@ final class NoteEditorModel {
         guard var changed = page, changed.elements != elements else {
             return
         }
+        search.clear()
         changed.elements = elements
         applyPage(changed, refreshesCanvas: false)
+    }
+
+    // MARK: - Fundstellen der Suche
+
+    /// Bestimmt die Fundstellen der gezeigten Seite, wenn die Notiz aus der Suche geöffnet wurde.
+    ///
+    /// Verarbeitung: Fundstellen in Handschrift und PDF-Text kommen aus
+    /// der abgelegten Lage der Wörter (`rahmen.json`), sofern sie zur
+    /// Handschrift der Seite gehört; Fundstellen in Textfeldern aus deren
+    /// Text. Fehlt die Lage der Wörter (ältere Ablage) oder gehört sie zu
+    /// einer anderen Handschrift, wird die Seite einmal im Hintergrund
+    /// nacherkannt; bis dahin sind nur die Textfelder markiert.
+    func refreshSearchMarks() async {
+        guard search.isActive, let pageID = currentPageID, let shown = page else {
+            return
+        }
+        let id = noteID
+        let terms = search.terms
+        let stored = (try? await service.perform { $0.loadRecognizedLayout(noteID: id, pageID: pageID) }) ?? nil
+        guard search.isActive, currentPageID == pageID else {
+            return
+        }
+        let layout = stored.flatMap { $0.matches(drawing: diskDrawingData) ? $0 : nil }
+        var ranges: [UUID: [NSRange]] = [:]
+        for element in shown.elements where element.kind == .text {
+            let text = element.text ?? ""
+            let found = NoteSearch.ranges(of: terms, in: text).map { NSRange($0, in: text) }
+            if !found.isEmpty {
+                ranges[element.id] = found
+            }
+        }
+        search.setInput(layoutMarks: layout.map { NoteSearch.marks(for: terms, in: $0) } ?? [], elementRanges: ranges)
+        if layout == nil, layoutRequestedFor != pageID {
+            layoutRequestedFor = pageID
+            let service = service
+            layoutTask = Task { [weak self] in
+                guard await SearchIndexer.indexPage(pageID, noteID: id, service: service), !Task.isCancelled else {
+                    return
+                }
+                await self?.refreshSearchMarks()
+            }
+        }
+    }
+
+    /// Wartet, bis das Nacherkennen der Wortlage der gezeigten Seite abgeschlossen ist.
+    func waitForSearchLayout() async {
+        await layoutTask?.value
     }
 
     /// Setzt die Beschreibung der gezeigten Seite sofort im Speicher und plant das Schreiben.
@@ -1120,6 +1185,9 @@ final class NoteEditorModel {
         let merged = DrawingMerger.merge(base: baseDrawing, local: drawing, remote: remote)
         baseDrawing = remote
         let needsDisplay = !DrawingMerger.isSame(merged, drawing)
+        if needsDisplay {
+            search.clear()
+        }
         drawing = merged
         if !DrawingMerger.isSame(merged, remote) {
             hasUnsavedDrawing = true

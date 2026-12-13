@@ -251,6 +251,36 @@ final class PageElementsView: UIView, UITextViewDelegate {
         items[id]
     }
 
+    /// Rahmen von Textstellen eines Textfelds in Seitenkoordinaten.
+    ///
+    /// Verarbeitung: Je Stelle wird der Rahmen aus dem gesetzten Text des
+    /// Felds bestimmt (über mehrere Zeilen: der umschließende Rahmen).
+    /// Lässt er sich nicht bestimmen, steht der Rahmen des ganzen Felds.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung des Textfelds.
+    ///   - ranges: Stellen im Text des Felds.
+    /// - Returns: ein Rahmen je Stelle; leer, wenn es das Textfeld nicht gibt.
+    func textRects(for id: UUID, ranges: [NSRange]) -> [CGRect] {
+        guard let item = items[id], let textView = item.textView else {
+            return []
+        }
+        layoutIfNeeded()
+        textView.layoutIfNeeded()
+        return ranges.map { range in
+            guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+                  let end = textView.position(from: start, offset: range.length),
+                  let textRange = textView.textRange(from: start, to: end) else {
+                return item.frame
+            }
+            let rects = textView.selectionRects(for: textRange).map(\.rect).filter { $0.width > 0 && $0.height > 0 }
+            guard let first = rects.first else {
+                return item.frame
+            }
+            return textView.convert(rects.dropFirst().reduce(first) { $0.union($1) }, to: self)
+        }
+    }
+
     /// Ansichten, die den Bedienungshilfen genannt werden: Inhalt jedes Elements in
     /// Zeichenreihenfolge, beim gewählten Element zusätzlich seine Griffe.
     var accessibleViews: [UIView] {

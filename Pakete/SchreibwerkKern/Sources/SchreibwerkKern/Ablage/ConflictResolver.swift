@@ -300,7 +300,7 @@ public struct ConflictResolver: Sendable {
             report.resolved += 1
             drawingChanged = true
         }
-        for derived in [StoragePaths.textFile, StoragePaths.previewFile] {
+        for derived in [StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.previewFile] {
             for copyName in ConflictNaming.conflictCopies(of: derived, in: names) {
                 try store.files.remove(directory.appendingPathComponent(copyName))
                 report.resolved += 1

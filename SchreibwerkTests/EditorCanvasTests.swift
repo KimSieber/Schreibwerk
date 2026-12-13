@@ -34,6 +34,8 @@ final class CanvasRecorder: PageCanvasViewDelegate {
     var elementChanges = 0
     /// Zuletzt gemeldete Auswahl.
     var selection: PageElement?
+    /// Anzahl gemeldeter Tipps auf die Seite.
+    var taps = 0
 
     /// Zählt gemeldete Änderungen der Zeichnung.
     func pageCanvasDrawingDidChange(_ view: PageCanvasView) {
@@ -54,6 +56,11 @@ final class CanvasRecorder: PageCanvasViewDelegate {
     /// Merkt das gemeldete gewählte Element.
     func pageCanvas(_ view: PageCanvasView, didSelect element: PageElement?) {
         selection = element
+    }
+
+    /// Zählt gemeldete Tipps auf die Seite.
+    func pageCanvasDidTap(_ view: PageCanvasView) {
+        taps += 1
     }
 }
 
