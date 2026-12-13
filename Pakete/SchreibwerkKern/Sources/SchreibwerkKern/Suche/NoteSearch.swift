@@ -133,8 +133,9 @@ public enum NoteSearch {
 public extension LibraryStore {
     /// Durchsuchbare Texte der vorhandenen Seiten einer Notiz.
     ///
-    /// Verarbeitung: Je Seite werden der abgelegte erkannte Text und der
-    /// Text der Textfelder verbunden. Seiten, die sich nicht lesen lassen,
+    /// Verarbeitung: Je Seite werden der abgelegte erkannte Text, der
+    /// Text der Textfelder und die Texte der Aufträge (Notiz, Empfänger,
+    /// Erledigungsvermerk) verbunden. Seiten, die sich nicht lesen lassen,
     /// tragen einen leeren Text bei.
     ///
     /// - Parameter note: Notiz.
@@ -143,7 +144,8 @@ public extension LibraryStore {
         existingPageIDs(of: note).map { pageID in
             let recognized = (try? loadRecognizedText(noteID: note.id, pageID: pageID)) ?? nil
             let typed = (try? loadPage(noteID: note.id, pageID: pageID))?.typedText ?? ""
-            let parts = [recognized ?? "", typed].filter { !$0.isEmpty }
+            let assigned = loadAssignments(noteID: note.id, pageID: pageID).map(\.searchText)
+            let parts = ([recognized ?? "", typed] + assigned).filter { !$0.isEmpty }
             return PageText(pageID: pageID, text: parts.joined(separator: "\n"))
         }
     }

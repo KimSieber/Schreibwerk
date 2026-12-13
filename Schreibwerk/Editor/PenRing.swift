@@ -6,11 +6,14 @@
 //
 //  Zweck: Runde Stiftpalette – die eigenen Stifte im inneren Ring, der
 //  Farbspeicher im äußeren, in der Mitte Rückgängig und Wiederherstellen,
-//  darunter die Stärke. Erscheint über eine Geste am Apple Pencil oder
+//  darunter die Stärke, darüber die Einträge „Auftrag“ und „Delegation“.
+//  Erscheint über einen langen Druck auf die Seite (dann mit dem
+//  Mittelpunkt an dieser Stelle), über eine Geste am Apple Pencil oder
 //  über die Stiftleiste; ein Tipp daneben schließt sie.
 //
 //  Abhängigkeiten: SwiftUI, SchreibwerkKern, WerkDesign, ToolboxStore,
-//  PageCanvas (CanvasProxy), InkMapping.
+//  PageCanvas (CanvasProxy), InkMapping, AssignmentChoice
+//  (AssignmentEntryButton).
 //
 
 import SchreibwerkKern
@@ -28,6 +31,55 @@ struct PenRing: View {
     let toolbox: ToolboxStore
     /// Zugang zur Zeichenfläche.
     let proxy: CanvasProxy
+    /// Legt an der Stelle der Palette einen Auftrag der gewählten Art an.
+    var onAssign: (AssignmentKind) -> Void = { _ in }
+
+    /// Höhe der Zeile mit den Einträgen „Auftrag“ und „Delegation“ in Punkt.
+    static let entryHeight: CGFloat = 46
+    /// Höhe des Stärkereglers in Punkt.
+    static let sliderHeight: CGFloat = 54
+    /// Abstand der Palette zum Rand der Fläche in Punkt.
+    static let edge: CGFloat = 8
+    /// Durchmesser der Scheibe mit den Ringen in Punkt.
+    static var diskSize: CGFloat {
+        2 * colorRadius + 56
+    }
+
+    /// Mittelpunkt der Scheibe mit den Ringen.
+    ///
+    /// Verarbeitung: Nach einem langen Druck liegt der Mittelpunkt an dessen
+    /// Stelle – so weit zum Rand hin verschoben, dass die Palette samt
+    /// Einträgen und Stärkeregler ganz auf der Fläche bleibt. Ohne Stelle
+    /// (Stiftleiste, Geste am Stift) oder auf einer zu kleinen Fläche steht
+    /// die Palette in der Mitte.
+    ///
+    /// - Parameters:
+    ///   - anchor: Stelle des langen Drucks in der Fläche oder `nil`.
+    ///   - size: Größe der Fläche.
+    ///   - spacing: Abstand zwischen Einträgen, Scheibe und Stärkeregler.
+    /// - Returns: Mittelpunkt der Scheibe in der Fläche.
+    static func diskCenter(anchor: CGPoint?, in size: CGSize, spacing: CGFloat) -> CGPoint {
+        let above = entryHeight + spacing + diskSize / 2
+        let below = diskSize / 2 + spacing + sliderHeight
+        let centered = CGPoint(x: size.width / 2, y: size.height / 2 + (above - below) / 2)
+        guard let anchor else {
+            return centered
+        }
+        let lowX = edge + diskSize / 2, highX = size.width - edge - diskSize / 2
+        let lowY = edge + above, highY = size.height - edge - below
+        return CGPoint(
+            x: lowX <= highX ? min(max(anchor.x, lowX), highX) : centered.x,
+            y: lowY <= highY ? min(max(anchor.y, lowY), highY) : centered.y
+        )
+    }
+
+    /// Mittelpunkt der ganzen Palette (Einträge, Scheibe, Stärkeregler) zu einem Mittelpunkt der Scheibe.
+    ///
+    /// - Parameter diskCenter: Mittelpunkt der Scheibe.
+    /// - Returns: Mittelpunkt des Stapels aus Einträgen, Scheibe und Stärkeregler.
+    static func stackCenter(diskCenter: CGPoint) -> CGPoint {
+        CGPoint(x: diskCenter.x, y: diskCenter.y + (sliderHeight - entryHeight) / 2)
+    }
 
     /// Ort eines Eintrags auf einem Ring.
     ///
@@ -41,17 +93,41 @@ struct PenRing: View {
         return CGSize(width: radius * CGFloat(cos(angle)), height: radius * CGFloat(sin(angle)))
     }
 
-    /// Abgedunkelter Hintergrund, Ringe und Stärkeregler.
+    /// Abgedunkelter Hintergrund, Einträge für Aufträge, Ringe und Stärkeregler.
     var body: some View {
         let state = toolbox.state
         ZStack {
             Color.black.opacity(0.18)
                 .ignoresSafeArea()
                 .onTapGesture {
-                    proxy.isRingShown = false
+                    proxy.closeRing()
                 }
                 .accessibilityIdentifier("ring.dismiss")
+            GeometryReader { geometry in
+                palette(state: state)
+                    .position(Self.stackCenter(
+                        diskCenter: Self.diskCenter(anchor: proxy.ringAnchor?.point, in: geometry.size, spacing: WerkSpacing.xLarge)
+                    ))
+            }
+        }
+        .accessibilityAddTraits(.isModal)
+    }
+
+    /// Einträge für Aufträge, Scheibe mit den Ringen und Stärkeregler.
+    ///
+    /// - Parameter state: Zustand der Stiftleiste.
+    /// - Returns: Stapel in fester Höhe, damit sich sein Mittelpunkt berechnen lässt.
+    private func palette(state: ToolboxState) -> some View {
             VStack(spacing: WerkSpacing.xLarge) {
+                HStack(spacing: WerkSpacing.large) {
+                    AssignmentEntryButton(kind: .own, title: "Auftrag", identifier: "ring.assignment") {
+                        onAssign(.own)
+                    }
+                    AssignmentEntryButton(kind: .delegation, title: "Delegation", identifier: "ring.delegation") {
+                        onAssign(.delegation)
+                    }
+                }
+                .frame(height: Self.entryHeight)
                 ZStack {
                     Circle()
                         .fill(WerkTheme.card)
@@ -87,13 +163,10 @@ struct PenRing: View {
                         .accessibilityIdentifier("ring.width")
                 }
                 .padding(.horizontal, WerkSpacing.xLarge)
-                .padding(.vertical, WerkSpacing.large)
-                .frame(width: 2 * Self.colorRadius)
+                .frame(width: 2 * Self.colorRadius, height: Self.sliderHeight)
                 .background(WerkTheme.card, in: Capsule())
                 .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
             }
-        }
-        .accessibilityAddTraits(.isModal)
     }
 
     /// Bindung für die Stärke des gewählten Stifts.

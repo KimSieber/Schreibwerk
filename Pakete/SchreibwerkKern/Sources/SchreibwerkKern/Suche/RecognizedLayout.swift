@@ -139,6 +139,8 @@ public struct SearchMark: Equatable, Sendable {
         case pdf
         /// In einem Textfeld.
         case element(UUID)
+        /// In Notiz, Empfänger oder Erledigungsvermerk eines Auftrags; markiert wird das Zeichen.
+        case assignment(UUID)
     }
 
     /// Rahmen in Seitenkoordinaten.

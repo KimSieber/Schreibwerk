@@ -654,6 +654,130 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(count.waitForNonExistence(timeout: 5), "Markierung bleibt nach „Schließen“ stehen")
     }
 
+    /// Schließt das Fenster eines Auftrags über „Fertig“ und wartet, bis es verschwunden ist.
+    ///
+    /// Schließt es sich nicht (nach dem Tippen verschluckt der Simulator gelegentlich den
+    /// ersten Tipp), wird einmal erneut getippt; der zweite Tipp wird im Testprotokoll vermerkt.
+    ///
+    /// - Parameters:
+    ///   - file: Datei des Aufrufers (für Fehlermeldungen).
+    ///   - line: Zeile des Aufrufers.
+    private func finishAssignment(file: StaticString = #filePath, line: UInt = #line) {
+        let finish = app.buttons["assignment.finish"]
+        tap(finish, file: file, line: line)
+        if finish.waitForNonExistence(timeout: 3) {
+            return
+        }
+        XCTContext.runActivity(named: "Fenster noch offen: zweiter Tipp auf assignment.finish") { _ in
+            finish.tap()
+        }
+        XCTAssertTrue(finish.waitForNonExistence(timeout: 8), "Fenster des Auftrags schließt sich nicht", file: file, line: line)
+    }
+
+    /// Tippt in ein Feld des Auftragsfensters.
+    ///
+    /// - Parameters:
+    ///   - text: Text, der getippt wird.
+    ///   - identifier: Kennung des Felds.
+    private func type(_ text: String, into identifier: String) {
+        let field = element(identifier)
+        tap(field)
+        field.typeText(text)
+    }
+
+    /// Öffnet die Listen der Aufträge aus dem Editor: eigener Knopf, in schmaler Darstellung im Menü „Mehr“.
+    private func openAssignmentList() {
+        if !app.buttons["editor.assignments"].waitForExistence(timeout: 2) {
+            tap(app.buttons["editor.more"])
+        }
+        tap(app.buttons["editor.assignments"])
+        XCTAssertTrue(app.buttons["assignments.close"].waitForExistence(timeout: 8), "Listen der Aufträge fehlen")
+    }
+
+    /// Aufträge: langer Druck, Einträge der Palette, Fenster, Zeichen am Rand, Erledigen, Listen, Aufruf aus der Bibliothek.
+    func testAssignments() {
+        let canvas = openNewNotebook("Projekt")
+
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30)).press(forDuration: 1.0)
+        tap(app.buttons["ring.assignment"])
+        XCTAssertTrue(app.buttons["assignment.cancel"].waitForExistence(timeout: 8), "Fenster des Auftrags fehlt")
+        XCTAssertFalse(element("assignment.done").exists, "Ein neuer Auftrag wird nicht sofort erledigt")
+        type("Angebot einholen", into: "assignment.note")
+        shot("30-Auftrag-Fenster")
+        finishAssignment()
+        let first = element("assignment.sign.1")
+        XCTAssertTrue(first.waitForExistence(timeout: 8), "Zeichen des Auftrags fehlt")
+        XCTAssertEqual(first.label, "Auftrag")
+        XCTAssertTrue(waitForValue("Offen, Angebot einholen", of: first))
+        if !isPhone {
+            XCTAssertFalse(app.buttons["editor.undo"].isEnabled, "Der lange Druck hinterlässt keinen Strich")
+        }
+
+        if isPhone {
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.0)
+        } else {
+            tap(app.buttons["tool.ring"])
+            shot("31-Stiftpalette-mit-Auftrag")
+        }
+        tap(app.buttons["ring.delegation"])
+        type("Frau Maier", into: "assignment.recipient")
+        type("Unterlagen", into: "assignment.note")
+        finishAssignment()
+        let second = element("assignment.sign.2")
+        XCTAssertTrue(second.waitForExistence(timeout: 8), "Zeichen der Delegation fehlt")
+        XCTAssertEqual(second.label, "Delegation")
+        XCTAssertTrue(waitForValue("Offen, Frau Maier, Unterlagen", of: second))
+
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.72)).press(forDuration: 1.0)
+        tap(app.buttons["ring.delegation"])
+        XCTAssertTrue(element("assignment.sign.3").waitForExistence(timeout: 8), "Das Zeichen steht, sobald die Art gewählt ist")
+        let suggestion = app.buttons["assignment.suggestion.0"]
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 8), "Vorschlag für den Empfänger fehlt")
+        XCTAssertEqual(suggestion.label, "Frau Maier")
+        suggestion.tap()
+        tap(app.buttons["assignment.cancel"])
+        XCTAssertTrue(element("assignment.sign.3").waitForNonExistence(timeout: 8), "„Abbrechen“ verwirft den neuen Auftrag")
+
+        first.tap()
+        let done = app.switches["assignment.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 8), "Fenster des vorhandenen Auftrags fehlt")
+        done.switches.firstMatch.tap()
+        type("per Mail erledigt", into: "assignment.completionNote")
+        shot("32-Auftrag-erledigen")
+        finishAssignment()
+        XCTAssertTrue(waitForValue("Erledigt, Angebot einholen, per Mail erledigt", of: first))
+        shot("33-Zeichen-am-Rand")
+
+        openAssignmentList()
+        XCTAssertTrue(element("assignments.empty").waitForExistence(timeout: 8), "Der einzige eigene Auftrag ist erledigt")
+        tap(app.buttons["Alle"])
+        let entry = app.buttons["assignments.entry.1"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 8))
+        shot("34-Liste-Auftraege")
+        tap(app.buttons["assignments.toggle.1"])
+        tap(app.buttons["Offen"])
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "Der wieder geöffnete Auftrag steht unter „Offen“")
+        tap(app.buttons["Delegationen"])
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "Delegation fehlt in der Liste")
+        tap(app.buttons["Nach Empfänger"])
+        XCTAssertTrue(entry.waitForExistence(timeout: 8))
+        shot("35-Liste-Delegationen")
+        tap(app.buttons["assignments.toggle.1"])
+        XCTAssertTrue(element("assignments.empty").waitForExistence(timeout: 8), "Die erledigte Delegation verlässt „Offen“")
+        tap(app.buttons["Erledigt"])
+        tap(entry)
+        XCTAssertTrue(app.buttons["assignments.close"].waitForNonExistence(timeout: 8), "Die Liste schließt sich beim Öffnen eines Eintrags")
+        XCTAssertTrue(waitForValue("Erledigt, Frau Maier, Unterlagen", of: second))
+        XCTAssertTrue(waitForValue("Offen, Angebot einholen", of: first))
+
+        leaveEditor()
+        choose("Aufträge", for: app.buttons["note.Projekt"])
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "Die Liste aus der Bibliothek zeigt den offenen Auftrag")
+        tap(entry)
+        XCTAssertTrue(element("editor.canvas").waitForExistence(timeout: 10), "Der Eintrag öffnet die Notiz")
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+    }
+
     /// Wartet, bis ein Element einen Wert zeigt.
     ///
     /// - Parameters:

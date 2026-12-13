@@ -64,7 +64,7 @@ struct PenToolbar: View {
                 }
                 separator
                 toggleButton(title: "Stiftpalette", systemImage: "circle.hexagongrid", isOn: proxy.isRingShown, identifier: "tool.ring") {
-                    proxy.isRingShown.toggle()
+                    proxy.toggleRing()
                 }
             }
             .padding(.horizontal, WerkSpacing.large)

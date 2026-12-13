@@ -69,6 +69,8 @@ struct NoteEditorView: View {
     @State private var exportedFile: ExportedFile?
     /// `true`, solange exportiert wird.
     @State private var isExporting = false
+    /// Listen der Aufträge offen.
+    @State private var isAssignmentListShown = false
     /// Abschnitt der Szene (aktiv, im Hintergrund).
     @Environment(\.scenePhase) private var scenePhase
     /// Schließt die Notiz.
@@ -79,17 +81,19 @@ struct NoteEditorView: View {
     /// - Parameters:
     ///   - noteID: Kennung der Notiz.
     ///   - initialPageID: Seite, die zuerst gezeigt wird (z. B. die Fundstelle einer Suche), oder `nil`.
+    ///   - initialAssignmentID: Auftrag, dessen Zeichen nach dem Öffnen hervorgehoben wird, oder `nil`.
     ///   - searchQuery: Suchtext, dessen Fundstellen hervorgehoben werden, oder `nil`.
     ///   - library: Zustand der Bibliothek; geänderte Notizen werden dorthin gemeldet.
     ///   - sidebar: Sichtbarkeit der Seitenleiste der Bibliothek; sie weicht der Leiste der Seitenübersicht.
     init(
-        noteID: UUID, initialPageID: UUID? = nil, searchQuery: String? = nil, library: LibraryModel,
-        sidebar: SidebarState? = nil
+        noteID: UUID, initialPageID: UUID? = nil, initialAssignmentID: UUID? = nil, searchQuery: String? = nil,
+        library: LibraryModel, sidebar: SidebarState? = nil
     ) {
         self.library = library
         self.sidebar = sidebar
         _model = State(initialValue: NoteEditorModel(
-            noteID: noteID, service: library.service, initialPageID: initialPageID, searchQuery: searchQuery,
+            noteID: noteID, service: library.service, initialPageID: initialPageID,
+            initialAssignmentID: initialAssignmentID, searchQuery: searchQuery,
             onNoteChange: { [weak library] note in
                 library?.adopt(note)
             }
@@ -202,6 +206,18 @@ struct NoteEditorView: View {
         .sheet(item: $exportedFile) { file in
             ActivityView(items: [file.url])
         }
+        .onChange(of: model.currentPageID) { _, _ in
+            proxy.openedAssignment = nil
+            proxy.closeRing()
+        }
+        .sheet(isPresented: $isAssignmentListShown) {
+            if let note = model.note {
+                AssignmentListView(board: model.assignments, note: note) { entry in
+                    isGridShown = false
+                    Task { await model.showAssignment(entry) }
+                }
+            }
+        }
         .photosPicker(isPresented: $isPhotoPickerShown, selection: $pickedPhoto, matching: .images)
         .onChange(of: pickedPhoto) { _, item in
             guard let item else {
@@ -254,6 +270,9 @@ struct NoteEditorView: View {
     private var sheetArea: some View {
         ZStack {
             PageCanvas(model: model, toolbox: toolbox, proxy: proxy, isRulerOn: isRulerOn, isReadOnly: isReadOnly, isCovered: isGridVisible)
+                .popover(item: Bindable(proxy).openedAssignment, attachmentAnchor: .rect(.rect(openedSignFrame)), arrowEdge: .leading) { opened in
+                    assignmentWindow(opened)
+                }
                 .ignoresSafeArea(.container, edges: .bottom)
             if isGridVisible {
                 PageOverview(model: model, layout: .grid, width: areaSize.width) {
@@ -280,10 +299,49 @@ struct NoteEditorView: View {
                 PageBar(model: model, isOverviewShown: isStripVisible || isGridVisible, toggleOverview: toggleOverview)
                     .padding(.bottom, WerkSpacing.large)
             }
-            if proxy.isRingShown, !isReadOnly, !isGridVisible {
-                PenRing(toolbox: toolbox, proxy: proxy)
+            if proxy.isRingShown, !isGridVisible {
+                if isReadOnly {
+                    AssignmentChoice(proxy: proxy, onAssign: addAssignment)
+                } else {
+                    PenRing(toolbox: toolbox, proxy: proxy, onAssign: addAssignment)
+                }
             }
         }
+    }
+
+    /// Rahmen des Zeichens, dessen Fenster offen ist, in der Zeichenfläche; dort setzt das Fenster an.
+    private var openedSignFrame: CGRect {
+        proxy.openedAssignment.flatMap { proxy.signFrame(of: $0.id, in: model.assignments.items) }
+            ?? CGRect(x: PageCanvasView.margin, y: PageCanvasView.topBarSpace, width: 22, height: 22)
+    }
+
+    /// Fenster eines Auftrags der gezeigten Seite.
+    ///
+    /// - Parameter opened: Auftrag, dessen Fenster offen ist.
+    /// - Returns: Fenster; leer, wenn die Seite den Auftrag nicht mehr hat.
+    @ViewBuilder
+    private func assignmentWindow(_ opened: CanvasProxy.OpenedAssignment) -> some View {
+        if let pageID = model.assignments.pageID, let assignment = model.assignments.item(opened.id) {
+            AssignmentWindow(board: model.assignments, pageID: pageID, assignment: assignment, isNew: opened.isNew)
+        }
+    }
+
+    /// Setzt an der Stelle der Stiftpalette das Zeichen eines Auftrags und öffnet sein Fenster.
+    ///
+    /// - Parameter kind: eigener Auftrag oder Delegation.
+    private func addAssignment(_ kind: AssignmentKind) {
+        let y = proxy.newAssignmentY()
+        proxy.closeRing()
+        guard let added = model.assignments.add(kind: kind, y: Double(y)) else {
+            return
+        }
+        proxy.openedAssignment = CanvasProxy.OpenedAssignment(id: added.id, isNew: true)
+    }
+
+    /// Zeigt die Listen der Aufträge dieser Notiz.
+    private func showAssignmentList() {
+        proxy.endSelection()
+        isAssignmentListShown = true
     }
 
     /// Bindung, die eine Rückfrage zu einer Änderung durch ein anderes Gerät zeigt.
@@ -313,7 +371,19 @@ struct NoteEditorView: View {
         )
     }
 
-    /// Leiste oben: Rückgängig, Wiederherstellen, Einfügen und Mehr.
+    /// Knopf, der die Listen der Aufträge öffnet.
+    private var assignmentListButton: some View {
+        Button {
+            showAssignmentList()
+        } label: {
+            Label("Aufträge", systemImage: "a.circle")
+        }
+        .accessibilityIdentifier("editor.assignments")
+    }
+
+    /// Leiste oben: Rückgängig, Wiederherstellen, Einfügen, Aufträge und Mehr.
+    ///
+    /// In schmaler Darstellung (iPhone, geteilte Ansicht) steht „Aufträge“ im Menü „Mehr“.
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         if !isReadOnly {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -367,8 +437,17 @@ struct NoteEditorView: View {
             .disabled(isGridVisible)
             .accessibilityIdentifier("editor.insert")
         }
+        if horizontalSizeClass != .compact {
+            ToolbarItem(placement: .topBarTrailing) {
+                assignmentListButton
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                if horizontalSizeClass == .compact {
+                    assignmentListButton
+                    Divider()
+                }
                 Picker("Lineatur", selection: styleBinding) {
                     ForEach(PaperStyle.allCases) { style in
                         Label(style.displayName, systemImage: style.systemImage).tag(style)

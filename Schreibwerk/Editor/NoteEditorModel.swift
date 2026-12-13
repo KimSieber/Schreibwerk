@@ -30,9 +30,14 @@
 //  Fundstellen: Wird die Notiz aus der Suche geöffnet, bestimmt das Modell
 //  die Fundstellen der gezeigten Seite (`search`, `refreshSearchMarks`).
 //
+//  Aufträge: `assignments` führt die Aufträge der gezeigten Seite; das
+//  Modell lädt sie mit der Seite, übernimmt Änderungen anderer Geräte und
+//  hält Vorschaubild, Export und Fundstellen auf ihrem Stand.
+//
 //  Abhängigkeiten: Foundation, Observation, PencilKit, UIKit,
 //  SchreibwerkKern, LibraryService, NoteWatcher, DrawingMerger,
-//  PageRenderer, SearchHighlight, TextRecognizer (SearchIndexer), ErrorText.
+//  PageRenderer, SearchHighlight, AssignmentBoard, TextRecognizer
+//  (SearchIndexer), ErrorText.
 //
 
 import Foundation
@@ -93,6 +98,8 @@ final class NoteEditorModel {
     private(set) var externalNotice: ExternalNotice?
     /// Hervorgehobene Fundstellen, wenn die Notiz aus der Suche geöffnet wurde.
     let search: SearchHighlight
+    /// Aufträge der Notiz: die der gezeigten Seite, ihre Änderung und die Listen.
+    let assignments: AssignmentBoard
 
     /// Wird aufgerufen, wenn fremde Striche auf das Zusammenführen warten; die Zeichenfläche
     /// ruft dann `mergeRemoteDrawing()`, sobald gerade nicht geschrieben wird.
@@ -110,6 +117,8 @@ final class NoteEditorModel {
     private let defaults: UserDefaults
     /// Seite, die beim Öffnen zuerst gezeigt wird, oder `nil` für die zuletzt gezeigte.
     private let initialPageID: UUID?
+    /// Auftrag, dessen Zeichen nach dem Öffnen hervorgehoben wird, oder `nil`.
+    private let initialAssignmentID: UUID?
     /// Handschrift wurde geändert und noch nicht gespeichert.
     private var hasUnsavedDrawing = false
     /// Die gezeigte Seite wurde seit der letzten Vorschau geändert.
@@ -156,6 +165,8 @@ final class NoteEditorModel {
     private var layoutRequestedFor: UUID?
     /// Laufendes Nacherkennen der Wortlage der gezeigten Seite.
     private var layoutTask: Task<Void, Never>?
+    /// Laufendes Neuzeichnen des Vorschaubilds einer nicht gezeigten Seite, deren Aufträge geändert wurden.
+    private var previewTask: Task<Void, Never>?
     /// Beobachter der Dateien der Notiz.
     private var watcher: NoteWatcher?
     /// Regelmäßige Prüfung der Dateien der Notiz.
@@ -168,6 +179,7 @@ final class NoteEditorModel {
     ///   - service: Zugriff auf die Ablage.
     ///   - defaults: Einstellungen des Geräts.
     ///   - initialPageID: Seite, die zuerst gezeigt wird, oder `nil` für die zuletzt gezeigte.
+    ///   - initialAssignmentID: Auftrag, dessen Zeichen nach dem Öffnen hervorgehoben wird, oder `nil`.
     ///   - searchQuery: Suchtext, dessen Fundstellen hervorgehoben werden, oder `nil`.
     ///   - now: liefert den aktuellen Zeitpunkt.
     ///   - onNoteChange: wird mit der geänderten Notiz aufgerufen.
@@ -176,6 +188,7 @@ final class NoteEditorModel {
         service: LibraryService,
         defaults: UserDefaults = .standard,
         initialPageID: UUID? = nil,
+        initialAssignmentID: UUID? = nil,
         searchQuery: String? = nil,
         now: @escaping () -> Date = Date.init,
         onNoteChange: @escaping (NoteMetadata) -> Void = { _ in }
@@ -184,9 +197,20 @@ final class NoteEditorModel {
         self.service = service
         self.defaults = defaults
         self.initialPageID = initialPageID
+        self.initialAssignmentID = initialAssignmentID
         search = SearchHighlight(query: searchQuery)
+        assignments = AssignmentBoard(noteID: noteID, service: service, now: now)
         self.now = now
         self.onNoteChange = onNoteChange
+        assignments.onError = { [weak self] message in
+            self?.errorMessage = message
+        }
+        assignments.onChange = { [weak self] pageID in
+            self?.assignmentsChanged(on: pageID)
+        }
+        assignments.canWrite = { [weak self] in
+            !(self?.isSuspended ?? false)
+        }
     }
 
     /// Anzahl der vorhandenen Seiten.
@@ -206,7 +230,11 @@ final class NoteEditorModel {
 
     /// Inhalt der gezeigten Seite für Vorschau, Texterkennung und Export.
     var renderInput: PageRenderInput? {
-        page.map { PageRenderInput(page: $0, drawing: drawing, background: background, images: images) }
+        page.map { shown in
+            var input = PageRenderInput(page: shown, drawing: drawing, background: background, images: images)
+            input.assignments = assignments.pageID == shown.id ? assignments.items : []
+            return input
+        }
     }
 
     /// Führt einen Zugriff auf die Ablage aus und fängt Fehler als Meldung ab.
@@ -261,6 +289,9 @@ final class NoteEditorModel {
         await loadCurrentPage()
         knownStamps = (try? await service.perform { $0.noteStamps(id) }) ?? [:]
         isLoaded = true
+        if let initialAssignmentID {
+            assignments.requestHighlight(initialAssignmentID)
+        }
         startWatching()
     }
 
@@ -284,6 +315,8 @@ final class NoteEditorModel {
         let attachments: [String: Data]
         /// Stand der Zeichnungsdatei.
         let drawingStamp: FileStamp?
+        /// Aufträge der Seite.
+        let assignments: [Assignment]
     }
 
     /// Lädt Beschreibung, Handschrift und Anhänge der gezeigten Seite.
@@ -300,7 +333,8 @@ final class NoteEditorModel {
             }
             let drawing = try store.loadDrawing(noteID: id, pageID: pageID)
             let stamp = store.files.stamp(store.paths.pageItem(StoragePaths.drawingFile, id, pageID))
-            return PageContent(page: page, drawing: drawing, attachments: attachments, drawingStamp: stamp)
+            let assignments = store.loadAssignments(noteID: id, pageID: pageID)
+            return PageContent(page: page, drawing: drawing, attachments: attachments, drawingStamp: stamp, assignments: assignments)
         }
         guard let content else {
             return
@@ -328,6 +362,7 @@ final class NoteEditorModel {
         pageUnlistedSince = nil
         wroteWhilePageMissing = false
         defaults.set(pageID.uuidString, forKey: lastPageKey)
+        assignments.adopt(pageID: pageID, items: content.assignments)
         contentVersion += 1
         layoutTask?.cancel()
         layoutRequestedFor = nil
@@ -498,6 +533,8 @@ final class NoteEditorModel {
         saveTask = nil
         await saveDrawing(forced: true)
         await pageSaveTask?.value
+        await assignments.waitForWrites()
+        await previewTask?.value
         guard isPageDirty, !isSuspended, let pageID = currentPageID, let input = renderInput else {
             return
         }
@@ -715,7 +752,11 @@ final class NoteEditorModel {
                 ranges[element.id] = found
             }
         }
-        search.setInput(layoutMarks: layout.map { NoteSearch.marks(for: terms, in: $0) } ?? [], elementRanges: ranges)
+        let signs = assignments.pageID == pageID ? assignments.items : []
+        let signMarks = NoteSearch.marks(
+            for: terms, in: signs, placements: AssignmentLayout.placements(for: signs, pageSize: shown.size)
+        )
+        search.setInput(layoutMarks: (layout.map { NoteSearch.marks(for: terms, in: $0) } ?? []) + signMarks, elementRanges: ranges)
         if layout == nil, layoutRequestedFor != pageID {
             layoutRequestedFor = pageID
             let service = service
@@ -845,6 +886,17 @@ final class NoteEditorModel {
         stamps.filter { $0.key.hasSuffix(StoragePaths.previewFile) }
     }
 
+    /// Stände der Auftragsdateien einer Seite aus den Ständen aller Dateien.
+    ///
+    /// - Parameters:
+    ///   - stamps: Stände aller Dateien der Notiz.
+    ///   - pageID: Kennung der Seite.
+    /// - Returns: nur die Einträge der Aufträge dieser Seite.
+    static func assignmentStamps(_ stamps: [String: FileStamp], of pageID: UUID) -> [String: FileStamp] {
+        let prefix = StoragePaths.pagesDirectory + "/" + pageID.uuidString + "/" + StoragePaths.assignmentsDirectory + "/"
+        return stamps.filter { $0.key.hasPrefix(prefix) }
+    }
+
     /// Gleicht die geöffnete Notiz mit der Ablage ab und übernimmt, was ein anderes Gerät geändert hat.
     ///
     /// Verarbeitung:
@@ -856,8 +908,10 @@ final class NoteEditorModel {
     /// 4. Fehlt die Beschreibung der Notiz, wird sofort nichts mehr
     ///    geschrieben; fehlt sie länger als `deletionGrace`, gilt die Notiz
     ///    als woanders gelöscht und der Nutzer entscheidet.
-    /// 5. Sonst werden Notiz und Seitenfolge übernommen und Beschreibung und
-    ///    Handschrift der gezeigten Seite mit dem eigenen Stand zusammengeführt.
+    /// 5. Sonst werden Notiz und Seitenfolge übernommen und Beschreibung,
+    ///    Aufträge und Handschrift der gezeigten Seite mit dem eigenen Stand
+    ///    zusammengeführt (Aufträge: der Stand der Ablage gilt, solange nicht
+    ///    gerade selbst geändert wird).
     func syncFromStorage() async {
         guard isLoaded, !isSyncing, externalNotice != .deleted else {
             return
@@ -888,12 +942,19 @@ final class NoteEditorModel {
         if Self.previewStamps(state.stamps) != Self.previewStamps(known) {
             previewStamp = now()
         }
+        let assignmentsDiffer = pageID.map { Self.assignmentStamps(state.stamps, of: $0) != Self.assignmentStamps(known, of: $0) } ?? false
         knownStamps = state.stamps
         guard await adoptRemoteNote(diskNote, state: state, shownPage: pageID) else {
             return
         }
         guard pageID == currentPageID, version == contentVersion else {
             return
+        }
+        if assignmentsDiffer {
+            await assignments.reload()
+            guard pageID == currentPageID, version == contentVersion else {
+                return
+            }
         }
         if let remotePage = state.page {
             await adoptRemotePage(remotePage, forcingSave: false)
@@ -1055,6 +1116,7 @@ final class NoteEditorModel {
         adopt(state.note, existing: state.existing)
         pageIndex = pageIDs.firstIndex(of: pageID) ?? pageIndex
         settle(drawing: kept, data: data, page: snapshot)
+        assignments.rewriteItems()
         if announcing {
             errorMessage = String(localized: "Diese Seite wurde auf einem anderen Gerät gelöscht. Weil du sie gerade geändert hast, bleibt sie erhalten.")
         }
@@ -1259,6 +1321,7 @@ final class NoteEditorModel {
         adopt(state.note, existing: state.existing)
         pageIndex = shown.flatMap { pageIDs.firstIndex(of: $0) } ?? 0
         settle(drawing: kept, data: data, page: snapshot)
+        assignments.rewriteItems()
         isPageDirty = true
         knownStamps = [:]
     }
@@ -1330,6 +1393,8 @@ final class NoteEditorModel {
         let page: PageMetadata
         /// Daten der Handschrift.
         let drawing: Data?
+        /// Aufträge der Seite.
+        let assignments: [Assignment]
     }
 
     /// Alle Seiten der Notiz samt Anhängen als Ergebnis eines Zugriffs.
@@ -1345,8 +1410,23 @@ final class NoteEditorModel {
     /// - Returns: Adresse der Datei im temporären Ordner oder `nil` bei einem Fehler.
     func exportPDF() async -> URL? {
         await flush()
+        guard let inputs = await renderInputs(for: pageIDs) else {
+            return nil
+        }
+        do {
+            return try PDFExporter.write(inputs, title: note?.title ?? "")
+        } catch {
+            errorMessage = ErrorText.message(for: error)
+            return nil
+        }
+    }
+
+    /// Lädt, was zum Zeichnen von Seiten nötig ist: Beschreibung, Handschrift, Anhänge und Aufträge.
+    ///
+    /// - Parameter ids: Kennungen der Seiten in der gewünschten Reihenfolge.
+    /// - Returns: Inhalt je Seite (PDF-Hintergründe als Vektorseite) oder `nil` bei einem Fehler.
+    private func renderInputs(for ids: [UUID]) async -> [PageRenderInput]? {
         let id = noteID
-        let ids = pageIDs
         let content = await run { store -> ExportContent in
             var pages: [ExportPage] = []
             var attachments: [String: Data] = [:]
@@ -1355,7 +1435,10 @@ final class NoteEditorModel {
                 for name in page.referencedAttachments where attachments[name] == nil {
                     attachments[name] = try? store.loadAttachment(name, noteID: id)
                 }
-                pages.append(ExportPage(page: page, drawing: try store.loadDrawing(noteID: id, pageID: pageID)))
+                pages.append(ExportPage(
+                    page: page, drawing: try store.loadDrawing(noteID: id, pageID: pageID),
+                    assignments: store.loadAssignments(noteID: id, pageID: pageID)
+                ))
             }
             return ExportContent(pages: pages, attachments: attachments)
         }
@@ -1364,7 +1447,7 @@ final class NoteEditorModel {
         }
         var documents: [String: PDFDocument] = [:]
         var loadedImages: [String: UIImage] = [:]
-        let inputs = content.pages.map { item -> PageRenderInput in
+        return content.pages.map { item -> PageRenderInput in
             for element in item.page.elements where element.kind == .image {
                 if let name = element.attachment, loadedImages[name] == nil, let data = content.attachments[name] {
                     loadedImages[name] = UIImage(data: data)
@@ -1378,13 +1461,63 @@ final class NoteEditorModel {
                 documents[reference.attachment] = document
                 input.pdfPage = document?.page(at: reference.pageIndex)
             }
+            input.assignments = item.assignments
             return input
         }
-        do {
-            return try PDFExporter.write(inputs, title: note?.title ?? "")
-        } catch {
-            errorMessage = ErrorText.message(for: error)
-            return nil
+    }
+
+    // MARK: - Aufträge
+
+    /// Reagiert auf eine eigene Änderung an den Aufträgen einer Seite.
+    ///
+    /// Verarbeitung: Die Notiz gilt als geändert. Auf der gezeigten Seite
+    /// wird das Vorschaubild beim nächsten Speichern neu gezeichnet und die
+    /// Fundstellen der Suche werden neu bestimmt; für eine andere Seite
+    /// (Erledigen aus der Liste) wird das Vorschaubild sofort neu gezeichnet.
+    ///
+    /// - Parameter pageID: Kennung der Seite.
+    private func assignmentsChanged(on pageID: UUID) {
+        hasChanges = true
+        guard pageID != currentPageID else {
+            isPageDirty = true
+            if search.isActive {
+                Task { await refreshSearchMarks() }
+            }
+            return
         }
+        let previous = previewTask
+        previewTask = Task { [weak self] in
+            await previous?.value
+            await self?.redrawPreview(of: pageID)
+        }
+    }
+
+    /// Zeichnet das Vorschaubild einer nicht gezeigten Seite neu.
+    ///
+    /// - Parameter pageID: Kennung der Seite.
+    private func redrawPreview(of pageID: UUID) async {
+        await assignments.waitForWrites()
+        guard !isSuspended, pageID != currentPageID, pageIDs.contains(pageID),
+              let input = await renderInputs(for: [pageID])?.first, let data = PageRenderer.previewData(input) else {
+            return
+        }
+        let id = noteID
+        let saved: Bool? = await run { store in
+            try store.savePreview(data, noteID: id, pageID: pageID)
+            return true
+        }
+        if saved == true {
+            previewStamp = now()
+        }
+    }
+
+    /// Zeigt die Seite eines Auftrags, bringt sein Zeichen in den sichtbaren Ausschnitt und hebt es kurz hervor.
+    ///
+    /// - Parameter entry: Eintrag einer Liste.
+    func showAssignment(_ entry: AssignmentEntry) async {
+        if let index = pageIDs.firstIndex(of: entry.pageID), index != pageIndex {
+            await goToPage(index)
+        }
+        assignments.requestHighlight(entry.assignment.id)
     }
 }

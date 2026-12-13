@@ -242,6 +242,12 @@ struct NoteGridView: View {
             } label: {
                 Label("Bearbeiten", systemImage: "pencil")
             }
+            Button {
+                sheet = .assignments(note)
+            } label: {
+                Label("Aufträge", systemImage: "a.circle")
+            }
+            .accessibilityIdentifier("note.assignments")
             Menu {
                 Button {
                     Task { await model.move(note.id, toFolder: nil) }

@@ -10,6 +10,7 @@ Stand: 13.12.2026. Version 0.2 „Testbefunde und Erweiterungen“ entsteht in Z
 | `v0.1.2` | Hinweis zum Cloud-Anbieter, „Über Schreibwerk“, App-Symbol, Sperre | 2.2–2.5 |
 | `v0.1.3` | Suchtreffer hervorheben | 2.6 |
 | `v0.1.4` | Seitenübersicht als Leiste oder Raster | 2.7 |
+| `v0.1.5` | Auftragsliste: Aufträge und Delegationen in Notizen | 2.8 |
 
 ## Schritt 0.1.1 – Geöffnete Notiz übernimmt Änderungen anderer Geräte
 
@@ -205,6 +206,71 @@ Die Seitenübersicht ist kein Blatt mehr, das sich über den Editor legt, sonder
 - App (`PageOverviewTests`): Wahl der Form, Spaltenzahl, Sichtbarkeit der Leiste, Prüfung einer abgelegten Seite, Kennung der gezogenen Seite als Text, verdecktes Blatt, Verschieben an die Stelle einer anderen (vorwärts, rückwärts, ungültige Ziele), Einfügen hinter einer beliebigen Seite, Beenden der Auswahl, Ausgangszustand für Oberflächentests; `ViewRenderTests` zeichnet Leiste und Raster in beiden Spaltenzahlen.
 - Oberfläche: `testEditorPagesAndText` öffnet die Übersicht, prüft die Hervorhebung, dupliziert, verschiebt über das Menü, löscht mit Rückfrage, fügt über „+“ und über „Neue Seite dahinter“ ein, wählt (iPad: Leiste bleibt, iPhone: Raster weicht), zieht Seite 3 auf Seite 1 und schließt über „X“. `testPageOverviewOrientation` (nur iPad) prüft Leiste im Querformat, Raster im Hochformat und die Rückkehr der Leiste nach dem Drehen.
 
+## Schritt 0.1.5 – Auftragsliste
+
+### Was sich ändert
+
+In Notizen lassen sich Aufträge markieren und je Notiz in Listen führen.
+
+- **Zeichen am Rand.** Ein eigener Auftrag ist ein rotes „A“ im Kreis, eine Delegation ein blaues „A“ im Quadrat (22 Punkt, 6 Punkt neben der linken Blattkante), auf der Höhe der Stelle, an der er erfasst wurde. Mehrere auf gleicher Höhe rücken nebeneinander. Ein erledigter Auftrag trägt einen großen grünen Haken über dem Zeichen und darunter in kleiner grüner Schrift den Erledigungsvermerk (höchstens zwei Zeilen, der volle Text steht im Fenster). Das Zeichen ist kein Strich und kein Textfeld: Radierer und Lasso erfassen es nicht, es liegt über der Handschrift, und ein Tipp darauf – mit Stift oder Finger, in jedem Werkzeug – öffnet sein Fenster, ohne etwas zu zeichnen.
+- **Erfassen mit dem Stift.** Bleibt der Stift (oder der Finger) 0,5 Sekunden auf der Seite liegen, ohne sich mehr als 6 Punkt zu bewegen, öffnet sich die runde Stiftpalette mit dem Mittelpunkt an dieser Stelle; der bis dahin entstandene Punkt wird verworfen und erscheint nicht in „Rückgängig“. Die Palette hat zwei neue, beschriftete Einträge „Auftrag“ und „Delegation“. Sie stehen immer da – auch wenn die Palette über die Stiftleiste oder eine Geste am Stift geöffnet wurde; dann gilt als Stelle die Höhe des zuletzt geschriebenen Strichs, ersatzweise die Mitte des sichtbaren Ausschnitts. Nach der Wahl steht das Zeichen, und sein Fenster öffnet sich.
+- **Fenster.** Datum (wählbar, nicht Pflicht), Notiz, bei Delegationen der Empfänger als freier Text mit Vorschlägen aus früher in dieser Ablage eingegebenen Empfängern (kein Zugriff auf Kontakte). Bei vorhandenen Aufträgen zusätzlich „Erledigt“ mit Erledigungsvermerk – derselbe Schalter öffnet den Auftrag wieder – und „Entfernen“. „Fertig“ und das Schließen durch einen Tipp daneben übernehmen die Eingaben; „Abbrechen“ verwirft sie und einen gerade angelegten Auftrag ganz.
+- **iPhone.** Ein langer Fingerdruck auf die Seite zeigt an dieser Stelle eine kleine Auswahl „Auftrag“ / „Delegation“ (eine Stiftpalette gibt es dort nicht); alles Weitere ist gleich. Das Fenster erscheint als halbhohes Blatt.
+- **Listen.** Je Notiz eine Ansicht mit Umschalter „Aufträge“ / „Delegationen“ und Filter „Offen“ (Vorgabe), „Erledigt“, „Alle“. Zeile: Zeichen, Notiz bzw. Empfänger, Datum, Seitenzahl, bei Erledigten der Vermerk. Sortiert wird nach Datum aufsteigend, Einträge ohne Datum danach in Seitenreihenfolge; Delegationen wahlweise nach Empfänger gruppiert. Der Knopf rechts in der Zeile erledigt oder öffnet wieder. Ein Tipp auf den Eintrag zeigt die Seite, bringt das Zeichen in den sichtbaren Ausschnitt und hebt es kurz hervor. Aufruf: Knopf „Aufträge“ in der oberen Leiste des Editors (in schmaler Darstellung im Menü „Mehr“) und Eintrag „Aufträge“ im Kontextmenü der Notiz in der Bibliothek. Eine Liste über mehrere Notizen gibt es nicht.
+- **Überall sonst.** Die Zeichen erscheinen samt Haken und Vermerk im PDF-Export und in den Miniaturen der Seitenübersicht. Die Suche findet Notiz, Empfänger und Erledigungsvermerk; in der geöffneten Notiz ist das Zeichen des Treffers markiert. Seite duplizieren nimmt die Aufträge mit, Seite löschen entfernt sie. Änderungen eines anderen Geräts erscheinen auf der geöffneten Seite.
+
+### Dateiformat
+
+Jeder Auftrag ist eine eigene Datei bei seiner Seite:
+
+```
+<Ablage>/Notizen/<UUID>/Seiten/<UUID>/Auftraege/<UUID>.json
+{"formatVersion":1,"id":"…","kind":"own","y":312.5,"createdAt":"2026-12-13T09:30:00Z","modifiedAt":"2026-12-13T09:31:10Z",
+ "dueDay":"2026-12-24","note":"Angebot einholen","recipient":"","completedAt":"2026-12-14T08:00:00Z","completionNote":"per Mail"}
+```
+
+- `kind` ist `own` oder `delegation`; `y` die Höhe der Erfassungsstelle in Seitenkoordinaten; `dueDay` ein Kalendertag ohne Uhrzeit und Zeitzone (`JJJJ-MM-TT`), damit das Datum auf jedem Gerät derselbe Tag ist. `dueDay` und `completedAt` fehlen, solange sie nicht gesetzt sind.
+- Es sind zusätzliche Dateien; keine vorhandene Datei ändert sich, die Formatversion der Ablage bleibt 1. Version 0.1 kennt den Ordner nicht und lässt ihn unberührt; beim Duplizieren einer Seite kopiert sie ihn mit, beim Löschen der Seite verschwindet er mit ihr.
+- **Unbekannte Felder bleiben erhalten:** Was eine spätere Version in die Datei schreibt (etwa einen geplanten Tag für die Löhn-Methode), liest 0.2 mit, zeigt es nicht an und schreibt es beim nächsten Ändern unverändert zurück. Eine Datei mit höherer `formatVersion` wird nicht angezeigt und nie verändert.
+- **Entfernen löscht die Datei.** Konfliktkopien des Cloud-Anbieters werden je Auftrag aufgelöst: Der Stand mit der jüngeren Änderungszeit gewinnt ganz. Eine Kopie ohne eigentliche Datei tritt an deren Stelle; eine Kopie, die sich nicht lesen lässt, bleibt liegen.
+- Zeitpunkte gelten auf ganze Sekunden – so genau schreibt sie die Ablage; der Stand im Speicher gleicht damit dem geschriebenen.
+
+### Aufbau
+
+| Baustein | Ort | Aufgabe |
+|---|---|---|
+| `Assignment`, `AssignmentKind`, `CalendarDay` | Kern, `Auftraege/` | Datenmodell; Lesen und Schreiben mit Erhalt unbekannter Felder (`JSONValue`); Erledigen, Wiederöffnen, Suchtext |
+| `AssignmentLayout` | Kern | Lage der Zeichen am Rand: Höhe, Spalten bei gleicher Höhe, Platz für den Vermerk, alles auf dem Blatt |
+| `AssignmentList` | Kern | Abfrage für die Listen: Art, Filter, Sortierung, Gruppierung nach Empfänger; Vorschläge für Empfänger |
+| `AssignmentStore` (Erweiterung von `LibraryStore`, `ConflictResolver`, `NoteSearch`) | Kern | Dateien lesen, schreiben, entfernen; alle Aufträge einer Notiz; Empfänger der Ablage; neue Kennungen für kopierte Seiten; Konfliktkopien; Fundstellen am Zeichen |
+| `AssignmentBoard`, `AssignmentDraft` | App, `Editor/` | Zustand für die Oberfläche: Aufträge der gezeigten Seite, Änderungen sofort im Speicher und nacheinander in die Ablage; Eingaben des Fensters |
+| `AssignmentPainter`, `AssignmentSign` | App | eine Zeichnung der Zeichen für Fläche, Vorschau, PDF, Listen und Knöpfe |
+| `AssignmentMarksView` | App | Zeichen über der Handschrift; nimmt nur Berührungen auf einem Zeichen an und meldet den Tipp |
+| `PageCanvasView` | App | langer Druck (`longPressDuration`, `longPressTolerance`), Abbruch des begonnenen Strichs, Zeichen sichtbar machen und hervorheben |
+| `PenRing`, `AssignmentChoice` | App | Einträge „Auftrag“ und „Delegation“; Lage der Palette an der Stelle des Drucks; Auswahl für das iPhone |
+| `AssignmentWindow`, `AssignmentListView` | App | Fenster eines Auftrags; Listen mit Umschalter, Filter und Gruppierung |
+| `NoteEditorModel` | App | lädt Aufträge mit der Seite, übernimmt fremde Änderungen, hält Vorschau, Export und Fundstellen auf ihrem Stand |
+
+Die Liste kommt aus einer Abfrage im Kern (`AssignmentList.sections(_:query:)`), nicht aus der Ansicht; ein weiteres Feld und eine weitere Gruppierung (geplanter Tag, Wochenansicht) kommen dort hinzu, ohne Ansicht oder Dateien umzubauen.
+
+### Entscheidungen
+
+- **Ein Tipp auf ein Zeichen zeichnet nie.** PencilKit hängt seine Zeichengeste an eine eigene Unteransicht der Fläche. Die Zeichen liegen als Geschwisteransicht darüber und nehmen genau die Berührungen an, die ein Zeichen treffen (samt 7 Punkt Rand, damit die Stiftspitze nicht genau zielen muss); diese Berührungen erreichen die Zeichengeste gar nicht erst. Alle anderen Berührungen gehen unverändert an Handschrift und Elemente.
+- **Der lange Druck beobachtet nur.** Die Fläche verfolgt Berührungen ohnehin (ruhender Stift für die Formenerkennung, Schreibpausen); der lange Druck nutzt dieselbe Beobachtung. Schreiben beginnt deshalb ohne jede Verzögerung – eine Systemgeste für langes Drücken hätte den Strichbeginn aufgehalten oder mit PencilKit um die Berührung gestritten. Nach 0,5 Sekunden wird die Zeichengeste abgebrochen; PencilKit verwirft den begonnenen Strich, bevor er in Zeichnung und „Rückgängig“ gelangt. Ein begonnenes Rollen wird ebenso abgebrochen.
+- **Abgrenzung.** Der lange Druck gilt nur für eine einzelne Berührung, die seit dem Aufsetzen nie weiter als 6 Punkt vom Anfang entfernt war; wer eine Strecke zurückgelegt hat, schreibt (und löst mit ruhendem Stift am Ende die Formenerkennung aus). Er gilt mit den Stiften, dem Radierer und beim Ansehen auf dem iPhone – nicht mit dem Lasso, nicht im Modus „Textfelder und Bilder“, nicht auf einem Textfeld, Bild oder Zeichen und nicht neben dem Blatt.
+- **Lage der Palette.** Der Mittelpunkt der Scheibe liegt an der Stelle des Drucks. Nahe am Rand rückt die Palette so weit ein, dass Einträge, Scheibe und Stärkeregler ganz zu sehen sind. Die beiden Einträge stehen als beschriftete Knöpfe über der Scheibe: In der Mitte ist neben „Rückgängig“ und „Wiederherstellen“ kein Platz für Beschriftungen, und unter der Scheibe verdeckt sie die schreibende Hand.
+- **Fenster am Zeichen.** Auf dem iPad setzt das Fenster als kleines Fenster am Zeichen an und lässt das Blatt sichtbar; auf dem iPhone ist es ein halbhohes Blatt. Eingaben gelten beim Schließen als gewollt – wer sie nicht will, tippt „Abbrechen“. Hat ein anderes Gerät den Auftrag inzwischen geändert, werden nur die bearbeiteten Angaben überschrieben.
+- **Änderungen gelten sofort, geschrieben wird der Reihe nach.** Zeichen, Listen und Vorschläge folgen dem Stand im Speicher; die Dateien werden nacheinander geschrieben, und Listen warten auf das Schreiben, bevor sie lesen. Fehlt die Notiz gerade in der Ablage (anderswo gelöscht), wird nicht geschrieben; behält der Nutzer die Notiz, werden die Aufträge der gezeigten Seite zurückgeschrieben.
+- **Empfänger ohne eigene Datei.** Die Vorschläge werden aus den Delegationen der Ablage gelesen (auch erledigten und solchen im Papierkorb). Eine eigene Liste wäre eine zweite Wahrheit, die zwischen Geräten auseinanderlaufen kann.
+- **Miniaturen.** Die Zeichen gehören zum Bild der Seite. Wird ein Auftrag einer nicht gezeigten Seite aus der Liste erledigt, zeichnet der Editor deren Vorschaubild sofort neu.
+- **Bedienungshilfen.** Jedes Zeichen ist ein Knopf mit Namen („Auftrag“, „Delegation“) und Wert (Zustand, Empfänger, Notiz, Vermerk); sein Rahmen ist das Zeichen selbst, nicht der Vermerk darunter.
+
+### Tests
+
+- Kern (`AssignmentTests`, 21 Tests): Kalendertag, Datei mit allen und mit fehlenden Feldern, Erhalt unbekannter Felder, Zeitpunkte auf ganze Sekunden, Erledigen und Wiederöffnen, Lage der Zeichen (Spalten, Blattrand, Vermerk), Sortierung, Filter, Gruppierung, Vorschläge, Ablage (Schreiben, Lesen, Entfernen samt Kopien, unlesbare und neuere Dateien bleiben unberührt), Einträge einer Notiz, Seite duplizieren und löschen, Empfänger der Ablage, Suche und Fundstellen, Konfliktkopien.
+- App (`AssignmentViewTests`, 26 Tests): Zustand (alle Änderungen, andere Seiten, Schreibsperre, Neu-Lesen), Eingaben des Fensters, Farben und Formen der Zeichen am Bild geprüft, Ansicht der Zeichen (Treffen, Tipp, Hervorheben), langer Druck (Dauer, Strecke, zwei Finger, Werkzeuge, Orte), Lage der Palette, Modell des Editors (Laden, Vorschau der gezeigten und einer anderen Seite, Duplizieren, Abgleich mit Konfliktkopie, Suche, Behalten einer gelöschten Notiz), Darstellung von Palette, Auswahl, Fenster und Listen.
+- Oberfläche (`testAssignments`, iPad und iPhone): langer Druck, Eintrag „Auftrag“, Fenster mit Notiz, Zeichen mit Namen und Wert, nichts in „Rückgängig“ (iPad); Delegation über die Stiftleiste (iPad) bzw. langen Druck (iPhone) mit Empfänger; Vorschlag für den Empfänger und „Abbrechen“; Erledigen mit Vermerk über das Zeichen; Listen mit Filter, Umschalter, Gruppierung, Erledigen und Wiederöffnen; Eintrag öffnet die Seite; Liste aus dem Kontextmenü der Bibliothek öffnet die Notiz.
+
 ## Entscheidungen zur Bestätigung
 
 Lücken des Auftrags, die bei der Umsetzung entschieden wurden. Jeweils: gewählter Weg, verworfene Alternative.
@@ -240,3 +306,22 @@ Lücken des Auftrags, die bei der Umsetzung entschieden wurden. Jeweils: gewähl
 | 27 | 2.7 Ziel beim Ziehen | Loslassen auf einer Seite; die gezogene nimmt deren Stelle ein | Einfügemarke zwischen den Seiten – im Raster am Zeilenende zweideutig und mit dem Finger schwer zu treffen |
 | 28 | 2.7 Neue Seite | „+“ fügt hinter der gezeigten (hervorgehobenen) Seite ein; zusätzlich „Neue Seite dahinter“ im Kontextmenü jeder Seite | Nur „+“ – zum Einfügen an anderer Stelle müsste man die Seite erst öffnen |
 | 29 | 2.7 „Nach vorn“ und „Nach hinten“ | Bleiben im Kontextmenü neben dem Ziehen | Entfernen – Verschieben wäre ohne Ziehgeste nicht mehr möglich |
+| 30 | 2.8 Strecke beim langen Druck („wenige Punkt“) | 6 Punkt am Bildschirm, gemessen als größte Entfernung vom Aufsetzpunkt | 10 Punkt wie die Systemgeste – kurze Zeichen (Punkt, Komma, Akzent) lägen näher an der Schwelle |
+| 31 | 2.8 Langer Druck mit dem Lasso | Gilt nicht; der Auftrag nennt Schreibwerkzeuge und Radierer | Auch mit Lasso – wer eine Auswahl vor dem Verschieben kurz hält, öffnete die Palette |
+| 32 | 2.8 Ort der Einträge „Auftrag“ und „Delegation“ in der Palette | Zwei beschriftete Knöpfe über der Scheibe | In der Mitte – kein Platz für Beschriftungen; unter der Scheibe – von der schreibenden Hand verdeckt |
+| 33 | 2.8 Palette nahe am Rand | Mittelpunkt rückt so weit ein, dass alles sichtbar bleibt | Mittelpunkt genau an der Stelle – Einträge oder Stärkeregler lägen außerhalb |
+| 34 | 2.8 iPhone | Kleine Auswahl „Auftrag“ / „Delegation“ an der Stelle des Fingerdrucks | Stiftpalette auch auf dem iPhone – Stifte und Farben haben dort keine Wirkung |
+| 35 | 2.8 Schließen des Fensters mit Eingaben | Übernimmt die Eingaben; „Abbrechen“ verwirft sie | Verwerfen beim Schließen – ein Tipp daneben kostete das Getippte |
+| 36 | 2.8 Erledigen und Wiederöffnen im Fenster | Ein Schalter „Erledigt“; der Vermerk bleibt beim Wiederöffnen gespeichert, wird aber nicht gezeigt | Zwei Knöpfe; Vermerk beim Wiederöffnen löschen – wer versehentlich öffnet, müsste neu tippen |
+| 37 | 2.8 Entfernen | Mit Rückfrage | Sofort – die Datei ist danach gelöscht, ein Fehltipp nicht zurückzunehmen |
+| 38 | 2.8 „Gleiche Höhe“ der Zeichen | Zeichen, deren Rahmen (samt Vermerk) sich berühren würden, rücken in die nächste freie Spalte; Abstand zur Blattkante 6 Punkt | Nur exakt gleiche Höhe – knapp versetzte Zeichen überdeckten einander |
+| 39 | 2.8 Vorschläge für Empfänger | Aus den Delegationen der Ablage gelesen | Eigene Datei mit Empfängern – zweite Wahrheit, eigene Konflikte |
+| 40 | 2.8 Knopf „Aufträge“ bei Platzmangel | In schmaler Darstellung (iPhone, geteilte Ansicht) im Menü „Mehr“ | Immer eigener Knopf – der Titel der Notiz würde auf dem iPhone abgeschnitten |
+| 41 | 2.8 Merken der Listenwahl | Gruppierung merkt sich das Gerät; Art und Filter beginnen bei „Aufträge“ und „Offen“ | Alles merken – die Vorgabe „Offen“ des Auftrags gälte dann nur beim ersten Mal |
+| 42 | 2.8 Erledigen aus der Liste | Ohne Vermerk; der Vermerk wird im Fenster ergänzt | Eingabe in der Liste – macht aus einem Tipp einen Dialog |
+| 43 | 2.8 Stelle ohne langen Druck | „Zuletzt geschriebener Strich“ ist der letzte Strich der Zeichnung der Seite, auch nach einem Neustart | Nur Striche dieser Sitzung – die Stelle spränge nach dem Wiederöffnen in die Mitte |
+| 44 | 2.8 Miniaturen | Zeichen erscheinen im Vorschaubild; Änderungen aus der Liste zeichnen es neu | Vorschau ohne Zeichen – Übersicht und Seite zeigten Verschiedenes |
+| 45 | 2.8 Suche in der geöffneten Notiz | Markiert wird das Zeichen des Auftrags | Keine Markierung – der Treffer wäre auf der Seite nicht zu finden |
+| 46 | 2.8 Konflikt bei gleicher Änderungszeit | Der Stand der eigentlichen Datei bleibt | Kopie gewinnt – ohne Grund würde der sichtbare Stand ersetzt |
+| 47 | 2.8 Duplizierte Seite | Aufträge behalten Zustand, Datum und Vermerk; nur Kennung und Änderungszeit sind neu | Kopien wieder öffnen – „duplizieren“ hieße dann nicht mehr „gleich“ |
+| 48 | 2.8 Überfällige Aufträge in der Liste | Datum eines offenen Auftrags vor heute erscheint rot | Keine Hervorhebung |

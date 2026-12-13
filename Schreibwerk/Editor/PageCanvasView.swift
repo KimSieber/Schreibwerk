@@ -75,6 +75,21 @@ protocol PageCanvasViewDelegate: AnyObject {
     ///
     /// - Parameter view: Zeichenfläche.
     func pageCanvasDidTap(_ view: PageCanvasView)
+
+    /// Stift oder Finger lag 0,5 s still auf der Seite (langer Druck).
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - pagePoint: Stelle in Seitenkoordinaten.
+    ///   - anchor: dieselbe Stelle in den Koordinaten der Zeichenfläche.
+    func pageCanvas(_ view: PageCanvasView, didLongPressAt pagePoint: CGPoint, anchor: CGPoint)
+
+    /// Das Zeichen eines Auftrags wurde angetippt.
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - id: Kennung des Auftrags.
+    func pageCanvas(_ view: PageCanvasView, didTapAssignment id: UUID)
 }
 
 /// Blatt unter den Strichen: Papier und optional ein Hintergrundbild (PDF-Seite).
@@ -115,6 +130,8 @@ final class TouchObserver: UIGestureRecognizer {
 
     /// Wird für jeden Abschnitt mit Ort (in der Ansicht) und Zeitpunkt aufgerufen.
     var handler: ((Phase, CGPoint, TimeInterval) -> Void)?
+    /// Anzahl der Berührungen, die gerade auf der Ansicht liegen.
+    private(set) var activeTouchCount = 0
 
     /// Meldet den Abschnitt der ersten Berührung.
     ///
@@ -130,6 +147,7 @@ final class TouchObserver: UIGestureRecognizer {
 
     /// Beginn einer Berührung.
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        activeTouchCount += touches.count
         report(touches, .began)
     }
 
@@ -140,19 +158,28 @@ final class TouchObserver: UIGestureRecognizer {
 
     /// Ende einer Berührung; der Beobachter gibt die Berührung frei.
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        activeTouchCount = max(activeTouchCount - touches.count, 0)
         report(touches, .ended)
         state = .failed
     }
 
     /// Abbruch einer Berührung; der Beobachter gibt die Berührung frei.
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        activeTouchCount = max(activeTouchCount - touches.count, 0)
         report(touches, .ended)
         state = .failed
+    }
+
+    /// Nach dem Ende einer Geste liegt keine Berührung mehr auf der Ansicht.
+    override func reset() {
+        super.reset()
+        activeTouchCount = 0
     }
 }
 
 /// Zeichenfläche einer Seite.
-final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate, PageElementsViewDelegate {
+final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate, PageElementsViewDelegate,
+    AssignmentMarksViewDelegate {
     /// Rand um das Blatt in Punkt.
     static let margin: CGFloat = 20
     /// Freiraum unter dem Blatt für die Seitenleiste am unteren Rand.
@@ -170,6 +197,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     let elementsView = PageElementsView(frame: .zero)
     /// Hervorgehobene Fundstellen der Suche, über Blatt, Elementen und Handschrift.
     let marksView = SearchMarksView(frame: .zero)
+    /// Zeichen der Aufträge am linken Seitenrand, über Blatt, Elementen und Handschrift.
+    let assignmentsView = AssignmentMarksView(frame: .zero)
     /// Empfänger der Ereignisse.
     weak var delegate: PageCanvasViewDelegate?
 
@@ -213,6 +242,20 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     static let topBarSpace: CGFloat = 124
     /// Rahmen, der zuletzt sichtbar gemacht wurde; nach neuem Einpassen des Blatts wird er wieder gezeigt.
     private(set) var revealedFrame: PageFrame?
+    /// Dauer, die Stift oder Finger still liegen muss, damit die Berührung als langer Druck gilt, in Sekunden.
+    static let longPressDuration: TimeInterval = 0.5
+    /// Weitester Weg, den Stift oder Finger während eines langen Drucks zurücklegen darf, in Punkt.
+    static let longPressTolerance: CGFloat = 6
+    /// Wartet auf das Erreichen der Dauer eines langen Drucks.
+    private var longPressTimer: Timer?
+    /// `true`, wenn die laufende Berührung als langer Druck gemeldet wurde.
+    private(set) var didLongPress = false
+    /// `true`, solange die laufende Berührung noch ein langer Druck werden kann: eine einzelne Berührung ohne zurückgelegte Strecke.
+    private var isLongPressPending = false
+    /// Beobachter der Berührungen auf der Fläche.
+    private var touchObserver: TouchObserver?
+    /// Aufträge, deren Zeichen die Fläche zeigt.
+    private var shownAssignments: [Assignment] = []
 
     /// Werkzeugeinstellung, wie sie zuletzt auf die Fläche gesetzt wurde.
     private struct AppliedTool: Equatable {
@@ -261,6 +304,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.insertSubview(underlay, at: 0)
         elementsView.delegate = self
         canvas.insertSubview(elementsView, aboveSubview: underlay)
+        assignmentsView.delegate = self
+        canvas.addSubview(assignmentsView)
         canvas.addSubview(marksView)
 
         let observer = TouchObserver(target: nil, action: nil)
@@ -268,10 +313,11 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         observer.delaysTouchesBegan = false
         observer.delaysTouchesEnded = false
         observer.delegate = self
-        observer.handler = { [weak self] phase, point, time in
-            self?.track(phase, at: point, time: time)
+        observer.handler = { [weak self, weak observer] phase, point, time in
+            self?.track(phase, at: point, time: time, touchCount: observer?.activeTouchCount)
         }
         canvas.addGestureRecognizer(observer)
+        touchObserver = observer
 
         addInteraction(UIPencilInteraction(delegate: self))
     }
@@ -283,7 +329,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// Die PencilKit-Fläche gibt ihre Unteransichten nicht an die
     /// Bedienungshilfen weiter; deshalb nennt diese Ansicht sie selbst.
     override var accessibilityElements: [Any]? {
-        get { [canvas] + elementsView.accessibleViews }
+        get { [canvas] + elementsView.accessibleViews + assignmentsView.signViews }
         set {}
     }
 
@@ -353,6 +399,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         elementsView.bounds = CGRect(origin: .zero, size: pageSize)
         marksView.bounds = CGRect(origin: .zero, size: pageSize)
         marksView.show([], currentIndex: nil)
+        assignmentsView.bounds = CGRect(origin: .zero, size: pageSize)
+        showAssignments([])
+        cancelLongPress()
         revealedFrame = nil
         underlay.paperStyle = background == nil ? paperStyle : .blank
         underlay.backgroundImage = background
@@ -377,11 +426,13 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         underlay.bounds = CGRect(origin: .zero, size: pageSize)
         elementsView.bounds = CGRect(origin: .zero, size: pageSize)
         marksView.bounds = CGRect(origin: .zero, size: pageSize)
+        assignmentsView.bounds = CGRect(origin: .zero, size: pageSize)
         if underlay.backgroundImage == nil {
             underlay.paperStyle = paperStyle
         }
         underlay.setNeedsDisplay()
         if sizeChanged {
+            showAssignments(shownAssignments)
             fittedSize = .zero
             fitToWidth()
         }
@@ -411,6 +462,12 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         } else {
             canvas.insertSubview(elementsView, aboveSubview: underlay)
         }
+        raiseOverlays()
+    }
+
+    /// Legt die Zeichen der Aufträge und darüber die Fundstellen der Suche über alles andere auf der Seite.
+    private func raiseOverlays() {
+        canvas.bringSubviewToFront(assignmentsView)
         canvas.bringSubviewToFront(marksView)
     }
 
@@ -439,7 +496,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private func enableElementEditing() {
         elementsView.isEditingEnabled = true
         canvas.bringSubviewToFront(elementsView)
-        canvas.bringSubviewToFront(marksView)
+        raiseOverlays()
     }
 
     // MARK: - Fundstellen der Suche
@@ -465,7 +522,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     ///   - currentIndex: Position der aktuellen Fundstelle oder `nil`.
     func showSearchMarks(_ marks: [SearchMark], currentIndex: Int?) {
         marksView.show(marks, currentIndex: currentIndex)
-        canvas.bringSubviewToFront(marksView)
+        raiseOverlays()
         if marks.isEmpty {
             revealedFrame = nil
         }
@@ -644,7 +701,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         let zoom = canvas.zoomScale
         let content = CGSize(width: pageSize.width * zoom, height: pageSize.height * zoom)
         canvas.contentSize = content
-        for sheet in [underlay, elementsView, marksView] {
+        for sheet in [underlay, elementsView, assignmentsView, marksView] {
             sheet.transform = CGAffineTransform(scaleX: zoom, y: zoom)
             sheet.center = CGPoint(x: content.width / 2, y: content.height / 2)
         }
@@ -661,6 +718,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         underlay.contentScaleFactor = scale
         underlay.setNeedsDisplay()
         elementsView.setContentScale(scale)
+        assignmentsView.setContentScale(scale)
     }
 
     /// Hält Blatt und Ränder beim Zoomen passend.
@@ -760,35 +818,185 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
 
     // MARK: - Änderungen der Zeichnung
 
-    /// Verfolgt eine Berührung für die Erkennung des ruhig gehaltenen Stifts und der Schreibpausen.
+    /// Verfolgt eine Berührung für die Erkennung des ruhig gehaltenen Stifts, des langen Drucks und der Schreibpausen.
     ///
     /// - Parameters:
     ///   - phase: Abschnitt der Berührung.
     ///   - point: Ort in der Fläche.
     ///   - time: Zeitpunkt in Sekunden.
-    func track(_ phase: TouchObserver.Phase, at point: CGPoint, time: TimeInterval) {
+    ///   - touchCount: Anzahl der Berührungen, die nach diesem Abschnitt auf der Fläche liegen;
+    ///     `nil` steht für eine einzelne Berührung.
+    func track(_ phase: TouchObserver.Phase, at point: CGPoint, time: TimeInterval, touchCount: Int? = nil) {
+        let touchCount = touchCount ?? (phase == .ended ? 0 : 1)
         switch phase {
         case .began:
             hasActiveTouch = true
             endedWithHold = false
             holdTracker.began(at: point, time: time)
+            cancelLongPress()
+            didLongPress = false
+            guard touchCount <= 1 else {
+                touchStart = nil
+                return
+            }
             touchStart = (point, time)
             touchTravel = 0
+            if canLongPress(at: point) {
+                isLongPressPending = true
+                startLongPressTimer()
+            }
         case .moved:
             holdTracker.moved(to: point, time: time)
             if let start = touchStart {
                 touchTravel = max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y))
             }
+            if touchTravel > Self.longPressTolerance || touchCount > 1 {
+                cancelLongPress()
+            }
         case .ended:
-            hasActiveTouch = false
+            cancelLongPress()
+            hasActiveTouch = touchCount > 0
             lastActivity = uptime
-            endedWithHold = holdTracker.ended(time: time)
-            if let start = touchStart, time - start.time <= Self.tapDuration,
+            endedWithHold = holdTracker.ended(time: time) && !didLongPress
+            if let start = touchStart, !didLongPress, time - start.time <= Self.tapDuration,
                max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y)) <= Self.tapDistance {
                 delegate?.pageCanvasDidTap(self)
             }
             touchStart = nil
         }
+    }
+
+    // MARK: - Langer Druck
+
+    /// Stelle der Seite, an der ein Ort der Fläche liegt.
+    ///
+    /// - Parameter point: Ort in der Fläche (Inhaltskoordinaten der PencilKit-Fläche).
+    /// - Returns: Ort in Seitenkoordinaten.
+    func pagePoint(for point: CGPoint) -> CGPoint {
+        let zoom = max(canvas.zoomScale, 0.01)
+        return CGPoint(x: point.x / zoom, y: point.y / zoom)
+    }
+
+    /// Rahmen in der Zeichenfläche, an dem ein Rahmen der Seite gerade zu sehen ist.
+    ///
+    /// - Parameter rect: Rahmen in Seitenkoordinaten.
+    /// - Returns: Rahmen in den Koordinaten dieser Ansicht.
+    func viewRect(forPageRect rect: CGRect) -> CGRect {
+        let zoom = canvas.zoomScale
+        let content = CGRect(x: rect.minX * zoom, y: rect.minY * zoom, width: rect.width * zoom, height: rect.height * zoom)
+        return canvas.convert(content, to: self)
+    }
+
+    /// Prüft, ob eine Berührung an einem Ort ein langer Druck werden kann.
+    ///
+    /// Der lange Druck gilt mit den Stiften und dem Radierer und beim Ansehen
+    /// (iPhone), nicht mit dem Lasso und nicht im Modus „Textfelder und Bilder“;
+    /// nur auf dem Blatt, nicht auf einem Textfeld oder Bild und nicht auf dem Zeichen eines Auftrags.
+    ///
+    /// - Parameter point: Ort in der Fläche.
+    /// - Returns: `true`, wenn dort ein langer Druck möglich ist.
+    func canLongPress(at point: CGPoint) -> Bool {
+        guard let tool = appliedTool else {
+            return false
+        }
+        guard tool.isReadOnly || tool.state.activeTool == .pen || tool.state.activeTool == .eraser else {
+            return false
+        }
+        let onPage = pagePoint(for: point)
+        guard CGRect(origin: .zero, size: pageSize).contains(onPage) else {
+            return false
+        }
+        if elementsView.elements.contains(where: { $0.frame.cgRect.contains(onPage) }) {
+            return false
+        }
+        return assignmentsView.assignmentID(at: onPage) == nil
+    }
+
+    /// Beginnt zu warten, ob die Berührung zum langen Druck wird.
+    private func startLongPressTimer() {
+        let timer = Timer(timeInterval: Self.longPressDuration, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.longPressTimerFired()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        longPressTimer = timer
+    }
+
+    /// Beendet das Warten auf einen langen Druck.
+    func cancelLongPress() {
+        longPressTimer?.invalidate()
+        longPressTimer = nil
+        isLongPressPending = false
+    }
+
+    /// Die Dauer des langen Drucks ist erreicht: verwirft den begonnenen Strich und meldet die Stelle.
+    ///
+    /// Verarbeitung: Gilt nur, wenn die Berührung noch liegt und sich seit dem
+    /// Aufsetzen nicht weiter als `longPressTolerance` bewegt hat. Der bis
+    /// dahin entstandene Punkt wird nicht gespeichert und erscheint nicht in
+    /// „Rückgängig“: Die Zeichengeste wird abgebrochen, bevor PencilKit den
+    /// Strich übernimmt.
+    func longPressTimerFired() {
+        longPressTimer = nil
+        guard isLongPressPending, let start = touchStart, hasActiveTouch, canLongPress(at: start.point) else {
+            return
+        }
+        isLongPressPending = false
+        didLongPress = true
+        cancelInput()
+        delegate?.pageCanvas(self, didLongPressAt: pagePoint(for: start.point), anchor: canvas.convert(start.point, to: self))
+    }
+
+    /// Bricht einen begonnenen Strich und ein begonnenes Rollen ab, ohne dass etwas davon übrig bleibt.
+    func cancelInput() {
+        for recognizer in [canvas.drawingGestureRecognizer, canvas.panGestureRecognizer] where recognizer.isEnabled {
+            recognizer.isEnabled = false
+            recognizer.isEnabled = true
+        }
+    }
+
+    // MARK: - Aufträge
+
+    /// Zeigt die Zeichen der Aufträge der Seite.
+    ///
+    /// - Parameter assignments: Aufträge der Seite.
+    func showAssignments(_ assignments: [Assignment]) {
+        shownAssignments = assignments
+        assignmentsView.show(assignments, pageSize: pageSize)
+    }
+
+    /// Gibt den Tipp auf ein Zeichen weiter.
+    ///
+    /// - Parameters:
+    ///   - view: Ansicht der Zeichen.
+    ///   - id: Kennung des Auftrags.
+    func assignmentMarks(_ view: AssignmentMarksView, didTap id: UUID) {
+        delegate?.pageCanvas(self, didTapAssignment: id)
+    }
+
+    /// Bringt das Zeichen eines Auftrags in den sichtbaren Ausschnitt und hebt es kurz hervor.
+    ///
+    /// - Parameter id: Kennung des Auftrags.
+    /// - Returns: `true`, wenn die Seite den Auftrag zeigt.
+    @discardableResult
+    func revealAssignment(_ id: UUID) -> Bool {
+        guard let frame = assignmentsView.frame(of: id) else {
+            return false
+        }
+        reveal(PageFrame(frame), animated: window != nil)
+        assignmentsView.pulse(id)
+        return true
+    }
+
+    /// Höhe, auf der ein Auftrag erfasst wird, wenn die Stiftpalette nicht über einen langen Druck geöffnet wurde.
+    ///
+    /// - Returns: Höhe des zuletzt geschriebenen Strichs der Seite, ersatzweise die Mitte des sichtbaren Ausschnitts, in Seitenkoordinaten.
+    func fallbackAssignmentY() -> CGFloat {
+        guard let last = canvas.drawing.strokes.last, !last.renderBounds.isNull, !last.renderBounds.isEmpty else {
+            return visibleCenter.y
+        }
+        return min(max(last.renderBounds.midY, 0), pageSize.height)
     }
 
     /// Reagiert auf eine Änderung der Zeichnung durch den Nutzer.

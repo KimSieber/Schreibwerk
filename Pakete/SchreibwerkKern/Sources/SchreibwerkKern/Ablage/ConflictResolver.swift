@@ -309,6 +309,7 @@ public struct ConflictResolver: Sendable {
                 try store.files.remove(directory.appendingPathComponent(derived))
             }
         }
+        try resolveAssignments(noteID: noteID, pageID: pageID, &report)
     }
 
     /// Löst die Konfliktkopien einer Beschreibungsdatei auf.

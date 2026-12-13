@@ -17,6 +17,7 @@
 //            text.txt                        erkannter Text (Suche)
 //            rahmen.json                     Lage der erkannten Wörter (Fundstellen)
 //            vorschau.jpg                    Vorschaubild
+//            Auftraege/<Kennung>.json        ein Auftrag (siehe AssignmentStore)
 //          Anhaenge/<Name>                   Bilder und PDF-Dateien
 //
 //  Abhängigkeiten: Foundation.

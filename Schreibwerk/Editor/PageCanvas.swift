@@ -33,6 +33,69 @@ final class CanvasProxy {
     var isRingShown = false
     /// Gewähltes Textfeld oder Bild.
     var selectedElement: PageElement?
+    /// Stelle des langen Drucks, über den die Stiftpalette geöffnet wurde; `nil`, wenn sie anders geöffnet wurde.
+    private(set) var ringAnchor: RingAnchor?
+    /// Auftrag, dessen Fenster offen ist.
+    var openedAssignment: OpenedAssignment?
+
+    /// Stelle eines langen Drucks.
+    struct RingAnchor: Equatable {
+        /// Stelle in den Koordinaten der Zeichenfläche; dort liegt der Mittelpunkt der Stiftpalette.
+        let point: CGPoint
+        /// Höhe der Stelle in Seitenkoordinaten; dort wird ein Auftrag erfasst.
+        let pageY: CGFloat
+    }
+
+    /// Auftrag, dessen Fenster gezeigt wird.
+    struct OpenedAssignment: Identifiable, Equatable {
+        /// Kennung des Auftrags.
+        let id: UUID
+        /// `true`, wenn der Auftrag gerade angelegt wurde: „Abbrechen“ verwirft ihn dann.
+        let isNew: Bool
+    }
+
+    /// Öffnet die Stiftpalette an der Stelle eines langen Drucks.
+    ///
+    /// - Parameter anchor: Stelle des langen Drucks.
+    func openRing(at anchor: RingAnchor) {
+        view?.elementsView.endEditing(true)
+        ringAnchor = anchor
+        isRingShown = true
+    }
+
+    /// Öffnet oder schließt die Stiftpalette ohne Bezug zu einer Stelle der Seite (Stiftleiste, Geste am Stift).
+    func toggleRing() {
+        ringAnchor = nil
+        isRingShown.toggle()
+    }
+
+    /// Schließt die Stiftpalette.
+    func closeRing() {
+        isRingShown = false
+        ringAnchor = nil
+    }
+
+    /// Höhe, auf der ein über die Stiftpalette gewählter Auftrag erfasst wird.
+    ///
+    /// - Returns: Höhe des langen Drucks; ohne ihn die Höhe des zuletzt geschriebenen Strichs der
+    ///   Seite, ersatzweise die Mitte des sichtbaren Ausschnitts, in Seitenkoordinaten.
+    func newAssignmentY() -> CGFloat {
+        ringAnchor?.pageY ?? view?.fallbackAssignmentY() ?? 0
+    }
+
+    /// Rahmen in der Zeichenfläche, an dem das Zeichen eines Auftrags zu sehen ist.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung des Auftrags.
+    ///   - assignments: Aufträge der gezeigten Seite.
+    /// - Returns: Rahmen in den Koordinaten der Zeichenfläche oder `nil`, wenn die Seite den Auftrag nicht hat.
+    func signFrame(of id: UUID, in assignments: [Assignment]) -> CGRect? {
+        guard let view else {
+            return nil
+        }
+        let placements = AssignmentLayout.placements(for: assignments, pageSize: PageSize(view.pageSize))
+        return placements.first { $0.id == id }.map { view.viewRect(forPageRect: $0.sign.cgRect) }
+    }
 
     /// Liest neu, ob sich Schritte zurücknehmen und wiederherstellen lassen.
     func refresh() {
@@ -77,7 +140,7 @@ final class CanvasProxy {
     func endSelection() {
         view?.elementsView.endEditing(true)
         view?.elementsView.select(nil)
-        isRingShown = false
+        closeRing()
     }
 
     /// Löscht das gewählte Element.
@@ -126,6 +189,7 @@ struct PageCanvas: UIViewRepresentable {
                 coordinator.shownPage = model.pageVersion
                 view.load(pageSize: page.size.cgSize, paperStyle: page.paper.style, background: model.background, drawing: model.drawing)
                 view.showElements(page.elements, images: model.images)
+                coordinator.shownAssignments = -1
                 proxy.refresh()
             } else if coordinator.shownPage != model.pageVersion {
                 coordinator.shownPage = model.pageVersion
@@ -136,6 +200,7 @@ struct PageCanvas: UIViewRepresentable {
         view.apply(toolbox.state, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
         view.isUserInteractionEnabled = !isCovered
         view.accessibilityElementsHidden = isCovered
+        coordinator.updateAssignments(on: view)
         coordinator.updateSearch(on: view)
     }
 
@@ -157,6 +222,10 @@ struct PageCanvas: UIViewRepresentable {
         var shownSearch = -1
         /// Stand, zu dem die aktuelle Fundstelle zuletzt sichtbar gemacht wurde.
         var revealedSearch = 0
+        /// Stand der Aufträge, den die Fläche zeigt.
+        var shownAssignments = -1
+        /// Stand der Anforderung zum Hervorheben eines Auftrags, der zuletzt erfüllt wurde.
+        var shownHighlight = 0
 
         /// Legt den Vermittler an.
         ///
@@ -227,6 +296,41 @@ struct PageCanvas: UIViewRepresentable {
             }
         }
 
+        /// Bringt die Zeichen der Aufträge auf die Fläche und hebt ein angefordertes Zeichen hervor.
+        ///
+        /// Verarbeitung: Die Zeichen werden gezeigt, sobald die Aufträge zur
+        /// gezeigten Seite gehören. Eine Anforderung zum Hervorheben gilt als
+        /// erfüllt, wenn die Seite das Zeichen zeigt; bis dahin (die Seite
+        /// lädt noch) bleibt sie offen.
+        ///
+        /// - Parameter view: Zeichenfläche.
+        func updateAssignments(on view: PageCanvasView) {
+            let board = model.assignments
+            let isCurrent = board.pageID == model.currentPageID && model.page != nil
+            if shownAssignments != board.version, isCurrent {
+                shownAssignments = board.version
+                view.showAssignments(board.items)
+            }
+            if shownHighlight != board.highlightVersion, isCurrent, let id = board.highlightID, board.item(id) != nil {
+                view.layoutIfNeeded()
+                if view.revealAssignment(id) {
+                    shownHighlight = board.highlightVersion
+                }
+            }
+        }
+
+        /// Ein langer Druck öffnet die Stiftpalette an dieser Stelle.
+        func pageCanvas(_ view: PageCanvasView, didLongPressAt pagePoint: CGPoint, anchor: CGPoint) {
+            proxy.openRing(at: CanvasProxy.RingAnchor(point: anchor, pageY: pagePoint.y))
+        }
+
+        /// Ein Tipp auf das Zeichen eines Auftrags öffnet sein Fenster.
+        func pageCanvas(_ view: PageCanvasView, didTapAssignment id: UUID) {
+            view.elementsView.endEditing(true)
+            proxy.closeRing()
+            proxy.openedAssignment = CanvasProxy.OpenedAssignment(id: id, isNew: false)
+        }
+
         /// Ein Tipp auf die Seite beendet das Hervorheben der Fundstellen.
         func pageCanvasDidTap(_ view: PageCanvasView) {
             model.search.clear()
@@ -250,7 +354,7 @@ struct PageCanvas: UIViewRepresentable {
             }
             switch action {
             case .showPalette:
-                proxy.isRingShown.toggle()
+                proxy.toggleRing()
             case .undo:
                 proxy.undo()
             default:

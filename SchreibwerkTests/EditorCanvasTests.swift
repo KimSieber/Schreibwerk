@@ -62,6 +62,21 @@ final class CanvasRecorder: PageCanvasViewDelegate {
     func pageCanvasDidTap(_ view: PageCanvasView) {
         taps += 1
     }
+
+    /// Gemeldete lange Drücke: Stelle auf der Seite und in der Fläche.
+    var longPresses: [(page: CGPoint, anchor: CGPoint)] = []
+    /// Gemeldete Tipps auf Auftragszeichen.
+    var assignmentTaps: [UUID] = []
+
+    /// Merkt einen gemeldeten langen Druck.
+    func pageCanvas(_ view: PageCanvasView, didLongPressAt pagePoint: CGPoint, anchor: CGPoint) {
+        longPresses.append((pagePoint, anchor))
+    }
+
+    /// Merkt den gemeldeten Tipp auf ein Auftragszeichen.
+    func pageCanvas(_ view: PageCanvasView, didTapAssignment id: UUID) {
+        assignmentTaps.append(id)
+    }
 }
 
 /// Zeichnet die Ereignisse der Elemente einer Seite auf.

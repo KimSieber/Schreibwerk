@@ -1,0 +1,205 @@
+//
+//  AssignmentWindow.swift
+//  Schreibwerk
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 13.12.2026 (v0.1.5)
+//
+//  Zweck: Kleines Fenster eines Auftrags – Datum (wählbar, nicht
+//  Pflicht), Notiz, bei Delegationen der Empfänger mit Vorschlägen aus
+//  früher eingegebenen Empfängern; bei vorhandenen Aufträgen außerdem
+//  Erledigen mit Erledigungsvermerk, Wiederöffnen und Entfernen.
+//
+//  Verhalten: „Fertig“ und das Schließen ohne Knopf übernehmen die
+//  Eingaben. „Abbrechen“ verwirft sie – und einen gerade angelegten
+//  Auftrag ganz.
+//
+//  Abhängigkeiten: SwiftUI, SchreibwerkKern, WerkDesign, AssignmentBoard
+//  (AssignmentDraft), AssignmentPainter (AssignmentSign).
+//
+
+import SchreibwerkKern
+import SwiftUI
+import WerkDesign
+
+/// Fenster eines Auftrags.
+struct AssignmentWindow: View {
+    /// Aufträge der Notiz.
+    let board: AssignmentBoard
+    /// Kennung der Seite des Auftrags.
+    let pageID: UUID
+    /// Auftrag beim Öffnen des Fensters.
+    let assignment: Assignment
+    /// `true`, wenn der Auftrag gerade angelegt wurde.
+    let isNew: Bool
+
+    /// Eingaben.
+    @State private var draft: AssignmentDraft
+    /// `true`, sobald das Fenster über „Abbrechen“ oder „Entfernen“ verlassen wird.
+    @State private var isDiscarded = false
+    /// Rückfrage vor dem Entfernen offen.
+    @State private var isRemovalAsked = false
+    /// Schließt das Fenster.
+    @Environment(\.dismiss) private var dismiss
+
+    /// Legt das Fenster an.
+    ///
+    /// - Parameters:
+    ///   - board: Aufträge der Notiz.
+    ///   - pageID: Kennung der Seite des Auftrags.
+    ///   - assignment: Auftrag.
+    ///   - isNew: `true`, wenn der Auftrag gerade angelegt wurde.
+    init(board: AssignmentBoard, pageID: UUID, assignment: Assignment, isNew: Bool) {
+        self.board = board
+        self.pageID = pageID
+        self.assignment = assignment
+        self.isNew = isNew
+        _draft = State(initialValue: AssignmentDraft(assignment))
+    }
+
+    /// Titel des Fensters.
+    private var title: String {
+        assignment.kind == .own ? String(localized: "Auftrag") : String(localized: "Delegation")
+    }
+
+    /// Vorschläge für den Empfänger zur bisherigen Eingabe.
+    private var suggestions: [String] {
+        AssignmentList.suggestions(from: board.recipients, for: draft.recipient, limit: 6)
+    }
+
+    /// Kopfzeile und Formular.
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            Form {
+                Section {
+                    Toggle("Datum", isOn: $draft.hasDueDay.animation(WerkAnimation.quick))
+                        .accessibilityIdentifier("assignment.hasDate")
+                    if draft.hasDueDay {
+                        DatePicker("Fällig am", selection: $draft.dueDate, displayedComponents: .date)
+                            .accessibilityIdentifier("assignment.date")
+                    }
+                }
+                Section {
+                    TextField("Notiz", text: $draft.note, axis: .vertical)
+                        .lineLimit(1...4)
+                        .accessibilityIdentifier("assignment.note")
+                    if assignment.kind == .delegation {
+                        TextField("Empfänger", text: $draft.recipient)
+                            .textContentType(.name)
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("assignment.recipient")
+                        if !suggestions.isEmpty {
+                            suggestionRow
+                        }
+                    }
+                }
+                if !isNew {
+                    Section {
+                        Toggle("Erledigt", isOn: $draft.isDone.animation(WerkAnimation.quick))
+                            .accessibilityIdentifier("assignment.done")
+                        if draft.isDone {
+                            TextField("Erledigungsvermerk", text: $draft.completionNote, axis: .vertical)
+                                .lineLimit(1...6)
+                                .accessibilityIdentifier("assignment.completionNote")
+                        }
+                    }
+                    Section {
+                        Button("Entfernen", role: .destructive) {
+                            isRemovalAsked = true
+                        }
+                        .accessibilityIdentifier("assignment.remove")
+                    }
+                }
+            }
+        }
+        .frame(minWidth: 340, idealWidth: 380, minHeight: 380, idealHeight: isNew ? 400 : 540)
+        .presentationDetents([.medium, .large])
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("assignment.window")
+        .task {
+            await board.loadRecipients()
+        }
+        .onDisappear {
+            commit()
+        }
+        .confirmationDialog("Diesen Eintrag entfernen?", isPresented: $isRemovalAsked, titleVisibility: .visible) {
+            Button("Entfernen", role: .destructive) {
+                isDiscarded = true
+                board.remove(assignment.id, pageID: pageID)
+                dismiss()
+            }
+            .accessibilityIdentifier("assignment.remove.confirm")
+            Button("Abbrechen", role: .cancel) {}
+        }
+    }
+
+    /// Kopfzeile: „Abbrechen“, Zeichen mit Titel, „Fertig“.
+    private var header: some View {
+        HStack {
+            Button("Abbrechen") {
+                isDiscarded = true
+                if isNew {
+                    board.remove(assignment.id, pageID: pageID)
+                }
+                dismiss()
+            }
+            .accessibilityIdentifier("assignment.cancel")
+            Spacer()
+            HStack(spacing: WerkSpacing.regular) {
+                AssignmentSign(kind: assignment.kind, isDone: draft.isDone, size: 20)
+                Text(verbatim: title)
+                    .font(.headline)
+            }
+            Spacer()
+            Button("Fertig") {
+                dismiss()
+            }
+            .fontWeight(.semibold)
+            .accessibilityIdentifier("assignment.finish")
+        }
+        .padding(.horizontal, WerkSpacing.xLarge)
+        .padding(.vertical, WerkSpacing.large)
+    }
+
+    /// Vorschläge für den Empfänger als antippbare Namen.
+    private var suggestionRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: WerkSpacing.regular) {
+                ForEach(Array(suggestions.enumerated()), id: \.element) { index, name in
+                    Button {
+                        draft.recipient = name
+                    } label: {
+                        Text(verbatim: name)
+                            .font(.callout)
+                            .padding(.horizontal, WerkSpacing.large)
+                            .padding(.vertical, WerkSpacing.small)
+                            .background(WerkTheme.accent.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("assignment.suggestion.\(index)")
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("assignment.suggestions")
+    }
+
+    /// Übernimmt die Eingaben, wenn das Fenster nicht über „Abbrechen“ oder „Entfernen“ verlassen wurde.
+    ///
+    /// Geändert wird der Stand, den der Auftrag jetzt hat – hat ihn inzwischen
+    /// ein anderes Gerät geändert, bleiben dessen übrige Angaben erhalten.
+    private func commit() {
+        guard !isDiscarded else {
+            return
+        }
+        isDiscarded = true
+        guard draft.applied(to: assignment) != nil else {
+            return
+        }
+        let latest = board.item(assignment.id) ?? assignment
+        if let changed = draft.applied(to: latest) {
+            board.save(changed, pageID: pageID)
+        }
+    }
+}

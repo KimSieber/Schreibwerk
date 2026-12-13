@@ -33,6 +33,8 @@ struct PageRenderInput {
     let images: [String: UIImage]
     /// PDF-Seite des Hintergrunds für den Export (wird als Vektor gezeichnet) oder `nil`.
     var pdfPage: PDFPage?
+    /// Aufträge der Seite; ihre Zeichen erscheinen am linken Rand über der Handschrift.
+    var assignments: [Assignment] = []
 
     /// Legt die Eingabe an.
     ///
@@ -88,6 +90,9 @@ enum PageRenderer {
                 ink = drawing.image(from: rect, scale: inkScale)
             }
             ink?.draw(in: rect)
+        }
+        if !input.assignments.isEmpty {
+            AssignmentPainter.draw(input.assignments, placements: AssignmentLayout.placements(for: input.assignments, pageSize: input.page.size))
         }
         UIGraphicsPopContext()
         context.restoreGState()

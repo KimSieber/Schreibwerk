@@ -33,6 +33,8 @@ enum LibrarySheet: Identifiable {
     case editFolder(LibraryFolder)
     /// Einstellungen.
     case settings
+    /// Listen der Aufträge einer Notiz.
+    case assignments(NoteMetadata)
 
     /// Kennung des Blatts.
     var id: String {
@@ -42,6 +44,7 @@ enum LibrarySheet: Identifiable {
         case .newFolder: return "new-folder"
         case .editFolder(let folder): return "folder-" + folder.id.uuidString
         case .settings: return "settings"
+        case .assignments(let note): return "assignments-" + note.id.uuidString
         }
     }
 }
@@ -54,6 +57,8 @@ struct NoteRoute: Hashable {
     let pageID: UUID?
     /// Suchtext, dessen Fundstellen in der Notiz hervorgehoben werden, oder `nil`.
     var searchQuery: String?
+    /// Auftrag, dessen Zeichen nach dem Öffnen hervorgehoben wird, oder `nil`.
+    var assignmentID: UUID?
 }
 
 /// Bibliothek mit Seitenleiste, Notizraster und geöffneter Notiz.
@@ -84,8 +89,8 @@ struct LibraryView: View {
                 }
                 .navigationDestination(for: NoteRoute.self) { route in
                     NoteEditorView(
-                        noteID: route.noteID, initialPageID: route.pageID, searchQuery: route.searchQuery,
-                        library: model, sidebar: sidebar
+                        noteID: route.noteID, initialPageID: route.pageID, initialAssignmentID: route.assignmentID,
+                        searchQuery: route.searchQuery, library: model, sidebar: sidebar
                     )
                 }
             }
@@ -110,6 +115,10 @@ struct LibraryView: View {
                 FolderFormSheet(model: model, folder: folder)
             case .settings:
                 SettingsView(app: app)
+            case .assignments(let note):
+                NoteAssignmentsSheet(note: note, service: model.service) { entry in
+                    path = [NoteRoute(noteID: note.id, pageID: entry.pageID, assignmentID: entry.assignment.id)]
+                }
             }
         }
         .alert("Hinweis", isPresented: errorBinding) {

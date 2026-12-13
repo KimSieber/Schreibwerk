@@ -61,6 +61,16 @@
         }
       }
     },
+    "Alle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
     "Alle Notizen": {
       "localizations": {
         "en": {
@@ -131,12 +141,52 @@
         }
       }
     },
+    "Art": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kind"
+          }
+        }
+      }
+    },
     "Auf diesem Gerät ist weder Face ID oder Touch ID noch ein Code eingerichtet. Richte eines davon in den Einstellungen des Geräts ein, um Schreibwerk sperren zu können.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Neither Face ID or Touch ID nor a passcode is set up on this device. Set one up in the device settings to be able to lock Schreibwerk."
+          }
+        }
+      }
+    },
+    "Auftrag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task"
+          }
+        }
+      }
+    },
+    "Aufträge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks"
+          }
+        }
+      }
+    },
+    "Aufträge entstehen in der Notiz: lange auf die Seite drücken und „Auftrag“ oder „Delegation“ wählen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks are created in the note: press and hold on the page, then choose “Task” or “Delegation”."
           }
         }
       }
@@ -311,12 +361,42 @@
         }
       }
     },
+    "Datum": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date"
+          }
+        }
+      }
+    },
     "Dein Cloud-Anbieter fehlt? Schalte ihn in der Dateien-App unter „Speicherorte“ ein.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Missing your cloud provider? Turn it on in the Files app under “Locations”."
+          }
+        }
+      }
+    },
+    "Delegation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delegation"
+          }
+        }
+      }
+    },
+    "Delegationen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delegations"
           }
         }
       }
@@ -451,6 +531,16 @@
         }
       }
     },
+    "Diesen Eintrag entfernen?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this entry?"
+          }
+        }
+      }
+    },
     "Doppeltippen": {
       "localizations": {
         "en": {
@@ -521,6 +611,16 @@
         }
       }
     },
+    "Empfänger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipient"
+          }
+        }
+      }
+    },
     "Endgültig löschen": {
       "localizations": {
         "en": {
@@ -531,12 +631,52 @@
         }
       }
     },
+    "Entfernen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
     "Entsperren": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Unlock"
+          }
+        }
+      }
+    },
+    "Erledigen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as Completed"
+          }
+        }
+      }
+    },
+    "Erledigt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed"
+          }
+        }
+      }
+    },
+    "Erledigungsvermerk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completion note"
           }
         }
       }
@@ -567,6 +707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Done"
+          }
+        }
+      }
+    },
+    "Filter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter"
           }
         }
       }
@@ -607,6 +757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Photo"
+          }
+        }
+      }
+    },
+    "Fällig am": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due on"
           }
         }
       }
@@ -737,6 +897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Squared"
+          }
+        }
+      }
+    },
+    "Keine Einträge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Entries"
           }
         }
       }
@@ -907,6 +1077,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "After 5 Minutes"
+          }
+        }
+      }
+    },
+    "Nach Datum": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Date"
+          }
+        }
+      }
+    },
+    "Nach Empfänger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Recipient"
           }
         }
       }
@@ -1117,6 +1307,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "OK"
+          }
+        }
+      }
+    },
+    "Offen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        }
+      }
+    },
+    "Ohne Datum": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No date"
+          }
+        }
+      }
+    },
+    "Ohne Empfänger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recipient"
+          }
+        }
+      }
+    },
+    "Ohne Notiz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No note"
           }
         }
       }
@@ -1767,6 +1997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Store in the App Again"
+          }
+        }
+      }
+    },
+    "Wieder öffnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen"
           }
         }
       }
