@@ -65,6 +65,26 @@ final class SchreibwerkUITests: XCTestCase {
         first.tap()
     }
 
+    /// Tippt „Anlegen“ bzw. „Sichern“ eines Formulars und wartet, bis es sich geschlossen hat.
+    ///
+    /// Schließt sich das Formular nicht, wird einmal erneut getippt; der zweite Tipp
+    /// wird im Testprotokoll vermerkt.
+    ///
+    /// - Parameters:
+    ///   - file: Datei des Aufrufers (für Fehlermeldungen).
+    ///   - line: Zeile des Aufrufers.
+    private func saveForm(file: StaticString = #filePath, line: UInt = #line) {
+        let save = app.buttons["form.save"]
+        tap(save, file: file, line: line)
+        if save.waitForNonExistence(timeout: 3) {
+            return
+        }
+        XCTContext.runActivity(named: "Formular noch offen: zweiter Tipp auf form.save") { _ in
+            save.tap()
+        }
+        XCTAssertTrue(save.waitForNonExistence(timeout: 8), "Formular schließt sich nicht", file: file, line: line)
+    }
+
     /// Sorgt dafür, dass die Seitenleiste zu sehen ist.
     private func showSidebar() {
         if element("section.all").waitForExistence(timeout: 2), element("section.all").isHittable {
@@ -114,16 +134,16 @@ final class SchreibwerkUITests: XCTestCase {
         tap(app.buttons["note.add.notebook"])
         let title = app.textFields["note.form.title"]
         tap(title)
-        title.typeText("Biologie")
+        title.typeText("Biologie\n")
         tap(app.buttons["swatch.#1D9E75"])
         shot("02-Neues-Notizbuch")
-        tap(app.buttons["form.save"])
+        saveForm()
         let notebook = app.buttons["note.Biologie"]
         XCTAssertTrue(notebook.waitForExistence(timeout: 8))
 
         tap(app.buttons["note.add"])
         tap(app.buttons["note.add.loose"])
-        tap(app.buttons["form.save"])
+        saveForm()
         let loose = app.buttons["note.Notiz"]
         XCTAssertTrue(loose.waitForExistence(timeout: 8))
 
@@ -131,9 +151,9 @@ final class SchreibwerkUITests: XCTestCase {
         tap(element("folder.new"))
         let name = app.textFields["folder.form.name"]
         tap(name)
-        name.typeText("Studium")
+        name.typeText("Studium\n")
         tap(app.buttons["swatch.#7F77DD"])
-        tap(app.buttons["form.save"])
+        saveForm()
         XCTAssertTrue(element("folder.Studium").waitForExistence(timeout: 8))
         shot("03-Bibliothek")
 
@@ -159,8 +179,8 @@ final class SchreibwerkUITests: XCTestCase {
         choose("Bearbeiten", for: loose)
         let editTitle = app.textFields["note.form.title"]
         tap(editTitle)
-        editTitle.typeText(" Einkauf")
-        tap(app.buttons["form.save"])
+        editTitle.typeText(" Einkauf\n")
+        saveForm()
         XCTAssertTrue(app.buttons["note.Notiz Einkauf"].waitForExistence(timeout: 8))
 
         choose("In den Papierkorb", for: notebook)
@@ -190,13 +210,13 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 20))
         showSidebar()
         tap(element("folder.new"))
-        tap(app.buttons["form.save"])
+        saveForm()
         let folder = element("folder.Neuer Ordner")
         XCTAssertTrue(folder.waitForExistence(timeout: 8))
         folder.tap()
         tap(app.buttons["note.add"])
         tap(app.buttons["note.add.notebook"])
-        tap(app.buttons["form.save"])
+        saveForm()
         XCTAssertTrue(app.buttons["note.Notizbuch"].waitForExistence(timeout: 8))
 
         showSidebar()
@@ -204,8 +224,8 @@ final class SchreibwerkUITests: XCTestCase {
         tap(app.buttons["Ordner bearbeiten"])
         let name = app.textFields["folder.form.name"]
         tap(name)
-        name.typeText(" Privat")
-        tap(app.buttons["form.save"])
+        name.typeText(" Privat\n")
+        saveForm()
         let renamed = element("folder.Neuer Ordner Privat")
         XCTAssertTrue(renamed.waitForExistence(timeout: 8))
 
@@ -247,8 +267,8 @@ final class SchreibwerkUITests: XCTestCase {
         tap(app.buttons["note.add.notebook"])
         let field = app.textFields["note.form.title"]
         tap(field)
-        field.typeText(title)
-        tap(app.buttons["form.save"])
+        field.typeText(title + "\n")
+        saveForm()
         tap(app.buttons["note." + title])
         let canvas = element("editor.canvas")
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))
@@ -386,7 +406,16 @@ final class SchreibwerkUITests: XCTestCase {
         tap(app.buttons["editor.insert"])
         tap(app.buttons["insert.text"])
         typeIntoNewTextBox("weg")
+        // Erst die Eingabe beenden, dann löschen: Verschwindet das Textfeld, während der
+        // Simulator die Tastatur noch ausblendet, meldet er dem Testwerkzeug minutenlang keine Ruhe.
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8), "Tastatur bleibt stehen")
+        let leftover = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'element.text' AND (value CONTAINS 'weg' OR label CONTAINS 'weg')")).firstMatch
+        XCTAssertTrue(leftover.waitForExistence(timeout: 5), "Textfeld mit „weg“ fehlt")
+        leftover.tap()
         tap(app.buttons["element.remove"])
+        XCTAssertTrue(leftover.waitForNonExistence(timeout: 5), "Textfeld wurde nicht gelöscht")
 
         tap(indicator)
         let firstPage = app.buttons["overview.page.1"]

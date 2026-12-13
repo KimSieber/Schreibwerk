@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 13.12.2026 (v0.1.1: Übernahme fremder Striche in Schreibpausen)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -15,6 +16,10 @@
 //  - `TouchObserver`: beobachtet Berührungen, ohne sie zu verbrauchen,
 //    damit erkannt wird, ob ein Strich mit ruhig gehaltenem Stift endet.
 //  - `PageCanvasView`: die Zeichenfläche selbst.
+//
+//  Striche eines anderen Geräts werden nur übernommen, wenn gerade kein
+//  eigener Strich in Arbeit ist (`whenIdle`, `adoptExternalDrawing`) –
+//  das Ersetzen der Zeichnung würde ihn sonst abbrechen.
 //
 //  Zeichnungen liegen in Seitenkoordinaten: Zoomstufe 1 heißt 1 Punkt auf
 //  dem Bildschirm je Seitenpunkt. Die Fläche wird immer hell dargestellt,
@@ -176,6 +181,18 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private var fittedSize = CGSize.zero
     /// Zuletzt angewandte Werkzeugeinstellung.
     private var appliedTool: AppliedTool?
+    /// Ruhezeit nach der letzten Eingabe, bevor die Fläche als unbenutzt gilt.
+    static let quietTime: TimeInterval = 0.35
+    /// `true`, solange eine Berührung auf der Fläche liegt.
+    private var hasActiveTouch = false
+    /// `true`, solange PencilKit ein Werkzeug führt (Strich, Radieren, Lasso).
+    private var isUsingTool = false
+    /// Zeitpunkt der letzten Eingabe (Betriebszeit in Sekunden).
+    private var lastActivity: TimeInterval = 0
+    /// Aktion, die auf eine Schreibpause wartet.
+    private var idleAction: (() -> Void)?
+    /// Prüft regelmäßig, ob die Schreibpause erreicht ist.
+    private var idleTimer: Timer?
 
     /// Werkzeugeinstellung, wie sie zuletzt auf die Fläche gesetzt wurde.
     private struct AppliedTool: Equatable {
@@ -556,9 +573,87 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         refreshContentScale()
     }
 
+    // MARK: - Schreibpausen
+
+    /// Aktuelle Betriebszeit in Sekunden (dieselbe Uhr wie die Zeitpunkte der Berührungen).
+    private var uptime: TimeInterval {
+        ProcessInfo.processInfo.systemUptime
+    }
+
+    /// `true`, wenn gerade keine Eingabe läuft und die letzte lange genug zurückliegt.
+    var isIdle: Bool {
+        !hasActiveTouch && !isUsingTool && uptime - lastActivity >= Self.quietTime
+    }
+
+    /// Führt eine Aktion aus, sobald auf der Fläche nicht geschrieben wird.
+    ///
+    /// Verarbeitung: In einer Schreibpause sofort; sonst wird gewartet und
+    /// in kurzen Abständen neu geprüft. Eine frühere wartende Aktion wird ersetzt.
+    ///
+    /// - Parameter action: Aktion, z. B. das Übernehmen fremder Striche.
+    func whenIdle(_ action: @escaping () -> Void) {
+        guard !isIdle else {
+            idleAction = nil
+            action()
+            return
+        }
+        idleAction = action
+        guard idleTimer == nil else {
+            return
+        }
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.runIdleActionIfPossible()
+            }
+        }
+    }
+
+    /// Führt die wartende Aktion aus, wenn die Schreibpause erreicht ist.
+    func runIdleActionIfPossible() {
+        guard isIdle else {
+            return
+        }
+        idleTimer?.invalidate()
+        idleTimer = nil
+        let action = idleAction
+        idleAction = nil
+        action?()
+    }
+
+    /// Zeigt eine Zeichnung, in die Striche eines anderen Geräts eingeflossen sind.
+    ///
+    /// Zoom und Ausschnitt bleiben stehen. Die Rückgängig-Folge wird geleert:
+    /// Ihre Schritte beziehen sich auf den Stand vor der Übernahme und
+    /// würden die fremden Striche sonst wieder entfernen.
+    ///
+    /// - Parameter drawing: zusammengeführte Zeichnung.
+    func adoptExternalDrawing(_ drawing: PKDrawing) {
+        isSettingDrawing = true
+        canvas.drawing = drawing
+        isSettingDrawing = false
+        knownStrokeCount = drawing.strokes.count
+        endedWithHold = false
+        canvas.undoManager?.removeAllActions()
+    }
+
+    /// PencilKit beginnt, ein Werkzeug zu führen.
+    ///
+    /// - Parameter canvasView: PencilKit-Fläche.
+    func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+        isUsingTool = true
+    }
+
+    /// PencilKit hat das Werkzeug abgesetzt.
+    ///
+    /// - Parameter canvasView: PencilKit-Fläche.
+    func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+        isUsingTool = false
+        lastActivity = uptime
+    }
+
     // MARK: - Änderungen der Zeichnung
 
-    /// Verfolgt eine Berührung für die Erkennung des ruhig gehaltenen Stifts.
+    /// Verfolgt eine Berührung für die Erkennung des ruhig gehaltenen Stifts und der Schreibpausen.
     ///
     /// - Parameters:
     ///   - phase: Abschnitt der Berührung.
@@ -567,11 +662,14 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     func track(_ phase: TouchObserver.Phase, at point: CGPoint, time: TimeInterval) {
         switch phase {
         case .began:
+            hasActiveTouch = true
             endedWithHold = false
             holdTracker.began(at: point, time: time)
         case .moved:
             holdTracker.moved(to: point, time: time)
         case .ended:
+            hasActiveTouch = false
+            lastActivity = uptime
             endedWithHold = holdTracker.ended(time: time)
         }
     }
@@ -587,6 +685,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         guard !isSettingDrawing else {
             return
         }
+        lastActivity = uptime
         let count = canvasView.drawing.strokes.count
         let strokeAdded = count == knownStrokeCount + 1
         knownStrokeCount = count

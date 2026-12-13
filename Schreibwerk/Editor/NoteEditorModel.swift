@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //
+//  Geändert: 13.12.2026 (v0.1.1: Abgleich mit Änderungen anderer Geräte)
+//
 //  Zweck: Zustand und Aktionen einer geöffneten Notiz – lädt Notiz und
 //  Seiten, hält die gezeigte Seite mit Handschrift, speichert Änderungen
 //  kurz verzögert und beim Verlassen der Seite, und führt die
@@ -15,8 +17,19 @@
 //  Hintergrund geht sofort – dann entsteht auch das Vorschaubild. Die
 //  zuletzt gezeigte Seite je Notiz merkt sich das Gerät.
 //
+//  Abgleich: Solange die Notiz offen ist, werden ihre Dateien beobachtet
+//  (`NoteWatcher`) und zusätzlich in kurzen Abständen geprüft. Hat ein
+//  anderes Gerät geschrieben, werden Titel, Papier und Seitenfolge sofort
+//  übernommen; Handschrift und Elemente der gezeigten Seite werden mit dem
+//  eigenen Stand zusammengeführt (gemeinsamer Ausgangsstand, eigener
+//  Stand, fremder Stand). Geschrieben wird nur über den Stand, den das
+//  Modell kennt – liegt inzwischen ein anderer in der Ablage, wird erst
+//  zusammengeführt. Wird die Notiz woanders in den Papierkorb gelegt oder
+//  gelöscht, steht das in `externalNotice`.
+//
 //  Abhängigkeiten: Foundation, Observation, PencilKit, UIKit,
-//  SchreibwerkKern, LibraryService, PageRenderer, ErrorText.
+//  SchreibwerkKern, LibraryService, NoteWatcher, DrawingMerger,
+//  PageRenderer, ErrorText.
 //
 
 import Foundation
@@ -31,6 +44,18 @@ import UIKit
 final class NoteEditorModel {
     /// Pause nach der letzten Änderung, bevor gespeichert wird.
     static let saveDelay: Duration = .milliseconds(900)
+    /// Abstand, in dem die Dateien der Notiz zusätzlich zum Beobachter geprüft werden.
+    static let pollInterval: Duration = .seconds(3)
+    /// Höchstzahl der Versuche, einen Stand zu schreiben, wenn dabei fremde Änderungen dazwischenkommen.
+    static let maximumSaveAttempts = 4
+
+    /// Änderung der ganzen Notiz durch ein anderes Gerät, über die der Nutzer entscheidet.
+    enum ExternalNotice: Equatable {
+        /// Die Notiz wurde woanders in den Papierkorb gelegt.
+        case trashed
+        /// Die Notiz wurde woanders gelöscht.
+        case deleted
+    }
 
     /// Kennung der Notiz.
     let noteID: UUID
@@ -61,6 +86,16 @@ final class NoteEditorModel {
     private(set) var isLoaded = false
     /// Meldung der zuletzt fehlgeschlagenen Aktion.
     var errorMessage: String?
+    /// Änderung der ganzen Notiz durch ein anderes Gerät, die der Nutzer noch nicht beantwortet hat.
+    private(set) var externalNotice: ExternalNotice?
+
+    /// Wird aufgerufen, wenn fremde Striche auf das Zusammenführen warten; die Zeichenfläche
+    /// ruft dann `mergeRemoteDrawing()`, sobald gerade nicht geschrieben wird.
+    @ObservationIgnored var onRemoteDrawingPending: (() -> Void)?
+    /// Wird mit der zusammengeführten Handschrift aufgerufen, damit die Zeichenfläche sie zeigt.
+    @ObservationIgnored var onDrawingMerged: ((PKDrawing) -> Void)?
+    /// Liefert, ob auf der Zeichenfläche gerade nicht geschrieben wird.
+    @ObservationIgnored var isCanvasIdle: (() -> Bool)?
 
     /// Meldet eine geänderte Notiz an die Bibliothek.
     private let onNoteChange: (NoteMetadata) -> Void
@@ -82,6 +117,40 @@ final class NoteEditorModel {
     private var needsPageSave = false
     /// Laufendes Schreiben der Seitenbeschreibung.
     private var pageSaveTask: Task<Void, Never>?
+    /// Laufendes Schreiben der Handschrift.
+    private var drawingSaveTask: Task<Void, Never>?
+
+    /// Stände der Dateien beim letzten Abgleich.
+    private var knownStamps: [String: FileStamp] = [:]
+    /// Handschrift der gezeigten Seite, wie sie zuletzt in die eigene eingeflossen ist (gemeinsamer Ausgangsstand).
+    private var baseDrawing = PKDrawing()
+    /// Daten der Handschrift, wie sie nach Kenntnis des Modells in der Ablage liegen.
+    private var diskDrawingData: Data?
+    /// Stand der Zeichnungsdatei nach dem letzten eigenen Schreiben, falls bekannt.
+    private var diskDrawingStamp: FileStamp?
+    /// Handschrift eines anderen Geräts, die noch nicht zusammengeführt ist.
+    private var pendingRemoteDrawing: PKDrawing?
+    /// Beschreibung der gezeigten Seite, wie sie nach Kenntnis des Modells in der Ablage liegt.
+    private var basePage: PageMetadata?
+    /// `true`, solange ein Abgleich läuft.
+    private var isSyncing = false
+    /// Zählt eigene Schreibvorgänge; ein Abgleich, währenddessen geschrieben wurde, wird verworfen.
+    private var writeGeneration = 0
+    /// Zeit, die eine Datei fehlen muss, bevor Notiz oder Seite als woanders gelöscht gelten.
+    /// Cloud-Anbieter tauschen Dateien mitunter aus, indem sie sie kurz entfernen.
+    @ObservationIgnored var deletionGrace: Duration = .seconds(4)
+    /// Zeitpunkt, seit dem die Beschreibung der Notiz in der Ablage fehlt.
+    private var noteMissingSince: ContinuousClock.Instant?
+    /// Zeitpunkt, seit dem die gezeigte Seite vorhanden ist, aber nicht mehr in der Notiz steht.
+    private var pageUnlistedSince: ContinuousClock.Instant?
+    /// `true`, solange nichts geschrieben wird, weil die Beschreibung der Notiz in der Ablage fehlt.
+    private(set) var isSuspended = false
+    /// `true`, wenn in die gezeigte Seite geschrieben wurde, während ihre Dateien in der Ablage fehlten.
+    private var wroteWhilePageMissing = false
+    /// Beobachter der Dateien der Notiz.
+    private var watcher: NoteWatcher?
+    /// Regelmäßige Prüfung der Dateien der Notiz.
+    private var pollTask: Task<Void, Never>?
 
     /// Legt das Modell an.
     ///
@@ -150,6 +219,7 @@ final class NoteEditorModel {
         self.note = note
         pageIDs = existing
         hasChanges = true
+        writeGeneration += 1
         onNoteChange(note)
     }
 
@@ -177,7 +247,9 @@ final class NoteEditorModel {
         let remembered = initialPageID ?? defaults.string(forKey: lastPageKey).flatMap { UUID(uuidString: $0) }
         pageIndex = remembered.flatMap { pageIDs.firstIndex(of: $0) } ?? 0
         await loadCurrentPage()
+        knownStamps = (try? await service.perform { $0.noteStamps(id) }) ?? [:]
         isLoaded = true
+        startWatching()
     }
 
     /// Notiz und ihre vorhandenen Seiten als Ergebnis eines Zugriffs.
@@ -198,6 +270,8 @@ final class NoteEditorModel {
         let drawing: Data?
         /// Anhänge der Seite nach Dateiname (PDF-Hintergrund, Bilder).
         let attachments: [String: Data]
+        /// Stand der Zeichnungsdatei.
+        let drawingStamp: FileStamp?
     }
 
     /// Lädt Beschreibung, Handschrift und Anhänge der gezeigten Seite.
@@ -212,7 +286,9 @@ final class NoteEditorModel {
             for name in page.referencedAttachments {
                 attachments[name] = try? store.loadAttachment(name, noteID: id)
             }
-            return PageContent(page: page, drawing: try store.loadDrawing(noteID: id, pageID: pageID), attachments: attachments)
+            let drawing = try store.loadDrawing(noteID: id, pageID: pageID)
+            let stamp = store.files.stamp(store.paths.pageItem(StoragePaths.drawingFile, id, pageID))
+            return PageContent(page: page, drawing: drawing, attachments: attachments, drawingStamp: stamp)
         }
         guard let content else {
             return
@@ -231,14 +307,36 @@ final class NoteEditorModel {
         images = loadedImages
         hasUnsavedDrawing = false
         isPageDirty = false
+        needsPageSave = false
+        baseDrawing = drawing
+        diskDrawingData = content.drawing
+        diskDrawingStamp = content.drawingStamp
+        pendingRemoteDrawing = nil
+        basePage = content.page
+        pageUnlistedSince = nil
+        wroteWhilePageMissing = false
         defaults.set(pageID.uuidString, forKey: lastPageKey)
         contentVersion += 1
     }
 
-    /// Speichert alles Offene und vermerkt die Änderung an der Notiz.
+    /// Speichert alles Offene, beendet die Beobachtung und vermerkt die Änderung an der Notiz.
+    ///
+    /// Fehlt die Beschreibung der Notiz gerade in der Ablage, ohne dass der
+    /// Nutzer schon gefragt wurde, wird noch einmal nachgesehen: Ist sie
+    /// wieder da, wird gespeichert; fehlt sie weiter und gibt es
+    /// ungespeicherte Änderungen, wird die Notiz zurückgeschrieben, damit
+    /// nichts stillschweigend verloren geht.
     func close() async {
+        stopWatching()
+        if isSuspended, externalNotice == nil {
+            deletionGrace = .zero
+            await syncAfterRunningPass()
+            if isSuspended, hasUnsavedDrawing || needsPageSave {
+                await keepDeletedNote()
+            }
+        }
         await flush()
-        guard hasChanges else {
+        guard hasChanges, !isSuspended else {
             return
         }
         hasChanges = false
@@ -246,6 +344,7 @@ final class NoteEditorModel {
         let time = now()
         if let note = await run({ store in try store.updateNote(id, now: time) { _ in } }) {
             self.note = note
+            writeGeneration += 1
             onNoteChange(note)
         }
     }
@@ -260,30 +359,119 @@ final class NoteEditorModel {
         hasUnsavedDrawing = true
         isPageDirty = true
         hasChanges = true
+        scheduleSave()
+    }
+
+    /// Plant das Speichern der Handschrift nach einer kurzen Pause; eine frühere Planung verfällt.
+    private func scheduleSave() {
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: Self.saveDelay)
             if !Task.isCancelled {
-                await self?.saveDrawing()
+                await self?.saveDrawing(forced: false)
             }
         }
     }
 
     /// Schreibt die Handschrift der gezeigten Seite, falls sie geändert wurde.
-    private func saveDrawing() async {
-        guard hasUnsavedDrawing, let pageID = currentPageID else {
+    ///
+    /// Verarbeitung: Es schreibt immer nur ein Vorgang; weitere warten.
+    /// Warten fremde Striche auf das Zusammenführen, geschieht das zuerst –
+    /// beim verzögerten Speichern nur, wenn gerade nicht geschrieben wird,
+    /// sonst wird das Speichern neu geplant.
+    ///
+    /// - Parameter forced: `true` beim Blättern, Schließen und Wechsel in den Hintergrund:
+    ///   Es wird in jedem Fall zusammengeführt und geschrieben.
+    private func saveDrawing(forced: Bool) async {
+        while let running = drawingSaveTask {
+            await running.value
+        }
+        guard !isSuspended, currentPageID != nil else {
             return
         }
-        hasUnsavedDrawing = false
-        let id = noteID
-        let data = drawing.dataRepresentation()
-        let saved: Bool? = await run { store in
-            try store.saveDrawing(data, noteID: id, pageID: pageID)
-            try store.removeRecognizedText(noteID: id, pageID: pageID)
-            return true
+        if pendingRemoteDrawing != nil {
+            guard forced || (isCanvasIdle?() ?? true) else {
+                scheduleSave()
+                return
+            }
+            mergeRemoteDrawing()
         }
-        if saved != true {
-            hasUnsavedDrawing = true
+        guard hasUnsavedDrawing else {
+            return
+        }
+        let task = Task { [weak self] in
+            await self?.writeDrawing(forced: forced)
+            self?.drawingSaveTask = nil
+        }
+        drawingSaveTask = task
+        await task.value
+    }
+
+    /// Schreibt die Handschrift über den bekannten Stand der Ablage.
+    ///
+    /// Verarbeitung: Liegt in der Ablage inzwischen ein anderer Stand, wird
+    /// nichts überschrieben. Der fremde Stand wird mit dem eigenen
+    /// zusammengeführt und das Ergebnis geschrieben. Fehlt die Datei, klärt
+    /// erst der Abgleich, ob die Seite woanders gelöscht wurde.
+    ///
+    /// - Parameter forced: `true`, wenn auch während des Schreibens zusammengeführt werden darf.
+    private func writeDrawing(forced: Bool) async {
+        for _ in 0..<Self.maximumSaveAttempts {
+            guard hasUnsavedDrawing, !isSuspended, let pageID = currentPageID else {
+                return
+            }
+            hasUnsavedDrawing = false
+            let snapshot = drawing
+            let data = snapshot.dataRepresentation()
+            let id = noteID
+            let known = diskDrawingData
+            let stamp = diskDrawingStamp
+            let result = await run { store -> DrawingSaveResult in
+                let result = try store.saveDrawing(data, replacing: known, knownStamp: stamp, noteID: id, pageID: pageID)
+                if case .written = result {
+                    try store.removeRecognizedText(noteID: id, pageID: pageID)
+                }
+                return result
+            }
+            guard currentPageID == pageID else {
+                return
+            }
+            switch result {
+            case .written(let newStamp):
+                writeGeneration += 1
+                diskDrawingData = data
+                diskDrawingStamp = newStamp
+                if pendingRemoteDrawing == nil {
+                    baseDrawing = snapshot
+                }
+                return
+            case .changedElsewhere(let foreign):
+                hasUnsavedDrawing = true
+                guard let foreign else {
+                    await syncAfterRunningPass()
+                    guard currentPageID == pageID, hasUnsavedDrawing, !isSuspended else {
+                        return
+                    }
+                    diskDrawingData = nil
+                    diskDrawingStamp = nil
+                    wroteWhilePageMissing = true
+                    continue
+                }
+                guard let remote = try? PKDrawing(data: foreign) else {
+                    return
+                }
+                diskDrawingData = foreign
+                diskDrawingStamp = nil
+                pendingRemoteDrawing = remote
+                guard forced || (isCanvasIdle?() ?? true) else {
+                    announceRemoteDrawing()
+                    return
+                }
+                mergeRemoteDrawing()
+            case nil:
+                hasUnsavedDrawing = true
+                return
+            }
         }
     }
 
@@ -291,9 +479,9 @@ final class NoteEditorModel {
     func flush() async {
         saveTask?.cancel()
         saveTask = nil
-        await saveDrawing()
+        await saveDrawing(forced: true)
         await pageSaveTask?.value
-        guard isPageDirty, let pageID = currentPageID, let input = renderInput else {
+        guard isPageDirty, !isSuspended, let pageID = currentPageID, let input = renderInput else {
             return
         }
         isPageDirty = false
@@ -481,6 +669,11 @@ final class NoteEditorModel {
         }
         isPageDirty = true
         hasChanges = true
+        requestPageSave()
+    }
+
+    /// Vermerkt, dass die Beschreibung der gezeigten Seite geschrieben werden muss, und beginnt damit.
+    private func requestPageSave() {
         needsPageSave = true
         if pageSaveTask == nil {
             pageSaveTask = Task { [weak self] in
@@ -490,19 +683,504 @@ final class NoteEditorModel {
     }
 
     /// Schreibt die Beschreibung der gezeigten Seite, bis kein neuerer Stand mehr wartet.
+    ///
+    /// Verarbeitung: Geschrieben wird nur über den bekannten Stand der
+    /// Ablage. Liegt dort inzwischen ein anderer, wird er mit dem eigenen
+    /// zusammengeführt und das Ergebnis geschrieben.
     private func persistPage() async {
-        while needsPageSave, let snapshot = page {
+        var attempts = 0
+        while needsPageSave, !isSuspended, attempts < Self.maximumSaveAttempts, let snapshot = page {
+            attempts += 1
             needsPageSave = false
             let id = noteID
-            let saved: Bool? = await run { store in
-                try store.savePage(snapshot, noteID: id)
-                return true
+            let known = basePage
+            let result = await run { store in
+                try store.savePage(snapshot, replacing: known, noteID: id)
             }
-            if saved != true {
+            guard page?.id == snapshot.id else {
                 break
+            }
+            switch result {
+            case .written:
+                basePage = snapshot
+                writeGeneration += 1
+            case .changedElsewhere(let foreign):
+                if let foreign {
+                    await adoptRemotePage(foreign, forcingSave: true)
+                } else {
+                    needsPageSave = true
+                    basePage = nil
+                    wroteWhilePageMissing = true
+                }
+            case nil:
+                needsPageSave = true
+                attempts = Self.maximumSaveAttempts
             }
         }
         pageSaveTask = nil
+    }
+
+    // MARK: - Abgleich mit anderen Geräten
+
+    /// Beginnt, die Dateien der Notiz zu beobachten und zusätzlich regelmäßig zu prüfen.
+    ///
+    /// Die regelmäßige Prüfung fängt Anbieter auf, die Änderungen nicht über
+    /// die Dateikoordination melden; sie vergleicht nur Änderungszeit und
+    /// Größe der Dateien und liest erst, wenn sich etwas geändert hat.
+    func startWatching() {
+        guard isLoaded, watcher == nil else {
+            return
+        }
+        let created = NoteWatcher(directory: service.store.paths.note(noteID)) { [weak self] in
+            Task { await self?.syncFromStorage() }
+        }
+        created.start()
+        watcher = created
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.pollInterval)
+                guard !Task.isCancelled, let model = self else {
+                    return
+                }
+                await model.syncFromStorage()
+            }
+        }
+    }
+
+    /// Beendet Beobachtung und regelmäßige Prüfung (beim Schließen und im Hintergrund).
+    func stopWatching() {
+        watcher?.stop()
+        watcher = nil
+        pollTask?.cancel()
+        pollTask = nil
+    }
+
+    /// Stände der Vorschaubilder aus den Ständen aller Dateien.
+    ///
+    /// - Parameter stamps: Stände aller Dateien der Notiz.
+    /// - Returns: nur die Einträge der Vorschaubilder.
+    static func previewStamps(_ stamps: [String: FileStamp]) -> [String: FileStamp] {
+        stamps.filter { $0.key.hasSuffix(StoragePaths.previewFile) }
+    }
+
+    /// Gleicht die geöffnete Notiz mit der Ablage ab und übernimmt, was ein anderes Gerät geändert hat.
+    ///
+    /// Verarbeitung:
+    /// 1. Haben sich Änderungszeit und Größe keiner Datei geändert, ist nichts zu tun
+    ///    (sind keine Stände bekannt, wird immer gelesen).
+    /// 2. Konfliktkopien der Notiz werden aufgelöst, dann wird der Stand gelesen.
+    /// 3. Wurde währenddessen selbst geschrieben oder geblättert, wird das
+    ///    Gelesene verworfen; die nächste Prüfung holt es nach.
+    /// 4. Fehlt die Beschreibung der Notiz, wird sofort nichts mehr
+    ///    geschrieben; fehlt sie länger als `deletionGrace`, gilt die Notiz
+    ///    als woanders gelöscht und der Nutzer entscheidet.
+    /// 5. Sonst werden Notiz und Seitenfolge übernommen und Beschreibung und
+    ///    Handschrift der gezeigten Seite mit dem eigenen Stand zusammengeführt.
+    func syncFromStorage() async {
+        guard isLoaded, !isSyncing, externalNotice != .deleted else {
+            return
+        }
+        isSyncing = true
+        defer { isSyncing = false }
+        let id = noteID
+        let pageID = currentPageID
+        let known = knownStamps
+        let generation = writeGeneration
+        let version = contentVersion
+        let read: NoteDiskState? = try? await service.perform { store -> NoteDiskState? in
+            guard known.isEmpty || store.noteStamps(id) != known else {
+                return nil
+            }
+            let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1) }
+            _ = try? resolver.resolveCopies(of: id)
+            return try store.diskState(noteID: id, pageID: pageID)
+        }
+        guard let state = read, generation == writeGeneration, version == contentVersion, pageID == currentPageID else {
+            return
+        }
+        guard let diskNote = state.note else {
+            noteWentMissing()
+            return
+        }
+        noteIsPresent()
+        if Self.previewStamps(state.stamps) != Self.previewStamps(known) {
+            previewStamp = now()
+        }
+        knownStamps = state.stamps
+        guard await adoptRemoteNote(diskNote, state: state, shownPage: pageID) else {
+            return
+        }
+        guard pageID == currentPageID, version == contentVersion else {
+            return
+        }
+        if let remotePage = state.page {
+            await adoptRemotePage(remotePage, forcingSave: false)
+        }
+        guard pageID == currentPageID, version == contentVersion else {
+            return
+        }
+        adoptRemoteDrawing(state.drawing)
+    }
+
+    /// Wartet einen gerade laufenden Abgleich ab und gleicht dann erneut ab.
+    private func syncAfterRunningPass() async {
+        while isSyncing {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        await syncFromStorage()
+    }
+
+    /// Reagiert darauf, dass die Beschreibung der Notiz in der Ablage fehlt.
+    ///
+    /// Verarbeitung: Ab sofort wird nichts mehr geschrieben – Schreiben
+    /// würde eine woanders gelöschte Notiz in Teilen wieder anlegen. Fehlt
+    /// die Beschreibung länger als `deletionGrace`, wird der Nutzer gefragt.
+    private func noteWentMissing() {
+        let clock = ContinuousClock()
+        let since = noteMissingSince ?? clock.now
+        noteMissingSince = since
+        knownStamps = [:]
+        isSuspended = true
+        saveTask?.cancel()
+        saveTask = nil
+        if clock.now - since >= deletionGrace {
+            externalNotice = .deleted
+        }
+    }
+
+    /// Nimmt das Schreiben wieder auf, wenn die Beschreibung der Notiz (wieder) in der Ablage liegt.
+    private func noteIsPresent() {
+        noteMissingSince = nil
+        guard isSuspended else {
+            return
+        }
+        isSuspended = false
+        if hasUnsavedDrawing {
+            scheduleSave()
+        }
+        if needsPageSave {
+            requestPageSave()
+        }
+    }
+
+    /// Übernimmt Beschreibung und Seitenfolge der Notiz aus der Ablage.
+    ///
+    /// Verarbeitung: Titel, Papier und Ordner gelten sofort und gehen an die
+    /// Bibliothek. Liegt die Notiz jetzt im Papierkorb, wird das gemeldet.
+    /// Für die gezeigte Seite gilt, wenn sie nicht unter den vorhandenen
+    /// Seiten der Notiz ist:
+    /// - Sie steht noch in der Notiz, ihre Datei fehlt: Der Abgleich des
+    ///   Anbieters ist noch nicht fertig; sie bleibt.
+    /// - Sie steht nicht mehr in der Notiz, ihre Datei ist noch da: Entweder
+    ///   wird sie gerade gelöscht oder ein anderes Gerät hat die Seitenfolge
+    ///   überschrieben. Sie bleibt für `deletionGrace` stehen; ist die Datei
+    ///   dann noch da, kommt sie zurück in die Notiz (wie beim Öffnen).
+    /// - Sie steht nicht mehr in der Notiz und ihre Datei fehlt: Sie wurde
+    ///   woanders gelöscht (siehe `handleDeletedPage`).
+    ///
+    /// - Parameters:
+    ///   - diskNote: Beschreibung aus der Ablage.
+    ///   - state: gelesener Stand der Ablage.
+    ///   - shownPage: gezeigte Seite.
+    /// - Returns: `false`, wenn der Inhalt der gezeigten Seite in diesem Durchgang nicht weiter abgeglichen wird.
+    private func adoptRemoteNote(_ diskNote: NoteMetadata, state: NoteDiskState, shownPage: UUID?) async -> Bool {
+        let existing = state.existingPageIDs
+        if diskNote != note {
+            let wasTrashed = note?.isTrashed ?? false
+            note = diskNote
+            onNoteChange(diskNote)
+            if diskNote.isTrashed, !wasTrashed {
+                externalNotice = .trashed
+            } else if !diskNote.isTrashed, externalNotice == .trashed {
+                externalNotice = nil
+            }
+        }
+        var pages = existing
+        if let shownPage, !existing.contains(shownPage) {
+            if diskNote.pageIDs.contains(shownPage) {
+                pages = diskNote.pageIDs.filter { $0 == shownPage || existing.contains($0) }
+            } else if state.page != nil, !existing.isEmpty {
+                let clock = ContinuousClock()
+                let since = pageUnlistedSince ?? clock.now
+                pageUnlistedSince = since
+                guard clock.now - since < deletionGrace else {
+                    await restoreShownPage(shownPage, announcing: false)
+                    return false
+                }
+                pages.insert(shownPage, at: min(pageIndex, pages.count))
+                knownStamps = [:]
+            } else {
+                await handleDeletedPage(shownPage, existing: existing)
+                return false
+            }
+        } else {
+            pageUnlistedSince = nil
+        }
+        if pages != pageIDs, !pages.isEmpty {
+            pageIDs = pages
+            if let shownPage, let index = pages.firstIndex(of: shownPage) {
+                pageIndex = index
+            }
+        }
+        return true
+    }
+
+    /// Reagiert darauf, dass die gezeigte Seite auf einem anderen Gerät gelöscht wurde.
+    ///
+    /// Verarbeitung: Gibt es hier ungespeicherte oder während des Löschens
+    /// geschriebene Änderungen an der Seite, oder wäre die Notiz sonst leer,
+    /// wird die Seite mit dem eigenen Stand zurückgeschrieben und bleibt an
+    /// ihrer Stelle – eigene Änderungen gehen nie verloren. Sonst erscheint
+    /// die Nachbarseite. Der Nutzer erfährt, was geschehen ist.
+    ///
+    /// - Parameters:
+    ///   - pageID: Kennung der gelöschten Seite.
+    ///   - existing: vorhandene Seiten der Notiz.
+    private func handleDeletedPage(_ pageID: UUID, existing: [UUID]) async {
+        let hasLocalChanges = hasUnsavedDrawing || needsPageSave || wroteWhilePageMissing
+            || pageSaveTask != nil || drawingSaveTask != nil || pendingRemoteDrawing != nil
+        if hasLocalChanges || existing.isEmpty {
+            await restoreShownPage(pageID, announcing: hasLocalChanges)
+        } else {
+            pageIDs = existing
+            pageIndex = min(pageIndex, existing.count - 1)
+            await loadCurrentPage()
+            errorMessage = String(localized: "Die angezeigte Seite wurde auf einem anderen Gerät gelöscht.")
+        }
+    }
+
+    /// Schreibt die gezeigte Seite mit dem eigenen Stand zurück und nimmt sie wieder in die Notiz auf.
+    ///
+    /// - Parameters:
+    ///   - pageID: Kennung der gezeigten Seite.
+    ///   - announcing: `true`, wenn der Nutzer erfahren soll, dass die Seite woanders gelöscht wurde und bleibt.
+    private func restoreShownPage(_ pageID: UUID, announcing: Bool) async {
+        guard let snapshot = page, snapshot.id == pageID else {
+            return
+        }
+        let position = pageIndex
+        let id = noteID
+        let kept = drawing
+        let data = kept.dataRepresentation()
+        let time = now()
+        let state = await run { store -> NoteState in
+            let note = try store.restorePage(snapshot, drawing: data, noteID: id, at: position, now: time)
+            return NoteState(note: note, existing: store.existingPageIDs(of: note))
+        }
+        guard let state, currentPageID == pageID || !pageIDs.contains(pageID) else {
+            return
+        }
+        adopt(state.note, existing: state.existing)
+        pageIndex = pageIDs.firstIndex(of: pageID) ?? pageIndex
+        settle(drawing: kept, data: data, page: snapshot)
+        if announcing {
+            errorMessage = String(localized: "Diese Seite wurde auf einem anderen Gerät gelöscht. Weil du sie gerade geändert hast, bleibt sie erhalten.")
+        }
+    }
+
+    /// Vermerkt, dass Handschrift und Beschreibung der gezeigten Seite gerade vollständig geschrieben wurden.
+    ///
+    /// - Parameters:
+    ///   - kept: geschriebene Handschrift.
+    ///   - data: ihre geschriebenen Daten.
+    ///   - snapshot: geschriebene Beschreibung oder `nil`.
+    private func settle(drawing kept: PKDrawing, data: Data, page snapshot: PageMetadata?) {
+        baseDrawing = kept
+        diskDrawingData = data
+        diskDrawingStamp = nil
+        pendingRemoteDrawing = nil
+        basePage = snapshot
+        pageUnlistedSince = nil
+        wroteWhilePageMissing = false
+        hasUnsavedDrawing = !DrawingMerger.isSame(drawing, kept)
+        if hasUnsavedDrawing {
+            scheduleSave()
+        }
+        if page != snapshot {
+            requestPageSave()
+        }
+    }
+
+    /// Führt die Beschreibung der gezeigten Seite mit dem Stand eines anderen Geräts zusammen.
+    ///
+    /// Verarbeitung: Eigene, noch nicht geschriebene Änderungen bleiben
+    /// (`ConflictMerge.pages`); weicht das Ergebnis vom fremden Stand ab,
+    /// wird es geschrieben. Bilder, die neu hinzukamen, werden nachgeladen.
+    ///
+    /// - Parameters:
+    ///   - remote: Beschreibung aus der Ablage.
+    ///   - forcingSave: `true` beim Aufruf aus dem Schreiben heraus: Ein abweichendes Ergebnis
+    ///     wird nur vermerkt, der laufende Schreibvorgang schreibt es selbst.
+    private func adoptRemotePage(_ remote: PageMetadata, forcingSave: Bool) async {
+        guard let local = page, local.id == remote.id, remote != basePage else {
+            return
+        }
+        var base = basePage ?? remote
+        if basePage == nil {
+            base.elements = []
+        }
+        let merged = ConflictMerge.pages(base: base, local: local, remote: remote)
+        basePage = remote
+        if merged != remote {
+            isPageDirty = true
+            hasChanges = true
+            if forcingSave {
+                needsPageSave = true
+            } else {
+                requestPageSave()
+            }
+        }
+        guard merged != local else {
+            return
+        }
+        page = merged
+        pageVersion += 1
+        await loadMissingImages(for: merged)
+    }
+
+    /// Lädt Bilder nach, die eine übernommene Seitenbeschreibung neu verlangt.
+    ///
+    /// - Parameter target: übernommene Beschreibung der gezeigten Seite.
+    private func loadMissingImages(for target: PageMetadata) async {
+        let wanted = target.elements.compactMap { $0.kind == .image ? $0.attachment : nil }.filter { images[$0] == nil }
+        guard !wanted.isEmpty else {
+            return
+        }
+        let id = noteID
+        let loaded = await run { store -> [String: Data] in
+            var result: [String: Data] = [:]
+            for name in wanted {
+                result[name] = try? store.loadAttachment(name, noteID: id)
+            }
+            return result
+        }
+        guard let loaded, page?.id == target.id else {
+            return
+        }
+        for (name, data) in loaded {
+            if let image = UIImage(data: data) {
+                images[name] = image
+            }
+        }
+        pageVersion += 1
+    }
+
+    /// Nimmt die Handschrift der gezeigten Seite aus der Ablage zur Kenntnis.
+    ///
+    /// Verarbeitung: Entspricht sie dem bekannten Stand, ist nichts zu tun.
+    /// Fehlt die Datei, wird der eigene Stand neu geschrieben. Sonst wartet
+    /// der fremde Stand auf das Zusammenführen (`mergeRemoteDrawing`).
+    ///
+    /// - Parameter data: Zeichnungsdaten aus der Ablage oder `nil`.
+    private func adoptRemoteDrawing(_ data: Data?) {
+        guard data != diskDrawingData else {
+            return
+        }
+        guard let data else {
+            diskDrawingData = nil
+            diskDrawingStamp = nil
+            if !drawing.strokes.isEmpty {
+                hasUnsavedDrawing = true
+                wroteWhilePageMissing = true
+                scheduleSave()
+            }
+            return
+        }
+        guard let remote = try? PKDrawing(data: data) else {
+            return
+        }
+        diskDrawingData = data
+        diskDrawingStamp = nil
+        pendingRemoteDrawing = remote
+        announceRemoteDrawing()
+    }
+
+    /// Lässt wartende fremde Striche zusammenführen: über die Zeichenfläche, sobald dort
+    /// nicht geschrieben wird, oder – ohne Zeichenfläche – sofort.
+    private func announceRemoteDrawing() {
+        if let onRemoteDrawingPending {
+            onRemoteDrawingPending()
+        } else {
+            mergeRemoteDrawing()
+        }
+    }
+
+    /// Führt wartende fremde Striche mit der eigenen Handschrift zusammen.
+    ///
+    /// Verarbeitung: Eigene Striche und eigene Radierungen bleiben, fremde
+    /// kommen hinzu (`DrawingMerger`). Das Ergebnis geht an die
+    /// Zeichenfläche; weicht es vom fremden Stand ab, wird es gespeichert.
+    /// Darf nur aufgerufen werden, wenn auf der Zeichenfläche kein Strich
+    /// in Arbeit ist – die Fläche ruft es selbst im passenden Augenblick.
+    func mergeRemoteDrawing() {
+        guard let remote = pendingRemoteDrawing else {
+            return
+        }
+        pendingRemoteDrawing = nil
+        let merged = DrawingMerger.merge(base: baseDrawing, local: drawing, remote: remote)
+        baseDrawing = remote
+        let needsDisplay = !DrawingMerger.isSame(merged, drawing)
+        drawing = merged
+        if !DrawingMerger.isSame(merged, remote) {
+            hasUnsavedDrawing = true
+            isPageDirty = true
+            hasChanges = true
+        }
+        if hasUnsavedDrawing {
+            scheduleSave()
+        }
+        if needsDisplay {
+            onDrawingMerged?(merged)
+        }
+    }
+
+    /// Holt die Notiz zurück, nachdem ein anderes Gerät sie in den Papierkorb gelegt hat.
+    func restoreFromTrash() async {
+        let id = noteID
+        let time = now()
+        externalNotice = nil
+        if let restored = await run({ store in try store.setTrashed(id, trashed: false, now: time) }) {
+            note = restored
+            writeGeneration += 1
+            onNoteChange(restored)
+        }
+    }
+
+    /// Schreibt die woanders gelöschte Notiz mit dem Stand zurück, der hier noch vorliegt.
+    ///
+    /// Verarbeitung: Die Notiz behält die Seiten, die noch in der Ablage
+    /// liegen, und die gezeigte Seite samt Handschrift. Danach wird wieder
+    /// gespeichert. Schlägt das Zurückschreiben fehl, bleibt die Rückfrage offen.
+    func keepDeletedNote() async {
+        guard isSuspended, let known = note else {
+            return
+        }
+        externalNotice = nil
+        let snapshot = page
+        let kept = drawing
+        let data = kept.dataRepresentation()
+        let time = now()
+        let state = await run { store -> NoteState in
+            let note = try store.restoreNote(known, page: snapshot, drawing: snapshot == nil ? nil : data, now: time)
+            return NoteState(note: note, existing: store.existingPageIDs(of: note))
+        }
+        guard let state else {
+            externalNotice = .deleted
+            return
+        }
+        isSuspended = false
+        noteMissingSince = nil
+        let shown = currentPageID
+        adopt(state.note, existing: state.existing)
+        pageIndex = shown.flatMap { pageIDs.firstIndex(of: $0) } ?? 0
+        settle(drawing: kept, data: data, page: snapshot)
+        isPageDirty = true
+        knownStamps = [:]
+    }
+
+    /// Schließt die Rückfrage zu einer Änderung durch ein anderes Gerät.
+    func dismissNotice() {
+        externalNotice = nil
     }
 
     // MARK: - Bilder, PDF, Export

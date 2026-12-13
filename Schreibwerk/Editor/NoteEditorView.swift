@@ -4,7 +4,9 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 12.12.2026 (v0.0.4: Zeichenfläche, Stiftleiste, Seiten;
-//  v0.0.5: Textfelder, Bilder, PDF, Export)
+//  v0.0.5: Textfelder, Bilder, PDF, Export); 13.12.2026 (v0.1.1:
+//  Rückfragen, wenn ein anderes Gerät die Notiz löscht oder in den
+//  Papierkorb legt)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
@@ -55,6 +57,8 @@ struct NoteEditorView: View {
     @State private var isExporting = false
     /// Abschnitt der Szene (aktiv, im Hintergrund).
     @Environment(\.scenePhase) private var scenePhase
+    /// Schließt die Notiz.
+    @Environment(\.dismiss) private var dismiss
 
     /// Legt die Ansicht an.
     ///
@@ -116,7 +120,14 @@ struct NoteEditorView: View {
             Task { await model.close() }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active {
+            switch phase {
+            case .active:
+                model.startWatching()
+                Task { await model.syncFromStorage() }
+            case .background:
+                model.stopWatching()
+                Task { await model.flush() }
+            default:
                 Task { await model.flush() }
             }
         }
@@ -151,6 +162,42 @@ struct NoteEditorView: View {
         } message: {
             Text(verbatim: model.errorMessage ?? "")
         }
+        .alert("Notiz im Papierkorb", isPresented: noticeBinding(.trashed)) {
+            Button("Wiederherstellen") {
+                Task { await model.restoreFromTrash() }
+            }
+            Button("Notiz schließen", role: .cancel) {
+                dismiss()
+            }
+        } message: {
+            Text("Diese Notiz wurde auf einem anderen Gerät in den Papierkorb gelegt. Deine Änderungen sind gespeichert.")
+        }
+        .alert("Notiz gelöscht", isPresented: noticeBinding(.deleted)) {
+            Button("Behalten") {
+                Task { await model.keepDeletedNote() }
+            }
+            Button("Notiz schließen", role: .destructive) {
+                dismiss()
+                Task { await library.reload() }
+            }
+        } message: {
+            Text("Diese Notiz wurde auf einem anderen Gerät gelöscht. Du kannst sie mit dem Stand behalten, der auf diesem Gerät noch vorliegt.")
+        }
+    }
+
+    /// Bindung, die eine Rückfrage zu einer Änderung durch ein anderes Gerät zeigt.
+    ///
+    /// - Parameter notice: Art der Änderung.
+    /// - Returns: Bindung; beim Schließen der Rückfrage wird sie im Modell zurückgesetzt.
+    private func noticeBinding(_ notice: NoteEditorModel.ExternalNotice) -> Binding<Bool> {
+        Binding(
+            get: { model.externalNotice == notice },
+            set: { isShown in
+                if !isShown, model.externalNotice == notice {
+                    model.dismissNotice()
+                }
+            }
+        )
     }
 
     /// Bindung, die die Fehlermeldung zeigt und beim Schließen zurücksetzt.

@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 13.12.2026 (v0.1.1: Element in Arbeit bleibt bei Übernahme fremder Stände stehen)
 //
 //  Zweck: Textfelder und Bilder einer Seite als Ansichten in
 //  Seitenkoordinaten. Im Modus „Textfelder und Bilder“ lassen sie sich
@@ -203,6 +204,8 @@ final class PageElementsView: UIView, UITextViewDelegate {
     private var images: [String: UIImage] = [:]
     /// Rahmen des Elements zu Beginn einer Verschiebung oder Größenänderung.
     private var gestureStart = CGRect.zero
+    /// Element, das gerade verschoben oder in der Größe geändert wird.
+    private var draggedID: UUID?
 
     /// `true`, wenn Elemente ausgewählt und bearbeitet werden dürfen.
     var isEditingEnabled = false {
@@ -265,8 +268,9 @@ final class PageElementsView: UIView, UITextViewDelegate {
     /// - Parameters:
     ///   - elements: Elemente in Zeichenreihenfolge.
     ///   - images: Bilder der Bildelemente nach Dateiname.
-    func show(_ elements: [PageElement], images: [String: UIImage]) {
+    func show(_ shown: [PageElement], images: [String: UIImage]) {
         self.images.merge(images) { _, new in new }
+        let elements = keepingActiveElement(in: shown)
         guard elements != self.elements || items.count != elements.count else {
             return
         }
@@ -287,6 +291,32 @@ final class PageElementsView: UIView, UITextViewDelegate {
         if let selectedID, !wanted.contains(selectedID) {
             select(nil)
         }
+    }
+
+    /// Kennung des Elements, an dem gerade gearbeitet wird (Eingabe oder Ziehen).
+    var activeID: UUID? {
+        draggedID ?? items.first { $0.value.textView?.isFirstResponder == true }?.key
+    }
+
+    /// Setzt in eine von außen kommende Liste das Element ein, an dem gerade gearbeitet wird.
+    ///
+    /// Grund: Der Stand in dieser Ansicht ist für dieses Element der
+    /// jüngste (getippter Text, laufendes Verschieben); ein von einem
+    /// anderen Gerät übernommener Stand darf ihn nicht überschreiben.
+    ///
+    /// - Parameter shown: Elemente, die gezeigt werden sollen.
+    /// - Returns: dieselben Elemente, das Element in Arbeit im eigenen Stand.
+    func keepingActiveElement(in shown: [PageElement]) -> [PageElement] {
+        guard let activeID, let mine = elements.first(where: { $0.id == activeID }) else {
+            return shown
+        }
+        var result = shown
+        if let index = result.firstIndex(where: { $0.id == activeID }) {
+            result[index] = mine
+        } else {
+            result.append(mine)
+        }
+        return result
     }
 
     /// Legt die Ansicht eines Elements samt Gesten an.
@@ -477,6 +507,7 @@ final class PageElementsView: UIView, UITextViewDelegate {
         }
         if state == .began {
             gestureStart = element.frame.cgRect
+            draggedID = id
         }
         var rect = gestureStart
         if resizing {
@@ -492,6 +523,7 @@ final class PageElementsView: UIView, UITextViewDelegate {
         }
         setFrame(rect, of: id)
         if state == .ended || state == .cancelled {
+            draggedID = nil
             commit()
         }
     }

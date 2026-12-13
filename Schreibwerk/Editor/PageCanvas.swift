@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 13.12.2026 (v0.1.1: Übernahme fremder Striche)
 //
 //  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
 //  - `CanvasProxy`: Zugang der Oberfläche zur Zeichenfläche (Rückgängig,
@@ -103,6 +104,7 @@ struct PageCanvas: UIViewRepresentable {
         let view = PageCanvasView(frame: .zero)
         view.delegate = context.coordinator
         proxy.view = view
+        context.coordinator.connect(view)
         return view
     }
 
@@ -148,6 +150,33 @@ struct PageCanvas: UIViewRepresentable {
             self.model = model
             self.toolbox = toolbox
             self.proxy = proxy
+        }
+
+        /// Verbindet Modell und Fläche für Striche, die ein anderes Gerät gespeichert hat.
+        ///
+        /// Das Modell meldet wartende fremde Striche; zusammengeführt wird
+        /// in der nächsten Schreibpause, und die Fläche zeigt das Ergebnis.
+        ///
+        /// - Parameter view: Zeichenfläche.
+        func connect(_ view: PageCanvasView) {
+            let model = model
+            let proxy = proxy
+            model.isCanvasIdle = { [weak view] in
+                view?.isIdle ?? true
+            }
+            model.onRemoteDrawingPending = { [weak view, weak model] in
+                guard let view else {
+                    model?.mergeRemoteDrawing()
+                    return
+                }
+                view.whenIdle {
+                    model?.mergeRemoteDrawing()
+                }
+            }
+            model.onDrawingMerged = { [weak view] drawing in
+                view?.adoptExternalDrawing(drawing)
+                proxy.refresh()
+            }
         }
 
         /// Gibt die geänderte Handschrift an das Modell weiter.

@@ -95,6 +95,53 @@ public enum ConflictMerge {
         return winner
     }
 
+    /// Führt drei Stände einer Seite zusammen: den gemeinsamen Ausgangsstand,
+    /// den eigenen und den eines anderen Geräts.
+    ///
+    /// Verarbeitung: Was hier gegenüber dem Ausgangsstand geändert wurde
+    /// (Papier, Größe, Hintergrund, einzelne Elemente), bleibt; alles
+    /// Übrige kommt vom anderen Gerät. Ein Element, das hier gelöscht
+    /// wurde, bleibt gelöscht; ein dort gelöschtes verschwindet nur, wenn
+    /// es hier nicht geändert wurde. Neue Elemente beider Seiten bleiben.
+    ///
+    /// - Parameters:
+    ///   - base: gemeinsamer Ausgangsstand.
+    ///   - local: eigener Stand, ggf. mit noch nicht gespeicherten Änderungen.
+    ///   - remote: Stand des anderen Geräts.
+    /// - Returns: zusammengeführter Stand mit dem jüngeren Änderungszeitpunkt.
+    public static func pages(base: PageMetadata, local: PageMetadata, remote: PageMetadata) -> PageMetadata {
+        var result = remote
+        if local.paper != base.paper {
+            result.paper = local.paper
+        }
+        if local.size != base.size {
+            result.size = local.size
+        }
+        if local.background != base.background {
+            result.background = local.background
+        }
+        let baseByID = Dictionary(base.elements.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let localByID = Dictionary(local.elements.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let remoteIDs = Set(remote.elements.map(\.id))
+        var elements: [PageElement] = []
+        for element in remote.elements {
+            if let mine = localByID[element.id] {
+                elements.append(mine != baseByID[element.id] ? mine : element)
+            } else if baseByID[element.id] == nil {
+                elements.append(element)
+            }
+        }
+        for element in local.elements where !remoteIDs.contains(element.id) {
+            if let old = baseByID[element.id], old == element {
+                continue
+            }
+            elements.append(element)
+        }
+        result.elements = elements
+        result.modifiedAt = max(local.modifiedAt, remote.modifiedAt)
+        return result
+    }
+
     /// Führt zwei Stände eines Ordners zusammen.
     ///
     /// - Parameters:
@@ -182,7 +229,7 @@ public struct ConflictResolver: Sendable {
     ///   - now: aktueller Zeitpunkt.
     ///   - report: Zähler, der fortgeschrieben wird.
     /// - Throws: Fehler des Dateisystems.
-    func resolveNote(_ noteID: UUID, now: Date, _ report: inout Report) throws {
+    public func resolveNote(_ noteID: UUID, now: Date, _ report: inout Report) throws {
         try resolveDescription(
             NoteMetadata.self, expected: StoragePaths.noteFile, in: store.paths.note(noteID), &report,
             merge: ConflictMerge.notes
@@ -195,6 +242,27 @@ public struct ConflictResolver: Sendable {
         if store.files.exists(store.paths.noteFile(noteID)) {
             _ = try? store.reconcilePages(noteID: noteID, now: now)
         }
+    }
+
+    /// Löst nur die Konfliktkopien einer Notiz und ihrer Seiten auf, ohne
+    /// verwaiste Seitenordner aufzunehmen – für die geöffnete Notiz, deren
+    /// Seitenliste vom anderen Gerät gleich nachkommt.
+    ///
+    /// - Parameter noteID: Kennung der Notiz.
+    /// - Returns: Anzahl aufgelöster und liegen gebliebener Kopien.
+    /// - Throws: Fehler des Dateisystems.
+    public func resolveCopies(of noteID: UUID) throws -> Report {
+        var report = Report()
+        try resolveDescription(
+            NoteMetadata.self, expected: StoragePaths.noteFile, in: store.paths.note(noteID), &report,
+            merge: ConflictMerge.notes
+        )
+        for name in try store.files.entryNames(in: store.paths.pages(noteID)) {
+            if let pageID = UUID(uuidString: name) {
+                try resolvePage(noteID: noteID, pageID: pageID, &report)
+            }
+        }
+        return report
     }
 
     /// Löst Konfliktkopien im Ordner einer Seite auf.

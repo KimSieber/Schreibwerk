@@ -141,6 +141,16 @@
         }
       }
     },
+    "Behalten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep"
+          }
+        }
+      }
+    },
     "Bernstein": {
       "localizations": {
         "en": {
@@ -281,6 +291,16 @@
         }
       }
     },
+    "Die angezeigte Seite wurde auf einem anderen Gerät gelöscht.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page you were viewing was deleted on another device."
+          }
+        }
+      }
+    },
     "Diese Aktion ist hier nicht möglich.": {
       "localizations": {
         "en": {
@@ -317,6 +337,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "This data was created by a newer version of Schreibwerk. Please update the app."
+          }
+        }
+      }
+    },
+    "Diese Notiz wurde auf einem anderen Gerät gelöscht. Du kannst sie mit dem Stand behalten, der auf diesem Gerät noch vorliegt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note was deleted on another device. You can keep it in the state that is still available on this device."
+          }
+        }
+      }
+    },
+    "Diese Notiz wurde auf einem anderen Gerät in den Papierkorb gelegt. Deine Änderungen sind gespeichert.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note was moved to the trash on another device. Your changes are saved."
+          }
+        }
+      }
+    },
+    "Diese Seite wurde auf einem anderen Gerät gelöscht. Weil du sie gerade geändert hast, bleibt sie erhalten.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This page was deleted on another device. Because you have just changed it, it is kept."
           }
         }
       }
@@ -847,6 +897,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit Note"
+          }
+        }
+      }
+    },
+    "Notiz gelöscht": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note Deleted"
+          }
+        }
+      }
+    },
+    "Notiz im Papierkorb": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note in Trash"
+          }
+        }
+      }
+    },
+    "Notiz schließen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Note"
           }
         }
       }

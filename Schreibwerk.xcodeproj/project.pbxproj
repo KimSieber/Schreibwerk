@@ -5,66 +5,77 @@
 	};
 	objectVersion = 77;
 	objects = {
-		5C0000000000000000000054 = {isa = PBXBuildFile; fileRef = 5C0000000000000000000030; };
-		5C0000000000000000000055 = {isa = PBXBuildFile; fileRef = 5C0000000000000000000031; };
-		5C0000000000000000000056 = {isa = PBXBuildFile; fileRef = 5C0000000000000000000030; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		5C0000000000000000000057 = {isa = PBXBuildFile; fileRef = 5C0000000000000000000031; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		5C0000000000000000000058 = {isa = PBXBuildFile; fileRef = 5C0000000000000000000030; };
-		5C0000000000000000000059 = {isa = PBXBuildFile; fileRef = 5C0000000000000000000031; };
-		5C0000000000000000000003 = {
+
+/* Begin PBXBuildFile section */
+		5C0000000000000000000054 /* WerkDesign.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000030 /* WerkDesign.framework */; };
+		5C0000000000000000000055 /* SchreibwerkKern.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000031 /* SchreibwerkKern.framework */; };
+		5C0000000000000000000056 /* WerkDesign.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000030 /* WerkDesign.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		5C0000000000000000000057 /* SchreibwerkKern.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000031 /* SchreibwerkKern.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		5C0000000000000000000058 /* WerkDesign.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000030 /* WerkDesign.framework */; };
+		5C0000000000000000000059 /* SchreibwerkKern.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000031 /* SchreibwerkKern.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5C0000000000000000000003 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 5C0000000000000000000013;
+			containerPortal = 5C0000000000000000000013 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 5C0000000000000000000010;
 			remoteInfo = Ziel;
 		};
-		5C0000000000000000000004 = {
+		5C0000000000000000000004 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 5C0000000000000000000013;
+			containerPortal = 5C0000000000000000000013 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 5C0000000000000000000010;
 			remoteInfo = Ziel;
 		};
-		5C000000000000000000005B = {
+		5C000000000000000000005B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 5C0000000000000000000013;
+			containerPortal = 5C0000000000000000000013 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 5C0000000000000000000038;
 			remoteInfo = Ziel;
 		};
-		5C000000000000000000005C = {
+		5C000000000000000000005C /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 5C0000000000000000000013;
+			containerPortal = 5C0000000000000000000013 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 5C0000000000000000000039;
 			remoteInfo = Ziel;
 		};
-		5C000000000000000000005D = {
+		5C000000000000000000005D /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 5C0000000000000000000013;
+			containerPortal = 5C0000000000000000000013 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 5C0000000000000000000038;
 			remoteInfo = Ziel;
 		};
-		5C000000000000000000005E = {
+		5C000000000000000000005E /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 5C0000000000000000000013;
+			containerPortal = 5C0000000000000000000013 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 5C0000000000000000000039;
 			remoteInfo = Ziel;
 		};
-		5C000000000000000000005A = {
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5C000000000000000000005A /* Embed Frameworks */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				5C0000000000000000000056,
-				5C0000000000000000000057,
+				5C0000000000000000000056 /* WerkDesign.framework in Embed Frameworks */,
+				5C0000000000000000000057 /* SchreibwerkKern.framework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
 		5C0000000000000000000005 /* Schreibwerk.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Schreibwerk.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5C0000000000000000000006 /* SchreibwerkTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SchreibwerkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5C0000000000000000000007 /* SchreibwerkUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SchreibwerkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -72,255 +83,298 @@
 		5C0000000000000000000031 /* SchreibwerkKern.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SchreibwerkKern.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		5C0000000000000000000032 /* WerkDesignTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WerkDesignTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5C0000000000000000000033 /* SchreibwerkKernTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SchreibwerkKernTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		5C0000000000000000000008 /* Schreibwerk */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Schreibwerk; sourceTree = "<group>"; };
-		5C0000000000000000000009 /* SchreibwerkTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = SchreibwerkTests; sourceTree = "<group>"; };
-		5C000000000000000000000A /* SchreibwerkUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = SchreibwerkUITests; sourceTree = "<group>"; };
-		5C0000000000000000000034 = {isa = PBXFileSystemSynchronizedRootGroup; path = "Pakete/WerkDesign/Sources/WerkDesign"; sourceTree = "<group>"; };
-		5C0000000000000000000035 = {isa = PBXFileSystemSynchronizedRootGroup; path = "Pakete/SchreibwerkKern/Sources/SchreibwerkKern"; sourceTree = "<group>"; };
-		5C0000000000000000000036 = {isa = PBXFileSystemSynchronizedRootGroup; path = "Pakete/WerkDesign/Tests/WerkDesignTests"; sourceTree = "<group>"; };
-		5C0000000000000000000037 = {isa = PBXFileSystemSynchronizedRootGroup; path = "Pakete/SchreibwerkKern/Tests/SchreibwerkKernTests"; sourceTree = "<group>"; };
-		5C000000000000000000000B = {
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		5C0000000000000000000008 /* Schreibwerk */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Schreibwerk;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000009 /* SchreibwerkTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SchreibwerkTests;
+			sourceTree = "<group>";
+		};
+		5C000000000000000000000A /* SchreibwerkUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SchreibwerkUITests;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000034 /* Pakete/WerkDesign/Sources/WerkDesign */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Pakete/WerkDesign/Sources/WerkDesign;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000035 /* Pakete/SchreibwerkKern/Sources/SchreibwerkKern */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Pakete/SchreibwerkKern/Sources/SchreibwerkKern;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000036 /* Pakete/WerkDesign/Tests/WerkDesignTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Pakete/WerkDesign/Tests/WerkDesignTests;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000037 /* Pakete/SchreibwerkKern/Tests/SchreibwerkKernTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Pakete/SchreibwerkKern/Tests/SchreibwerkKernTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5C000000000000000000000B /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5C0000000000000000000054,
-				5C0000000000000000000055,
+				5C0000000000000000000054 /* WerkDesign.framework in Frameworks */,
+				5C0000000000000000000055 /* SchreibwerkKern.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C000000000000000000000C = {
+		5C000000000000000000000C /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C000000000000000000000D = {
+		5C000000000000000000000D /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000040 = {
+		5C0000000000000000000040 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000041 = {
+		5C0000000000000000000041 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000042 = {
+		5C0000000000000000000042 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5C0000000000000000000058,
+				5C0000000000000000000058 /* WerkDesign.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000043 = {
+		5C0000000000000000000043 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5C0000000000000000000059,
+				5C0000000000000000000059 /* SchreibwerkKern.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
 		5C000000000000000000000E = {
 			isa = PBXGroup;
 			children = (
-				5C0000000000000000000008,
-				5C0000000000000000000009,
-				5C000000000000000000000A,
-				5C0000000000000000000034,
-				5C0000000000000000000036,
-				5C0000000000000000000035,
-				5C0000000000000000000037,
-				5C000000000000000000000F,
+				5C0000000000000000000008 /* Schreibwerk */,
+				5C0000000000000000000009 /* SchreibwerkTests */,
+				5C000000000000000000000A /* SchreibwerkUITests */,
+				5C0000000000000000000034 /* Pakete/WerkDesign/Sources/WerkDesign */,
+				5C0000000000000000000036 /* Pakete/WerkDesign/Tests/WerkDesignTests */,
+				5C0000000000000000000035 /* Pakete/SchreibwerkKern/Sources/SchreibwerkKern */,
+				5C0000000000000000000037 /* Pakete/SchreibwerkKern/Tests/SchreibwerkKernTests */,
+				5C000000000000000000000F /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		5C000000000000000000000F = {
+		5C000000000000000000000F /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				5C0000000000000000000005,
-				5C0000000000000000000006,
-				5C0000000000000000000007,
-				5C0000000000000000000030,
-				5C0000000000000000000031,
-				5C0000000000000000000032,
-				5C0000000000000000000033,
+				5C0000000000000000000005 /* Schreibwerk.app */,
+				5C0000000000000000000006 /* SchreibwerkTests.xctest */,
+				5C0000000000000000000007 /* SchreibwerkUITests.xctest */,
+				5C0000000000000000000030 /* WerkDesign.framework */,
+				5C0000000000000000000031 /* SchreibwerkKern.framework */,
+				5C0000000000000000000032 /* WerkDesignTests.xctest */,
+				5C0000000000000000000033 /* SchreibwerkKernTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
 		5C0000000000000000000010 /* Schreibwerk */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5C0000000000000000000025;
+			buildConfigurationList = 5C0000000000000000000025 /* Build configuration list for PBXNativeTarget "Schreibwerk" */;
 			buildPhases = (
-				5C0000000000000000000017,
-				5C000000000000000000000B,
-				5C0000000000000000000014,
-				5C000000000000000000005A,
+				5C0000000000000000000017 /* Sources */,
+				5C000000000000000000000B /* Frameworks */,
+				5C0000000000000000000014 /* Resources */,
+				5C000000000000000000005A /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				5C000000000000000000005F,
-				5C0000000000000000000060,
+				5C000000000000000000005F /* PBXTargetDependency */,
+				5C0000000000000000000060 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				5C0000000000000000000008,
+				5C0000000000000000000008 /* Schreibwerk */,
 			);
 			name = Schreibwerk;
 			packageProductDependencies = (
 			);
 			productName = Schreibwerk;
-			productReference = 5C0000000000000000000005;
+			productReference = 5C0000000000000000000005 /* Schreibwerk.app */;
 			productType = "com.apple.product-type.application";
 		};
 		5C0000000000000000000011 /* SchreibwerkTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5C0000000000000000000026;
+			buildConfigurationList = 5C0000000000000000000026 /* Build configuration list for PBXNativeTarget "SchreibwerkTests" */;
 			buildPhases = (
-				5C0000000000000000000018,
-				5C000000000000000000000C,
-				5C0000000000000000000015,
+				5C0000000000000000000018 /* Sources */,
+				5C000000000000000000000C /* Frameworks */,
+				5C0000000000000000000015 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				5C000000000000000000001A,
+				5C000000000000000000001A /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				5C0000000000000000000009,
+				5C0000000000000000000009 /* SchreibwerkTests */,
 			);
 			name = SchreibwerkTests;
 			packageProductDependencies = (
 			);
 			productName = SchreibwerkTests;
-			productReference = 5C0000000000000000000006;
+			productReference = 5C0000000000000000000006 /* SchreibwerkTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		5C0000000000000000000012 /* SchreibwerkUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5C0000000000000000000027;
+			buildConfigurationList = 5C0000000000000000000027 /* Build configuration list for PBXNativeTarget "SchreibwerkUITests" */;
 			buildPhases = (
-				5C0000000000000000000019,
-				5C000000000000000000000D,
-				5C0000000000000000000016,
+				5C0000000000000000000019 /* Sources */,
+				5C000000000000000000000D /* Frameworks */,
+				5C0000000000000000000016 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				5C000000000000000000001B,
+				5C000000000000000000001B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				5C000000000000000000000A,
+				5C000000000000000000000A /* SchreibwerkUITests */,
 			);
 			name = SchreibwerkUITests;
 			packageProductDependencies = (
 			);
 			productName = SchreibwerkUITests;
-			productReference = 5C0000000000000000000007;
+			productReference = 5C0000000000000000000007 /* SchreibwerkUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		5C0000000000000000000038 /* WerkDesign */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5C0000000000000000000050;
+			buildConfigurationList = 5C0000000000000000000050 /* Build configuration list for PBXNativeTarget "WerkDesign" */;
 			buildPhases = (
-				5C000000000000000000003C,
-				5C0000000000000000000040,
-				5C0000000000000000000044,
+				5C000000000000000000003C /* Sources */,
+				5C0000000000000000000040 /* Frameworks */,
+				5C0000000000000000000044 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				5C0000000000000000000034,
+				5C0000000000000000000034 /* Pakete/WerkDesign/Sources/WerkDesign */,
 			);
 			name = WerkDesign;
 			packageProductDependencies = (
 			);
 			productName = WerkDesign;
-			productReference = 5C0000000000000000000030;
+			productReference = 5C0000000000000000000030 /* WerkDesign.framework */;
 			productType = "com.apple.product-type.framework";
 		};
 		5C0000000000000000000039 /* SchreibwerkKern */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5C0000000000000000000051;
+			buildConfigurationList = 5C0000000000000000000051 /* Build configuration list for PBXNativeTarget "SchreibwerkKern" */;
 			buildPhases = (
-				5C000000000000000000003D,
-				5C0000000000000000000041,
-				5C0000000000000000000045,
+				5C000000000000000000003D /* Sources */,
+				5C0000000000000000000041 /* Frameworks */,
+				5C0000000000000000000045 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				5C0000000000000000000035,
+				5C0000000000000000000035 /* Pakete/SchreibwerkKern/Sources/SchreibwerkKern */,
 			);
 			name = SchreibwerkKern;
 			packageProductDependencies = (
 			);
 			productName = SchreibwerkKern;
-			productReference = 5C0000000000000000000031;
+			productReference = 5C0000000000000000000031 /* SchreibwerkKern.framework */;
 			productType = "com.apple.product-type.framework";
 		};
 		5C000000000000000000003A /* WerkDesignTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5C0000000000000000000052;
+			buildConfigurationList = 5C0000000000000000000052 /* Build configuration list for PBXNativeTarget "WerkDesignTests" */;
 			buildPhases = (
-				5C000000000000000000003E,
-				5C0000000000000000000042,
-				5C0000000000000000000046,
+				5C000000000000000000003E /* Sources */,
+				5C0000000000000000000042 /* Frameworks */,
+				5C0000000000000000000046 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				5C0000000000000000000061,
+				5C0000000000000000000061 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				5C0000000000000000000036,
+				5C0000000000000000000036 /* Pakete/WerkDesign/Tests/WerkDesignTests */,
 			);
 			name = WerkDesignTests;
 			packageProductDependencies = (
 			);
 			productName = WerkDesignTests;
-			productReference = 5C0000000000000000000032;
+			productReference = 5C0000000000000000000032 /* WerkDesignTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		5C000000000000000000003B /* SchreibwerkKernTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5C0000000000000000000053;
+			buildConfigurationList = 5C0000000000000000000053 /* Build configuration list for PBXNativeTarget "SchreibwerkKernTests" */;
 			buildPhases = (
-				5C000000000000000000003F,
-				5C0000000000000000000043,
-				5C0000000000000000000047,
+				5C000000000000000000003F /* Sources */,
+				5C0000000000000000000043 /* Frameworks */,
+				5C0000000000000000000047 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				5C0000000000000000000062,
+				5C0000000000000000000062 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				5C0000000000000000000037,
+				5C0000000000000000000037 /* Pakete/SchreibwerkKern/Tests/SchreibwerkKernTests */,
 			);
 			name = SchreibwerkKernTests;
 			packageProductDependencies = (
 			);
 			productName = SchreibwerkKernTests;
-			productReference = 5C0000000000000000000033;
+			productReference = 5C0000000000000000000033 /* SchreibwerkKernTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
 		5C0000000000000000000013 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
@@ -341,7 +395,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 5C0000000000000000000024;
+			buildConfigurationList = 5C0000000000000000000024 /* Build configuration list for PBXProject "Schreibwerk" */;
 			developmentRegion = de;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -352,147 +406,159 @@
 			mainGroup = 5C000000000000000000000E;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
-			productRefGroup = 5C000000000000000000000F;
+			productRefGroup = 5C000000000000000000000F /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				5C0000000000000000000010,
-				5C0000000000000000000011,
-				5C0000000000000000000012,
-				5C0000000000000000000038,
-				5C0000000000000000000039,
-				5C000000000000000000003A,
-				5C000000000000000000003B,
+				5C0000000000000000000010 /* Schreibwerk */,
+				5C0000000000000000000011 /* SchreibwerkTests */,
+				5C0000000000000000000012 /* SchreibwerkUITests */,
+				5C0000000000000000000038 /* WerkDesign */,
+				5C0000000000000000000039 /* SchreibwerkKern */,
+				5C000000000000000000003A /* WerkDesignTests */,
+				5C000000000000000000003B /* SchreibwerkKernTests */,
 			);
 		};
-		5C0000000000000000000014 = {
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5C0000000000000000000014 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000015 = {
+		5C0000000000000000000015 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000016 = {
+		5C0000000000000000000016 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000044 = {
+		5C0000000000000000000044 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000045 = {
+		5C0000000000000000000045 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000046 = {
+		5C0000000000000000000046 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000047 = {
+		5C0000000000000000000047 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000017 = {
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5C0000000000000000000017 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000018 = {
+		5C0000000000000000000018 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C0000000000000000000019 = {
+		5C0000000000000000000019 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C000000000000000000003C = {
+		5C000000000000000000003C /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C000000000000000000003D = {
+		5C000000000000000000003D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C000000000000000000003E = {
+		5C000000000000000000003E /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C000000000000000000003F = {
+		5C000000000000000000003F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5C000000000000000000001A = {
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5C000000000000000000001A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 5C0000000000000000000010;
-			targetProxy = 5C0000000000000000000003;
+			target = 5C0000000000000000000010 /* Schreibwerk */;
+			targetProxy = 5C0000000000000000000003 /* PBXContainerItemProxy */;
 		};
-		5C000000000000000000001B = {
+		5C000000000000000000001B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 5C0000000000000000000010;
-			targetProxy = 5C0000000000000000000004;
+			target = 5C0000000000000000000010 /* Schreibwerk */;
+			targetProxy = 5C0000000000000000000004 /* PBXContainerItemProxy */;
 		};
-		5C000000000000000000005F = {
+		5C000000000000000000005F /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 5C0000000000000000000038;
-			targetProxy = 5C000000000000000000005B;
+			target = 5C0000000000000000000038 /* WerkDesign */;
+			targetProxy = 5C000000000000000000005B /* PBXContainerItemProxy */;
 		};
-		5C0000000000000000000060 = {
+		5C0000000000000000000060 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 5C0000000000000000000039;
-			targetProxy = 5C000000000000000000005C;
+			target = 5C0000000000000000000039 /* SchreibwerkKern */;
+			targetProxy = 5C000000000000000000005C /* PBXContainerItemProxy */;
 		};
-		5C0000000000000000000061 = {
+		5C0000000000000000000061 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 5C0000000000000000000038;
-			targetProxy = 5C000000000000000000005D;
+			target = 5C0000000000000000000038 /* WerkDesign */;
+			targetProxy = 5C000000000000000000005D /* PBXContainerItemProxy */;
 		};
-		5C0000000000000000000062 = {
+		5C0000000000000000000062 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 5C0000000000000000000039;
-			targetProxy = 5C000000000000000000005E;
+			target = 5C0000000000000000000039 /* SchreibwerkKern */;
+			targetProxy = 5C000000000000000000005E /* PBXContainerItemProxy */;
 		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
 		5C000000000000000000001C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -500,21 +566,21 @@
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CURRENT_PROJECT_VERSION = 7;
+				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 62QD57DH52;
+				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = 0;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MARKETING_VERSION = 0.1;
-				SDKROOT = iphoneos;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_TESTABILITY = YES;
-				GCC_OPTIMIZATION_LEVEL = 0;
 				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
 		};
@@ -525,18 +591,18 @@
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CURRENT_PROJECT_VERSION = 7;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 62QD57DH52;
+				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MARKETING_VERSION = 0.1;
 				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				ENABLE_NS_ASSERTIONS = NO;
-				SWIFT_COMPILATION_MODE = wholemodule;
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -799,7 +865,10 @@
 			};
 			name = Release;
 		};
-		5C0000000000000000000024 = {
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5C0000000000000000000024 /* Build configuration list for PBXProject "Schreibwerk" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5C000000000000000000001C /* Debug */,
@@ -808,7 +877,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5C0000000000000000000025 = {
+		5C0000000000000000000025 /* Build configuration list for PBXNativeTarget "Schreibwerk" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5C000000000000000000001E /* Debug */,
@@ -817,7 +886,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5C0000000000000000000026 = {
+		5C0000000000000000000026 /* Build configuration list for PBXNativeTarget "SchreibwerkTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5C0000000000000000000020 /* Debug */,
@@ -826,7 +895,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5C0000000000000000000027 = {
+		5C0000000000000000000027 /* Build configuration list for PBXNativeTarget "SchreibwerkUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5C0000000000000000000022 /* Debug */,
@@ -835,7 +904,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5C0000000000000000000050 = {
+		5C0000000000000000000050 /* Build configuration list for PBXNativeTarget "WerkDesign" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5C0000000000000000000048 /* Debug */,
@@ -844,7 +913,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5C0000000000000000000051 = {
+		5C0000000000000000000051 /* Build configuration list for PBXNativeTarget "SchreibwerkKern" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5C000000000000000000004A /* Debug */,
@@ -853,7 +922,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5C0000000000000000000052 = {
+		5C0000000000000000000052 /* Build configuration list for PBXNativeTarget "WerkDesignTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5C000000000000000000004C /* Debug */,
@@ -862,7 +931,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5C0000000000000000000053 = {
+		5C0000000000000000000053 /* Build configuration list for PBXNativeTarget "SchreibwerkKernTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5C000000000000000000004E /* Debug */,
@@ -871,6 +940,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+/* End XCConfigurationList section */
 	};
-	rootObject = 5C0000000000000000000013;
+	rootObject = 5C0000000000000000000013 /* Project object */;
 }

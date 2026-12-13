@@ -11,10 +11,32 @@
 //  nicht mit dem Abgleich). Geschrieben wird immer vollständig über eine
 //  Zwischendatei, sodass nie eine halbe Datei entsteht.
 //
+//  Reine Abfragen des Verzeichnisses (vorhanden, Namen, Änderungszeit,
+//  Größe) laufen ohne Koordination, weil sie keinen Inhalt lesen.
+//
 //  Abhängigkeiten: Foundation.
 //
 
 import Foundation
+
+/// Stand einer Datei: Änderungszeitpunkt und Größe. Ändert sich eines von
+/// beiden, gilt die Datei als geändert.
+public struct FileStamp: Equatable, Hashable, Sendable {
+    /// Zeitpunkt der letzten Änderung.
+    public let modified: Date
+    /// Größe in Byte.
+    public let size: Int
+
+    /// Legt einen Stand an.
+    ///
+    /// - Parameters:
+    ///   - modified: Zeitpunkt der letzten Änderung.
+    ///   - size: Größe in Byte.
+    public init(modified: Date, size: Int) {
+        self.modified = modified
+        self.size = size
+    }
+}
 
 /// Koordinierte Dateizugriffe.
 public struct FileAccess: Sendable {
@@ -154,5 +176,59 @@ public struct FileAccess: Sendable {
     public func modificationDate(_ url: URL) -> Date? {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         return attributes?[.modificationDate] as? Date
+    }
+
+    /// Stand einer Datei.
+    ///
+    /// - Parameter url: Datei.
+    /// - Returns: Änderungszeitpunkt und Größe oder `nil`, wenn die Datei fehlt.
+    public func stamp(_ url: URL) -> FileStamp? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+            return nil
+        }
+        return Self.stamp(from: attributes)
+    }
+
+    /// Liest den Stand aus den Eigenschaften einer Datei.
+    ///
+    /// - Parameter attributes: Eigenschaften, wie sie das Dateisystem liefert.
+    /// - Returns: Stand oder `nil`, wenn der Änderungszeitpunkt fehlt.
+    static func stamp(from attributes: [FileAttributeKey: Any]) -> FileStamp? {
+        guard let modified = attributes[.modificationDate] as? Date else {
+            return nil
+        }
+        return FileStamp(modified: modified, size: (attributes[.size] as? NSNumber)?.intValue ?? 0)
+    }
+
+    /// Stände aller Dateien unterhalb eines Ordners.
+    ///
+    /// Verarbeitung: Versteckte Einträge und die genannten Unterordner der
+    /// obersten Ebene werden samt Inhalt übergangen; Ordner selbst tragen
+    /// keinen Stand bei.
+    ///
+    /// - Parameters:
+    ///   - directory: Ordner.
+    ///   - skipping: Namen von Unterordnern der obersten Ebene, die übergangen werden.
+    /// - Returns: Stand je Datei, benannt mit dem Pfad relativ zum Ordner; leer, wenn der Ordner fehlt.
+    public func stamps(under directory: URL, skipping: Set<String> = []) -> [String: FileStamp] {
+        guard let enumerator = FileManager.default.enumerator(atPath: directory.path) else {
+            return [:]
+        }
+        var result: [String: FileStamp] = [:]
+        while let path = enumerator.nextObject() as? String {
+            let name = (path as NSString).lastPathComponent
+            let attributes = enumerator.fileAttributes ?? [:]
+            let isDirectory = attributes[.type] as? FileAttributeType == .typeDirectory
+            if name.hasPrefix(".") || (isDirectory && skipping.contains(path)) {
+                if isDirectory {
+                    enumerator.skipDescendants()
+                }
+                continue
+            }
+            if !isDirectory, let stamp = Self.stamp(from: attributes) {
+                result[path] = stamp
+            }
+        }
+        return result
     }
 }
