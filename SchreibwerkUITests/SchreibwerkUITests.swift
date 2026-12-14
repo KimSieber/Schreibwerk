@@ -5,7 +5,8 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 12.12.2026 (v0.0.3: Abläufe der Bibliothek); 13.12.2026
 //  (v0.1.1–v0.1.4: Formulare sichern, Sperre, Fundstellen,
-//  Seitenübersicht); 14.12.2026 (v0.1.5: Aufträge; v0.1.6: Lupenleiste)
+//  Seitenübersicht); 14.12.2026 (v0.1.5: Aufträge; v0.1.6: Lupenleiste;
+//  v0.2: Bildschirmtastatur an ihrer sichtbaren Höhe erkannt)
 //
 //  Zweck: Oberflächentests – starten die App auf Deutsch mit einer leeren
 //  Test-Ablage, gehen die Abläufe durch und hängen Bildschirmfotos an das
@@ -795,6 +796,21 @@ final class SchreibwerkUITests: XCTestCase {
         return condition()
     }
 
+    /// Wartet darauf, dass die Bildschirmtastatur einen nennenswerten Teil des Bildschirms bedeckt.
+    ///
+    /// Dass es ein Tastaturelement gibt, genügt nicht: Mit angeschlossener Tastatur meldet der Simulator eines, ohne dass
+    /// etwas zu sehen ist. Es gilt dieselbe Grenze wie in der App (120 Punkt sichtbare Höhe).
+    ///
+    /// - Parameter timeout: längste Wartezeit in Sekunden.
+    /// - Returns: `true`, wenn die Tastatur innerhalb der Wartezeit mindestens 120 Punkt hoch zu sehen war.
+    private func softwareKeyboardCovers(timeout: TimeInterval = 3) -> Bool {
+        let keyboard = app.keyboards.firstMatch
+        let screen = app.windows.firstMatch.frame
+        return waitUntil(timeout: timeout) {
+            keyboard.exists && min(keyboard.frame.height, screen.maxY - keyboard.frame.minY) >= 120
+        }
+    }
+
     /// Lupenleiste: ein- und ausschalten, Größe des Rahmens ändern, Vorrücken, Zeilenwechsel und Ränder über die Knöpfe,
     /// schreiben im Streifen mit der einen Rückgängig-Folge, Feld zum Weiterschreiben, Weichen vor der Bildschirmtastatur.
     ///
@@ -882,7 +898,7 @@ final class SchreibwerkUITests: XCTestCase {
         tap(app.buttons["insert.text"])
         typeIntoNewTextBox("Text")
         // Ohne Bildschirmtastatur (angeschlossene Tastatur am Simulator) bleibt der Streifen stehen; dann entfällt die Prüfung.
-        if app.keyboards.firstMatch.waitForExistence(timeout: 3) {
+        if softwareKeyboardCovers() {
             XCTAssertTrue(waitUntil { !strip.exists }, "der Streifen bleibt unter der Bildschirmtastatur stehen")
             XCTAssertTrue(frame.exists, "der Rahmen verschwand mit dem Streifen")
             shot("43-Lupe-Tastatur")

@@ -359,6 +359,10 @@ Das erste signierte Archivieren von Build 8 in Xcode zeigte drei Warnungen, die 
 
 Geprüft: Das signierte Archiv zeigte vor der Änderung die zwei Framework-Warnungen, danach keine Warnung mehr; die Signaturen von App und Frameworks sind gültig, die Programmdateien gleich groß wie zuvor. Der volle Lauf auf beiden Simulatoren wurde mit den neuen Einstellungen wiederholt: 294 Einzeltests und 11 Oberflächentests bestanden (iPhone: 3 übersprungen), Abdeckung unverändert 97,1 % und 94,4 %. Dabei fiel eine Compiler-Warnung in zwei Zeilen von `LensTests.swift` auf (Vergleich mit einer Division innerhalb von `#expect`); die Zeilen sind umgeschrieben, die Kerntests danach erneut bestanden und ohne Warnung gebaut. Nicht prüfbar ohne das Xcode-Fenster: ob der Hinweis „Update to recommended settings“ dort verschwunden ist und ob Xcode den Katalog nach dem nächsten Bau unverändert lässt.
 
+### Nachtrag: Lupentest auf einem weiteren Simulator
+
+Ein Lauf in Xcode auf dem Simulator „iPad Air 11-inch (M4)“ meldete im Oberflächentest der Lupe: „der Streifen bleibt unter der Bildschirmtastatur stehen“ (die übrigen 304 Tests bestanden). Die App verhielt sich richtig: Auf diesem Simulator war eine Tastatur angeschlossen, es erschien keine Bildschirmtastatur, und der Streifen blieb deshalb stehen. Der Test hatte nur geprüft, ob es ein Tastaturelement gibt – der Simulator meldet in diesem Fall eines mit Höhe 0 am unteren Rand. Der Test erkennt die Bildschirmtastatur jetzt wie die App an ihrer sichtbaren Höhe (mindestens 120 Punkt). Geprüft: Lupentest auf „iPad Air 11-inch (M4)“ bestanden (ohne Bildschirmtastatur), auf „iPad Pro 13-inch (M5)“ bestanden mit Bildschirmtastatur, dort weicht der Streifen und kehrt zurück.
+
 ## Entscheidungen zur Bestätigung
 
 Lücken des Auftrags, die bei der Umsetzung entschieden wurden. Jeweils: gewählter Weg, verworfene Alternative.
