@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@-fach": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@×"
+          }
+        }
+      }
+    },
     "A4 hoch": {
       "localizations": {
         "en": {
@@ -701,6 +711,46 @@
         }
       }
     },
+    "Feld ausblenden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide field"
+          }
+        }
+      }
+    },
+    "Feld zum Weiterschreiben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuation field"
+          }
+        }
+      }
+    },
+    "Fenster nach links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move window left"
+          }
+        }
+      }
+    },
+    "Fenster nach rechts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move window right"
+          }
+        }
+      }
+    },
     "Fertig": {
       "localizations": {
         "en": {
@@ -1001,12 +1051,42 @@
         }
       }
     },
+    "Linken Rand hier setzen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set left margin here"
+          }
+        }
+      }
+    },
     "Lose Notizen": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Loose Notes"
+          }
+        }
+      }
+    },
+    "Lupe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnifier"
+          }
+        }
+      }
+    },
+    "Lupe schließen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close magnifier"
           }
         }
       }
@@ -1157,6 +1237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Page After This"
+          }
+        }
+      }
+    },
+    "Neue Zeile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New line"
           }
         }
       }
@@ -1541,6 +1631,26 @@
         }
       }
     },
+    "Rahmen der Lupe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnifier frame"
+          }
+        }
+      }
+    },
+    "Rechten Rand hier setzen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set right margin here"
+          }
+        }
+      }
+    },
     "Rosa": {
       "localizations": {
         "en": {
@@ -1587,6 +1697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Slate"
+          }
+        }
+      }
+    },
+    "Schreibstreifen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing strip"
           }
         }
       }

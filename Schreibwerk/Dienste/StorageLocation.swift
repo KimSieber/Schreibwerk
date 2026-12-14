@@ -3,6 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 14.12.2026 (v0.1.6: Oberflächentests setzen auch die Breite
+//  der Lupe zurück)
 //
 //  Zweck: Bestimmt den Ordner der Ablage beim Start.
 //  - Ohne eigene Wahl ist es der Dokumentenordner der App (in der
@@ -69,6 +71,7 @@ nonisolated enum StorageLocationResolver {
                 defaults.removeObject(forKey: AppModel.folderChosenKey)
                 defaults.removeObject(forKey: PageOverview.stripKey)
                 defaults.removeObject(forKey: AssignmentListView.groupingKey)
+                defaults.removeObject(forKey: LensStore.widthKey)
             }
             return .ready(StorageLocation(root: uiTestDirectory(reset: mode != "keep"), kind: .uiTest))
         }

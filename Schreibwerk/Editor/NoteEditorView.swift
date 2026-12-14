@@ -7,7 +7,8 @@
 //  v0.0.5: Textfelder, Bilder, PDF, Export); 13.12.2026 (v0.1.1:
 //  Rückfragen, wenn ein anderes Gerät die Notiz löscht oder in den
 //  Papierkorb legt; v0.1.3: Trefferleiste; v0.1.4: Seitenübersicht als
-//  Leiste oder Raster statt als Blatt)
+//  Leiste oder Raster statt als Blatt); 14.12.2026 (v0.1.5: Fenster
+//  für Aufträge; v0.1.6: Lupenleiste unter dem Blatt)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
@@ -25,7 +26,8 @@
 //  Abhängigkeiten: SwiftUI, PhotosUI, UniformTypeIdentifiers,
 //  SchreibwerkKern, WerkDesign, LibraryModel, NoteEditorModel,
 //  ToolboxStore, PageCanvas, PenToolbar, PenRing, EditorBars,
-//  PageOverview, SearchHighlight (SearchMarkBar), SidebarState.
+//  PageOverview, SearchHighlight (SearchMarkBar), SidebarState,
+//  LensStore, LensPanel.
 //
 
 import PhotosUI
@@ -71,6 +73,10 @@ struct NoteEditorView: View {
     @State private var isExporting = false
     /// Listen der Aufträge offen.
     @State private var isAssignmentListShown = false
+    /// Zustand der Lupe; beim Öffnen einer Notiz ist sie aus.
+    @State private var lens = LensStore()
+    /// `true`, solange die Bildschirmtastatur zu sehen ist.
+    @State private var isKeyboardShown = false
     /// Abschnitt der Szene (aktiv, im Hintergrund).
     @Environment(\.scenePhase) private var scenePhase
     /// Schließt die Notiz.
@@ -158,6 +164,50 @@ struct NoteEditorView: View {
         }
     }
 
+    /// Seite, auf der die Lupe steht: Kennung, Größe und Lineatur (blank auf einer PDF-Seite).
+    private var lensPage: LensStore.PageInfo? {
+        model.page.map { LensStore.PageInfo(id: $0.id, size: $0.size.cgSize, style: $0.background == nil ? $0.paper.style : .blank) }
+    }
+
+    /// `true`, wenn die Lupenleiste zu sehen ist: eingeschaltet, nur auf dem iPad, nicht unter dem Raster der Seitenübersicht
+    /// und nicht, solange die Bildschirmtastatur den Platz braucht.
+    private var isLensPanelVisible: Bool {
+        lens.isOn && !isReadOnly && !isGridVisible && !isKeyboardShown
+    }
+
+    /// Schaltet die Lupe ein oder aus.
+    private func toggleLens() {
+        proxy.endSelection()
+        withAnimation(WerkAnimation.standard) {
+            lens.toggle()
+        }
+    }
+
+    /// Prüft, ob die Bildschirmtastatur einen nennenswerten Teil des Bildschirms bedeckt.
+    ///
+    /// - Parameters:
+    ///   - frame: Rahmen der Tastatur am Ende der Bewegung in Bildschirmkoordinaten oder `nil`.
+    ///   - screenHeight: Höhe des Bildschirms.
+    /// - Returns: `true` ab 120 Punkt sichtbarer Höhe; die schmale Leiste einer angeschlossenen Tastatur zählt nicht.
+    static func keyboardCovers(_ frame: CGRect?, screenHeight: CGFloat) -> Bool {
+        guard let frame else {
+            return false
+        }
+        return screenHeight - frame.minY >= 120
+    }
+
+    /// Blatt mit Leisten und darunter die Lupenleiste.
+    private var sheetColumn: some View {
+        VStack(spacing: 0) {
+            sheetArea
+            if isLensPanelVisible {
+                LensPanel(model: model, toolbox: toolbox, proxy: proxy, lens: lens)
+                    .transition(.move(edge: .bottom))
+            }
+        }
+        .ignoresSafeArea(.container, edges: isLensPanelVisible ? .bottom : [])
+    }
+
     /// Zeichenfläche mit Leisten, Blättern und Meldungen, daneben oder darüber die Seitenübersicht.
     var body: some View {
         HStack(spacing: 0) {
@@ -172,7 +222,7 @@ struct NoteEditorView: View {
                 Divider()
                     .ignoresSafeArea(.container, edges: .bottom)
             }
-            sheetArea
+            sheetColumn
         }
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
@@ -209,6 +259,16 @@ struct NoteEditorView: View {
         .onChange(of: model.currentPageID) { _, _ in
             proxy.openedAssignment = nil
             proxy.closeRing()
+        }
+        .onChange(of: lensPage, initial: true) { _, page in
+            lens.show(page)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+            let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            isKeyboardShown = Self.keyboardCovers(frame, screenHeight: UIScreen.main.bounds.height)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardShown = false
         }
         .sheet(isPresented: $isAssignmentListShown) {
             if let note = model.note {
@@ -269,7 +329,7 @@ struct NoteEditorView: View {
     /// Blatt mit Leisten; im Hochformat und auf dem iPhone liegt das Raster der Seitenübersicht darüber.
     private var sheetArea: some View {
         ZStack {
-            PageCanvas(model: model, toolbox: toolbox, proxy: proxy, isRulerOn: isRulerOn, isReadOnly: isReadOnly, isCovered: isGridVisible)
+            PageCanvas(model: model, toolbox: toolbox, proxy: proxy, isRulerOn: isRulerOn, isReadOnly: isReadOnly, isCovered: isGridVisible, lens: lens)
                 .popover(item: Bindable(proxy).openedAssignment, attachmentAnchor: .rect(.rect(openedSignFrame)), arrowEdge: .leading) { opened in
                     assignmentWindow(opened)
                 }
@@ -381,9 +441,21 @@ struct NoteEditorView: View {
         .accessibilityIdentifier("editor.assignments")
     }
 
-    /// Leiste oben: Rückgängig, Wiederherstellen, Einfügen, Aufträge und Mehr.
+    /// Knopf, der die Lupe ein- und ausschaltet (nur iPad).
+    private var lensButton: some View {
+        Button {
+            toggleLens()
+        } label: {
+            Label("Lupe", systemImage: lens.isOn ? "minus.magnifyingglass" : "plus.magnifyingglass")
+        }
+        .disabled(isGridVisible)
+        .accessibilityAddTraits(lens.isOn ? .isSelected : [])
+        .accessibilityIdentifier("editor.lens")
+    }
+
+    /// Leiste oben: Rückgängig, Wiederherstellen, Einfügen, Lupe, Aufträge und Mehr.
     ///
-    /// In schmaler Darstellung (iPhone, geteilte Ansicht) steht „Aufträge“ im Menü „Mehr“.
+    /// In schmaler Darstellung (iPhone, geteilte Ansicht) stehen „Lupe“ und „Aufträge“ im Menü „Mehr“.
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         if !isReadOnly {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -438,6 +510,11 @@ struct NoteEditorView: View {
             .accessibilityIdentifier("editor.insert")
         }
         if horizontalSizeClass != .compact {
+            if !isReadOnly {
+                ToolbarItem(placement: .topBarTrailing) {
+                    lensButton
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 assignmentListButton
             }
@@ -445,6 +522,9 @@ struct NoteEditorView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 if horizontalSizeClass == .compact {
+                    if !isReadOnly {
+                        lensButton
+                    }
                     assignmentListButton
                     Divider()
                 }

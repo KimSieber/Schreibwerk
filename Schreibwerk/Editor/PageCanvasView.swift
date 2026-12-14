@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 13.12.2026 (v0.1.1: Übernahme fremder Striche in Schreibpausen)
+//  Geändert: 14.12.2026 (v0.1.6: Rahmen der Lupe, Striche aus dem Schreibstreifen)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -25,9 +26,15 @@
 //  dem Bildschirm je Seitenpunkt. Die Fläche wird immer hell dargestellt,
 //  damit Tinten auf dem weißen Papier nicht umgefärbt werden.
 //
+//  Lupe: Das Blatt zeigt den Rahmen (`LensFrameView`) und meldet sein
+//  Verschieben und Vergrößern. Was im Schreibstreifen geschrieben wird,
+//  kommt über `applyMirroredDrawing` auf das Blatt und in dessen
+//  Rückgängig-Folge; jede Zeichnung, die das Blatt zeigt, geht an den
+//  Streifen zurück (`PageDrawingMirror`).
+//
 //  Abhängigkeiten: PencilKit, UIKit, SchreibwerkKern, PaperView
 //  (PaperPainter), PageElementsView, SearchHighlight (SearchMarksView),
-//  InkMapping, ShapeAssist.
+//  InkMapping, ShapeAssist, LensFrameView.
 //
 
 import PencilKit
@@ -90,6 +97,38 @@ protocol PageCanvasViewDelegate: AnyObject {
     ///   - view: Zeichenfläche.
     ///   - id: Kennung des Auftrags.
     func pageCanvas(_ view: PageCanvasView, didTapAssignment id: UUID)
+
+    /// Der Rahmen der Lupe wurde am Rand gezogen.
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - origin: gewünschte linke obere Ecke des Rahmens in Seitenkoordinaten.
+    func pageCanvas(_ view: PageCanvasView, didMoveLensTo origin: CGPoint)
+
+    /// Der Rahmen der Lupe wurde am Griff gezogen.
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - width: gewünschte Breite des Rahmens in Seitenpunkten.
+    func pageCanvas(_ view: PageCanvasView, didResizeLensToWidth width: CGFloat)
+
+    /// Ein Strich wurde abgeschlossen, auf dem Blatt oder im Schreibstreifen.
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - bounds: Rahmen des Strichs in Seitenkoordinaten.
+    func pageCanvas(_ view: PageCanvasView, didAddStrokeWith bounds: CGRect)
+}
+
+/// Empfänger der Handschrift des Blatts: der Schreibstreifen der Lupe.
+protocol PageDrawingMirror: AnyObject {
+    /// `true`, solange im Empfänger geschrieben wird.
+    var isBusy: Bool { get }
+
+    /// Das Blatt zeigt eine neue Zeichnung.
+    ///
+    /// - Parameter drawing: Zeichnung in Seitenkoordinaten.
+    func sheetDidShow(_ drawing: PKDrawing)
 }
 
 /// Blatt unter den Strichen: Papier und optional ein Hintergrundbild (PDF-Seite).
@@ -132,6 +171,8 @@ final class TouchObserver: UIGestureRecognizer {
     var handler: ((Phase, CGPoint, TimeInterval) -> Void)?
     /// Anzahl der Berührungen, die gerade auf der Ansicht liegen.
     private(set) var activeTouchCount = 0
+    /// Art der zuletzt begonnenen Berührung (Finger oder Stift).
+    private(set) var lastTouchType = UITouch.TouchType.direct
 
     /// Meldet den Abschnitt der ersten Berührung.
     ///
@@ -148,6 +189,9 @@ final class TouchObserver: UIGestureRecognizer {
     /// Beginn einer Berührung.
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         activeTouchCount += touches.count
+        if let touch = touches.first {
+            lastTouchType = touch.type
+        }
         report(touches, .began)
     }
 
@@ -199,8 +243,16 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     let marksView = SearchMarksView(frame: .zero)
     /// Zeichen der Aufträge am linken Seitenrand, über Blatt, Elementen und Handschrift.
     let assignmentsView = AssignmentMarksView(frame: .zero)
+    /// Rahmen der Lupe auf dem Blatt; ausgeblendet, solange die Lupe aus ist.
+    let lensFrameView = LensFrameView(frame: .zero)
     /// Empfänger der Ereignisse.
     weak var delegate: PageCanvasViewDelegate?
+    /// Schreibstreifen der Lupe; er zeigt dieselbe Handschrift.
+    weak var mirror: PageDrawingMirror?
+    /// Fenster der Lupe in Seitenkoordinaten oder `nil`.
+    private(set) var lensWindow: CGRect?
+    /// Fenster der Lupe beim Beginn des Ziehens.
+    private var lensDragStart: CGRect?
 
     /// Größe der Seite in Punkt.
     private(set) var pageSize = PaperFormat.a4Portrait.size
@@ -304,6 +356,15 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.insertSubview(underlay, at: 0)
         elementsView.delegate = self
         canvas.insertSubview(elementsView, aboveSubview: underlay)
+        lensFrameView.isHidden = true
+        lensFrameView.onDrag = { [weak self] mode, translation, state in
+            self?.dragLens(mode, translation: translation, state: state)
+        }
+        lensFrameView.onAdjust = { [weak self] direction in
+            self?.adjustLens(direction)
+        }
+        canvas.addSubview(lensFrameView)
+        canvas.panGestureRecognizer.require(toFail: lensFrameView.panRecognizer)
         assignmentsView.delegate = self
         canvas.addSubview(assignmentsView)
         canvas.addSubview(marksView)
@@ -329,7 +390,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// Die PencilKit-Fläche gibt ihre Unteransichten nicht an die
     /// Bedienungshilfen weiter; deshalb nennt diese Ansicht sie selbst.
     override var accessibilityElements: [Any]? {
-        get { [canvas] + elementsView.accessibleViews + assignmentsView.signViews }
+        get { [canvas] + elementsView.accessibleViews + assignmentsView.signViews + (lensFrameView.isHidden ? [] : [lensFrameView]) }
         set {}
     }
 
@@ -411,6 +472,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         knownStrokeCount = drawing.strokes.count
         endedWithHold = false
         canvas.undoManager?.removeAllActions()
+        mirror?.sheetDidShow(drawing)
         fittedSize = .zero
         fitToWidth()
     }
@@ -465,10 +527,13 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         raiseOverlays()
     }
 
-    /// Legt die Zeichen der Aufträge und darüber die Fundstellen der Suche über alles andere auf der Seite.
+    /// Legt die Zeichen der Aufträge, darüber die Fundstellen der Suche und – solange er zu sehen ist – den Rahmen der Lupe über alles andere auf der Seite.
     private func raiseOverlays() {
         canvas.bringSubviewToFront(assignmentsView)
         canvas.bringSubviewToFront(marksView)
+        if !lensFrameView.isHidden {
+            canvas.bringSubviewToFront(lensFrameView)
+        }
     }
 
     // MARK: - Textfelder und Bilder
@@ -665,7 +730,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
 
     /// Passt das Blatt beim ersten Aufbau und nach Änderungen der Breite (Drehen, geteilte Ansicht) neu ein.
     ///
-    /// Ändert sich nur die Höhe (Tastatur), bleiben Zoom und Ausschnitt erhalten; ein gewähltes Element wird sichtbar gehalten.
+    /// Ändert sich nur die Höhe (Tastatur, Lupenleiste), bleiben Zoom und Ausschnitt erhalten; ein gewähltes Element
+    /// und sonst der Rahmen der Lupe werden sichtbar gehalten.
     override func layoutSubviews() {
         super.layoutSubviews()
         if bounds.width != fittedSize.width {
@@ -674,6 +740,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             fittedSize = bounds.size
             updateLayout()
             revealSelectedElement(animated: false)
+            if elementsView.selectedID == nil {
+                revealLens(animated: false)
+            }
         }
     }
 
@@ -692,6 +761,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.contentOffset = CGPoint(x: -canvas.adjustedContentInset.left, y: -canvas.adjustedContentInset.top)
         if let revealedFrame {
             canvas.contentOffset = revealOffset(for: revealedFrame)
+        } else if let lensWindow {
+            canvas.contentOffset = revealOffset(for: PageFrame(lensWindow))
         }
         refreshContentScale()
     }
@@ -709,6 +780,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         let visibleHeight = bounds.height - safeAreaInsets.top - safeAreaInsets.bottom
         let vertical = max((visibleHeight - content.height) / 2, Self.margin)
         canvas.contentInset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical + (elementsView.selectedID == nil ? Self.bottomSpace : Self.elementBarSpace), right: horizontal)
+        layoutLensFrame()
     }
 
     /// Zeichnet das Blatt in der zur Zoomstufe passenden Auflösung neu.
@@ -747,7 +819,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
 
     /// `true`, wenn gerade keine Eingabe läuft und die letzte lange genug zurückliegt.
     var isIdle: Bool {
-        !hasActiveTouch && !isUsingTool && uptime - lastActivity >= Self.quietTime
+        !hasActiveTouch && !isUsingTool && mirror?.isBusy != true && uptime - lastActivity >= Self.quietTime
     }
 
     /// Führt eine Aktion aus, sobald auf der Fläche nicht geschrieben wird.
@@ -799,6 +871,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         knownStrokeCount = drawing.strokes.count
         endedWithHold = false
         canvas.undoManager?.removeAllActions()
+        mirror?.sheetDidShow(drawing)
     }
 
     /// PencilKit beginnt, ein Werkzeug zu führen.
@@ -891,7 +964,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     ///
     /// Der lange Druck gilt mit den Stiften und dem Radierer und beim Ansehen
     /// (iPhone), nicht mit dem Lasso und nicht im Modus „Textfelder und Bilder“;
-    /// nur auf dem Blatt, nicht auf einem Textfeld oder Bild und nicht auf dem Zeichen eines Auftrags.
+    /// nur auf dem Blatt, nicht auf einem Textfeld oder Bild, nicht auf dem Zeichen eines Auftrags
+    /// und nicht auf dem Rand des Rahmens der Lupe.
     ///
     /// - Parameter point: Ort in der Fläche.
     /// - Returns: `true`, wenn dort ein langer Druck möglich ist.
@@ -907,6 +981,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             return false
         }
         if elementsView.elements.contains(where: { $0.frame.cgRect.contains(onPage) }) {
+            return false
+        }
+        if !lensFrameView.isHidden, lensFrameView.mode(at: canvas.convert(point, to: lensFrameView)) != nil {
             return false
         }
         return assignmentsView.assignmentID(at: onPage) == nil
@@ -1021,7 +1098,11 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
                 self?.replaceLastStrokeWithShape()
             }
         }
+        mirror?.sheetDidShow(canvasView.drawing)
         delegate?.pageCanvasDrawingDidChange(self)
+        if strokeAdded, let stroke = canvasView.drawing.strokes.last {
+            delegate?.pageCanvas(self, didAddStrokeWith: stroke.renderBounds)
+        }
     }
 
     /// Ersetzt den zuletzt gezeichneten Strich durch die darin erkannte Form.
@@ -1049,7 +1130,125 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.drawing = drawing
         isSettingDrawing = false
         knownStrokeCount = drawing.strokes.count
+        mirror?.sheetDidShow(drawing)
         delegate?.pageCanvasDrawingDidChange(self)
+    }
+
+    // MARK: - Lupe
+
+    /// Sichtbarer Ausschnitt des Blatts in Seitenkoordinaten.
+    ///
+    /// - Returns: Teil der Seite, der in der Fläche liegt; die ganze Seite, solange nichts von ihr zu sehen ist.
+    var visiblePageRect: CGRect {
+        let zoom = max(canvas.zoomScale, 0.01)
+        let visible = CGRect(
+            x: canvas.contentOffset.x / zoom, y: canvas.contentOffset.y / zoom,
+            width: canvas.bounds.width / zoom, height: canvas.bounds.height / zoom
+        )
+        let page = CGRect(origin: .zero, size: pageSize)
+        let onPage = visible.intersection(page)
+        return onPage.isNull || onPage.isEmpty ? page : onPage
+    }
+
+    /// Zeigt den Rahmen der Lupe oder blendet ihn aus.
+    ///
+    /// - Parameters:
+    ///   - window: Fenster der Lupe in Seitenkoordinaten oder `nil`.
+    ///   - valueText: Vergrößerung als Text für Bedienungshilfen.
+    func showLens(_ window: CGRect?, valueText: String? = nil) {
+        lensWindow = window
+        lensFrameView.isHidden = window == nil
+        lensFrameView.accessibilityValue = valueText
+        layoutLensFrame()
+        raiseOverlays()
+    }
+
+    /// Legt den Rahmen der Lupe zur aktuellen Zoomstufe auf das Blatt.
+    private func layoutLensFrame() {
+        guard let lensWindow else {
+            return
+        }
+        let zoom = canvas.zoomScale
+        lensFrameView.frame = CGRect(x: lensWindow.minX * zoom, y: lensWindow.minY * zoom, width: lensWindow.width * zoom, height: lensWindow.height * zoom)
+            .insetBy(dx: -LensFrameView.band, dy: -LensFrameView.band)
+    }
+
+    /// Rollt das Blatt so, dass der Rahmen der Lupe zwischen den Leisten zu sehen ist.
+    ///
+    /// - Parameter animated: `true` rollt weich.
+    func revealLens(animated: Bool) {
+        guard let lensWindow, canvas.bounds.width > 0, canvas.bounds.height > 0 else {
+            return
+        }
+        let offset = revealOffset(for: PageFrame(lensWindow))
+        if hypot(offset.x - canvas.contentOffset.x, offset.y - canvas.contentOffset.y) > 0.5 {
+            canvas.setContentOffset(offset, animated: animated)
+        }
+    }
+
+    /// Rechnet das Ziehen am Rahmen der Lupe in Seitenkoordinaten um und meldet es.
+    ///
+    /// Beim Ändern der Größe zählt die größere der beiden Richtungen; das Seitenverhältnis hält der Kern.
+    ///
+    /// - Parameters:
+    ///   - mode: Verschieben oder Größe ändern.
+    ///   - translation: zurückgelegter Weg in der Fläche.
+    ///   - state: Abschnitt der Geste.
+    func dragLens(_ mode: LensFrameView.DragMode, translation: CGPoint, state: UIGestureRecognizer.State) {
+        if state == .began || lensDragStart == nil {
+            lensDragStart = lensWindow
+        }
+        guard let start = lensDragStart else {
+            return
+        }
+        let zoom = max(canvas.zoomScale, 0.01)
+        let moved = CGPoint(x: translation.x / zoom, y: translation.y / zoom)
+        switch mode {
+        case .move:
+            delegate?.pageCanvas(self, didMoveLensTo: CGPoint(x: start.minX + moved.x, y: start.minY + moved.y))
+        case .resize:
+            let aspect = start.height > 0 ? start.width / start.height : 1
+            let change = abs(moved.x) >= abs(moved.y * aspect) ? moved.x : moved.y * aspect
+            delegate?.pageCanvas(self, didResizeLensToWidth: start.width + change)
+        }
+        if state == .ended || state == .cancelled || state == .failed {
+            lensDragStart = nil
+        }
+    }
+
+    /// Bedienungshilfen: vergrößert oder verkleinert den Rahmen der Lupe um ein Zehntel.
+    ///
+    /// - Parameter direction: `1` vergrößert, `-1` verkleinert.
+    func adjustLens(_ direction: Int) {
+        guard let lensWindow else {
+            return
+        }
+        delegate?.pageCanvas(self, didResizeLensToWidth: lensWindow.width * (direction > 0 ? 1.1 : 1 / 1.1))
+    }
+
+    /// Übernimmt eine Zeichnung, die im Schreibstreifen der Lupe geändert wurde.
+    ///
+    /// Verarbeitung: Die Zeichnung erscheint sofort auf dem Blatt und wird
+    /// ein Schritt seiner Rückgängig-Folge – es gibt nur diese eine. Ein neuer
+    /// Strich wird gemeldet; endete er mit ruhig gehaltenem Stift, ersetzt
+    /// ihn die Formenerkennung wie auf dem Blatt.
+    ///
+    /// - Parameters:
+    ///   - drawing: Zeichnung aus dem Streifen.
+    ///   - bounds: Rahmen des neuen Strichs oder `nil`, wenn kein Strich hinzukam (Radieren, Lasso).
+    ///   - held: `true`, wenn der Strich mit ruhig gehaltenem Stift endete.
+    func applyMirroredDrawing(_ drawing: PKDrawing, addedStroke bounds: CGRect?, endedWithHold held: Bool) {
+        lastActivity = uptime
+        setDrawing(drawing, undoingTo: canvas.drawing)
+        guard let bounds else {
+            return
+        }
+        delegate?.pageCanvas(self, didAddStrokeWith: bounds)
+        if held, isShapeAssistOn, canvas.tool is PKInkingTool {
+            DispatchQueue.main.async { [weak self] in
+                self?.replaceLastStrokeWithShape()
+            }
+        }
     }
 
     /// Nimmt den letzten Schritt zurück.

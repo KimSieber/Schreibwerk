@@ -11,6 +11,7 @@ Stand: 13.12.2026. Version 0.2 „Testbefunde und Erweiterungen“ entsteht in Z
 | `v0.1.3` | Suchtreffer hervorheben | 2.6 |
 | `v0.1.4` | Seitenübersicht als Leiste oder Raster | 2.7 |
 | `v0.1.5` | Auftragsliste: Aufträge und Delegationen in Notizen | 2.8 |
+| `v0.1.6` | Lupenleiste: Schreibstreifen mit Rahmen auf dem Blatt | 2.9 |
 
 ## Schritt 0.1.1 – Geöffnete Notiz übernimmt Änderungen anderer Geräte
 
@@ -271,6 +272,54 @@ Die Liste kommt aus einer Abfrage im Kern (`AssignmentList.sections(_:query:)`),
 - App (`AssignmentViewTests`, 26 Tests): Zustand (alle Änderungen, andere Seiten, Schreibsperre, Neu-Lesen), Eingaben des Fensters, Farben und Formen der Zeichen am Bild geprüft, Ansicht der Zeichen (Treffen, Tipp, Hervorheben), langer Druck (Dauer, Strecke, zwei Finger, Werkzeuge, Orte), Lage der Palette, Modell des Editors (Laden, Vorschau der gezeigten und einer anderen Seite, Duplizieren, Abgleich mit Konfliktkopie, Suche, Behalten einer gelöschten Notiz), Darstellung von Palette, Auswahl, Fenster und Listen.
 - Oberfläche (`testAssignments`, iPad und iPhone): langer Druck, Eintrag „Auftrag“, Fenster mit Notiz, Zeichen mit Namen und Wert, nichts in „Rückgängig“ (iPad); Delegation über die Stiftleiste (iPad) bzw. langen Druck (iPhone) mit Empfänger; Vorschlag für den Empfänger und „Abbrechen“; Erledigen mit Vermerk über das Zeichen; Listen mit Filter, Umschalter, Gruppierung, Erledigen und Wiederöffnen; Eintrag öffnet die Seite; Liste aus dem Kontextmenü der Bibliothek öffnet die Notiz.
 
+## Schritt 0.1.6 – Lupenleiste
+
+### Was sich ändert
+
+Für das Schreiben ganzer Zeilen in gleichbleibender Handschriftgröße gibt es auf dem iPad die Lupe: einen Schreibstreifen am unteren Bildschirmrand, der einen Rahmen des Blatts vergrößert zeigt.
+
+- **Ein und aus.** Knopf „Lupe“ in der oberen Leiste des Editors (in schmaler Darstellung im Menü „Mehr“), nur auf dem iPad. Beim Öffnen einer Notiz ist die Lupe aus; dann gibt es weder Rahmen noch Streifen.
+- **Schreibstreifen.** Fest am unteren Rand über die ganze Breite des Editors: Schreibfläche 220 Punkt hoch, darüber eine Leiste von 44 Punkt mit den Knöpfen. Das Blatt darüber bleibt bedienbar und rollt so, dass der Rahmen zu sehen ist.
+- **Rahmen.** Rechteck im Seitenverhältnis der Schreibfläche. Am Rand wird er verschoben, am Griff unten rechts in der Größe geändert; das Verhältnis bleibt. Sein Inneres lässt alle Berührungen durch – auf dem Blatt kann weiter direkt geschrieben werden. Die Größe merkt sich das Gerät, die Lage je Seite die Sitzung. Beim ersten Einschalten steht er oben links im sichtbaren Ausschnitt, mit der Oberkante auf einer Linie der Lineatur.
+- **Vergrößerung** = Breite der Schreibfläche ÷ Breite des Rahmens, 1,5- bis 5-fach, Vorgabe 2,5-fach. Beim Drehen behält der Rahmen seine Breite; die Höhe folgt dem neuen Verhältnis.
+- **Inhalt.** Der Streifen zeigt alles im Rahmen: Lineatur, PDF-Hintergrund, Textfelder, Bilder, Zeichen der Aufträge und die Handschrift. Geschrieben wird in Seitenkoordinaten; jeder Strich steht sofort auf dem Blatt, und seine Stärke entspricht vergrößert der Stärke dort. Alle Stifte, Radierer, Lasso und die Formenerkennung wirken wie auf dem Blatt; es gibt eine gemeinsame Rückgängig-Folge.
+- **Fließendes Weiterschreiben.** Reicht ein abgeschlossener Strich in das rechte Drittel des Fensters, erscheint über dem linken Drittel der Schreibfläche ein getöntes Feld. Es zeigt das rechte Drittel – den Anfang des nächsten Fensters. Setzt der Stift im Feld an, rückt das Fenster um zwei Drittel seiner Breite vor, und der Strich läuft ohne Sprung weiter. Schreibt man rechts vom Feld, bleibt alles stehen; „X“ blendet das Feld aus, bis wieder ein Strich im rechten Drittel liegt. Bleibt bis zum rechten Rand weniger als ein Drittel der Breite, zeigt das Feld den Anfang der nächsten Zeile (kleines Zeilenwechsel-Zeichen): linker Rand, einen Zeilenschritt tiefer. Passt keine Zeile mehr auf die Seite, erscheint kein Feld; eine Seite wird nicht selbsttätig angelegt.
+- **Ränder und Zeilenschritt.** Linker Rand ist die linke Kante des Rahmens, wie er zuletzt von Hand gesetzt wurde; rechter Rand die rechte Blattkante abzüglich 24 Punkt. Zeilenschritt ist die Rahmenhöhe, auf ein ganzes Vielfaches des Linienabstands gerundet (mindestens einer), bei blankem Papier die Rahmenhöhe.
+- **Knöpfe** (für Korrekturen): linken und rechten Rand an die jetzige Rahmenkante setzen; Fenster ein Drittel seiner Breite nach links oder rechts; neue Zeile; Lupe schließen.
+
+Das Dateiformat bleibt unberührt: Die Lupe schreibt nur Striche in die Handschrift der Seite.
+
+### Aufbau
+
+| Baustein | Ort | Aufgabe |
+|---|---|---|
+| `Lens`, `LensRuling`, `LensPlacement`, `LensContinuation` | Kern, `Lupe/` | Rechenwerk ohne Oberfläche: Umrechnung zwischen Streifen und Blatt, Größe mit festem Verhältnis und Grenzen, Lage, Ränder, Zeilenschritt, Feld, Vorrücken, Zeilenwechsel, Seitenende |
+| `LensStore` | App, `Editor/` | Zustand: ein/aus, Rechenwerk der gezeigten Seite, Lage je Seite (Sitzung), Breite je Gerät (`lens.frameWidth`) |
+| `LensFrameView` | App | Rahmen auf dem Blatt: greifbar am Rand und am Griff, im Inneren durchlässig; für Bedienungshilfen ein einstellbares Element |
+| `PageCanvasView` | App | zeigt den Rahmen, rechnet das Ziehen in Seitenkoordinaten, hält ihn sichtbar; übernimmt Zeichnungen aus dem Streifen (`applyMirroredDrawing`) und gibt jede gezeigte Zeichnung an ihn zurück (`PageDrawingMirror`) |
+| `LensStripView` mit `LensPane`, `LensCanvasView`, `LensUnderlayView` | App | Schreibfläche: zwei PencilKit-Flächen über einem Untergrund in der Auflösung des Streifens; Feld, Ansetzen im Feld, Weitergabe der Zeichnung |
+| `LensPanel`, `LensStrip` | App | Leiste mit Knöpfen und Einbindung der Schreibfläche |
+| `NoteEditorView` | App | Knopf „Lupe“, Anordnung des Streifens unter dem Blatt, Weichen vor der Bildschirmtastatur |
+
+### Entscheidungen
+
+- **Zwei Flächen statt Umschalten im Strich.** Der Auftrag verlangt, dass ein im Feld begonnener Strich ohne Sprung weiterläuft. Würde beim Aufsetzen der Ausschnitt der Schreibfläche versetzt, hinge es von der Reihenfolge ab, in der PencilKit und die App die Berührung sehen, ob der erste Punkt noch im alten Fenster landet. Deshalb besteht der Streifen aus zwei Flächen: Eine zeigt das aktuelle Fenster; die andere ist schon auf das nächste Fenster eingestellt, hat die volle Breite und ist nur zu einem Drittel aufgedeckt – das ist das Feld. Setzt der Stift dort an, schreibt er von Anfang an in dieser Fläche; sie wird nur ganz aufgedeckt, an ihr selbst ändert sich nichts. Der Sprung ist damit ausgeschlossen, nicht nur unwahrscheinlich.
+- **Eine Rückgängig-Folge: die des Blatts.** Die Flächen des Streifens schreiben in eine eigene Folge, die sofort verworfen wird. Jede Änderung aus dem Streifen wird als Schritt in die Folge des Blatts eingetragen (Stand vorher, Stand nachher) – derselbe Weg, den die Formenerkennung seit 0.1 geht. „Rückgängig“ und „Wiederherstellen“ wirken damit überall gleich, und das Blatt gibt jeden neuen Stand an den Streifen zurück.
+- **Radieren ist ein Schritt.** Während ein Werkzeug geführt wird, ändert PencilKit die Zeichnung mehrfach; der Streifen wartet das Ende ab und gibt dann einen Stand weiter.
+- **Untergrund in der Auflösung des Streifens.** Papier, Hintergrund, Textfelder, Bilder und Zeichen werden für den Ausschnitt eigens gezeichnet, mit demselben Zeichner wie Vorschau und PDF. Ein vergrößertes Abbild des Blatts wäre bei fünffacher Vergrößerung unscharf oder bräuchte ein Vielfaches an Speicher.
+- **Vergrößerung in Seitenpunkten.** Gemessen wird die Breite des Rahmens auf der Seite, nicht seine Größe am Bildschirm; sonst änderte das Zoomen des Blatts die Schrift im Streifen. Zusätzlich gilt: Der Rahmen ist höchstens so groß wie die Seite.
+- **Genau zwei Drittel.** Beim Vorrücken darf das Fenster über den rechten Rand und die Blattkante hinausreichen; der Streifen zeigt dann neben dem Blatt die Tischfarbe. Ein an der Blattkante begrenztes Vorrücken hätte das Feld vom freien Platz hinter dem Geschriebenen wegverschoben – man setzte auf bereits Geschriebenem an.
+- **Blatt folgt, außer beim Ziehen.** Nach Vorrücken, Zeilenwechsel, Knöpfen und Einschalten rollt das Blatt, bis der Rahmen zwischen den Leisten liegt; während der Rahmen von Hand gezogen wird, bleibt es stehen.
+- **Striche neben dem Blatt werden verworfen.** Reicht das Fenster über die Blattkante, lässt sich im Streifen auch auf der Tischfläche ansetzen. Ein Strich, der ganz neben dem Blatt liegt, wäre dort nie zu sehen, läge aber in den Daten; er verschwindet deshalb sofort wieder.
+- **Kein Zoomen und Rollen im Streifen.** Die Vergrößerung bestimmt allein der Rahmen; die Gesten dafür sind im Streifen abgeschaltet.
+- **Schreibpausen gelten auch für den Streifen.** Striche eines anderen Geräts werden erst übernommen, wenn auch im Streifen kein Werkzeug geführt wird.
+
+### Tests
+
+- Kern (`LensTests`, 20 Tests, vor der Umsetzung geschrieben): Vorgabe, Lineatur, Lage beim Einschalten, gemerkte Lage, Grenzen der Breite, Größe ändern mit festem Verhältnis, Drehen, Verschieben, Umrechnung in beide Richtungen, Zeilenschritt, Bedingung für das Feld, Vorrücken (das linke Drittel des neuen Fensters ist das rechte des alten), Ausblenden, Zeilenende, Vorrücken am Rand, Ränder, Knöpfe, neue Zeile und Seitenende.
+- App (`LensViewTests`, 18 Tests): Zustand (ein/aus, Blättern, Breite je Gerät, Knöpfe), Rahmen (Greifen, Ziehen, Bedienungshilfen), Blatt (Lage des Rahmens, Umrechnung des Ziehens, Sichtbarhalten, Striche aus dem Streifen in der einen Rückgängig-Folge samt Formenerkennung), Vermittler, Streifen (eigene Rückgängig-Folge, Zoom und Ausschnitt, Untergrund, Feld, Ansetzen im Feld ohne Änderung der Fläche, Weitergabe und Spiegelung der Zeichnung), Darstellung.
+- Oberfläche (`testLens`, iPad): ein- und ausschalten über Knopf und „X“ (Rahmen und Streifen erscheinen und verschwinden), Größe am Griff ändern (Verhältnis bleibt, Vergrößerung ändert sich), Fenster nach rechts und links, neue Zeile, linker Rand; ein Strich im Streifen ist genau ein Schritt in „Rückgängig“; ein Strich im rechten Drittel bringt das Feld, „X“ blendet es aus, Ansetzen im Feld rückt den Rahmen um zwei Drittel vor; die Lage bleibt nach Aus- und Einschalten. Auf dem iPhone: kein Knopf.
+
 ## Entscheidungen zur Bestätigung
 
 Lücken des Auftrags, die bei der Umsetzung entschieden wurden. Jeweils: gewählter Weg, verworfene Alternative.
@@ -325,3 +374,119 @@ Lücken des Auftrags, die bei der Umsetzung entschieden wurden. Jeweils: gewähl
 | 46 | 2.8 Konflikt bei gleicher Änderungszeit | Der Stand der eigentlichen Datei bleibt | Kopie gewinnt – ohne Grund würde der sichtbare Stand ersetzt |
 | 47 | 2.8 Duplizierte Seite | Aufträge behalten Zustand, Datum und Vermerk; nur Kennung und Änderungszeit sind neu | Kopien wieder öffnen – „duplizieren“ hieße dann nicht mehr „gleich“ |
 | 48 | 2.8 Überfällige Aufträge in der Liste | Datum eines offenen Auftrags vor heute erscheint rot | Keine Hervorhebung |
+| 49 | 2.9 Bezug der Vergrößerung | Breite des Rahmens in Seitenpunkten: 2,5-fach heißt, die Seite erscheint im Streifen 2,5-mal so groß wie in wahrer Größe | Breite des Rahmens am Bildschirm – das Zoomen des Blatts änderte dann die Schrift im Streifen |
+| 50 | 2.9 „Volle Breite“ des Streifens | Breite des Editors (neben Seitenleiste der Bibliothek und Leiste der Seitenübersicht), bündig bis zum unteren Bildschirmrand | Über die ganze Bildschirmbreite – verdeckte die Seitenleisten |
+| 51 | 2.9 Lage beim ersten Einschalten | Oberkante auf einer Linie der Lineatur (das Raster nach oben bis zur Blattkante fortgesetzt), 24 Punkt Abstand zur linken Blattkante | Bündig an der Blattkante – die erste Zeile begänne ohne Rand |
+| 52 | 2.9 Vorrücken nahe am rechten Rand | Immer genau zwei Drittel; das Fenster darf über Rand und Blattkante reichen | An der Blattkante begrenzen – das Feld zeigte dann bereits Geschriebenes statt freien Platz |
+| 53 | 2.9 „Ein Stück“ der Knöpfe | Ein Drittel der Rahmenbreite, höchstens bis zur Blattkante; die Ränder bleiben | Fester Betrag in Punkt – bei kleinem Rahmen zu grob, bei großem zu fein |
+| 54 | 2.9 Linker Rand „von Hand gesetzt“ | Ziehen des Rahmens und der Knopf setzen ihn; Vorrücken und die Knöpfe links/rechts nicht | Jede Bewegung setzt ihn – der Zeilenanfang wanderte mit jedem Vorrücken |
+| 55 | 2.9 Drehen bei unzulässiger Breite | Breite bleibt, soweit die Vergrößerung zwischen 1,5 und 5 bleibt; sonst der nächste zulässige Wert | Breite immer behalten – Vergrößerung außerhalb der Grenzen |
+| 56 | 2.9 Welche Striche das Feld bringen | Jeder neue Strich, der in das rechte Drittel reicht – im Streifen oder direkt auf dem Blatt; Radieren und Lasso nicht | Nur Striche aus dem Streifen |
+| 57 | 2.9 Ansetzen im Feld | Jede Berührung, die schreibt: der Stift, der Finger nur bei eingeschaltetem Schreiben mit dem Finger; nicht im Modus „Textfelder und Bilder“ | Nur der Stift – im Simulator und für Nutzer ohne Stift wäre das Feld ohne Wirkung |
+| 58 | 2.9 Sprungfreies Weiterschreiben | Zwei PencilKit-Flächen; das Feld ist die schon eingestellte zweite | Ausschnitt beim Aufsetzen versetzen – der erste Punkt des Strichs könnte im alten Fenster landen |
+| 59 | 2.9 Gemeinsame Rückgängig-Folge | Folge des Blatts; Schritte aus dem Streifen als Stand vorher/nachher | Zwei Folgen zusammenführen – Reihenfolge der Schritte nicht verlässlich |
+| 60 | 2.9 Lineal | Nur auf dem Blatt | Auch im Streifen – zwei Lineale, deren Lage nichts miteinander zu tun hat |
+| 61 | 2.9 Textfelder, Bilder, Aufträge im Streifen | Sichtbar, nicht bedienbar; bearbeitet und erfasst wird auf dem Blatt | Auch im Streifen bedienbar – jeder Tipp beim Schreiben könnte ein Textfeld öffnen |
+| 62 | 2.9 Bildschirmtastatur | Der Streifen weicht, solange sie zu sehen ist; der Rahmen bleibt | Streifen über der Tastatur – für das Blatt bliebe kaum Platz |
+| 63 | 2.9 Raster der Seitenübersicht | Verdeckt das Blatt; der Streifen weicht so lange | Streifen bleibt – er zeigte ein Blatt, das nicht zu sehen ist |
+| 64 | 2.9 Lage nach dem Blättern | Auf einer Seite ohne gemerkte Lage am Seitenanfang; die Ränder gehören zur gemerkten Lage der Seite | Lage der vorigen Seite übernehmen – Formate und Lineaturen können sich unterscheiden |
+| 65 | 2.9 Greifen des Rahmens | 14 Punkt beiderseits der Linie, Griff 34 Punkt; das Innere ist durchlässig | Ganzer Rahmen greifbar – direktes Schreiben im Rahmen wäre nicht möglich |
+| 66 | 2.9 Zeichen im Feld beim Zeilenwechsel | Kleines Zeilenwechsel-Zeichen im Feld | Kein Hinweis – der Sprung in die nächste Zeile käme überraschend |
+| 67 | 2.9 Schmale Darstellung auf dem iPad | Knopf „Lupe“ im Menü „Mehr“ | Eigener Knopf – der Titel der Notiz würde abgeschnitten |
+
+## Bekannte Grenzen
+
+- Schreibgefühl, Druck, Neigung, Gesten am Apple Pencil und die Güte der Handschrifterkennung lassen sich nur auf echten Geräten beurteilen; das gilt für alles, was die Prüfliste unten nennt.
+- Lupenleiste: nur auf dem iPad. Textfelder, Bilder und Aufträge sind im Streifen zu sehen, aber nicht zu bedienen; das Lineal wirkt nur auf dem Blatt. Während im Streifen radiert wird, zeigt das Blatt die Änderung erst nach dem Absetzen. Jeder Strich aus dem Streifen setzt die Zeichnung des Blatts neu; wie flüssig das bei sehr vollen Seiten bleibt, zeigt erst das Gerät.
+- Lupenleiste: Die Lage des Rahmens je Seite gilt für die Sitzung (bis die Notiz geschlossen wird), die Ränder ebenso.
+- Fundstellen: In der Handschrift wird das ganze erkannte Wort hervorgehoben. Was die Erkennung falsch liest, wird nicht gefunden.
+- Aufträge: Empfänger sind freier Text; Vorschläge stammen aus der Ablage, nicht aus den Kontakten. Eine Zuordnung zu Wochentagen gibt es noch nicht.
+- Sperre: schützt den Blick in die App, nicht die Dateien in der Ablage.
+- Abgleich: Geprüft ist das Zusammenführen an Dateien, die ein zweiter Schreiber im selben Ordner ändert. Wie schnell und in welcher Reihenfolge ein Cloud-Anbieter Dateien liefert, bestimmt er selbst.
+
+## Prüfliste für echte Geräte
+
+Was der Simulator nicht belegen kann. Je Punkt: was zu tun ist und was zu erwarten ist. Geräte: ein iPad mit Apple Pencil, ein iPhone; für den Abgleich zwei Geräte mit demselben Ordner bei einem Cloud-Anbieter.
+
+### Abgleich zweier Geräte (0.1.1)
+
+| Nr. | Tun | Erwartet |
+|---|---|---|
+| 1 | Dieselbe Notiz auf beiden Geräten öffnen; auf Gerät A einen Strich schreiben | Der Strich erscheint auf Gerät B, ohne die Notiz neu zu öffnen, sobald der Anbieter die Datei geliefert hat – und erst in einer Schreibpause von B |
+| 2 | Auf beiden Geräten gleichzeitig auf derselben Seite schreiben | Kein Strich geht verloren, keiner erscheint doppelt; es entsteht keine sichtbare Konfliktkopie |
+| 3 | Auf A Titel und Papier ändern, eine Seite anlegen, eine andere löschen | B zeigt Titel, Papier und Seitenzahl ohne erneutes Öffnen; zeigt B die gelöschte Seite, erscheint die Nachbarseite mit Hinweis |
+| 4 | Auf A die Notiz in den Papierkorb legen, während B sie zeigt | B zeigt den Hinweis mit „Wiederherstellen“ und „Notiz schließen“; „Wiederherstellen“ holt sie auf beiden Geräten zurück |
+| 5 | Auf A die Notiz endgültig löschen, während B sie zeigt | B fragt „Behalten“ / „Notiz schließen“; „Behalten“ schreibt die Notiz mit dem Stand von B zurück |
+| 6 | Auf A ein Textfeld verschieben, auf B ein anderes ändern | Beide Änderungen bleiben erhalten |
+| 7 | Auf A einen Auftrag erfassen und erledigen | Zeichen, Haken und Vermerk erscheinen auf B auf der geöffneten Seite und in der Liste |
+
+### Hinweis, „Über Schreibwerk“, Symbol, Sperre (0.1.2)
+
+| Nr. | Tun | Erwartet |
+|---|---|---|
+| 8 | In den Einstellungen einen Ordner bei einem Cloud-Anbieter wählen | Unter „Ordner wählen“ steht der Hinweis zum Cloud-Anbieter, vor der allerersten Wahl zusätzlich der Hinweis „Ordner für deine Notizen“; nach der Wahl liegt die Ablage im gewählten Ordner |
+| 9 | „Über Schreibwerk“ öffnen; Kontakt und Webseite antippen | Version 0.2 mit Build-Nummer, Copyright, Kontakt und Webseite; die Adresse öffnet Mail, die Webseite den Browser |
+| 10 | App-Symbol auf dem Home-Bildschirm ansehen, hell, dunkel und getönt; neben den anderen „…werk“-Apps | Das Symbol ist in allen drei Erscheinungsbildern klar zu erkennen und passt zur Familie |
+| 11 | Archiv in Xcode erstellen und zu App Store Connect hochladen | Die Prüfung beim Hochladen meldet keine Warnung zum Symbol und keine fehlende Begründung für Face ID |
+| 12 | Sperre einschalten (Verzögerung „Sofort“), App verlassen und zurückkehren | Im App-Umschalter ist der Inhalt abgedeckt; bei der Rückkehr fragt das Gerät nach Face ID und gibt die App danach frei |
+| 13 | Face ID fehlschlagen lassen oder abbrechen | Die Sperransicht bleibt stehen und bietet „Erneut versuchen“; nach mehreren Fehlversuchen bietet das System den Gerätecode an |
+| 14 | Verzögerung „1 Minute“; kürzer und länger als eine Minute wegbleiben | Kürzer: keine Sperre. Länger: Sperre. Das Verstellen der Uhrzeit ändert daran nichts |
+| 15 | Beim ersten Einschalten der Sperre auf die Frage des Systems nach Face ID „Nicht erlauben“ wählen | Die Sperre lässt sich weiter mit dem Gerätecode öffnen; niemand wird ausgesperrt |
+
+### Suchtreffer (0.1.3)
+
+| Nr. | Tun | Erwartet |
+|---|---|---|
+| 16 | Mehrere Zeilen mit der Hand schreiben, einige Sekunden warten, in der Bibliothek nach einem geschriebenen Wort suchen und den Treffer öffnen | Die Seite erscheint, das Wort ist hervorgehoben; die Markierung liegt auf dem geschriebenen Wort, nicht daneben |
+| 17 | Nach einem Wort suchen, das auf mehreren Seiten steht; in der Trefferleiste weiterblättern | „Treffer 1 von n“ zählt mit, die gezeigte Fundstelle ist kräftiger markiert und wird ins Bild gerollt, auch über Seiten hinweg |
+| 18 | Ein Wort in einer PDF-Seite und eines in einem Textfeld suchen | Beide werden an der richtigen Stelle hervorgehoben |
+| 19 | Eine Ablage aus 0.1 öffnen und einen Treffer in alter Handschrift öffnen | Die Seite erscheint sofort; die Markierung folgt nach kurzer Zeit, sobald die Seite nacherkannt ist |
+
+### Seitenübersicht (0.1.4)
+
+| Nr. | Tun | Erwartet |
+|---|---|---|
+| 20 | iPad quer: Übersicht einblenden, Seiten antippen; das iPad ins Hochformat drehen und zurück | Quer steht die Leiste links neben dem Blatt, hoch erscheint das Raster anstelle des Blatts; beim Drehen bleibt die gezeigte Seite dieselbe |
+| 21 | Eine Miniatur halten, bis das Kontextmenü erscheint, dann den Finger bewegen | Das Menü schließt sich und die Miniatur lässt sich ziehen; losgelassen über einer anderen nimmt die Seite deren Stelle ein |
+| 22 | Eine Miniatur halten und sofort ziehen | Das Ziehen beginnt ohne Menü |
+
+### Aufträge (0.1.5)
+
+| Nr. | Tun | Erwartet |
+|---|---|---|
+| 23 | Den Apple Pencil eine halbe Sekunde ruhig auf die Seite setzen | Die runde Stiftpalette öffnet sich mit dem Mittelpunkt an der Stiftspitze und zeigt „Auftrag“ und „Delegation“; auf dem Blatt bleibt kein Punkt zurück, und „Rückgängig“ kennt keinen neuen Schritt |
+| 24 | Beim normalen Schreiben kurz innehalten (Punkt auf dem i, langsamer Strichanfang) | Die Palette öffnet sich nicht ungewollt; wenn doch, ist das der wichtigste Befund dieser Liste |
+| 25 | Dasselbe mit dem Radierer und dem Lasso als Werkzeug | Die Palette öffnet sich; nichts wird radiert oder gewählt |
+| 26 | Den Handballen auflegen und mit dem Stift schreiben | Der Handballen öffnet die Palette nicht |
+| 27 | Ein Zeichen am Rand mit dem Stift antippen | Das Fenster des Auftrags öffnet sich; auf dem Blatt entsteht kein Punkt |
+| 28 | Im Fenster des Auftrags mit dem Stift in das Notizfeld schreiben (Kritzeln) | Die Handschrift wird zu Text im Feld; das Fenster bleibt offen |
+| 29 | Aufträge mit und ohne Datum auf mehreren Seiten erfassen, einen erledigen; Liste öffnen und einen Eintrag antippen | Reihenfolge nach Datum, dann ohne Datum in Seitenfolge; der Tipp führt auf die Seite, das Zeichen ist markiert; der erledigte trägt Haken und Vermerk |
+| 30 | iPhone: lange auf die Seite drücken | Die kleine Auswahl „Auftrag“ / „Delegation“ erscheint an der Stelle; das Fenster kommt als halbhohes Blatt |
+| 31 | Notiz mit Aufträgen als PDF exportieren | Zeichen, Haken und Vermerke stehen im PDF an derselben Stelle wie auf dem Blatt |
+
+### Lupenleiste (0.1.6)
+
+| Nr. | Tun | Erwartet |
+|---|---|---|
+| 32 | Lupe einschalten und im Streifen mit dem Apple Pencil schreiben | Der Strich erscheint ohne spürbare Verzögerung im Streifen und sofort nach dem Absetzen auf dem Blatt, an der Stelle des Rahmens; die Strichstärke entspricht dort der eines direkt geschriebenen Strichs mit demselben Stift |
+| 33 | Bis ins rechte Drittel schreiben, dann im getönten Feld links weiterschreiben | Das Feld zeigt das eben Geschriebene vom rechten Rand; der im Feld begonnene Strich läuft ohne Sprung und ohne Lücke weiter, das Fenster rückt um zwei Drittel vor, und das Blatt rollt bei Bedarf mit |
+| 34 | Mehrere Zeilen hintereinander schreiben, ohne einen Knopf zu benutzen | Am Zeilenende zeigt das Feld (mit Zeilenwechsel-Zeichen) den Anfang der nächsten Zeile am linken Rand; die Zeilen stehen auf dem Blatt in gleicher Schriftgröße und gleichmäßigem Abstand auf der Lineatur |
+| 35 | Rechts vom Feld weiterschreiben; „X“ am Feld antippen | Das Fenster bleibt stehen; das Feld verschwindet und erscheint erst wieder nach einem Strich im rechten Drittel |
+| 36 | Den Handballen im Streifen auflegen – auch auf dem Feld – und schreiben | Der Handballen schreibt nicht und löst kein Vorrücken aus (bei ausgeschaltetem Schreiben mit dem Finger) |
+| 37 | Abwechselnd im Streifen und auf dem Blatt schreiben, dann mehrfach „Rückgängig“ und „Wiederherstellen“ | Die Schritte gehen in der Reihenfolge zurück, in der geschrieben wurde, gleich wo; Streifen und Blatt zeigen stets dasselbe |
+| 38 | Im Streifen radieren (Strich- und Punktradierer) und mit dem Lasso wählen und verschieben | Wirkt wie auf dem Blatt; ein Radierzug ist ein Schritt in „Rückgängig“; das Blatt zeigt die Änderung nach dem Absetzen |
+| 39 | Im Streifen einen Kreis zeichnen und den Stift am Ende ruhig halten | Die Formenerkennung ersetzt ihn in Streifen und Blatt; „Rückgängig“ bringt den Originalstrich zurück |
+| 40 | Rahmen am Rand verschieben und am Griff vergrößern und verkleinern – mit Finger und Stift | Der Rahmen folgt, das Seitenverhältnis bleibt, die Grenzen (1,5- bis 5-fach) halten; im Inneren des Rahmens lässt sich direkt auf dem Blatt schreiben |
+| 41 | Mit eingeschalteter Lupe das iPad drehen | Der Rahmen behält seine Breite, die Höhe folgt; der Streifen füllt wieder die Breite, und der Rahmen bleibt sichtbar |
+| 42 | Auf einer vollen Seite (viele hundert Striche, PDF-Hintergrund) im Streifen schreiben | Das Schreiben bleibt flüssig; das Blatt flackert beim Übernehmen der Striche nicht |
+| 43 | Mit eingeschalteter Lupe ein Textfeld antippen und tippen | Der Streifen weicht der Bildschirmtastatur und kehrt danach zurück; der Rahmen bleibt stehen |
+| 44 | Lupe ausschalten, blättern, zurückblättern, einschalten | Der Rahmen steht auf jeder Seite dort, wo er dort zuletzt stand; auf einer neuen Seite am Seitenanfang |
+
+### Allgemein
+
+| Nr. | Tun | Erwartet |
+|---|---|---|
+| 45 | In einem Formular (neue Notiz, Ordner) einen Titel tippen und sofort „Anlegen“ oder „Sichern“ antippen | Der erste Tipp wirkt (im Simulator wurde er nach einer Texteingabe teils verschluckt) |
+| 46 | Ein Textfeld auf der Seite antippen, tippen und es bei offener Tastatur über die Elementleiste löschen | Das Feld verschwindet, die Tastatur fährt ein, die App bleibt sofort bedienbar |
+| 47 | Die App auf Englisch benutzen (Gerätesprache umstellen) | Alle Texte sind englisch, nichts ist abgeschnitten – besonders Stiftpalette, Fenster der Aufträge, Leiste der Lupe und Einstellungen |
+| 48 | Mit dem Apple Pencil schreiben: Druck, Neigung, Doppeltippen, Drücken (Squeeze) | Wie in 0.1: Die Tinten reagieren auf Druck und Neigung; Doppeltippen und Drücken lösen die in den Einstellungen gewählte Aktion aus |

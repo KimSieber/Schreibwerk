@@ -5,7 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 12.12.2026 (v0.0.3: Abläufe der Bibliothek); 13.12.2026
 //  (v0.1.1–v0.1.4: Formulare sichern, Sperre, Fundstellen,
-//  Seitenübersicht)
+//  Seitenübersicht); 14.12.2026 (v0.1.5: Aufträge; v0.1.6: Lupenleiste)
 //
 //  Zweck: Oberflächentests – starten die App auf Deutsch mit einer leeren
 //  Test-Ablage, gehen die Abläufe durch und hängen Bildschirmfotos an das
@@ -776,6 +776,112 @@ final class SchreibwerkUITests: XCTestCase {
         tap(entry)
         XCTAssertTrue(element("editor.canvas").waitForExistence(timeout: 10), "Der Eintrag öffnet die Notiz")
         XCTAssertTrue(first.waitForExistence(timeout: 8))
+    }
+
+    /// Wartet, bis eine Bedingung erfüllt ist.
+    ///
+    /// - Parameters:
+    ///   - timeout: längste Wartezeit in Sekunden.
+    ///   - condition: Bedingung.
+    /// - Returns: `true`, wenn die Bedingung innerhalb der Wartezeit erfüllt war.
+    private func waitUntil(timeout: TimeInterval = 6, _ condition: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if condition() {
+                return true
+            }
+            usleep(150_000)
+        }
+        return condition()
+    }
+
+    /// Lupenleiste: ein- und ausschalten, Größe des Rahmens ändern, Vorrücken, Zeilenwechsel und Ränder über die Knöpfe,
+    /// schreiben im Streifen mit der einen Rückgängig-Folge, Feld zum Weiterschreiben.
+    ///
+    /// Nur auf dem iPad; auf dem iPhone gibt es die Lupe nicht.
+    func testLens() throws {
+        _ = openNewNotebook("Lupe")
+        let lensButton = app.buttons["editor.lens"]
+        if isPhone {
+            tap(app.buttons["editor.more"])
+            XCTAssertTrue(app.buttons["editor.export"].waitForExistence(timeout: 5))
+            XCTAssertFalse(lensButton.exists, "auf dem iPhone gibt es keine Lupe")
+            throw XCTSkip("Die Lupenleiste gibt es nur auf dem iPad")
+        }
+        let frame = element("lens.frame")
+        let strip = element("lens.strip")
+        let undo = app.buttons["editor.undo"]
+        XCTAssertTrue(lensButton.waitForExistence(timeout: 5))
+        XCTAssertFalse(frame.exists)
+        XCTAssertFalse(strip.exists)
+
+        tap(lensButton)
+        XCTAssertTrue(strip.waitForExistence(timeout: 5), "Schreibstreifen fehlt")
+        XCTAssertTrue(frame.waitForExistence(timeout: 5), "Rahmen fehlt")
+        XCTAssertEqual(frame.value as? String, "2,5-fach")
+        XCTAssertEqual(strip.frame.height, 220, accuracy: 1)
+        XCTAssertEqual(frame.frame.width / frame.frame.height, strip.frame.width / strip.frame.height, accuracy: 0.1)
+        shot("40-Lupe")
+
+        let startWidth = frame.frame.width
+        let handle = frame.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -6, dy: -6))
+        handle.press(forDuration: 0.2, thenDragTo: handle.withOffset(CGVector(dx: -startWidth / 2, dy: -30)))
+        XCTAssertTrue(waitUntil { frame.frame.width < startWidth * 0.6 }, "Rahmen wurde nicht kleiner")
+        XCTAssertNotEqual(frame.value as? String, "2,5-fach")
+        XCTAssertEqual(frame.frame.width / frame.frame.height, strip.frame.width / strip.frame.height, accuracy: 0.1)
+        let width = frame.frame.width
+        let left = frame.frame.minX
+        let top = frame.frame.minY
+
+        tap(app.buttons["lens.right"])
+        XCTAssertTrue(waitUntil { abs(frame.frame.minX - (left + width / 3)) < 3 }, "Fenster rückte nicht ein Drittel nach rechts")
+        tap(app.buttons["lens.left"])
+        XCTAssertTrue(waitUntil { abs(frame.frame.minX - left) < 3 }, "Fenster rückte nicht zurück")
+        tap(app.buttons["lens.newLine"])
+        XCTAssertTrue(waitUntil { frame.frame.minY > top + 10 }, "keine neue Zeile")
+        XCTAssertEqual(frame.frame.minX, left, accuracy: 3)
+        tap(app.buttons["lens.right"])
+        tap(app.buttons["lens.marginLeft"])
+        tap(app.buttons["lens.newLine"])
+        XCTAssertTrue(waitUntil { abs(frame.frame.minX - (left + width / 3)) < 3 }, "die neue Zeile beginnt nicht am gesetzten Rand")
+
+        XCTAssertFalse(undo.isEnabled)
+        draw(on: strip, (CGVector(dx: 0.42, dy: 0.35), CGVector(dx: 0.52, dy: 0.65)))
+        XCTAssertTrue(waitUntil { undo.isEnabled }, "der Strich aus dem Streifen fehlt in Rückgängig")
+        tap(undo)
+        XCTAssertTrue(waitUntil { !undo.isEnabled }, "ein Strich im Streifen ist mehr als ein Schritt")
+        tap(app.buttons["editor.redo"])
+        XCTAssertTrue(waitUntil { undo.isEnabled })
+
+        let fieldClose = app.buttons["lens.field.close"]
+        XCTAssertFalse(fieldClose.exists)
+        draw(on: strip, (CGVector(dx: 0.76, dy: 0.35), CGVector(dx: 0.90, dy: 0.65)))
+        XCTAssertTrue(fieldClose.waitForExistence(timeout: 5), "Feld zum Weiterschreiben fehlt")
+        shot("41-Lupe-Feld")
+        tap(fieldClose)
+        XCTAssertTrue(waitUntil { !fieldClose.exists })
+        draw(on: strip, (CGVector(dx: 0.80, dy: 0.65), CGVector(dx: 0.92, dy: 0.35)))
+        XCTAssertTrue(fieldClose.waitForExistence(timeout: 5), "Feld erscheint nach dem nächsten Strich nicht wieder")
+
+        let before = frame.frame.minX
+        draw(on: strip, (CGVector(dx: 0.08, dy: 0.40), CGVector(dx: 0.20, dy: 0.60)))
+        XCTAssertTrue(waitUntil { abs(frame.frame.minX - (before + width * 2 / 3)) < 3 }, "Fenster rückte nicht um zwei Drittel vor")
+        XCTAssertTrue(waitUntil { !fieldClose.exists })
+        XCTAssertTrue(strip.exists)
+        shot("42-Lupe-vorgerueckt")
+
+        let kept = frame.frame.minX
+        tap(app.buttons["lens.close"])
+        XCTAssertTrue(waitUntil { !strip.exists && !frame.exists }, "Lupe blieb stehen")
+        tap(lensButton)
+        XCTAssertTrue(frame.waitForExistence(timeout: 5))
+        XCTAssertEqual(frame.frame.minX, kept, accuracy: 3)
+        XCTAssertEqual(frame.frame.width, width, accuracy: 3)
+        tap(lensButton)
+        XCTAssertTrue(waitUntil { !strip.exists && !frame.exists }, "der Knopf schaltet die Lupe nicht aus")
+
+        leaveEditor()
+        XCTAssertTrue(app.buttons["note.Lupe"].waitForExistence(timeout: 8))
     }
 
     /// Wartet, bis ein Element einen Wert zeigt.

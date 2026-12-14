@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 13.12.2026 (v0.1.1: Übernahme fremder Striche)
+//  Geändert: 14.12.2026 (v0.1.6: Rahmen der Lupe)
 //
 //  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
 //  - `CanvasProxy`: Zugang der Oberfläche zur Zeichenfläche (Rückgängig,
@@ -12,7 +13,7 @@
 //    meldet Änderungen an das Modell der Notiz.
 //
 //  Abhängigkeiten: SwiftUI, Observation, PencilKit, SchreibwerkKern,
-//  PageCanvasView, NoteEditorModel, ToolboxStore.
+//  PageCanvasView, NoteEditorModel, ToolboxStore, LensStore.
 //
 
 import Observation
@@ -165,10 +166,12 @@ struct PageCanvas: UIViewRepresentable {
     let isReadOnly: Bool
     /// `true`, solange das Raster der Seitenübersicht die Fläche verdeckt: keine Eingabe, für Bedienungshilfen unsichtbar.
     var isCovered = false
+    /// Zustand der Lupe oder `nil`, wenn es auf dieser Fläche keine gibt.
+    var lens: LensStore?
 
     /// Legt den Vermittler zwischen Fläche und Modell an.
     func makeCoordinator() -> Coordinator {
-        Coordinator(model: model, toolbox: toolbox, proxy: proxy)
+        Coordinator(model: model, toolbox: toolbox, proxy: proxy, lens: lens)
     }
 
     /// Baut die Zeichenfläche auf.
@@ -202,6 +205,7 @@ struct PageCanvas: UIViewRepresentable {
         view.accessibilityElementsHidden = isCovered
         coordinator.updateAssignments(on: view)
         coordinator.updateSearch(on: view)
+        coordinator.updateLens(on: view)
     }
 
     /// Vermittelt Ereignisse der Zeichenfläche an Modell und Stiftleiste.
@@ -226,6 +230,10 @@ struct PageCanvas: UIViewRepresentable {
         var shownAssignments = -1
         /// Stand der Anforderung zum Hervorheben eines Auftrags, der zuletzt erfüllt wurde.
         var shownHighlight = 0
+        /// Zustand der Lupe oder `nil`.
+        let lens: LensStore?
+        /// Stand, zu dem das Blatt dem Rahmen der Lupe zuletzt gefolgt ist.
+        var revealedLens = 0
 
         /// Legt den Vermittler an.
         ///
@@ -233,10 +241,12 @@ struct PageCanvas: UIViewRepresentable {
         ///   - model: Zustand der geöffneten Notiz.
         ///   - toolbox: Zustand der Stiftleiste.
         ///   - proxy: Zugang der Oberfläche zur Fläche.
-        init(model: NoteEditorModel, toolbox: ToolboxStore, proxy: CanvasProxy) {
+        ///   - lens: Zustand der Lupe oder `nil`.
+        init(model: NoteEditorModel, toolbox: ToolboxStore, proxy: CanvasProxy, lens: LensStore? = nil) {
             self.model = model
             self.toolbox = toolbox
             self.proxy = proxy
+            self.lens = lens
         }
 
         /// Verbindet Modell und Fläche für Striche, die ein anderes Gerät gespeichert hat.
@@ -264,6 +274,56 @@ struct PageCanvas: UIViewRepresentable {
                 view?.adoptExternalDrawing(drawing)
                 proxy.refresh()
             }
+            lens?.visibleRect = { [weak view] in
+                view?.visiblePageRect
+            }
+        }
+
+        /// Vergrößerung der Lupe als Text für Bedienungshilfen.
+        ///
+        /// - Parameter lens: Stand der Lupe.
+        /// - Returns: z. B. „2,5-fach“.
+        static func magnificationText(_ lens: Lens) -> String {
+            let number = Double(lens.magnification).formatted(.number.precision(.fractionLength(1)))
+            return String(localized: "\(number)-fach")
+        }
+
+        /// Bringt den Rahmen der Lupe auf das Blatt und lässt das Blatt ihm folgen, wenn er versetzt wurde.
+        ///
+        /// - Parameter view: Zeichenfläche.
+        func updateLens(on view: PageCanvasView) {
+            guard let lens else {
+                return
+            }
+            let current = lens.lens
+            let text = current.map(Self.magnificationText)
+            if current?.window != view.lensWindow || text != view.lensFrameView.accessibilityValue {
+                view.showLens(current?.window, valueText: text)
+            }
+            if revealedLens != lens.revealVersion {
+                revealedLens = lens.revealVersion
+                if current != nil {
+                    view.layoutIfNeeded()
+                    view.revealLens(animated: view.window != nil)
+                }
+            }
+        }
+
+        /// Der Rahmen der Lupe wurde verschoben.
+        func pageCanvas(_ view: PageCanvasView, didMoveLensTo origin: CGPoint) {
+            lens?.move(to: origin)
+            updateLens(on: view)
+        }
+
+        /// Die Größe des Rahmens der Lupe wurde geändert.
+        func pageCanvas(_ view: PageCanvasView, didResizeLensToWidth width: CGFloat) {
+            lens?.resize(toWidth: width)
+            updateLens(on: view)
+        }
+
+        /// Ein abgeschlossener Strich kann das Feld zum Weiterschreiben einblenden.
+        func pageCanvas(_ view: PageCanvasView, didAddStrokeWith bounds: CGRect) {
+            lens?.noteStroke(bounds: bounds)
         }
 
         /// Bringt die Fundstellen der Suche auf die Fläche.

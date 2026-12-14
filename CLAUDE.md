@@ -35,7 +35,7 @@ Drei Schichten, Abhängigkeiten nur von oben nach unten:
 | Schicht | Ort | Aufgabe | Darf abhängen von |
 |---|---|---|---|
 | App | `Schreibwerk/` | Ansichten, Ansichtsmodelle, Anbindung an PencilKit, PDFKit, Vision, PhotosUI | Kern, Erscheinungsbild, Systemframeworks |
-| Kern | `Pakete/SchreibwerkKern/` | Datenmodell, Dateiformat, Ablage, Konflikte, Bibliotheksstand, Stiftleistenzustand, Formenerkennung, Suche, Aufträge (Modell, Lage der Zeichen, Listenabfrage) | nur Foundation und CoreGraphics |
+| Kern | `Pakete/SchreibwerkKern/` | Datenmodell, Dateiformat, Ablage, Konflikte, Bibliotheksstand, Stiftleistenzustand, Formenerkennung, Suche, Aufträge (Modell, Lage der Zeichen, Listenabfrage), Lupe (Rechenwerk für Fenster, Ränder, Weiterschreiben) | nur Foundation und CoreGraphics |
 | Erscheinungsbild | `Pakete/WerkDesign/` | Farben, Abstände, Rundungen, Bewegungen, Bausteine der „…werk“-Apps | nur SwiftUI |
 
 Der Kern kennt keine Oberfläche; Zeichnungen sind für ihn undurchsichtige Daten. `WerkDesign` enthält keine Texte und keine App-Logik und soll von anderen Apps der Familie übernommen werden können. Andere Projekte der Familie werden von hier aus nicht verändert.
@@ -47,7 +47,7 @@ Der Kern kennt keine Oberfläche; Zeichnungen sind für ihn undurchsichtige Date
 | `App/` | Einstieg, `AppModel` (Ablage bereit / nicht erreichbar), `AppInfo` |
 | `Dienste/` | `StorageLocation` (Ordnerwahl, Lesezeichen), `LibraryService` (Akteur vor der Ablage), `DrawingMerger`, `TextRecognizer`/`SearchIndexer`, `ErrorText` |
 | `Bibliothek/` | `LibraryModel`, `LibraryView` (Spalten auf dem iPad, Stapel auf dem iPhone), Seitenleiste, Raster, Karten, Formulare |
-| `Editor/` | `NoteEditorModel`, `NoteEditorView`, `PageCanvasView` (PencilKit-Fläche über dem Blatt), `PageElementsView` (Textfelder, Bilder), `PageRenderer`/`PDFExporter`, `ToolboxStore`, `PenToolbar`, `PenRing`, `EditorBars`, `PageOverview`, `EditorInsertion`, `ShapeAssist`, `InkMapping`, `PDFSupport`, `SearchHighlight`; Aufträge: `AssignmentBoard`, `AssignmentMarksView`, `AssignmentPainter`, `AssignmentChoice`, `AssignmentWindow`, `AssignmentListView` |
+| `Editor/` | `NoteEditorModel`, `NoteEditorView`, `PageCanvasView` (PencilKit-Fläche über dem Blatt), `PageElementsView` (Textfelder, Bilder), `PageRenderer`/`PDFExporter`, `ToolboxStore`, `PenToolbar`, `PenRing`, `EditorBars`, `PageOverview`, `EditorInsertion`, `ShapeAssist`, `InkMapping`, `PDFSupport`, `SearchHighlight`; Aufträge: `AssignmentBoard`, `AssignmentMarksView`, `AssignmentPainter`, `AssignmentChoice`, `AssignmentWindow`, `AssignmentListView`; Lupenleiste: `LensStore`, `LensFrameView`, `LensStripView`, `LensPanel` |
 | `Ansichten/` | Wurzelansicht, Papier, Einstellungen, „Über Schreibwerk“ |
 
 ### Dateiformat (Version 1)

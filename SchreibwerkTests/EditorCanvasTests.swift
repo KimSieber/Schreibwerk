@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 14.12.2026 (v0.1.6: Aufzeichnung der Meldungen zur Lupe)
 //
 //  Zweck: Prüft die Bausteine des Editors unterhalb der Oberfläche –
 //  Übersetzung der Stiftleiste in PencilKit-Werkzeuge, Speicherung der
@@ -36,6 +37,27 @@ final class CanvasRecorder: PageCanvasViewDelegate {
     var selection: PageElement?
     /// Anzahl gemeldeter Tipps auf die Seite.
     var taps = 0
+    /// Gemeldete Wünsche, den Rahmen der Lupe zu verschieben.
+    var lensMoves: [CGPoint] = []
+    /// Gemeldete Wünsche, die Breite des Rahmens der Lupe zu ändern.
+    var lensWidths: [CGFloat] = []
+    /// Gemeldete neue Striche.
+    var addedStrokes: [CGRect] = []
+
+    /// Merkt den Wunsch, den Rahmen der Lupe zu verschieben.
+    func pageCanvas(_ view: PageCanvasView, didMoveLensTo origin: CGPoint) {
+        lensMoves.append(origin)
+    }
+
+    /// Merkt den Wunsch, die Breite des Rahmens der Lupe zu ändern.
+    func pageCanvas(_ view: PageCanvasView, didResizeLensToWidth width: CGFloat) {
+        lensWidths.append(width)
+    }
+
+    /// Merkt einen gemeldeten neuen Strich.
+    func pageCanvas(_ view: PageCanvasView, didAddStrokeWith bounds: CGRect) {
+        addedStrokes.append(bounds)
+    }
 
     /// Zählt gemeldete Änderungen der Zeichnung.
     func pageCanvasDrawingDidChange(_ view: PageCanvasView) {
