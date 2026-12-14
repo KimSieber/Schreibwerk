@@ -20,7 +20,7 @@ Schreibwerk ist eine Notiz-App für das iPad mit Apple Pencil, nutzbar auch auf 
 - Umfang 0.1 „Notizen und Bibliothek“: Notizbücher mit Einband, lose Notizen, Ordner, Papierkorb; Seiteneditor mit acht Stiftarten, Stiftleiste, Farbspeicher, runder Stiftpalette, Radierer, Lasso, Lineal, Formenerkennung, Pencil-Gesten; vier Lineaturen, mehrere Formate; Textfelder, Bilder, PDF-Seiten; Suche über Titel, Handschrift, Textfelder und PDF-Text; Export als PDF.
 - Umfang 0.2 „Testbefunde und Erweiterungen“: geöffnete Notiz übernimmt Änderungen anderer Geräte; Hinweis zum Cloud-Anbieter, Kontakt und Copyright in „Über Schreibwerk“, neues App-Symbol, optionale Sperre (Face ID, Touch ID, Gerätecode); Suchtreffer auf der Seite hervorgehoben; Seitenübersicht als Leiste oder Raster; Auftragsliste (Aufträge und Delegationen als Zeichen am Seitenrand, Erfassung über die Stiftpalette, Listen je Notiz); Lupenleiste (iPad).
 - Marken im Repository: `v0.0.1`, `v0.0.2`, `v0.0.3`, `v0.0.5` (enthält 0.0.4), `v0.0.6`, `v0.1`, `v0.1.1` bis `v0.1.6` (Zwischenschritte von 0.2), `v0.2`.
-- Letzter Prüfstand (0.2): 294 Einzeltests (121 Kern, 12 Erscheinungsbild, 161 App) und 11 Oberflächentests bestanden (auf dem iPhone 3 davon übersprungen: Schreiben, Drehen, Lupe); Zeilenabdeckung 97,1 % (iPad-Simulator), 94,4 % (iPhone-Simulator); Dokumentationsprüfung 0 Lücken, Textprüfung 225 von 225; Archivieren (Release, ohne Signatur) ohne Warnung.
+- Letzter Prüfstand (0.2): 294 Einzeltests (121 Kern, 12 Erscheinungsbild, 161 App) und 11 Oberflächentests bestanden (auf dem iPhone 3 davon übersprungen: Schreiben, Drehen, Lupe); Zeilenabdeckung 97,1 % (iPad-Simulator), 94,4 % (iPhone-Simulator); Dokumentationsprüfung 0 Lücken, Textprüfung 225 von 225; Archivieren (Release, mit und ohne Signatur) ohne Warnung.
 - **Nicht geprüft:** alles, was der Simulator nicht belegen kann – Schreibgefühl und Gesten mit echtem Apple Pencil (langer Druck, Schreiben in der Lupenleiste), Handschrifterkennung mit echter Schrift, Abgleich zwischen zwei Geräten über einen Cloud-Ordner, Sperre mit echtem Face ID, Prüfung beim Hochladen zu App Store Connect, englische Oberfläche am Bildschirm.
 - **Bekannte Grenzen:** siehe `Documentation/Schreibwerk_Gesamtkonzept.md`, Abschnitt 7.
 - **Planung:** 0.3 Whiteboard, Mindmap und Zeichnen (Zeichenblatt mit Ebenen, Zeichnen lernen); später Tagesseiten, Monats-/Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, App-Store-Veröffentlichung. Gestrichen: Lernen, Gerätekalender, Freundebuch, Spiele, eigene Mac-Version. Einzelheiten: Gesamtkonzept, Abschnitt 2.3.
@@ -73,6 +73,7 @@ Eine Datei je kleinster Einheit, damit zwei Geräte selten dieselbe Datei änder
 - App im Swift-5-Modus mit `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`; die Frameworks in Swift 6.
 - Versionsnummern stehen in den Build-Einstellungen (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`); die Build-Nummer steigt mit jeder Version.
 - `Konfiguration/Schreibwerk-Info.plist` ergänzt Schlüssel, die sich nicht über Build-Einstellungen setzen lassen.
+- Die Frameworks werden beim Bauen nicht signiert (`CODE_SIGN_IDENTITY = ""`), sondern erst beim Einbetten in die App; sonst warnt das Archivieren („not stripping binary because it is signed“). Die Einstellungen auf Projektebene folgen der Projektvorlage von Xcode, damit Xcode kein „Update to recommended settings“ meldet.
 
 ## 4. Konzeption – tragende Entscheidungen
 
@@ -105,7 +106,7 @@ Begründungen und Einzelheiten je Version stehen in den Entwicklungsdokumentatio
 
 ### Texte der Oberfläche
 
-- Schlüssel ist der deutsche Text. Englisch steht in `Werkzeuge/Texte/texte_en.json`; daraus erzeugt `python3 Werkzeuge/Texte/texte_erzeugen.py` die Datei `Schreibwerk/Localizable.xcstrings`. Die Katalogdatei nicht von Hand ändern.
+- Schlüssel ist der deutsche Text. Englisch steht in `Werkzeuge/Texte/texte_en.json`; daraus erzeugt `python3 Werkzeuge/Texte/texte_erzeugen.py` die Datei `Schreibwerk/Localizable.xcstrings`. Die Katalogdatei nicht von Hand ändern. Dasselbe Werkzeug erzeugt `Schreibwerk/InfoPlist.xcstrings` (Texte der Info.plist) in der Schreibweise von Xcode, mit den Einträgen, die Xcode beim Bauen selbst ergänzt.
 - `python3 Werkzeuge/Texte/texte_pruefen.py` findet Texte ohne Übersetzung. In lokalisierten Texten nur einfache Einsetzungen, keine verschachtelten Anführungszeichen.
 
 ### Tests

@@ -3,6 +3,7 @@
 //  SchreibwerkKernTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 14.12.2026 (v0.1.6)
+//  Geändert: 14.12.2026 (v0.2) – zwei Vergleiche ohne Compiler-Warnung geschrieben
 //
 //  Zweck: Prüft das Rechenwerk der Lupenleiste – Umrechnung zwischen
 //  Streifen und Blatt in beide Richtungen, Größenänderung mit festem
@@ -152,7 +153,9 @@ struct LensGeometryTests {
         #expect(lens.field != nil)
         lens.resize(toWidth: 400)
         #expect(lens.window == CGRect(x: 100, y: 96, width: 400, height: 88))
-        #expect(LensSupport.near(lens.window.width / lens.window.height, 1000.0 / 220.0))
+        let ratio = lens.window.width / lens.window.height
+        let stripRatio: CGFloat = 1000.0 / 220.0
+        #expect(LensSupport.near(ratio, stripRatio))
         #expect(lens.field == nil)
         #expect(lens.leftMargin == 100)
 
@@ -210,7 +213,8 @@ struct LensGeometryTests {
         #expect(lens.window.width == 400)
         #expect(LensSupport.near(lens.window.height, 44))
         lens.setStripSize(CGSize(width: 500, height: 220))
-        #expect(LensSupport.near(lens.window.width, 1000.0 / 3.0))
+        let third: CGFloat = 1000.0 / 3.0
+        #expect(LensSupport.near(lens.window.width, third))
     }
 
     @Test("Verschieben von Hand: bleibt auf der Seite, setzt den linken Rand")

@@ -341,13 +341,23 @@ Geprüft auf den Simulatoren „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“
 | Zeilenabdeckung | 97,1 % | 94,4 % |
 
 - Dokumentationsprüfung: 1155 Funktionen, 0 Lücken. Textprüfung: 225 Texte, alle übersetzt.
-- Archivieren (Release, ohne Signatur): erfolgreich und ohne Compiler-Warnung; das Paket trägt Version 0.2, Build 8.
+- Archivieren (Release, ohne Signatur): erfolgreich und ohne Compiler-Warnung; das Paket trägt Version 0.2, Build 8. Zum signierten Archiv siehe den Nachtrag unten.
 - Zum Vergleich 0.1: 135 Einzeltests, 7 Oberflächentests, 97,0 % und 93,7 %.
 
 Zwei Beobachtungen am Simulator, die nicht an der App liegen, aber beim Lesen der Protokolle auffallen:
 
 - In einem der vollen Läufe meldete der iPad-Simulator dem Testwerkzeug im Bibliothekstest 16-mal je eine Minute lang keine Ruhe (der Test bestand trotzdem, brauchte aber 18 statt 2 Minuten). Derselbe Test allein und der nächste volle Lauf blieben ohne eine einzige Wartezeit.
 - Die Bildschirmfotos der iPad-Oberflächentests waren in mehreren Läufen gedreht abgelegt und am rechten Rand beschnitten. Eine Aufnahme außerhalb des Testwerkzeugs zeigt die App bildschirmfüllend im Querformat; betroffen ist nur die Aufnahme, nicht die Darstellung.
+
+### Nachtrag: Warnungen beim Archivieren in Xcode
+
+Das erste signierte Archivieren von Build 8 in Xcode zeigte drei Warnungen, die der Lauf ohne Signatur nicht zeigen konnte. Sie sind behoben; am Quelltext der App ändert sich nichts, Version und Build bleiben 0.2 und 8. Die Marke `v0.2` steht auf dem Stand vor diesem Nachtrag.
+
+- **„not stripping binary because it is signed“ (je Framework):** `WerkDesign` und `SchreibwerkKern` wurden schon beim Bauen signiert; beim Einbetten in die App ließ Xcode die bereits signierte Datei dann unbearbeitet und meldete das. Die Frameworks werden jetzt beim Bauen nicht mehr signiert (`CODE_SIGN_IDENTITY = ""`), sondern erst beim Einbetten in die App („Code Sign On Copy“) – so sieht Xcode es für eingebettete Frameworks vor. Im fertigen Paket sind die App und beide Frameworks unverändert mit dem Team signiert.
+- **„Update to recommended settings“:** Der Projektdatei fehlten Einstellungen, die Xcode neuen Projekten mitgibt und bei bestehenden anmahnt. Ergänzt sind auf Projektebene die empfohlenen Compiler-Warnungen (`CLANG_WARN_…`, `GCC_WARN_…`), `COPY_PHASE_STRIP = NO`, `DEAD_CODE_STRIPPING`, `CLANG_ENABLE_OBJC_WEAK`, `ENABLE_STRICT_OBJC_MSGSEND`, `GCC_NO_COMMON_BLOCKS`, `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`, `STRING_CATALOG_GENERATE_SYMBOLS` und die Prüfung auf nicht übersetzte Texte (`CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED`); `LastUpgradeCheck` und das Schema stehen auf Xcode 27.2. Maßstab waren die Projektvorlage von Xcode 27.2 und die Liste der Punkte, die Xcode bei dieser Prüfung ansieht.
+- **`InfoPlist.xcstrings`:** Xcode trägt beim Bauen den Namen der App (`CFBundleName`, `CFBundleDisplayName`) in diesen Katalog ein und schreibt die Datei dabei in eigener Schreibweise neu; nach dem Archivieren galt sie deshalb als geändert. `texte_erzeugen.py` erzeugt die Datei jetzt mit diesen beiden Einträgen und in der Schreibweise von Xcode.
+
+Geprüft: Das signierte Archiv zeigte vor der Änderung die zwei Framework-Warnungen, danach keine Warnung mehr; die Signaturen von App und Frameworks sind gültig, die Programmdateien gleich groß wie zuvor. Der volle Lauf auf beiden Simulatoren wurde mit den neuen Einstellungen wiederholt: 294 Einzeltests und 11 Oberflächentests bestanden (iPhone: 3 übersprungen), Abdeckung unverändert 97,1 % und 94,4 %. Dabei fiel eine Compiler-Warnung in zwei Zeilen von `LensTests.swift` auf (Vergleich mit einer Division innerhalb von `#expect`); die Zeilen sind umgeschrieben, die Kerntests danach erneut bestanden und ohne Warnung gebaut. Nicht prüfbar ohne das Xcode-Fenster: ob der Hinweis „Update to recommended settings“ dort verschwunden ist und ob Xcode den Katalog nach dem nächsten Bau unverändert lässt.
 
 ## Entscheidungen zur Bestätigung
 
