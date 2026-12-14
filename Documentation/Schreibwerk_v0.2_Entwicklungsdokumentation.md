@@ -1,6 +1,6 @@
 # Schreibwerk v0.2 – Entwicklungsdokumentation
 
-Stand: 13.12.2026. Version 0.2 „Testbefunde und Erweiterungen“ entsteht in Zwischenschritten; jeder Schritt ist auf iPad und iPhone geprüft und markiert. Dieses Dokument fasst alle Schritte zusammen.
+Stand: 14.12.2026. Version 0.2 „Testbefunde und Erweiterungen“ (Build 8) ist in Zwischenschritten entstanden; jeder Schritt ist auf iPad- und iPhone-Simulator geprüft und markiert. Dieses Dokument fasst alle Schritte zusammen. Es endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
 ## Zwischenschritte
 
@@ -12,6 +12,7 @@ Stand: 13.12.2026. Version 0.2 „Testbefunde und Erweiterungen“ entsteht in Z
 | `v0.1.4` | Seitenübersicht als Leiste oder Raster | 2.7 |
 | `v0.1.5` | Auftragsliste: Aufträge und Delegationen in Notizen | 2.8 |
 | `v0.1.6` | Lupenleiste: Schreibstreifen mit Rahmen auf dem Blatt | 2.9 |
+| `v0.2` | Abschluss: Versionsnummer, Gesamtprüfung, Dokumentation | – |
 
 ## Schritt 0.1.1 – Geöffnete Notiz übernimmt Änderungen anderer Geräte
 
@@ -318,7 +319,35 @@ Das Dateiformat bleibt unberührt: Die Lupe schreibt nur Striche in die Handschr
 
 - Kern (`LensTests`, 20 Tests, vor der Umsetzung geschrieben): Vorgabe, Lineatur, Lage beim Einschalten, gemerkte Lage, Grenzen der Breite, Größe ändern mit festem Verhältnis, Drehen, Verschieben, Umrechnung in beide Richtungen, Zeilenschritt, Bedingung für das Feld, Vorrücken (das linke Drittel des neuen Fensters ist das rechte des alten), Ausblenden, Zeilenende, Vorrücken am Rand, Ränder, Knöpfe, neue Zeile und Seitenende.
 - App (`LensViewTests`, 18 Tests): Zustand (ein/aus, Blättern, Breite je Gerät, Knöpfe), Rahmen (Greifen, Ziehen, Bedienungshilfen), Blatt (Lage des Rahmens, Umrechnung des Ziehens, Sichtbarhalten, Striche aus dem Streifen in der einen Rückgängig-Folge samt Formenerkennung), Vermittler, Streifen (eigene Rückgängig-Folge, Zoom und Ausschnitt, Untergrund, Feld, Ansetzen im Feld ohne Änderung der Fläche, Weitergabe und Spiegelung der Zeichnung), Darstellung.
-- Oberfläche (`testLens`, iPad): ein- und ausschalten über Knopf und „X“ (Rahmen und Streifen erscheinen und verschwinden), Größe am Griff ändern (Verhältnis bleibt, Vergrößerung ändert sich), Fenster nach rechts und links, neue Zeile, linker Rand; ein Strich im Streifen ist genau ein Schritt in „Rückgängig“; ein Strich im rechten Drittel bringt das Feld, „X“ blendet es aus, Ansetzen im Feld rückt den Rahmen um zwei Drittel vor; die Lage bleibt nach Aus- und Einschalten. Auf dem iPhone: kein Knopf.
+- Oberfläche (`testLens`, iPad): der Streifen weicht der Bildschirmtastatur und kehrt zurück, der Rahmen bleibt; ein- und ausschalten über Knopf und „X“ (Rahmen und Streifen erscheinen und verschwinden), Größe am Griff ändern (Verhältnis bleibt, Vergrößerung ändert sich), Fenster nach rechts und links, neue Zeile, linker Rand; ein Strich im Streifen ist genau ein Schritt in „Rückgängig“; ein Strich im rechten Drittel bringt das Feld, „X“ blendet es aus, Ansetzen im Feld rückt den Rahmen um zwei Drittel vor; die Lage bleibt nach Aus- und Einschalten. Auf dem iPhone: kein Knopf.
+
+## Abschluss 0.2
+
+- **Versionsnummern:** `MARKETING_VERSION` 0.2, `CURRENT_PROJECT_VERSION` 8 (0.1 war Build 7).
+- **Dateiformat:** Formatversion weiter 1. Neu sind zwei Arten zusätzlicher Dateien bei der Seite – `rahmen.json` (Schritt 0.1.3) und `Auftraege/<UUID>.json` (Schritt 0.1.5). Eine App der Version 0.1 übergeht beide und ändert sie nicht.
+- **Dokumente:** Gesamtkonzept (Stand, Umfang 0.2, Architektur, Versionstabelle, bekannte Grenzen) und `CLAUDE.md` (Entwicklungsstand, Ordner, Dateiformat, tragende Entscheidungen) sind fortgeschrieben.
+- **Nicht Teil von 0.2:** Zuordnung von Aufträgen zu Wochentagen, Webseite, Datenschutzerklärung und App-Store-Eintrag, alles aus 0.3.
+
+### Prüfstand
+
+Geprüft auf den Simulatoren „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“ (iOS 27.2), jeweils als voller Lauf aus einem frisch ausgecheckten Stand:
+
+| | iPad | iPhone |
+|---|---|---|
+| Einzeltests Kern | 121 in 19 Gruppen, bestanden | 121, bestanden |
+| Einzeltests Erscheinungsbild | 12 in 4 Gruppen, bestanden | 12, bestanden |
+| Einzeltests App | 161 in 30 Gruppen, bestanden | 161, bestanden |
+| Oberflächentests | 11, bestanden | 11, davon 3 übersprungen (Schreiben, Drehen, Lupe) |
+| Zeilenabdeckung | 97,1 % | 94,4 % |
+
+- Dokumentationsprüfung: 1155 Funktionen, 0 Lücken. Textprüfung: 225 Texte, alle übersetzt.
+- Archivieren (Release, ohne Signatur): erfolgreich und ohne Compiler-Warnung; das Paket trägt Version 0.2, Build 8.
+- Zum Vergleich 0.1: 135 Einzeltests, 7 Oberflächentests, 97,0 % und 93,7 %.
+
+Zwei Beobachtungen am Simulator, die nicht an der App liegen, aber beim Lesen der Protokolle auffallen:
+
+- In einem der vollen Läufe meldete der iPad-Simulator dem Testwerkzeug im Bibliothekstest 16-mal je eine Minute lang keine Ruhe (der Test bestand trotzdem, brauchte aber 18 statt 2 Minuten). Derselbe Test allein und der nächste volle Lauf blieben ohne eine einzige Wartezeit.
+- Die Bildschirmfotos der iPad-Oberflächentests waren in mehreren Läufen gedreht abgelegt und am rechten Rand beschnitten. Eine Aufnahme außerhalb des Testwerkzeugs zeigt die App bildschirmfüllend im Querformat; betroffen ist nur die Aufnahme, nicht die Darstellung.
 
 ## Entscheidungen zur Bestätigung
 

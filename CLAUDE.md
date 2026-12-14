@@ -16,15 +16,16 @@ Schreibwerk ist eine Notiz-App für das iPad mit Apple Pencil, nutzbar auch auf 
 
 ## 2. Entwicklungsstand
 
-- **Version 0.1** (Marke `v0.1`) ist fertig und über TestFlight verteilt; danach folgten nur zwei Commits, die Compiler-Warnungen beheben.
+- **Version 0.2** (Marke `v0.2`, Build 8) ist fertig. Das Hochladen nach TestFlight und der Test auf echten Geräten stehen aus; die Prüfliste dafür steht am Ende von `Documentation/Schreibwerk_v0.2_Entwicklungsdokumentation.md`.
 - Umfang 0.1 „Notizen und Bibliothek“: Notizbücher mit Einband, lose Notizen, Ordner, Papierkorb; Seiteneditor mit acht Stiftarten, Stiftleiste, Farbspeicher, runder Stiftpalette, Radierer, Lasso, Lineal, Formenerkennung, Pencil-Gesten; vier Lineaturen, mehrere Formate; Textfelder, Bilder, PDF-Seiten; Suche über Titel, Handschrift, Textfelder und PDF-Text; Export als PDF.
-- Marken im Repository: `v0.0.1`, `v0.0.2`, `v0.0.3`, `v0.0.5` (enthält 0.0.4), `v0.0.6`, `v0.1`.
-- Letzter Prüfstand (0.1): 135 Einzeltests und 7 Oberflächentests bestanden; Zeilenabdeckung 97,0 % (iPad-Simulator), 93,7 % (iPhone-Simulator), 91,4 % nur mit Einzeltests.
-- **Nicht geprüft:** Release-Bau außerhalb des Archivierens, Schreibgefühl und Gesten mit echtem Apple Pencil, Handschrifterkennung mit echter Schrift, Abgleich zwischen zwei Geräten über einen Cloud-Ordner, englische Oberfläche am Bildschirm.
-- **Bekannte Grenzen:** siehe `Documentation/Schreibwerk_Gesamtkonzept.md`, Abschnitt 7. Das App-Symbol ist ein vorläufiger Entwurf.
-- **Planung:** 0.2 Testbefunde und Erweiterungen (Auftrag unten), 0.3 Whiteboard, Mindmap und Zeichnen (Zeichenblatt mit Ebenen, Zeichnen lernen); später Tagesseiten, Monats-/Wochenansicht, Ziele, App-Store-Veröffentlichung. Gestrichen: Lernen, Gerätekalender, Freundebuch, Spiele, eigene Mac-Version. Einzelheiten: Gesamtkonzept, Abschnitt 2.2.
+- Umfang 0.2 „Testbefunde und Erweiterungen“: geöffnete Notiz übernimmt Änderungen anderer Geräte; Hinweis zum Cloud-Anbieter, Kontakt und Copyright in „Über Schreibwerk“, neues App-Symbol, optionale Sperre (Face ID, Touch ID, Gerätecode); Suchtreffer auf der Seite hervorgehoben; Seitenübersicht als Leiste oder Raster; Auftragsliste (Aufträge und Delegationen als Zeichen am Seitenrand, Erfassung über die Stiftpalette, Listen je Notiz); Lupenleiste (iPad).
+- Marken im Repository: `v0.0.1`, `v0.0.2`, `v0.0.3`, `v0.0.5` (enthält 0.0.4), `v0.0.6`, `v0.1`, `v0.1.1` bis `v0.1.6` (Zwischenschritte von 0.2), `v0.2`.
+- Letzter Prüfstand (0.2): 294 Einzeltests (121 Kern, 12 Erscheinungsbild, 161 App) und 11 Oberflächentests bestanden (auf dem iPhone 3 davon übersprungen: Schreiben, Drehen, Lupe); Zeilenabdeckung 97,1 % (iPad-Simulator), 94,4 % (iPhone-Simulator); Dokumentationsprüfung 0 Lücken, Textprüfung 225 von 225; Archivieren (Release, ohne Signatur) ohne Warnung.
+- **Nicht geprüft:** alles, was der Simulator nicht belegen kann – Schreibgefühl und Gesten mit echtem Apple Pencil (langer Druck, Schreiben in der Lupenleiste), Handschrifterkennung mit echter Schrift, Abgleich zwischen zwei Geräten über einen Cloud-Ordner, Sperre mit echtem Face ID, Prüfung beim Hochladen zu App Store Connect, englische Oberfläche am Bildschirm.
+- **Bekannte Grenzen:** siehe `Documentation/Schreibwerk_Gesamtkonzept.md`, Abschnitt 7.
+- **Planung:** 0.3 Whiteboard, Mindmap und Zeichnen (Zeichenblatt mit Ebenen, Zeichnen lernen); später Tagesseiten, Monats-/Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, App-Store-Veröffentlichung. Gestrichen: Lernen, Gerätekalender, Freundebuch, Spiele, eigene Mac-Version. Einzelheiten: Gesamtkonzept, Abschnitt 2.3.
 
-**Aktueller Auftrag: Version 0.2.** Vollständig beschrieben in `Documentation/Schreibwerk_v0.2_Auftrag.md` – für die Umsetzung die einzige Quelle. Selbstständig umsetzen, ohne Rückfragen, in beliebig vielen Zwischenschritten mit Commits und Marken; fertig ist 0.2 erst nach grünem Lauf auf iPad und iPhone, bestandener Dokumentations- und Textprüfung und geschriebener Entwicklungsdokumentation. Als ersten Commit die vorbereiteten, noch nicht übertragenen Dokumente (diese Datei, Gesamtkonzept, Auftrag) übernehmen.
+**Auftrag 0.2 ist umgesetzt** (`Documentation/Schreibwerk_v0.2_Auftrag.md`). Was der Auftrag offenließ, ist entschieden und in der Entwicklungsdokumentation 0.2 unter „Entscheidungen zur Bestätigung“ festgehalten (gewählter Weg und verworfene Alternative) – diese Liste wartet auf die Durchsicht. Ein Auftrag für die nächste Version liegt noch nicht vor.
 
 **Backlog:** Darüber hinaus stehen offene Aufgaben im Jira-Projekt „Schreibwerk“ (Schlüssel `SW`). Bei der Umsetzung wird Jira nicht gebraucht und nicht gepflegt; das Nachziehen erfolgt nach Abschluss einer Version außerhalb von Claude Code.
 
@@ -35,7 +36,7 @@ Drei Schichten, Abhängigkeiten nur von oben nach unten:
 | Schicht | Ort | Aufgabe | Darf abhängen von |
 |---|---|---|---|
 | App | `Schreibwerk/` | Ansichten, Ansichtsmodelle, Anbindung an PencilKit, PDFKit, Vision, PhotosUI | Kern, Erscheinungsbild, Systemframeworks |
-| Kern | `Pakete/SchreibwerkKern/` | Datenmodell, Dateiformat, Ablage, Konflikte, Bibliotheksstand, Stiftleistenzustand, Formenerkennung, Suche, Aufträge (Modell, Lage der Zeichen, Listenabfrage), Lupe (Rechenwerk für Fenster, Ränder, Weiterschreiben) | nur Foundation und CoreGraphics |
+| Kern | `Pakete/SchreibwerkKern/` | Datenmodell, Dateiformat, Ablage, Konflikte, Abgleich der geöffneten Notiz, Bibliotheksstand, Stiftleistenzustand, Formenerkennung, Suche mit Fundstellen, Regeln der Sperre, Aufträge (Modell, Lage der Zeichen, Listenabfrage), Lupe (Rechenwerk für Fenster, Ränder, Weiterschreiben) | nur Foundation und CoreGraphics |
 | Erscheinungsbild | `Pakete/WerkDesign/` | Farben, Abstände, Rundungen, Bewegungen, Bausteine der „…werk“-Apps | nur SwiftUI |
 
 Der Kern kennt keine Oberfläche; Zeichnungen sind für ihn undurchsichtige Daten. `WerkDesign` enthält keine Texte und keine App-Logik und soll von anderen Apps der Familie übernommen werden können. Andere Projekte der Familie werden von hier aus nicht verändert.
@@ -44,11 +45,11 @@ Der Kern kennt keine Oberfläche; Zeichnungen sind für ihn undurchsichtige Date
 
 | Ordner | Inhalt |
 |---|---|
-| `App/` | Einstieg, `AppModel` (Ablage bereit / nicht erreichbar), `AppInfo` |
-| `Dienste/` | `StorageLocation` (Ordnerwahl, Lesezeichen), `LibraryService` (Akteur vor der Ablage), `DrawingMerger`, `TextRecognizer`/`SearchIndexer`, `ErrorText` |
+| `App/` | Einstieg, `AppModel` (Ablage bereit / nicht erreichbar), `AppInfo`, `LockModel` (Sperre je Gerät) |
+| `Dienste/` | `StorageLocation` (Ordnerwahl, Lesezeichen), `LibraryService` (Akteur vor der Ablage), `NoteWatcher` (beobachtet den Ordner der geöffneten Notiz), `DrawingMerger`, `TextRecognizer`/`SearchIndexer`, `DeviceAuthenticator` (Face ID, Touch ID, Gerätecode), `ErrorText` |
 | `Bibliothek/` | `LibraryModel`, `LibraryView` (Spalten auf dem iPad, Stapel auf dem iPhone), Seitenleiste, Raster, Karten, Formulare |
 | `Editor/` | `NoteEditorModel`, `NoteEditorView`, `PageCanvasView` (PencilKit-Fläche über dem Blatt), `PageElementsView` (Textfelder, Bilder), `PageRenderer`/`PDFExporter`, `ToolboxStore`, `PenToolbar`, `PenRing`, `EditorBars`, `PageOverview`, `EditorInsertion`, `ShapeAssist`, `InkMapping`, `PDFSupport`, `SearchHighlight`; Aufträge: `AssignmentBoard`, `AssignmentMarksView`, `AssignmentPainter`, `AssignmentChoice`, `AssignmentWindow`, `AssignmentListView`; Lupenleiste: `LensStore`, `LensFrameView`, `LensStripView`, `LensPanel` |
-| `Ansichten/` | Wurzelansicht, Papier, Einstellungen, „Über Schreibwerk“ |
+| `Ansichten/` | Wurzelansicht, Papier, Einstellungen, „Über Schreibwerk“, `LockCover` (Sperransicht und Abdeckung) |
 
 ### Dateiformat (Version 1)
 
@@ -56,11 +57,13 @@ Der Kern kennt keine Oberfläche; Zeichnungen sind für ihn undurchsichtige Date
 <Ablage>/schreibwerk.json                 Kennung und Formatversion
 <Ablage>/Ordner/<UUID>.json               ein Ordner der Bibliothek
 <Ablage>/Notizen/<UUID>/notiz.json        Beschreibung der Notiz, Seitenreihenfolge
-<Ablage>/Notizen/<UUID>/Seiten/<UUID>/    seite.json, zeichnung.data, text.txt, vorschau.jpg
+<Ablage>/Notizen/<UUID>/Seiten/<UUID>/    seite.json, zeichnung.data, text.txt, vorschau.jpg,
+                                          rahmen.json (Lage der erkannten Wörter, seit 0.2)
+<Ablage>/Notizen/<UUID>/Seiten/<UUID>/Auftraege/<UUID>.json   ein Auftrag (seit 0.2)
 <Ablage>/Notizen/<UUID>/Anhaenge/<Name>   Bilder und PDF-Dateien
 ```
 
-Eine Datei je kleinster Einheit, damit zwei Geräte selten dieselbe Datei ändern. Papierkorb über `trashedAt`. Konfliktkopien des Cloud-Anbieters werden am Dateinamen erkannt und zusammengeführt (Zeichnungen strichweise, Beschreibungen nach jüngerem Stand). Jeder Dateizugriff läuft über `NSFileCoordinator`. Änderungen am Format brauchen eine neue Formatversion und müssen ältere Daten lesen können.
+Eine Datei je kleinster Einheit, damit zwei Geräte selten dieselbe Datei ändern. Papierkorb über `trashedAt`. Konfliktkopien des Cloud-Anbieters werden am Dateinamen erkannt und zusammengeführt (Zeichnungen strichweise, Beschreibungen nach jüngerem Stand). Jeder Dateizugriff läuft über `NSFileCoordinator`. Änderungen am Format brauchen eine neue Formatversion und müssen ältere Daten lesen können. Neues kommt nach Möglichkeit als zusätzliche Datei hinzu (so `rahmen.json` und `Auftraege/` in 0.2, Formatversion weiter 1): Eine ältere App übergeht solche Dateien und beschädigt nichts.
 
 ### Xcode-Projekt
 
@@ -82,7 +85,12 @@ Eine Datei je kleinster Einheit, damit zwei Geräte selten dieselbe Datei änder
 - **Suche:** Handschrift erkennt Vision auf dem Gerät im Hintergrund, nur für Seiten ohne abgelegten Text; das Ergebnis liegt als `text.txt` bei der Seite. Alle Suchwörter müssen vorkommen; Vergleich ohne Groß-/Kleinschreibung und Akzente.
 - **Die Zurück-Geste über der Inhaltsfläche ruht im Editor**, sonst schließt ein waagerechter Strich die Notiz.
 - **Nur eine Änderung der Breite passt das Blatt neu ein**; die Tastatur lässt Zoom und Ausschnitt stehen, ein gewähltes Element bleibt sichtbar.
-- **Bedienungshilfen:** Die PencilKit-Fläche gibt Unteransichten nicht weiter; `PageCanvasView` nennt Textfelder, Bilder und Griffe selbst.
+- **Bedienungshilfen:** Die PencilKit-Fläche gibt Unteransichten nicht weiter; `PageCanvasView` nennt Textfelder, Bilder, Griffe, Zeichen der Aufträge und den Rahmen der Lupe selbst.
+- **Geöffnete Notiz und andere Geräte:** Der Editor beobachtet den Ordner der Notiz, schreibt nur über den Stand, den er kennt, und führt sonst zusammen (Handschrift strichweise, Elemente je Element). Fremde Striche erscheinen erst in einer Schreibpause.
+- **Fundstellen:** Die Erkennung legt die Lage der Wörter als `rahmen.json` ab; markiert wird in der Handschrift das ganze Wort.
+- **Aufträge:** eine Datei je Auftrag bei der Seite; unbekannte Felder bleiben beim Schreiben erhalten. Erfasst wird über einen langen Druck (0,5 s), der die runde Stiftpalette an der Stelle öffnet; der dabei entstandene Punkt wird verworfen.
+- **Lupenleiste:** Der Schreibstreifen besteht aus zwei PencilKit-Flächen – eine zeigt das Fenster, die andere als „Feld“ schon das nächste; so läuft ein im Feld begonnener Strich ohne Sprung weiter. Jede Änderung aus dem Streifen wird ein Schritt der Rückgängig-Folge des Blatts; es gibt nur diese eine. Die Rechenregeln liegen im Kern (`Lens`).
+- **Sperre:** je Gerät, über die Anmeldung des Geräts; kein eigenes Kennwort. Startargumente für Tests wirken nur in Debug-Bauten.
 
 Begründungen und Einzelheiten je Version stehen in den Entwicklungsdokumentationen.
 
@@ -116,7 +124,7 @@ xcrun xccov view --report --json <Ergebnis.xcresult> > abdeckung.json
 python3 Werkzeuge/Pruefung/abdeckung.py abdeckung.json 90
 ```
 
-Ein voller Lauf mit Oberflächentests dauert etwa 8 bis 9 Minuten, ohne etwa 2 bis 3. Nie zwei Läufe gleichzeitig auf demselben Simulator.
+Ein voller Lauf mit Oberflächentests dauert je Simulator etwa 12 bis 16 Minuten, ohne etwa 2 bis 3. Nie zwei Läufe gleichzeitig auf demselben Simulator.
 
 ### Dokumentation
 
@@ -137,8 +145,9 @@ Ein voller Lauf mit Oberflächentests dauert etwa 8 bis 9 Minuten, ohne etwa 2 b
 |---|---|
 | Ziel, Umfang, Architektur, Grundsatzentscheidungen | `Documentation/Schreibwerk_Gesamtkonzept.md` |
 | Was sich je Version geändert hat und warum | `Documentation/Schreibwerk_v*_Entwicklungsdokumentation.md` |
-| Dateiformat im Einzelnen | Entwicklungsdokumentation 0.0.2 |
-| Auftrag der laufenden Version | `Documentation/Schreibwerk_v0.2_Auftrag.md` |
+| Dateiformat im Einzelnen | Entwicklungsdokumentation 0.0.2; Ergänzungen (`rahmen.json`, `Auftraege/`) in 0.2 |
+| Auftrag der zuletzt umgesetzten Version | `Documentation/Schreibwerk_v0.2_Auftrag.md` |
+| Offene Entscheidungen und Prüfliste für echte Geräte | Entwicklungsdokumentation 0.2, letzte Abschnitte |
 | Beispielbilder und Vorlagen zum Auftrag | `Documentation/Intern/` (nicht versioniert) |
 | Offene Aufgaben über die laufende Version hinaus | Jira-Projekt „Schreibwerk“ (`SW`) |
 | Rechner, Konten, Verteilung | `CLAUDE.local.md` (nicht versioniert) |

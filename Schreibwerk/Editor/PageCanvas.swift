@@ -296,7 +296,7 @@ struct PageCanvas: UIViewRepresentable {
                 return
             }
             let current = lens.lens
-            let text = current.map(Self.magnificationText)
+            let text = current.map { Self.magnificationText($0) }
             if current?.window != view.lensWindow || text != view.lensFrameView.accessibilityValue {
                 view.showLens(current?.window, valueText: text)
             }

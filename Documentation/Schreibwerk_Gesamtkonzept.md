@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.1 (12.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.2 (14.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -23,13 +23,22 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 - iPhone: alles außer Stifteingabe – Bibliothek verwalten, suchen, Seiten ansehen, Text, Bilder und PDFs ergänzen, exportieren
 - Sprachen: Deutsch und Englisch
 
-### 2.2 Spätere Versionen (eingeplant, nicht Teil von 0.1)
+### 2.2 Version 0.2 – Testbefunde und Erweiterungen
+
+- Geöffnete Notiz übernimmt Änderungen anderer Geräte: Titel, Papier und Seitenfolge sofort, Handschrift strichweise, Textfelder und Bilder je Element; Rückfragen, wenn die Notiz woanders gelöscht oder in den Papierkorb gelegt wurde
+- Suchtreffer werden auf der Seite hervorgehoben, mit Leiste zum Weiterblättern von Fundstelle zu Fundstelle
+- Seitenübersicht im Notizbuch: Leiste am Rand (iPad im Querformat) oder Raster; Seiten verschieben, einfügen, duplizieren, löschen
+- Auftragsliste: Aufträge und Delegationen als Zeichen am Seitenrand, erfasst über die Stiftpalette, mit Datum, Notiz, Empfänger und Erledigungsvermerk; je Notiz Listen der Aufträge und Delegationen
+- Lupenleiste (iPad): Schreibstreifen am unteren Rand, der einen Rahmen des Blatts vergrößert zeigt und beim Schreiben von selbst weiterrückt
+- Optionale Sperre mit Face ID, Touch ID oder Gerätecode
+- Hinweis zum Cloud-Anbieter bei der Ordnerwahl; Kontakt, Webseite und Copyright in „Über Schreibwerk“; neues App-Symbol
+
+### 2.3 Spätere Versionen (eingeplant)
 
 Stand der Planung: 13.12.2026.
 
 | Version | Inhalt |
 |---|---|
-| 0.2 | Befunde aus dem Test von 0.1: Übernahme von Änderungen anderer Geräte in die geöffnete Notiz, Hervorhebung von Suchtreffern, Seitenübersicht als Raster bzw. Leiste, Hinweis zur Ordnerwahl, Kontakt und Copyright, neues App-Symbol. Neu: Lupenleiste, Auftragsliste mit Aufträgen und Delegationen je Notizbuch (Erfassung über die Stiftpalette), optionale Sperre mit Face ID oder Code |
 | 0.3 | Whiteboard (Fläche ohne Seitengrenzen), Mindmap, Zeichenblatt mit Ebenen, Zeichnen lernen (Bildvokabular zum Nachzeichnen und Üben) |
 | später | Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
 
@@ -52,7 +61,7 @@ Die Architektur (Abschnitt 4) ist so geschnitten, dass diese Bereiche als weiter
 | Schicht | Ort | Aufgabe | Abhängigkeiten |
 |---|---|---|---|
 | Erscheinungsbild | `Pakete/WerkDesign` | Farben, Abstände, Rundungen, Bewegungen, Bausteine der „…werk“-Apps | SwiftUI |
-| Kern | `Pakete/SchreibwerkKern` | Datenmodell, Dateiformat, Ablage im Ordner, Konflikte, Suche, Geometrie (Papiermuster, Formenerkennung) | Foundation, CoreGraphics |
+| Kern | `Pakete/SchreibwerkKern` | Datenmodell, Dateiformat, Ablage im Ordner, Konflikte und Abgleich, Suche mit Fundstellen, Aufträge, Geometrie (Papiermuster, Formenerkennung, Rechenwerk der Lupe) | Foundation, CoreGraphics |
 | App | `Schreibwerk/` | Ansichten, Ansichtsmodelle, Anbindung an PencilKit, PDFKit, Vision, Fotos | Kern, Erscheinungsbild, Systemframeworks |
 
 Der Kern kennt keine Oberfläche und keine Apple-Frameworks außer Foundation und CoreGraphics. Dadurch ist er vollständig automatisch prüfbar und später für eine Mac-Version unverändert nutzbar. Zeichnungen behandelt der Kern als undurchsichtige Daten; nur die App weiß, dass es PencilKit-Zeichnungen sind.
@@ -76,7 +85,10 @@ Folgen für das Format:
 - **Konflikte werden erkannt und aufgelöst.** Legt der Anbieter Konfliktkopien an, führt Schreibwerk sie zusammen: Zeichnungen strichweise, Beschreibungen nach dem jüngeren Stand; nichts geht stillschweigend verloren.
 - **Versionsnummer des Formats** in jeder Beschreibung, damit spätere Versionen ältere Daten sicher lesen.
 
-Das Format im Einzelnen beschreibt die Entwicklungsdokumentation der Version, die es einführt.
+- **Neues kommt als weitere Datei hinzu.** Seit 0.2 liegen neben der Seite die Rahmen der erkannten Wörter (`rahmen.json`) und bei der Seite je Auftrag eine Datei (`Auftraege/<UUID>.json`). Die Formatversion bleibt 1: Eine ältere App übergeht diese Dateien und lässt sie unberührt.
+- **Geschrieben wird nur über den bekannten Stand.** Der Editor merkt sich Änderungszeit und Größe der gelesenen Dateien; hat ein anderes Gerät inzwischen geschrieben, wird zusammengeführt statt überschrieben.
+
+Das Format im Einzelnen beschreibt die Entwicklungsdokumentation der Version, die es einführt (0.0.2; Ergänzungen in 0.2).
 
 ### 4.5 Stifteingabe
 
@@ -92,12 +104,19 @@ Aufbau des Seiteneditors:
 | `PageRenderer`, `PDFExporter` | Zeichnen einer Seite für Vorschau, Texterkennung und PDF-Export aus einer Quelle |
 | `ToolboxStore`, `PenToolbar`, `PenRing` | Stiftleiste und runde Stiftpalette; der Zustand liegt je Gerät |
 | `EditorInsertion` | Einfügen von Bildern und PDF-Dateien |
+| `NoteWatcher`, `DrawingMerger` | Beobachten des Notizordners und Zusammenführen mit dem Stand anderer Geräte |
+| `SearchHighlight` | Fundstellen der Suche auf der Seite |
+| `PageOverview` | Seitenübersicht als Leiste oder Raster |
+| `AssignmentBoard`, `AssignmentMarksView`, `AssignmentWindow`, `AssignmentListView` | Aufträge: Zustand, Zeichen am Seitenrand, Fenster zum Bearbeiten, Listen |
+| `LensStore`, `LensFrameView`, `LensStripView`, `LensPanel` | Lupenleiste: Zustand, Rahmen auf dem Blatt, Schreibstreifen, Knöpfe |
 
 Es ist immer eine Seite geöffnet; geblättert wird über die Leiste am unteren Rand oder die Seitenübersicht. Zeichnungen liegen in Seitenkoordinaten und sind damit unabhängig von Gerät und Zoomstufe.
 
+Die Lupenleiste schreibt in dieselbe Zeichnung: Ihr Streifen besteht aus eigenen PencilKit-Flächen, die einen Ausschnitt der Seite vergrößert zeigen. Jede Änderung dort wird ein Schritt der Rückgängig-Folge des Blatts; es gibt nur diese eine Folge.
+
 ### 4.6 iPhone
 
-Dieselbe App mit angepasster Oberfläche. Ohne Stift entfällt das Schreiben und mit ihm die Stiftleiste; Bibliothek, Suche, Ansehen, Seiten, Papier, Textfelder, Bilder, PDF-Seiten und Export bleiben nutzbar. Die Bibliothek erscheint als Folge von Ansichten statt in Spalten.
+Dieselbe App mit angepasster Oberfläche. Ohne Stift entfällt das Schreiben und mit ihm Stiftleiste und Lupenleiste; Bibliothek, Suche mit Fundstellen, Ansehen, Seiten, Papier, Textfelder, Bilder, PDF-Seiten, Aufträge, Sperre und Export bleiben nutzbar. Die Bibliothek erscheint als Folge von Ansichten statt in Spalten.
 
 ### 4.7 Texte
 
@@ -107,9 +126,15 @@ Quellsprache der Oberfläche ist Deutsch; die englischen Texte stehen in `Werkze
 
 Die Suche der Bibliothek durchsucht Titel, Textfelder, den Text von PDF-Seiten und die erkannte Handschrift. Die Handschrift erkennt Vision auf dem Gerät, im Hintergrund und nur für Seiten ohne abgelegten Text; das Ergebnis liegt als Textdatei bei der Seite und steht damit allen Geräten zur Verfügung. Vergleich und Fundstellen (ohne Groß-/Kleinschreibung und Akzente, alle Suchwörter müssen vorkommen) liegen im Kern.
 
+Zu jedem erkannten Wort legt die Erkennung seinen Rahmen auf der Seite ab (`rahmen.json`). Öffnet man eine Notiz aus der Suche, sind die Fundstellen auf der Seite hervorgehoben; eine Leiste blättert von Fundstelle zu Fundstelle, auch über Seiten hinweg.
+
 ### 4.9 Bedienungshilfen
 
-Bedienelemente tragen Beschriftungen für VoiceOver. Textfelder und Bilder einer Seite nennt die Seitenansicht selbst, weil die PencilKit-Fläche ihre Unteransichten nicht weitergibt.
+Bedienelemente tragen Beschriftungen für VoiceOver. Textfelder, Bilder, Zeichen der Aufträge und den Rahmen der Lupe nennt die Seitenansicht selbst, weil die PencilKit-Fläche ihre Unteransichten nicht weitergibt.
+
+### 4.10 Sperre
+
+Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Geräts (Face ID, Touch ID oder Code); Schreibwerk kennt und speichert kein eigenes Kennwort. Sie schützt vor dem Blick in die App, nicht die Dateien in der Ablage – die bleiben im offenen Format lesbar.
 
 ## 5. Qualität
 
@@ -130,11 +155,19 @@ Bedienelemente tragen Beschriftungen für VoiceOver. Textfelder und Bilder einer
 | 0.0.5 | Textfelder, Bilder, PDF-Seiten, PDF-Export |
 | 0.0.6 | Suche über Handschrift, Textfelder und PDF-Text; iPhone- und Tastatur-Feinschliff |
 | 0.1 | Gesamtprüfung und Abschluss der Dokumentation |
+| 0.1.1 | Geöffnete Notiz übernimmt Änderungen anderer Geräte |
+| 0.1.2 | Hinweis zum Cloud-Anbieter, „Über Schreibwerk“, App-Symbol, Sperre |
+| 0.1.3 | Suchtreffer hervorheben |
+| 0.1.4 | Seitenübersicht als Leiste oder Raster |
+| 0.1.5 | Auftragsliste: Aufträge und Delegationen |
+| 0.1.6 | Lupenleiste |
+| 0.2 | Gesamtprüfung und Abschluss der Dokumentation |
 
-## 7. Bekannte Grenzen der Version 0.1
+## 7. Bekannte Grenzen der Version 0.2
 
-- Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen.
-- Der Abgleich über einen Cloud-Ordner hängt vom Anbieter ab; geprüft ist das Zusammenführen von Konfliktkopien, nicht das Verhalten einzelner Anbieter.
-- Eine geöffnete Notiz zeigt Änderungen eines anderen Geräts erst nach erneutem Öffnen.
-- Ein Suchtreffer führt auf die Seite, hebt die Fundstelle dort aber nicht hervor.
-- Das App-Symbol ist ein vorläufiger Entwurf.
+- Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen. Das gilt besonders für die Lupenleiste (Weiterschreiben im Feld, Handballen, Tempo bei vollen Seiten) und für den langen Druck mit dem Stift.
+- Der Abgleich über einen Cloud-Ordner hängt vom Anbieter ab; geprüft sind das Zusammenführen von Konfliktkopien und die Übernahme von Änderungen in die geöffnete Notiz, nicht das Verhalten einzelner Anbieter.
+- In der Handschrift wird das ganze erkannte Wort hervorgehoben, nicht der Teil, der zum Suchwort passt. Seiten aus älteren Ablagen werden dafür im Hintergrund nacherkannt.
+- Die Lupenleiste gibt es nur auf dem iPad. Im Streifen sind Textfelder, Bilder und Aufträge zu sehen, aber nicht zu bedienen; das Lineal wirkt nur auf dem Blatt.
+- Die Sperre schützt den Blick in die App, nicht die Dateien in der Ablage.
+- Die Prüfliste für echte Geräte steht am Ende der Entwicklungsdokumentation 0.2.

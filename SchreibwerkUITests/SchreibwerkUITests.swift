@@ -796,11 +796,11 @@ final class SchreibwerkUITests: XCTestCase {
     }
 
     /// Lupenleiste: ein- und ausschalten, Größe des Rahmens ändern, Vorrücken, Zeilenwechsel und Ränder über die Knöpfe,
-    /// schreiben im Streifen mit der einen Rückgängig-Folge, Feld zum Weiterschreiben.
+    /// schreiben im Streifen mit der einen Rückgängig-Folge, Feld zum Weiterschreiben, Weichen vor der Bildschirmtastatur.
     ///
     /// Nur auf dem iPad; auf dem iPhone gibt es die Lupe nicht.
     func testLens() throws {
-        _ = openNewNotebook("Lupe")
+        let canvas = openNewNotebook("Lupe")
         let lensButton = app.buttons["editor.lens"]
         if isPhone {
             tap(app.buttons["editor.more"])
@@ -877,6 +877,20 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(frame.waitForExistence(timeout: 5))
         XCTAssertEqual(frame.frame.minX, kept, accuracy: 3)
         XCTAssertEqual(frame.frame.width, width, accuracy: 3)
+
+        tap(app.buttons["editor.insert"])
+        tap(app.buttons["insert.text"])
+        typeIntoNewTextBox("Text")
+        // Ohne Bildschirmtastatur (angeschlossene Tastatur am Simulator) bleibt der Streifen stehen; dann entfällt die Prüfung.
+        if app.keyboards.firstMatch.waitForExistence(timeout: 3) {
+            XCTAssertTrue(waitUntil { !strip.exists }, "der Streifen bleibt unter der Bildschirmtastatur stehen")
+            XCTAssertTrue(frame.exists, "der Rahmen verschwand mit dem Streifen")
+            shot("43-Lupe-Tastatur")
+        }
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8), "Tastatur bleibt stehen")
+        XCTAssertTrue(strip.waitForExistence(timeout: 5), "der Streifen kehrt nach der Tastatur nicht zurück")
+
         tap(lensButton)
         XCTAssertTrue(waitUntil { !strip.exists && !frame.exists }, "der Knopf schaltet die Lupe nicht aus")
 

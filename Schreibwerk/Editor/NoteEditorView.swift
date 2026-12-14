@@ -196,6 +196,22 @@ struct NoteEditorView: View {
         return screenHeight - frame.minY >= 120
     }
 
+    /// Prüft anhand der Meldung des Systems, ob die Bildschirmtastatur einen nennenswerten Teil des Bildschirms bedeckt.
+    ///
+    /// Der Bildschirm steht in der Meldung selbst; fehlt er dort, gilt der Bildschirm der ersten Szene der App.
+    ///
+    /// - Parameter notification: Meldung über den künftigen Rahmen der Tastatur.
+    /// - Returns: `true`, wenn die Tastatur ab 120 Punkt Höhe zu sehen sein wird.
+    static func keyboardCovers(_ notification: Notification) -> Bool {
+        let screen = (notification.object as? UIScreen)
+            ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
+        guard let screen else {
+            return false
+        }
+        let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        return keyboardCovers(frame, screenHeight: screen.bounds.height)
+    }
+
     /// Blatt mit Leisten und darunter die Lupenleiste.
     private var sheetColumn: some View {
         VStack(spacing: 0) {
@@ -264,8 +280,7 @@ struct NoteEditorView: View {
             lens.show(page)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-            isKeyboardShown = Self.keyboardCovers(frame, screenHeight: UIScreen.main.bounds.height)
+            isKeyboardShown = Self.keyboardCovers(notification)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             isKeyboardShown = false

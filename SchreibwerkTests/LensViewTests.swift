@@ -801,5 +801,19 @@ struct LensPanelTests {
         #expect(!NoteEditorView.keyboardCovers(CGRect(x: 0, y: 1000, width: 800, height: 300), screenHeight: 1000))
         #expect(!NoteEditorView.keyboardCovers(CGRect(x: 0, y: 945, width: 800, height: 55), screenHeight: 1000))
         #expect(NoteEditorView.keyboardCovers(CGRect(x: 0, y: 600, width: 800, height: 400), screenHeight: 1000))
+
+        let name = UIResponder.keyboardWillChangeFrameNotification
+        #expect(!NoteEditorView.keyboardCovers(Notification(name: name)), "ohne Rahmen der Tastatur bleibt der Streifen stehen")
+        let window = Support.window(size: CGSize(width: 400, height: 300))
+        if let screen = window.windowScene?.screen {
+            let height = screen.bounds.height
+            let shown = [UIResponder.keyboardFrameEndUserInfoKey: CGRect(x: 0, y: height - 300, width: 400, height: 300)]
+            #expect(NoteEditorView.keyboardCovers(Notification(name: name, object: screen, userInfo: shown)))
+            let hidden = [UIResponder.keyboardFrameEndUserInfoKey: CGRect(x: 0, y: height, width: 400, height: 300)]
+            #expect(!NoteEditorView.keyboardCovers(Notification(name: name, object: screen, userInfo: hidden)))
+            #expect(!NoteEditorView.keyboardCovers(Notification(name: name, object: screen)))
+            #expect(NoteEditorView.keyboardCovers(Notification(name: name, object: nil, userInfo: shown)), "ohne Bildschirm in der Meldung gilt der der App")
+        }
+        window.isHidden = true
     }
 }
