@@ -14,7 +14,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.2.1` | Prüfung der Testabdeckung: Abdeckung je Datei und je Funktion, Dialogverzeichnis | 2 | fertig, markiert |
 | `v0.2.2` | Fehler: Seite löschen in der Übersicht, Papier der Miniaturen, Vorschauen auf dem iPhone | 3.1–3.3 | fertig, markiert |
 | `v0.2.3` | Kleine Erweiterungen: Stiftpalette, Auftragsliste als erste Seite, Lupe in der Stiftleiste, Farben der Textfelder, Suche in der Notiz, zuletzt gezeigte Seite | 3.4–3.9 | fertig, markiert |
-| `v0.2.4` | Whiteboard | 4 | offen |
+| `v0.2.4` | Whiteboard | 4 | fertig, markiert |
 | `v0.2.5` | Mindmap | 5 | offen |
 | `v0.2.6` | Zeichnen lernen | 6 | offen |
 | `v0.3` | Abschluss: Versionsnummer, Gesamtprüfung, Dokumentation | 7 | offen |
@@ -314,10 +314,10 @@ Ein Einzeltest (`BoardEditorTests.largeBoard`) erzeugt eine Fläche mit 400 Kach
 
 | Vorgang | iPad-Simulator | iPhone-Simulator | Schranke des Tests |
 |---|---|---|---|
-| Öffnen bis zum ersten Inhalt | 1,2 s | 1,4 s | 2 s |
-| Verschieben, je Schritt | 0,03 s | 0,05 s | 0,7 s |
-| Gesamtansicht (alle 24 000 Striche) | 4,8 s | 4,8 s | 12 s |
-| Speicherzuwachs in der Gesamtansicht | 42 MB | 49 MB | 600 MB |
+| Öffnen bis zum ersten Inhalt | 1,1 s | 1,1 s | 2 s |
+| Verschieben, je Schritt | 0,05 s | 0,05 s | 0,7 s |
+| Gesamtansicht (alle 24 000 Striche) | 4,6 s | 4,5 s | 12 s |
+| Speicherzuwachs in der Gesamtansicht | rund 60 MB | rund 60 MB | 600 MB |
 
 - Geladen wird nur, was im Ausschnitt und knapp daneben liegt (bei Zoomstufe 1 höchstens zwölf Kacheln); beim Verschieben bleiben höchstens die Kacheln im dreifachen Ausschnitt geladen.
 - **Fehler, den der Test aufgedeckt hat:** Jede geladene Kachel setzte die ganze Zeichnung der PencilKit-Fläche neu. Die Gesamtansicht brauchte so 15,7 s und 1,3 GB. Kacheln, die zusammen ankommen oder zusammen auf eine Schreibpause gewartet haben, werden jetzt gebündelt aufgenommen (`BoardCanvasView.batch`); die Zeichnung wird einmal gesetzt.
@@ -325,7 +325,14 @@ Ein Einzeltest (`BoardEditorTests.largeBoard`) erzeugt eine Fläche mit 400 Kach
 
 ### Tests
 
-PRUEFSTAND_024
+Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 Pro, iOS 27.2):
+
+- 412 Einzeltests (166 Kern, 14 Erscheinungsbild, 232 App) auf beiden Simulatoren bestanden.
+- 34 Oberflächentests: auf dem iPad alle bestanden; auf dem iPhone 29 bestanden, 5 übersprungen (wie in 0.2.3).
+- Zeilenabdeckung 98,7 % (iPad), 96,1 % (iPhone); keine Datei unter 90 %. 2543 Funktionen geprüft, 8 ohne Aufruf, alle 8 als begründete Ausnahme (neu: die beiden Gesten des Apple Pencil und die Bildauswahl des Systems auf dem Whiteboard, aus denselben Gründen wie auf dem Blatt).
+- Ein erster Prüflauf scheiterte an acht Funktionen ohne Aufruf; sie sind mit Tests belegt (Bild aus der Bildauswahl, Wechsel in den Hintergrund, Merkmal eines teilweise radierten Strichs, Zurücklegen mehrerer Striche) oder vereinfacht (Elemente mit gleicher Kennung, Zeilen ohne Wörter).
+- **Fehler, die die Tests aufgedeckt haben:** das Neusetzen der ganzen Zeichnung je geladener Kachel (siehe Leistung) und die für Bedienungshilfen noch vorhandenen Einträge „Auftrag“ und „Delegation“ in der Stiftpalette des Whiteboards – sie werden dort nicht mehr erzeugt.
+- Dialogverzeichnis in Ordnung (47 Dialoge, 183 Bedienelemente, 5 Ausnahmen); Dokumentationsprüfung 0 Lücken (1749 Funktionen); Textprüfung 256 von 256; Gegenprobe zum Dateiformat gegen Version 0.2 bestanden; Archiv (Release) und Bau ohne Warnung.
 
 ## Entscheidungen zur Bestätigung
 
