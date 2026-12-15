@@ -240,7 +240,7 @@ struct BoardCanvasTests {
         #expect(view.shownTiles == [TileID(x: 2, y: -2)])
         #expect(view.canvas.drawing.strokes.count == 2)
 
-        let merged = far + [BoardSupport.stroke(x: 3100, y: -2040, created: 3)]
+        let merged = far + [BoardSupport.stroke(x: 2990, y: -2040, created: 3)]
         view.replaceTile(TileID(x: 2, y: -2), with: merged)
         #expect(view.strokes(of: TileID(x: 2, y: -2)).count == 3)
         view.replaceTile(TileID(x: 2, y: -2), with: [])
@@ -473,6 +473,7 @@ struct BoardCanvasTests {
         let frame = recorder.elements.first?.frame.cgRect ?? .zero
         #expect(view.visibleRect.contains(frame))
         BoardSupport.wait(PageCanvasView.editingDelay * 2 + 0.3)
+        view.elementsView.updateSelected { $0.text = "Bleibt" }
         view.elementsView.commitTyping()
         view.elementsView.select(nil)
         #expect(recorder.selection == nil)
