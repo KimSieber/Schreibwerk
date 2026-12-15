@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboards – Bereich, Hintergründe,
 //  Zeichen und Name der Dokumentart)
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap)
+//  Geändert: 15.12.2026 (v0.2.6: Bereich „Zeichnen lernen“)
 //
 //  Zweck: Anzeigenamen und Symbole für Werte aus Kern und
 //  Erscheinungsbild (Kennfarben, Lineaturen, Formate, Sortierungen,
@@ -127,6 +128,7 @@ nonisolated extension LibrarySection {
         case .mindmaps: return "point.3.connected.trianglepath.dotted"
         case .folder: return "folder"
         case .trash: return "trash"
+        case .sketching: return "pencil.and.scribble"
         }
     }
 
@@ -143,6 +145,7 @@ nonisolated extension LibrarySection {
         case .mindmaps: return String(localized: "Mindmaps")
         case .folder(let id): return snapshot.folder(id)?.name ?? String(localized: "Ordner")
         case .trash: return String(localized: "Papierkorb")
+        case .sketching: return String(localized: "Zeichnen lernen")
         }
     }
 
@@ -156,6 +159,7 @@ nonisolated extension LibrarySection {
         case .mindmaps: return "section.mindmaps"
         case .folder: return "section.folder"
         case .trash: return "section.trash"
+        case .sketching: return "section.sketching"
         }
     }
 }

@@ -5,6 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap – Leiste am gewählten Knoten, Schreibfeld, Rückfrage vor dem
 //  Löschen, „Neu anordnen“, „Als Text kopieren“)
+//  Geändert: 15.12.2026 (v0.2.6: Einfügen › Symbol)
 //
 //  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
 //  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
@@ -176,6 +177,8 @@ struct BoardEditorView: View {
     @AppStorage(BoardEditorView.minimapKey) private var isMinimapShown = true
     /// Fotoauswahl offen.
     @State private var isPhotoPickerShown = false
+    /// `true`, solange die Auswahl eines Symbols aus „Zeichnen lernen“ offen ist.
+    @State private var isSymbolPickerShown = false
     /// Gewähltes Foto.
     @State private var pickedPhoto: PhotosPickerItem?
     /// Dateiauswahl offen.
@@ -303,6 +306,10 @@ struct BoardEditorView: View {
         }
         // Dialog: flaeche.bildauswahl
         .photosPicker(isPresented: $isPhotoPickerShown, selection: $pickedPhoto, matching: .images)
+        // Dialog: flaeche.blatt.symbol
+        .sheet(isPresented: $isSymbolPickerShown) {
+            SketchPickerSheet(choose: insertSymbol)
+        }
         .onChange(of: pickedPhoto, photoPicked)
         // Dialog: flaeche.dateiauswahl
         .fileImporter(isPresented: $isFileImporterShown, allowedContentTypes: [.image], onCompletion: filePicked)
@@ -403,6 +410,13 @@ struct BoardEditorView: View {
         }
     }
 
+    /// Fügt ein Symbol aus „Zeichnen lernen“ in Farbe und Stärke des gewählten Stifts ein.
+    ///
+    /// - Parameter template: gewählte Vorlage.
+    private func insertSymbol(_ template: SketchTemplate) {
+        proxy.insertSketch(template, pen: toolbox.state.selectedPen)
+    }
+
     /// Bindung für den Hintergrund der Fläche.
     private var backgroundBinding: Binding<PaperStyle> {
         Binding(
@@ -454,6 +468,12 @@ struct BoardEditorView: View {
                     Label("Bild aus Dateien", systemImage: "folder")
                 }
                 .accessibilityIdentifier("insert.file")
+                Button {
+                    isSymbolPickerShown = true
+                } label: {
+                    Label("Symbol", systemImage: "pencil.and.scribble")
+                }
+                .accessibilityIdentifier("insert.symbol")
             } label: {
                 Label("Einfügen", systemImage: "plus.rectangle.on.rectangle")
             }

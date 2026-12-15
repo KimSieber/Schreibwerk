@@ -7,6 +7,7 @@
 //  Geändert: 14.12.2026 (v0.1.6: Rahmen der Lupe)
 //  Geändert: 15.12.2026 (v0.2.1: laufende Eingabe melden; beim Wechsel der Seite endet sie;
 //  v0.2.4: Der Zugang gilt für Blatt und Fläche – `CanvasSurface`)
+//  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ einfügen)
 //
 //  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
 //  - `CanvasSurface`: was Stiftleiste, Stiftpalette und Leisten von einer
@@ -50,6 +51,13 @@ protocol CanvasSurface: AnyObject {
     ///   - image: Bild.
     ///   - attachment: Dateiname des Bilds im Anhangsordner.
     func insertImage(_ image: UIImage, attachment: String)
+
+    /// Fügt in der Mitte des sichtbaren Ausschnitts eine Vorlage als echte Striche ein – ein Schritt der Rückgängig-Folge.
+    ///
+    /// - Parameters:
+    ///   - template: Vorlage aus „Zeichnen lernen“.
+    ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
+    func insertSketch(_ template: SketchTemplate, pen: PenPreset)
 }
 
 extension PageCanvasView: CanvasSurface {}
@@ -167,6 +175,16 @@ final class CanvasProxy {
     ///   - attachment: Dateiname des Bilds im Anhangsordner.
     func insertImage(_ image: UIImage, attachment: String) {
         surface?.insertImage(image, attachment: attachment)
+    }
+
+    /// Fügt eine Vorlage aus „Zeichnen lernen“ als Striche ein.
+    ///
+    /// - Parameters:
+    ///   - template: Vorlage.
+    ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
+    func insertSketch(_ template: SketchTemplate, pen: PenPreset) {
+        surface?.insertSketch(template, pen: pen)
+        refresh()
     }
 
     /// Ändert das gewählte Element.

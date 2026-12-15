@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Bereich „Whiteboards“)
 //  Geändert: 15.12.2026 (v0.2.5: Bereich „Mindmaps“)
+//  Geändert: 15.12.2026 (v0.2.6: Bereich „Zeichnen lernen“)
 //
 //  Zweck: Stand der Bibliothek im Speicher und die Regeln, nach denen die
 //  Oberfläche ihn zeigt: Bereiche (alle, Notizbücher, lose Notizen,
@@ -31,6 +32,8 @@ public enum LibrarySection: Hashable, Sendable {
     case folder(UUID)
     /// Papierkorb.
     case trash
+    /// Zeichnen lernen: Vorlagen zum Nachzeichnen; der Bereich enthält keine Notizen.
+    case sketching
 }
 
 /// Sortierung der Notizen.
@@ -85,6 +88,8 @@ public struct LibrarySnapshot: Equatable, Sendable {
             return !note.isTrashed && note.kind == .mindmap
         case .folder(let id):
             return !note.isTrashed && note.folderID == id
+        case .sketching:
+            return false
         }
     }
 

@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Bereich „Whiteboards“)
 //  Geändert: 15.12.2026 (v0.2.5: Bereich „Mindmaps“)
+//  Geändert: 15.12.2026 (v0.2.6: Eintrag „Zeichnen lernen“)
 //
 //  Zweck: Seitenleiste der Bibliothek – feste Bereiche (alle Notizen,
 //  Notizbücher, lose Notizen), die Ordner mit Kennfarbe und Zähler, der
@@ -51,6 +52,9 @@ struct LibrarySidebar: View {
                     Label("Neuer Ordner", systemImage: "folder.badge.plus")
                 }
                 .accessibilityIdentifier("folder.new")
+            }
+            Section {
+                row(.sketching)
             }
             Section {
                 row(.trash)

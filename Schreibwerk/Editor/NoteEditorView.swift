@@ -10,7 +10,7 @@
 //  Leiste oder Raster statt als Blatt); 14.12.2026 (v0.1.5: Fenster
 //  für Aufträge; v0.1.6: Lupenleiste unter dem Blatt); 15.12.2026
 //  (v0.2.1: laufende Eingabe wird vor dem Speichern übernommen; Bild aus
-//  der Bildauswahl über eine benannte Funktion)
+//  der Bildauswahl über eine benannte Funktion; v0.2.6: Symbol einfügen)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
@@ -63,6 +63,8 @@ struct NoteEditorView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Fotoauswahl offen.
     @State private var isPhotoPickerShown = false
+    /// `true`, solange die Auswahl eines Symbols aus „Zeichnen lernen“ offen ist.
+    @State private var isSymbolPickerShown = false
     /// Gewähltes Foto.
     @State private var pickedPhoto: PhotosPickerItem?
     /// Dateiauswahl offen.
@@ -324,6 +326,10 @@ struct NoteEditorView: View {
         }
         // Dialog: editor.bildauswahl
         .photosPicker(isPresented: $isPhotoPickerShown, selection: $pickedPhoto, matching: .images)
+        // Dialog: editor.blatt.symbol
+        .sheet(isPresented: $isSymbolPickerShown) {
+            SketchPickerSheet(choose: insertSymbol)
+        }
         .onChange(of: pickedPhoto, photoPicked)
         // Dialog: editor.dateiauswahl
         .fileImporter(isPresented: $isFileImporterShown, allowedContentTypes: importKind == .pdf ? [.pdf] : [.image]) { result in
@@ -508,6 +514,13 @@ struct NoteEditorView: View {
         .accessibilityIdentifier("editor.search")
     }
 
+    /// Fügt ein Symbol aus „Zeichnen lernen“ in Farbe und Stärke des gewählten Stifts ein.
+    ///
+    /// - Parameter template: gewählte Vorlage.
+    private func insertSymbol(_ template: SketchTemplate) {
+        proxy.insertSketch(template, pen: toolbox.state.selectedPen)
+    }
+
     /// `true`, wenn der Knopf der Lupe in der Stiftleiste steht: auf dem iPad, solange die Leiste ihn ohne Verschieben zeigt.
     private var isLensInToolbar: Bool {
         !isReadOnly && PenToolbar.hasRoomForLens(penCount: toolbox.state.pens.count, width: areaSize.width)
@@ -596,6 +609,12 @@ struct NoteEditorView: View {
                     Label("PDF als Seiten", systemImage: "doc.richtext")
                 }
                 .accessibilityIdentifier("insert.pdf")
+                Button {
+                    isSymbolPickerShown = true
+                } label: {
+                    Label("Symbol", systemImage: "pencil.and.scribble")
+                }
+                .accessibilityIdentifier("insert.symbol")
             } label: {
                 Label("Einfügen", systemImage: "plus.rectangle.on.rectangle")
             }

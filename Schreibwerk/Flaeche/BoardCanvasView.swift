@@ -5,6 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 15.12.2026 (v0.2.5: Knotenebene der Mindmap über der Handschrift; eine
 //  Rückgängig-Folge für Handschrift und Knoten)
+//  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ als Striche einfügen)
 //
 //  Zweck: Zeichenfläche eines Whiteboards – eine Fläche ohne Seitengrenzen.
 //  Verbindet die PencilKit-Fläche (Schreiben, Radieren, Lasso, Lineal,
@@ -836,6 +837,23 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         let scale = min(PageElementsView.newImageSide / longest, 1)
         let frame = centeredFrame(of: CGSize(width: image.size.width * scale, height: image.size.height * scale))
         elementsView.add(.image(frame: frame, attachment: attachment), image: image, editing: false)
+    }
+
+    /// Fügt in der Mitte des sichtbaren Ausschnitts eine Vorlage als echte Striche ein.
+    ///
+    /// Verarbeitung: Die Striche kommen wie vom Nutzer gezeichnet hinzu und
+    /// werden ein Schritt der Rückgängig-Folge der Fläche.
+    ///
+    /// - Parameters:
+    ///   - template: Vorlage aus „Zeichnen lernen“.
+    ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
+    func insertSketch(_ template: SketchTemplate, pen: PenPreset) {
+        let frame = centeredFrame(of: CGSize(width: SketchInk.symbolSide, height: SketchInk.symbolSide))
+        let strokes = SketchInk.strokes(of: template, in: frame.cgRect, pen: pen)
+        guard !strokes.isEmpty else {
+            return
+        }
+        setStrokesAsUserChange(BoardInk.toBoard(canvas.drawing.strokes) + strokes)
     }
 
     /// Gibt geänderte Elemente weiter.

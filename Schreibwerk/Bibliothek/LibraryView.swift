@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboards öffnen sich in ihrer eigenen Ansicht)
+//  Geändert: 15.12.2026 (v0.2.6: Bereich „Zeichnen lernen“ in der rechten Spalte)
 //
 //  Zweck: Bibliothek als zweispaltige Ansicht – links die Bereiche
 //  (LibrarySidebar), rechts die Notizen des gewählten Bereichs
@@ -84,8 +85,14 @@ struct LibraryView: View {
             LibrarySidebar(model: model, sheet: $sheet)
         } detail: {
             NavigationStack(path: $path) {
-                NoteGridView(model: model, sheet: $sheet) { noteID in
-                    path = [model.route(for: noteID)]
+                Group {
+                    if model.section == .sketching {
+                        SketchBrowserView(library: model)
+                    } else {
+                        NoteGridView(model: model, sheet: $sheet) { noteID in
+                            path = [model.route(for: noteID)]
+                        }
+                    }
                 }
                 .navigationDestination(for: NoteRoute.self) { route in
                     if model.snapshot.note(route.noteID)?.kind.isBoard == true {

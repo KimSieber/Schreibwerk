@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 13.12.2026 (v0.1.1: Übernahme fremder Striche in Schreibpausen)
 //  Geändert: 14.12.2026 (v0.1.6: Rahmen der Lupe, Striche aus dem Schreibstreifen)
+//  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ als Striche einfügen)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -679,6 +680,27 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         let frame = PageFrame(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
             .clamped(to: PageSize(pageSize))
         elementsView.add(.image(frame: frame, attachment: attachment), image: image, editing: false)
+    }
+
+    /// Fügt in der Mitte des sichtbaren Ausschnitts eine Vorlage als echte Striche ein.
+    ///
+    /// Verarbeitung: Die Striche kommen in einem Schritt hinzu; „Rückgängig“
+    /// nimmt das ganze Symbol zurück. Danach sind es Striche wie Handschrift.
+    ///
+    /// - Parameters:
+    ///   - template: Vorlage aus „Zeichnen lernen“.
+    ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
+    func insertSketch(_ template: SketchTemplate, pen: PenPreset) {
+        let side = min(SketchInk.symbolSide, pageSize.width, pageSize.height)
+        let center = visibleCenter
+        let frame = PageFrame(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side).clamped(to: PageSize(pageSize))
+        let strokes = SketchInk.strokes(of: template, in: frame.cgRect, pen: pen)
+        guard !strokes.isEmpty else {
+            return
+        }
+        var drawing = canvas.drawing
+        drawing.strokes.append(contentsOf: strokes)
+        setDrawing(drawing, undoingTo: canvas.drawing)
     }
 
     /// Gibt geänderte Elemente weiter.

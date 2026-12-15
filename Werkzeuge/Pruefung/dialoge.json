@@ -694,6 +694,12 @@
           "kennung": "insert.pdf"
         },
         {
+          "name": "Symbol",
+          "wirkung": "öffnet die Auswahl der Symbole aus „Zeichnen lernen“",
+          "test": "SchreibwerkUITests.testSketchSymbolInNote",
+          "kennung": "insert.symbol"
+        },
+        {
           "name": "Schließen ohne Auswahl",
           "wirkung": "nichts geschieht",
           "test": "SchreibwerkUITests.testDialogEditorMenus",
@@ -1304,7 +1310,7 @@
       "id": "flaeche.menue.einfuegen",
       "art": "Menü",
       "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
-      "ausloeser": "Leiste des Whiteboards › „Einfügen“",
+      "ausloeser": "Leiste des Whiteboards oder der Mindmap › „Einfügen“",
       "bedienelemente": [
         {
           "name": "Textfeld",
@@ -1323,6 +1329,12 @@
           "wirkung": "öffnet die Dateiauswahl für Bilder",
           "test": "SchreibwerkUITests.testDialogBoard",
           "kennung": "insert.file"
+        },
+        {
+          "name": "Symbol",
+          "wirkung": "öffnet die Auswahl der Symbole aus „Zeichnen lernen“",
+          "test": "SchreibwerkUITests.testSketchSymbolOnBoard",
+          "kennung": "insert.symbol"
         },
         {
           "name": "Schließen ohne Auswahl",
@@ -1579,6 +1591,110 @@
           "wirkung": "nichts wird gelöscht",
           "test": "SchreibwerkUITests.testDialogMindmap",
           "kennung": "Abbrechen"
+        }
+      ]
+    },
+    {
+      "id": "editor.blatt.symbol",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Leiste des Editors › „Einfügen“ › „Symbol“",
+      "bedienelemente": [
+        {
+          "name": "Vorlage (Kachel)",
+          "wirkung": "fügt die Vorlage als echte Striche in Farbe und Stärke des gewählten Stifts in die Mitte des Ausschnitts ein – ein Schritt für „Rückgängig“ – und schließt das Blatt",
+          "test": "SchreibwerkUITests.testSketchSymbolInNote",
+          "kennung": "sketch.pick."
+        },
+        {
+          "name": "Suchfeld",
+          "wirkung": "zeigt nur Vorlagen, deren Name zum Suchtext passt",
+          "test": "SchreibwerkUITests.testSketchSymbolInNote",
+          "kennung": "Glüh"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt das Blatt, ohne etwas einzufügen",
+          "test": "SchreibwerkUITests.testSketchSymbolInNote",
+          "kennung": "sketch.pick.cancel"
+        },
+        {
+          "name": "Wegwischen",
+          "wirkung": "schließt das Blatt, ohne etwas einzufügen",
+          "test": "SchreibwerkUITests.testSketchSymbolInNote",
+          "kennung": "swipeSheetAway"
+        }
+      ]
+    },
+    {
+      "id": "flaeche.blatt.symbol",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "Leiste des Whiteboards oder der Mindmap › „Einfügen“ › „Symbol“",
+      "bedienelemente": [
+        {
+          "name": "Vorlage (Kachel)",
+          "wirkung": "fügt die Vorlage als echte Striche in Farbe und Stärke des gewählten Stifts in die Mitte des Ausschnitts ein – ein Schritt für „Rückgängig“ – und schließt das Blatt",
+          "test": "SchreibwerkUITests.testSketchSymbolOnBoard",
+          "kennung": "sketch.pick."
+        },
+        {
+          "name": "Suchfeld",
+          "wirkung": "zeigt nur Vorlagen, deren Name zum Suchtext passt",
+          "test": "SchreibwerkUITests.testSketchSymbolOnBoard",
+          "kennung": "Glüh"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt das Blatt, ohne etwas einzufügen",
+          "test": "SchreibwerkUITests.testSketchSymbolOnBoard",
+          "kennung": "sketch.pick.cancel"
+        },
+        {
+          "name": "Wegwischen",
+          "wirkung": "schließt das Blatt, ohne etwas einzufügen",
+          "test": "SchreibwerkUITests.testSketchSymbolOnBoard",
+          "kennung": "swipeSheetAway"
+        }
+      ]
+    },
+    {
+      "id": "zeichnen.menue.mehr",
+      "art": "Menü",
+      "datei": "Schreibwerk/Zeichnen/SketchPracticeView.swift",
+      "ausloeser": "Zeichnen lernen › Vorlage › „Mehr“",
+      "bedienelemente": [
+        {
+          "name": "In eine Notiz übernehmen",
+          "wirkung": "legt die Zeichnung des Zeichenfelds als lose Notiz mit dem Namen der Vorlage ab; ohne Zeichnung ausgegraut",
+          "test": "SchreibwerkUITests.testSketching",
+          "kennung": "sketch.adopt"
+        },
+        {
+          "name": "Übungsstand zurücksetzen",
+          "wirkung": "setzt die Zählung „Geübt“ der Vorlage auf null; ohne Übungsstand ausgegraut",
+          "test": "SchreibwerkUITests.testDialogSketch",
+          "kennung": "sketch.reset"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testDialogSketch",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "zeichnen.hinweis.fehler",
+      "art": "Hinweis",
+      "datei": "Schreibwerk/Zeichnen/SketchPracticeView.swift",
+      "ausloeser": "ein Zugriff des Bereichs „Zeichnen lernen“ auf die Ablage schlägt fehl",
+      "bedienelemente": [
+        {
+          "name": "OK",
+          "wirkung": "schließt den Hinweis",
+          "test": "SchreibwerkUITests.testDialogSketch",
+          "kennung": "OK"
         }
       ]
     }

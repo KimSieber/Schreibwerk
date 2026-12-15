@@ -1,0 +1,164 @@
+//
+//  SketchSupport.swift
+//  Schreibwerk
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 15.12.2026 (v0.2.6)
+//
+//  Zweck: Bindeglied zwischen den Vorlagen des Kerns und der Oberfläche
+//  des Bereichs „Zeichnen lernen“: liest die Vorlagen aus den Ressourcen
+//  der App, nennt Gruppen und Texte in der Sprache der Oberfläche,
+//  zeichnet Vorlagen als Linienzug (`SketchShape`) und macht aus ihnen
+//  echte Striche der Zeichenfläche in Farbe und Stärke eines Stifts
+//  (`SketchInk`).
+//
+//  Abgrenzung: Rechnen (Punktfolgen, Prüfung) → Kern (`SketchGeometry`,
+//  `SketchCheck`); Übungsstand → `SketchModel`.
+//
+//  Abhängigkeiten: SwiftUI, PencilKit, SchreibwerkKern, InkMapping.
+//
+
+import PencilKit
+import SchreibwerkKern
+import SwiftUI
+
+/// Vorlagen aus den Ressourcen der App.
+nonisolated enum SketchResources {
+    /// Name der Vorlagendatei ohne Endung.
+    static let fileName = "vorlagen"
+
+    /// Alle Vorlagen der App; leer, wenn die Datei fehlt oder sich nicht lesen lässt.
+    static let catalog = load(from: .main)
+
+    /// Liest die Vorlagen aus einem Bündel.
+    ///
+    /// - Parameter bundle: Bündel mit der Vorlagendatei.
+    /// - Returns: Katalog; leer, wenn die Datei fehlt oder sich nicht lesen lässt.
+    static func load(from bundle: Bundle) -> SketchCatalog {
+        guard let url = bundle.url(forResource: fileName, withExtension: "json"), let data = try? Data(contentsOf: url),
+              let catalog = try? SketchCatalog(data: data) else {
+            return SketchCatalog(templates: [])
+        }
+        return catalog
+    }
+
+    /// Sprachkürzel der Oberfläche.
+    static var languageCode: String? {
+        Bundle.main.preferredLocalizations.first
+    }
+}
+
+nonisolated extension SketchText {
+    /// Text in der Sprache der Oberfläche.
+    var localized: String {
+        text(for: SketchResources.languageCode)
+    }
+}
+
+nonisolated extension SketchGroup {
+    /// Titel der Gruppe.
+    var title: String {
+        switch self {
+        case .shapes: return String(localized: "Grundformen")
+        case .frames: return String(localized: "Rahmen und Sprechblasen")
+        case .arrows: return String(localized: "Pfeile und Verbinder")
+        case .figures: return String(localized: "Figuren")
+        case .objects: return String(localized: "Gegenstände und Symbole")
+        case .highlights: return String(localized: "Hervorhebungen")
+        }
+    }
+
+    /// Kennung für Oberflächentests.
+    var testIdentifier: String {
+        "sketch.group." + rawValue
+    }
+}
+
+/// Echte Striche der Zeichenfläche aus den Strichen einer Vorlage.
+nonisolated enum SketchInk {
+    /// Seitenlänge eines eingefügten Symbols in Punkt der Seite oder Fläche.
+    static let symbolSide: CGFloat = 160
+    /// Abstand der Stützpunkte eines Strichs in Punkt; dicht genug, damit Ecken Ecken bleiben.
+    static let spacing: CGFloat = 2
+
+    /// Baut einen Strich aus einer Punktfolge.
+    ///
+    /// - Parameters:
+    ///   - points: Punkte in den Koordinaten der Zeichenfläche.
+    ///   - pen: Stift, dessen Art, Farbe und Stärke der Strich bekommt.
+    /// - Returns: Strich, der sich wie Handschrift radieren, verschieben und umfärben lässt.
+    static func stroke(through points: [CGPoint], pen: PenPreset) -> PKStroke {
+        let width = InkMapping.width(for: pen)
+        let size = CGSize(width: width, height: width)
+        let controlPoints = points.enumerated().map { index, location in
+            PKStrokePoint(location: location, timeOffset: TimeInterval(index) * 0.005, size: size, opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        let ink = PKInk(InkMapping.inkType(for: pen.kind), color: InkMapping.color(hex: pen.colorHex))
+        return PKStroke(ink: ink, path: PKStrokePath(controlPoints: controlPoints, creationDate: Date()))
+    }
+
+    /// Baut die Striche einer Vorlage in einem Rahmen.
+    ///
+    /// - Parameters:
+    ///   - template: Vorlage.
+    ///   - rect: Rahmen in den Koordinaten der Zeichenfläche; die Vorlage liegt mittig und unverzerrt darin.
+    ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
+    /// - Returns: ein Strich je Strich der Vorlage, in ihrer Reihenfolge.
+    static func strokes(of template: SketchTemplate, in rect: CGRect, pen: PenPreset) -> [PKStroke] {
+        SketchGeometry.strokes(of: template, in: rect, spacing: spacing).filter { $0.count >= 2 }.map { stroke(through: $0, pen: pen) }
+    }
+
+    /// Passt eine Übungszeichnung aus dem Zeichenfeld in einen Rahmen ein.
+    ///
+    /// - Parameters:
+    ///   - drawing: Zeichnung in den Koordinaten des Zeichenfelds (Ursprung oben links).
+    ///   - side: Seitenlänge des Zeichenfelds, in dem gezeichnet wurde.
+    ///   - rect: Zielrahmen; das Zeichenfeld liegt mittig und unverzerrt darin.
+    /// - Returns: verschobene und skalierte Zeichnung.
+    static func fitted(_ drawing: PKDrawing, from side: CGFloat, into rect: CGRect) -> PKDrawing {
+        let target = SketchGeometry.fieldFrame(in: rect)
+        let scale = target.width / max(side, 1)
+        return drawing.transformed(using: CGAffineTransform(translationX: target.minX, y: target.minY).scaledBy(x: scale, y: scale))
+    }
+}
+
+/// Linienzug einer Vorlage: alle Striche oder ein Ausschnitt der Folge.
+struct SketchShape: Shape {
+    /// Vorlage.
+    let template: SketchTemplate
+    /// Erster gezeigter Strich (ab 0).
+    var first = 0
+    /// Zahl der gezeigten Striche; `nil` zeigt alle ab dem ersten.
+    var count: Int?
+
+    /// Baut den Linienzug der gezeigten Striche.
+    ///
+    /// - Parameter rect: Rahmen der Ansicht; die Vorlage liegt mittig und unverzerrt darin.
+    /// - Returns: Pfad mit einem Teilstück je Strich.
+    func path(in rect: CGRect) -> Path {
+        let start = min(max(first, 0), template.strokes.count)
+        let end = min(start + max(count ?? template.strokes.count, 0), template.strokes.count)
+        var path = Path()
+        for stroke in template.strokes[start ..< end] {
+            path.addLines(SketchGeometry.points(of: stroke, in: rect, spacing: 2))
+        }
+        return path
+    }
+}
+
+/// Bild einer Vorlage auf hellem Grund – für Raster, Übersicht und Auswahl.
+struct SketchFigure: View {
+    /// Vorlage.
+    let template: SketchTemplate
+    /// Strichstärke in Punkt.
+    var lineWidth: CGFloat = 2
+
+    /// Vorlage als dunkler Linienzug auf weißer, quadratischer Fläche.
+    var body: some View {
+        SketchShape(template: template)
+            .stroke(Color.black.opacity(0.85), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+            .aspectRatio(1, contentMode: .fit)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(0.12), lineWidth: 0.5))
+            .accessibilityHidden(true)
+    }
+}

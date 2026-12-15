@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ Striche": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ strokes"
+          }
+        }
+      }
+    },
     "%@ Treffer": {
       "localizations": {
         "en": {
@@ -21,12 +31,32 @@
         }
       }
     },
+    "%@ Vorlagen, %@ geübt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ templates, %@ practiced"
+          }
+        }
+      }
+    },
     "%@-fach": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%@×"
+          }
+        }
+      }
+    },
+    "%@-mal geübt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Practiced %@ times"
           }
         }
       }
@@ -91,6 +121,16 @@
         }
       }
     },
+    "Ablaufen lassen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play"
+          }
+        }
+      }
+    },
     "Alle": {
       "localizations": {
         "en": {
@@ -107,6 +147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "All Notes"
+          }
+        }
+      }
+    },
+    "Alle Striche sind gezeichnet. Leere das Feld, um zu wiederholen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All strokes are drawn. Clear the field to repeat."
           }
         }
       }
@@ -151,12 +201,32 @@
         }
       }
     },
+    "Als lose Notiz „%@“ abgelegt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved as loose note “%@”"
+          }
+        }
+      }
+    },
     "Anderen Ordner wählen …": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Choose Another Folder…"
+          }
+        }
+      }
+    },
+    "Anhalten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
           }
         }
       }
@@ -207,6 +277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kind"
+          }
+        }
+      }
+    },
+    "Art des Übens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Practice mode"
           }
         }
       }
@@ -721,6 +801,16 @@
         }
       }
     },
+    "Durchpausen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trace"
+          }
+        }
+      }
+    },
     "Eigene Farbe": {
       "localizations": {
         "en": {
@@ -961,6 +1051,16 @@
         }
       }
     },
+    "Figuren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figures"
+          }
+        }
+      }
+    },
     "Filter": {
       "localizations": {
         "en": {
@@ -1011,6 +1111,16 @@
         }
       }
     },
+    "Frei üben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free practice"
+          }
+        }
+      }
+    },
     "Fällig am": {
       "localizations": {
         "en": {
@@ -1041,6 +1151,16 @@
         }
       }
     },
+    "Gegenstände und Symbole": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objects and symbols"
+          }
+        }
+      }
+    },
     "Gepunktet": {
       "localizations": {
         "en": {
@@ -1051,12 +1171,32 @@
         }
       }
     },
+    "Geübt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Practiced"
+          }
+        }
+      }
+    },
     "Gilt für neue Seiten. Bestehende Seiten behalten ihr Papier.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Applies to new pages. Existing pages keep their paper."
+          }
+        }
+      }
+    },
+    "Grundformen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basic shapes"
           }
         }
       }
@@ -1077,6 +1217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Handwriting"
+          }
+        }
+      }
+    },
+    "Hervorhebungen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlights"
           }
         }
       }
@@ -1171,6 +1321,16 @@
         }
       }
     },
+    "In eine Notiz übernehmen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to a note"
+          }
+        }
+      }
+    },
     "Kalligrafiefeder": {
       "localizations": {
         "en": {
@@ -1207,6 +1367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No Matches"
+          }
+        }
+      }
+    },
+    "Keine Vorlage gefunden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No template found"
           }
         }
       }
@@ -1397,6 +1567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Navy"
+          }
+        }
+      }
+    },
+    "Mehr": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
           }
         }
       }
@@ -1647,6 +1827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No notes yet"
+          }
+        }
+      }
+    },
+    "Noch nicht geübt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not practiced yet"
           }
         }
       }
@@ -1941,6 +2131,16 @@
         }
       }
     },
+    "Pfeile und Verbinder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrows and connectors"
+          }
+        }
+      }
+    },
     "Punkt mit Unterpunkten löschen?": {
       "localizations": {
         "en": {
@@ -2007,6 +2207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Magnifier frame"
+          }
+        }
+      }
+    },
+    "Rahmen und Sprechblasen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames and speech bubbles"
           }
         }
       }
@@ -2137,6 +2347,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Smaller Text"
+          }
+        }
+      }
+    },
+    "Schritt %@ von %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %@ of %@"
+          }
+        }
+      }
+    },
+    "Schritt für Schritt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step by step"
+          }
+        }
+      }
+    },
+    "Schritt vor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next step"
+          }
+        }
+      }
+    },
+    "Schritt zurück": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous step"
           }
         }
       }
@@ -2341,6 +2591,16 @@
         }
       }
     },
+    "Strich %@ von %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stroke %@ of %@"
+          }
+        }
+      }
+    },
     "Stärke": {
       "localizations": {
         "en": {
@@ -2367,6 +2627,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search"
+          }
+        }
+      }
+    },
+    "Symbol": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbol"
+          }
+        }
+      }
+    },
+    "Symbol einfügen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert symbol"
           }
         }
       }
@@ -2521,6 +2801,16 @@
         }
       }
     },
+    "Vorlagen suchen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search templates"
+          }
+        }
+      }
+    },
     "Weiter": {
       "localizations": {
         "en": {
@@ -2617,6 +2907,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "In the next step, choose a folder, for example with your cloud provider. Missing your cloud provider? Turn it on in the Files app under “Locations”."
+          }
+        }
+      }
+    },
+    "Zeichenfeld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawing field"
+          }
+        }
+      }
+    },
+    "Zeichne die Vorlage aus dem Kopf nach – so oft du magst.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw the template from memory, as often as you like."
+          }
+        }
+      }
+    },
+    "Zeichnen lernen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learn to draw"
           }
         }
       }
@@ -2747,6 +3067,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Overview"
+          }
+        }
+      }
+    },
+    "Übungsstand zurücksetzen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset practice count"
           }
         }
       }
