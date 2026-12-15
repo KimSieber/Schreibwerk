@@ -16,16 +16,17 @@ Schreibwerk ist eine Notiz-App für das iPad mit Apple Pencil, nutzbar auch auf 
 
 ## 2. Entwicklungsstand
 
-- **Version 0.2** (Marke `v0.2`, Build 8) ist fertig. Das Hochladen nach TestFlight und der Test auf echten Geräten stehen aus; die Prüfliste dafür steht am Ende von `Documentation/Schreibwerk_v0.2_Entwicklungsdokumentation.md`.
+- **Version 0.2** (Marke `v0.2`, Build 8) ist fertig, über TestFlight verteilt und auf iPad und iPhone getestet (15.12.2026). Die Befunde aus dem Test stehen im Backlog und sind für Version 0.3 eingeplant.
+- **Wichtigster Befund:** Die Übernahme von Änderungen eines anderen Geräts in die geöffnete Notiz (Schritt 0.1.1) funktioniert auf echten Geräten **nicht** – geprüft im Notizbuch mit geänderten und mit neuen Seiten über einen Cloud-Ordner; die Änderung kommt auf dem iPhone nicht an. Die Tests im Simulator belegen das Verhalten also nicht. Analyse und Behebung sind für Version 0.4 eingeplant (SW-8); in 0.3 bleibt der Abgleich unverändert.
 - Umfang 0.1 „Notizen und Bibliothek“: Notizbücher mit Einband, lose Notizen, Ordner, Papierkorb; Seiteneditor mit acht Stiftarten, Stiftleiste, Farbspeicher, runder Stiftpalette, Radierer, Lasso, Lineal, Formenerkennung, Pencil-Gesten; vier Lineaturen, mehrere Formate; Textfelder, Bilder, PDF-Seiten; Suche über Titel, Handschrift, Textfelder und PDF-Text; Export als PDF.
 - Umfang 0.2 „Testbefunde und Erweiterungen“: geöffnete Notiz übernimmt Änderungen anderer Geräte; Hinweis zum Cloud-Anbieter, Kontakt und Copyright in „Über Schreibwerk“, neues App-Symbol, optionale Sperre (Face ID, Touch ID, Gerätecode); Suchtreffer auf der Seite hervorgehoben; Seitenübersicht als Leiste oder Raster; Auftragsliste (Aufträge und Delegationen als Zeichen am Seitenrand, Erfassung über die Stiftpalette, Listen je Notiz); Lupenleiste (iPad).
 - Marken im Repository: `v0.0.1`, `v0.0.2`, `v0.0.3`, `v0.0.5` (enthält 0.0.4), `v0.0.6`, `v0.1`, `v0.1.1` bis `v0.1.6` (Zwischenschritte von 0.2), `v0.2`.
 - Letzter Prüfstand (0.2): 294 Einzeltests (121 Kern, 12 Erscheinungsbild, 161 App) und 11 Oberflächentests bestanden (auf dem iPhone 3 davon übersprungen: Schreiben, Drehen, Lupe); Zeilenabdeckung 97,1 % (iPad-Simulator), 94,4 % (iPhone-Simulator); Dokumentationsprüfung 0 Lücken, Textprüfung 225 von 225; Archivieren (Release, mit und ohne Signatur) ohne Warnung.
 - **Nicht geprüft:** alles, was der Simulator nicht belegen kann – Schreibgefühl und Gesten mit echtem Apple Pencil (langer Druck, Schreiben in der Lupenleiste), Handschrifterkennung mit echter Schrift, Abgleich zwischen zwei Geräten über einen Cloud-Ordner, Sperre mit echtem Face ID, Prüfung beim Hochladen zu App Store Connect, englische Oberfläche am Bildschirm.
 - **Bekannte Grenzen:** siehe `Documentation/Schreibwerk_Gesamtkonzept.md`, Abschnitt 7.
-- **Planung:** 0.3 Whiteboard, Mindmap und Zeichnen (Zeichenblatt mit Ebenen, Zeichnen lernen); später Tagesseiten, Monats-/Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, App-Store-Veröffentlichung. Gestrichen: Lernen, Gerätekalender, Freundebuch, Spiele, eigene Mac-Version. Einzelheiten: Gesamtkonzept, Abschnitt 2.3.
+- **Planung:** 0.3 Testbefunde, Whiteboard, Mindmap und Zeichnen lernen; 0.4 Abgleich zwischen Geräten (SW-8); später Zeichenblatt mit Ebenen, Tagesseiten, Monats-/Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, App-Store-Veröffentlichung. Gestrichen: Lernen, Gerätekalender, Freundebuch, Spiele, eigene Mac-Version. Einzelheiten: Gesamtkonzept, Abschnitt 2.3.
 
-**Auftrag 0.2 ist umgesetzt** (`Documentation/Schreibwerk_v0.2_Auftrag.md`). Was der Auftrag offenließ, ist entschieden und in der Entwicklungsdokumentation 0.2 unter „Entscheidungen zur Bestätigung“ festgehalten (gewählter Weg und verworfene Alternative) – diese Liste wartet auf die Durchsicht. Ein Auftrag für die nächste Version liegt noch nicht vor.
+**Auftrag 0.2 ist umgesetzt** (`Documentation/Schreibwerk_v0.2_Auftrag.md`). Was der Auftrag offenließ, ist entschieden und in der Entwicklungsdokumentation 0.2 unter „Entscheidungen zur Bestätigung“ festgehalten (gewählter Weg und verworfene Alternative) – diese Liste wartet auf die Durchsicht. **Der Auftrag für Version 0.3 liegt vor** (`Documentation/Schreibwerk_v0.3_Auftrag.md`): Prüfung der Testabdeckung, Befunde aus dem Test von 0.2, Whiteboard, Mindmap und Zeichnen lernen, in Zwischenschritten `0.2.1` bis `0.2.6`.
 
 **Backlog:** Darüber hinaus stehen offene Aufgaben im Jira-Projekt „Schreibwerk“ (Schlüssel `SW`). Bei der Umsetzung wird Jira nicht gebraucht und nicht gepflegt; das Nachziehen erfolgt nach Abschluss einer Version außerhalb von Claude Code.
 
@@ -147,6 +148,7 @@ Ein voller Lauf mit Oberflächentests dauert je Simulator etwa 12 bis 16 Minuten
 | Ziel, Umfang, Architektur, Grundsatzentscheidungen | `Documentation/Schreibwerk_Gesamtkonzept.md` |
 | Was sich je Version geändert hat und warum | `Documentation/Schreibwerk_v*_Entwicklungsdokumentation.md` |
 | Dateiformat im Einzelnen | Entwicklungsdokumentation 0.0.2; Ergänzungen (`rahmen.json`, `Auftraege/`) in 0.2 |
+| Auftrag der laufenden Version | `Documentation/Schreibwerk_v0.3_Auftrag.md` |
 | Auftrag der zuletzt umgesetzten Version | `Documentation/Schreibwerk_v0.2_Auftrag.md` |
 | Offene Entscheidungen und Prüfliste für echte Geräte | Entwicklungsdokumentation 0.2, letzte Abschnitte |
 | Beispielbilder und Vorlagen zum Auftrag | `Documentation/Intern/` (nicht versioniert) |

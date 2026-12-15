@@ -35,12 +35,13 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 
 ### 2.3 Spätere Versionen (eingeplant)
 
-Stand der Planung: 13.12.2026.
+Stand der Planung: 15.12.2026.
 
 | Version | Inhalt |
 |---|---|
-| 0.3 | Whiteboard (Fläche ohne Seitengrenzen), Mindmap, Zeichenblatt mit Ebenen, Zeichnen lernen (Bildvokabular zum Nachzeichnen und Üben) |
-| später | Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
+| 0.3 | Befunde aus dem Test von 0.2, Whiteboard (Fläche ohne Seitengrenzen), Mindmap, Zeichnen lernen (Bildvokabular zum Nachzeichnen und Üben) |
+| 0.4 | Abgleich zwischen Geräten: Übernahme fremder Änderungen in die geöffnete Notiz auf echten Geräten |
+| später | Zeichenblatt mit Ebenen, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
 
 Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs nach Vorbild, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
 
@@ -166,6 +167,7 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 ## 7. Bekannte Grenzen der Version 0.2
 
 - Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen. Das gilt besonders für die Lupenleiste (Weiterschreiben im Feld, Handballen, Tempo bei vollen Seiten) und für den langen Druck mit dem Stift.
+- Im Test auf echten Geräten (15.12.2026) kam eine Änderung vom anderen Gerät in der geöffneten Notiz nicht an, weder auf vorhandenen noch auf neuen Seiten. Die Übernahme gilt damit als nicht funktionsfähig; Analyse und Behebung sind für Version 0.4 eingeplant.
 - Der Abgleich über einen Cloud-Ordner hängt vom Anbieter ab; geprüft sind das Zusammenführen von Konfliktkopien und die Übernahme von Änderungen in die geöffnete Notiz, nicht das Verhalten einzelner Anbieter.
 - In der Handschrift wird das ganze erkannte Wort hervorgehoben, nicht der Teil, der zum Suchwort passt. Seiten aus älteren Ablagen werden dafür im Hintergrund nacherkannt.
 - Die Lupenleiste gibt es nur auf dem iPad. Im Streifen sind Textfelder, Bilder und Aufträge zu sehen, aber nicht zu bedienen; das Lineal wirkt nur auf dem Blatt.
