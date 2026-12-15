@@ -1,0 +1,451 @@
+{
+  "formatVersion": 1,
+  "templates": [
+    {"id": "linie", "group": "shapes", "name": {"de": "Waagerechte Linie", "en": "Horizontal line"}, "strokes": [
+      {"hint": {"de": "Zieh eine ruhige Linie von links nach rechts.", "en": "Draw a steady line from left to right."}, "kind": "line", "points": [[12, 50], [88, 50]]}
+    ]},
+    {"id": "senkrechte", "group": "shapes", "name": {"de": "Senkrechte Linie", "en": "Vertical line"}, "strokes": [
+      {"hint": {"de": "Zieh eine Linie von oben nach unten.", "en": "Draw a line from top to bottom."}, "kind": "line", "points": [[50, 12], [50, 88]]}
+    ]},
+    {"id": "schraege", "group": "shapes", "name": {"de": "Schräge Linie", "en": "Diagonal line"}, "strokes": [
+      {"hint": {"de": "Zieh eine Linie von links unten nach rechts oben.", "en": "Draw a line from bottom left to top right."}, "kind": "line", "points": [[16, 84], [84, 16]]}
+    ]},
+    {"id": "kreis", "group": "shapes", "name": {"de": "Kreis", "en": "Circle"}, "strokes": [
+      {"hint": {"de": "Beginne oben und zieh den Kreis in einem Zug herum.", "en": "Start at the top and draw the circle in one go."}, "kind": "ellipse", "center": [50, 50], "radius": [34, 34], "from": -90, "sweep": 360}
+    ]},
+    {"id": "oval", "group": "shapes", "name": {"de": "Oval", "en": "Oval"}, "strokes": [
+      {"hint": {"de": "Zieh ein flaches Oval – breiter als hoch.", "en": "Draw a flat oval, wider than it is tall."}, "kind": "ellipse", "center": [50, 50], "radius": [40, 24], "from": -90, "sweep": 360}
+    ]},
+    {"id": "quadrat", "group": "shapes", "name": {"de": "Quadrat", "en": "Square"}, "strokes": [
+      {"hint": {"de": "Vier gleich lange Seiten: oben beginnen, im Uhrzeigersinn herum.", "en": "Four sides of equal length: start at the top, go clockwise."}, "kind": "rect", "frame": [18, 18, 64, 64]}
+    ]},
+    {"id": "rechteck", "group": "shapes", "name": {"de": "Rechteck", "en": "Rectangle"}, "strokes": [
+      {"hint": {"de": "Zwei lange und zwei kurze Seiten, die Ecken bleiben eckig.", "en": "Two long and two short sides, keep the corners sharp."}, "kind": "rect", "frame": [10, 28, 80, 44]}
+    ]},
+    {"id": "dreieck", "group": "shapes", "name": {"de": "Dreieck", "en": "Triangle"}, "strokes": [
+      {"hint": {"de": "Von der Spitze nach rechts unten, zur linken Ecke und zurück.", "en": "From the tip down to the right, across to the left corner and back."}, "kind": "polygon", "points": [[50, 14], [88, 82], [12, 82]]}
+    ]},
+    {"id": "raute", "group": "shapes", "name": {"de": "Raute", "en": "Diamond"}, "strokes": [
+      {"hint": {"de": "Vier Ecken: oben, rechts, unten, links.", "en": "Four corners: top, right, bottom, left."}, "kind": "polygon", "points": [[50, 10], [86, 50], [50, 90], [14, 50]]}
+    ]},
+    {"id": "bogen", "group": "shapes", "name": {"de": "Bogen", "en": "Arc"}, "strokes": [
+      {"hint": {"de": "Zieh einen halben Kreis von links über oben nach rechts.", "en": "Draw half a circle from the left over the top to the right."}, "kind": "ellipse", "center": [50, 68], "radius": [38, 38], "from": 180, "sweep": 180}
+    ]},
+    {"id": "welle", "group": "shapes", "name": {"de": "Wellenlinie", "en": "Wavy line"}, "strokes": [
+      {"hint": {"de": "Lass die Linie gleichmäßig auf und ab schwingen.", "en": "Let the line swing evenly up and down."}, "kind": "curve", "points": [[10, 50], [24, 36], [38, 50], [52, 64], [66, 50], [80, 36], [90, 50]]}
+    ]},
+    {"id": "zickzack", "group": "shapes", "name": {"de": "Zickzacklinie", "en": "Zigzag line"}, "strokes": [
+      {"hint": {"de": "Gleich lange Zacken: hoch, runter, hoch, runter.", "en": "Spikes of equal length: up, down, up, down."}, "kind": "line", "points": [[10, 62], [26, 38], [42, 62], [58, 38], [74, 62], [90, 38]]}
+    ]},
+    {"id": "spirale", "group": "shapes", "name": {"de": "Spirale", "en": "Spiral"}, "strokes": [
+      {"hint": {"de": "Beginne in der Mitte und lass die Linie nach außen wachsen.", "en": "Start in the middle and let the line grow outwards."}, "kind": "curve", "points": [[53, 50], [53.6, 52], [52.6, 54.5], [50, 56.3], [46.3, 56.4], [42.6, 54.2], [40.4, 50], [40.7, 44.6], [44.1, 39.8], [50, 37.1], [57, 37.9], [63.1, 42.4], [66.2, 50], [65, 58.6], [59.2, 65.9], [50, 69.5], [39.7, 67.8], [31.2, 60.8], [27.2, 50], [29.3, 38.1], [37.5, 28.3], [50, 23.9], [63.6, 26.4], [74.5, 35.9], [79.4, 50], [76.4, 65.2], [65.8, 77.4], [50, 82.7], [33.1, 79.3], [19.8, 67.5], [14, 50]]}
+    ]},
+    {"id": "stern", "group": "shapes", "name": {"de": "Stern", "en": "Star"}, "strokes": [
+      {"hint": {"de": "Fünf Zacken: von der Spitze abwechselnd nach innen und außen.", "en": "Five points: from the tip, go in and out in turn."}, "kind": "polygon", "points": [[50, 13], [59.4, 40.1], [88, 40.6], [65.2, 57.9], [73.5, 85.4], [50, 69], [26.5, 85.4], [34.8, 57.9], [12, 40.6], [40.6, 40.1]]}
+    ]},
+    {"id": "wuerfel", "group": "shapes", "name": {"de": "Würfel", "en": "Cube"}, "strokes": [
+      {"hint": {"de": "Zeichne die vordere Fläche als Quadrat.", "en": "Draw the front face as a square."}, "kind": "rect", "frame": [14, 34, 52, 52]},
+      {"hint": {"de": "Setz die obere Fläche schräg nach hinten an.", "en": "Add the top face, slanting to the back."}, "kind": "line", "points": [[14, 34], [34, 14], [86, 14], [66, 34]]},
+      {"hint": {"de": "Schließ die rechte Seite.", "en": "Close the right side."}, "kind": "line", "points": [[86, 14], [86, 66], [66, 86]]}
+    ]},
+    {"id": "zylinder", "group": "shapes", "name": {"de": "Zylinder", "en": "Cylinder"}, "strokes": [
+      {"hint": {"de": "Zeichne oben ein flaches Oval.", "en": "Draw a flat oval at the top."}, "kind": "ellipse", "center": [50, 24], "radius": [30, 12], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zieh die linke Seite nach unten.", "en": "Draw the left side downwards."}, "kind": "line", "points": [[20, 24], [20, 76]]},
+      {"hint": {"de": "Zieh die rechte Seite nach unten.", "en": "Draw the right side downwards."}, "kind": "line", "points": [[80, 24], [80, 76]]},
+      {"hint": {"de": "Verbinde unten mit einem halben Oval.", "en": "Join the bottom with half an oval."}, "kind": "ellipse", "center": [50, 76], "radius": [30, 12], "from": 0, "sweep": 180}
+    ]},
+    {"id": "rahmen", "group": "frames", "name": {"de": "Einfacher Rahmen", "en": "Simple frame"}, "strokes": [
+      {"hint": {"de": "Zieh ein breites Rechteck – darin ist Platz für Text.", "en": "Draw a wide rectangle with room for text inside."}, "kind": "rect", "frame": [8, 22, 84, 56]}
+    ]},
+    {"id": "rahmenrund", "group": "frames", "name": {"de": "Runder Rahmen", "en": "Rounded frame"}, "strokes": [
+      {"hint": {"de": "Zieh ein Rechteck und nimm jede Ecke als kleinen Bogen.", "en": "Draw a rectangle and turn every corner into a small arc."}, "kind": "rect", "frame": [8, 22, 84, 56], "corner": 12}
+    ]},
+    {"id": "doppelrahmen", "group": "frames", "name": {"de": "Doppelter Rahmen", "en": "Double frame"}, "strokes": [
+      {"hint": {"de": "Zeichne zuerst den äußeren Rahmen.", "en": "Draw the outer frame first."}, "kind": "rect", "frame": [8, 20, 84, 60]},
+      {"hint": {"de": "Setz einen zweiten Rahmen knapp hinein.", "en": "Add a second frame just inside."}, "kind": "rect", "frame": [14, 26, 72, 48]}
+    ]},
+    {"id": "schattenrahmen", "group": "frames", "name": {"de": "Rahmen mit Schatten", "en": "Frame with shadow"}, "strokes": [
+      {"hint": {"de": "Zeichne den Rahmen.", "en": "Draw the frame."}, "kind": "rect", "frame": [8, 18, 76, 56]},
+      {"hint": {"de": "Setz unten und rechts einen Schatten an.", "en": "Add a shadow at the bottom and on the right."}, "kind": "line", "points": [[16, 74], [16, 82], [92, 82], [92, 26], [84, 26]]}
+    ]},
+    {"id": "sprechblase", "group": "frames", "name": {"de": "Sprechblase", "en": "Speech bubble"}, "strokes": [
+      {"hint": {"de": "Zeichne einen Rahmen mit runden Ecken.", "en": "Draw a frame with rounded corners."}, "kind": "rect", "frame": [8, 12, 84, 54], "corner": 14},
+      {"hint": {"de": "Setz unten eine Spitze an – sie zeigt zum Sprecher.", "en": "Add a tip at the bottom pointing to the speaker."}, "kind": "line", "points": [[30, 66], [22, 88], [48, 66]]}
+    ]},
+    {"id": "rundblase", "group": "frames", "name": {"de": "Runde Sprechblase", "en": "Round speech bubble"}, "strokes": [
+      {"hint": {"de": "Zeichne ein großes Oval.", "en": "Draw a large oval."}, "kind": "ellipse", "center": [50, 40], "radius": [42, 28], "from": -90, "sweep": 360},
+      {"hint": {"de": "Setz unten links eine Spitze an.", "en": "Add a tip at the bottom left."}, "kind": "line", "points": [[32, 65], [24, 90], [50, 68]]}
+    ]},
+    {"id": "denkblase", "group": "frames", "name": {"de": "Denkblase", "en": "Thought bubble"}, "strokes": [
+      {"hint": {"de": "Zeichne ein großes Oval für den Gedanken.", "en": "Draw a large oval for the thought."}, "kind": "ellipse", "center": [52, 38], "radius": [40, 26], "from": -90, "sweep": 360},
+      {"hint": {"de": "Setz einen kleinen Kreis darunter.", "en": "Add a small circle below."}, "kind": "ellipse", "center": [26, 74], "radius": [7, 6], "from": -90, "sweep": 360},
+      {"hint": {"de": "Und einen noch kleineren zum Denker hin.", "en": "And an even smaller one towards the thinker."}, "kind": "ellipse", "center": [14, 88], "radius": [4, 4], "from": -90, "sweep": 360}
+    ]},
+    {"id": "banner", "group": "frames", "name": {"de": "Banner", "en": "Banner"}, "strokes": [
+      {"hint": {"de": "Zeichne das Mittelstück.", "en": "Draw the middle part."}, "kind": "rect", "frame": [22, 28, 56, 30]},
+      {"hint": {"de": "Setz links das Bandende mit Kerbe an.", "en": "Add the notched ribbon end on the left."}, "kind": "line", "points": [[22, 38], [6, 38], [13, 52], [6, 66], [30, 66], [30, 58]]},
+      {"hint": {"de": "Setz rechts das zweite Bandende an.", "en": "Add the second ribbon end on the right."}, "kind": "line", "points": [[78, 38], [94, 38], [87, 52], [94, 66], [70, 66], [70, 58]]}
+    ]},
+    {"id": "haftnotiz", "group": "frames", "name": {"de": "Haftnotiz", "en": "Sticky note"}, "strokes": [
+      {"hint": {"de": "Zeichne ein Quadrat, dem unten rechts die Ecke fehlt.", "en": "Draw a square with the bottom right corner cut off."}, "kind": "polygon", "points": [[14, 14], [86, 14], [86, 68], [68, 86], [14, 86]]},
+      {"hint": {"de": "Zeichne die umgeknickte Ecke.", "en": "Draw the folded corner."}, "kind": "line", "points": [[86, 68], [68, 68], [68, 86]]}
+    ]},
+    {"id": "schild", "group": "frames", "name": {"de": "Schild", "en": "Sign"}, "strokes": [
+      {"hint": {"de": "Zeichne die Tafel.", "en": "Draw the board."}, "kind": "rect", "frame": [12, 12, 76, 44], "corner": 4},
+      {"hint": {"de": "Setz den Pfosten darunter.", "en": "Add the post below."}, "kind": "line", "points": [[50, 56], [50, 92]]}
+    ]},
+    {"id": "klemmbrett", "group": "frames", "name": {"de": "Klemmbrett", "en": "Clipboard"}, "strokes": [
+      {"hint": {"de": "Zeichne das Brett.", "en": "Draw the board."}, "kind": "rect", "frame": [18, 14, 64, 78], "corner": 4},
+      {"hint": {"de": "Setz oben die Klemme auf.", "en": "Add the clip at the top."}, "kind": "rect", "frame": [38, 8, 24, 12], "corner": 3},
+      {"hint": {"de": "Erste Zeile.", "en": "First line."}, "kind": "line", "points": [[28, 40], [72, 40]]},
+      {"hint": {"de": "Zweite Zeile.", "en": "Second line."}, "kind": "line", "points": [[28, 54], [72, 54]]},
+      {"hint": {"de": "Dritte Zeile, etwas kürzer.", "en": "Third line, a little shorter."}, "kind": "line", "points": [[28, 68], [58, 68]]}
+    ]},
+    {"id": "titelkasten", "group": "frames", "name": {"de": "Kasten mit Titelzeile", "en": "Box with title bar"}, "strokes": [
+      {"hint": {"de": "Zeichne den Kasten.", "en": "Draw the box."}, "kind": "rect", "frame": [8, 16, 84, 68]},
+      {"hint": {"de": "Trenn oben die Titelzeile ab.", "en": "Separate the title bar at the top."}, "kind": "line", "points": [[8, 34], [92, 34]]}
+    ]},
+    {"id": "etikett", "group": "frames", "name": {"de": "Etikett", "en": "Tag"}, "strokes": [
+      {"hint": {"de": "Zeichne ein Rechteck, das rechts spitz zuläuft.", "en": "Draw a rectangle that ends in a point on the right."}, "kind": "polygon", "points": [[8, 30], [70, 30], [92, 50], [70, 70], [8, 70]]},
+      {"hint": {"de": "Setz vorn das Loch für die Schnur.", "en": "Add the hole for the string at the front."}, "kind": "ellipse", "center": [76, 50], "radius": [4, 4], "from": -90, "sweep": 360}
+    ]},
+    {"id": "pfeilrechts", "group": "arrows", "name": {"de": "Pfeil nach rechts", "en": "Arrow right"}, "strokes": [
+      {"hint": {"de": "Zieh den Schaft von links nach rechts.", "en": "Draw the shaft from left to right."}, "kind": "line", "points": [[10, 50], [88, 50]]},
+      {"hint": {"de": "Setz die Spitze an: zwei kurze Striche.", "en": "Add the head: two short strokes."}, "kind": "line", "points": [[66.7, 64.9], [88, 50], [66.7, 35.1]]}
+    ]},
+    {"id": "pfeillinks", "group": "arrows", "name": {"de": "Pfeil nach links", "en": "Arrow left"}, "strokes": [
+      {"hint": {"de": "Zieh den Schaft von rechts nach links.", "en": "Draw the shaft from right to left."}, "kind": "line", "points": [[90, 50], [12, 50]]},
+      {"hint": {"de": "Setz die Spitze links an.", "en": "Add the head on the left."}, "kind": "line", "points": [[33.3, 35.1], [12, 50], [33.3, 64.9]]}
+    ]},
+    {"id": "pfeilhoch", "group": "arrows", "name": {"de": "Pfeil nach oben", "en": "Arrow up"}, "strokes": [
+      {"hint": {"de": "Zieh den Schaft von unten nach oben.", "en": "Draw the shaft from bottom to top."}, "kind": "line", "points": [[50, 90], [50, 12]]},
+      {"hint": {"de": "Setz die Spitze oben an.", "en": "Add the head at the top."}, "kind": "line", "points": [[64.9, 33.3], [50, 12], [35.1, 33.3]]}
+    ]},
+    {"id": "pfeilrunter", "group": "arrows", "name": {"de": "Pfeil nach unten", "en": "Arrow down"}, "strokes": [
+      {"hint": {"de": "Zieh den Schaft von oben nach unten.", "en": "Draw the shaft from top to bottom."}, "kind": "line", "points": [[50, 10], [50, 88]]},
+      {"hint": {"de": "Setz die Spitze unten an.", "en": "Add the head at the bottom."}, "kind": "line", "points": [[35.1, 66.7], [50, 88], [64.9, 66.7]]}
+    ]},
+    {"id": "doppelpfeil", "group": "arrows", "name": {"de": "Doppelpfeil", "en": "Double arrow"}, "strokes": [
+      {"hint": {"de": "Zieh den Schaft.", "en": "Draw the shaft."}, "kind": "line", "points": [[12, 50], [88, 50]]},
+      {"hint": {"de": "Spitze rechts.", "en": "Head on the right."}, "kind": "line", "points": [[70, 62.6], [88, 50], [70, 37.4]]},
+      {"hint": {"de": "Spitze links.", "en": "Head on the left."}, "kind": "line", "points": [[30, 37.4], [12, 50], [30, 62.6]]}
+    ]},
+    {"id": "bogenpfeil", "group": "arrows", "name": {"de": "Gebogener Pfeil", "en": "Curved arrow"}, "strokes": [
+      {"hint": {"de": "Zieh einen Bogen von links über oben nach rechts.", "en": "Draw an arc from the left over the top to the right."}, "kind": "ellipse", "center": [48, 70], "radius": [34, 44], "from": 180, "sweep": 180},
+      {"hint": {"de": "Setz die Spitze am Ende an – sie zeigt nach unten.", "en": "Add the head at the end, pointing down."}, "kind": "line", "points": [[70.5, 53.6], [82, 70], [93.5, 53.6]]}
+    ]},
+    {"id": "blockpfeil", "group": "arrows", "name": {"de": "Blockpfeil", "en": "Block arrow"}, "strokes": [
+      {"hint": {"de": "Zeichne den Umriss in einem Zug: Schaft, Spitze, Schaft.", "en": "Draw the outline in one go: shaft, head, shaft."}, "kind": "polygon", "points": [[8, 38], [58, 38], [58, 22], [92, 50], [58, 78], [58, 62], [8, 62]]}
+    ]},
+    {"id": "kreispfeil", "group": "arrows", "name": {"de": "Kreispfeil", "en": "Circular arrow"}, "strokes": [
+      {"hint": {"de": "Zieh einen fast geschlossenen Kreis.", "en": "Draw an almost closed circle."}, "kind": "ellipse", "center": [50, 52], "radius": [32, 32], "from": -60, "sweep": 300},
+      {"hint": {"de": "Setz die Spitze an das offene Ende.", "en": "Add the head at the open end."}, "kind": "line", "points": [[26.4, 40.6], [34, 24.3], [16.1, 22.7]]}
+    ]},
+    {"id": "abzweigung", "group": "arrows", "name": {"de": "Abzweigung", "en": "Fork"}, "strokes": [
+      {"hint": {"de": "Zieh den Weg nach rechts oben.", "en": "Draw the path to the upper right."}, "kind": "line", "points": [[10, 50], [44, 50], [66, 26], [88, 26]]},
+      {"hint": {"de": "Spitze oben.", "en": "Upper head."}, "kind": "line", "points": [[76.5, 34], [88, 26], [76.5, 18]]},
+      {"hint": {"de": "Zweig den zweiten Weg nach rechts unten ab.", "en": "Branch the second path off to the lower right."}, "kind": "line", "points": [[44, 50], [66, 74], [88, 74]]},
+      {"hint": {"de": "Spitze unten.", "en": "Lower head."}, "kind": "line", "points": [[76.5, 82], [88, 74], [76.5, 66]]}
+    ]},
+    {"id": "winkelpfeil", "group": "arrows", "name": {"de": "Winkelpfeil", "en": "Elbow arrow"}, "strokes": [
+      {"hint": {"de": "Zieh nach unten und knick nach rechts ab.", "en": "Draw downwards, then turn right."}, "kind": "line", "points": [[14, 18], [14, 66], [86, 66]]},
+      {"hint": {"de": "Setz die Spitze an.", "en": "Add the head."}, "kind": "line", "points": [[69.6, 77.5], [86, 66], [69.6, 54.5]]}
+    ]},
+    {"id": "verbinder", "group": "arrows", "name": {"de": "Verbinder mit Punkten", "en": "Connector with dots"}, "strokes": [
+      {"hint": {"de": "Zeichne links einen kleinen Kreis.", "en": "Draw a small circle on the left."}, "kind": "ellipse", "center": [16, 50], "radius": [6, 6], "from": -90, "sweep": 360},
+      {"hint": {"de": "Verbinde nach rechts.", "en": "Connect to the right."}, "kind": "line", "points": [[22, 50], [78, 50]]},
+      {"hint": {"de": "Schließ mit einem zweiten Kreis ab.", "en": "Finish with a second circle."}, "kind": "ellipse", "center": [84, 50], "radius": [6, 6], "from": -90, "sweep": 360}
+    ]},
+    {"id": "strichpfeil", "group": "arrows", "name": {"de": "Gestrichelter Pfeil", "en": "Dashed arrow"}, "strokes": [
+      {"hint": {"de": "Erster kurzer Strich.", "en": "First short dash."}, "kind": "line", "points": [[10, 50], [24, 50]]},
+      {"hint": {"de": "Zweiter Strich, gleicher Abstand.", "en": "Second dash, same gap."}, "kind": "line", "points": [[32, 50], [46, 50]]},
+      {"hint": {"de": "Dritter Strich.", "en": "Third dash."}, "kind": "line", "points": [[54, 50], [68, 50]]},
+      {"hint": {"de": "Letzter Strich bis zur Spitze.", "en": "Last dash up to the tip."}, "kind": "line", "points": [[76, 50], [90, 50]]},
+      {"hint": {"de": "Setz die Spitze an.", "en": "Add the head."}, "kind": "line", "points": [[73.6, 61.5], [90, 50], [73.6, 38.5]]}
+    ]},
+    {"id": "kastenpfeil", "group": "arrows", "name": {"de": "Zwei Kästen mit Pfeil", "en": "Two boxes with arrow"}, "strokes": [
+      {"hint": {"de": "Zeichne den ersten Kasten.", "en": "Draw the first box."}, "kind": "rect", "frame": [6, 34, 28, 32]},
+      {"hint": {"de": "Zeichne den zweiten Kasten.", "en": "Draw the second box."}, "kind": "rect", "frame": [66, 34, 28, 32]},
+      {"hint": {"de": "Verbinde beide.", "en": "Connect the two."}, "kind": "line", "points": [[34, 50], [64, 50]]},
+      {"hint": {"de": "Die Spitze zeigt auf den zweiten Kasten.", "en": "The head points at the second box."}, "kind": "line", "points": [[54.2, 56.9], [64, 50], [54.2, 43.1]]}
+    ]},
+    {"id": "kehrtpfeil", "group": "arrows", "name": {"de": "Kehrtwende", "en": "U-turn arrow"}, "strokes": [
+      {"hint": {"de": "Zieh links nach oben.", "en": "Draw upwards on the left."}, "kind": "line", "points": [[30, 88], [30, 40]]},
+      {"hint": {"de": "Wende mit einem halben Kreis.", "en": "Turn with half a circle."}, "kind": "ellipse", "center": [50, 40], "radius": [20, 20], "from": 180, "sweep": 180},
+      {"hint": {"de": "Zieh rechts wieder nach unten.", "en": "Draw down again on the right."}, "kind": "line", "points": [[70, 40], [70, 80]]},
+      {"hint": {"de": "Setz die Spitze an.", "en": "Add the head."}, "kind": "line", "points": [[59.7, 65.3], [70, 80], [80.3, 65.3]]}
+    ]},
+    {"id": "strichfigur", "group": "figures", "name": {"de": "Strichfigur", "en": "Stick figure"}, "strokes": [
+      {"hint": {"de": "Zeichne den Kopf als Kreis.", "en": "Draw the head as a circle."}, "kind": "ellipse", "center": [50, 20], "radius": [11, 11], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zieh den Körper nach unten.", "en": "Draw the body downwards."}, "kind": "line", "points": [[50, 31], [50, 64]]},
+      {"hint": {"de": "Zieh die Arme quer.", "en": "Draw the arms across."}, "kind": "line", "points": [[28, 44], [72, 44]]},
+      {"hint": {"de": "Linkes Bein.", "en": "Left leg."}, "kind": "line", "points": [[50, 64], [34, 92]]},
+      {"hint": {"de": "Rechtes Bein.", "en": "Right leg."}, "kind": "line", "points": [[50, 64], [66, 92]]}
+    ]},
+    {"id": "winken", "group": "figures", "name": {"de": "Winkende Figur", "en": "Waving figure"}, "strokes": [
+      {"hint": {"de": "Zeichne den Kopf als Kreis.", "en": "Draw the head as a circle."}, "kind": "ellipse", "center": [50, 20], "radius": [11, 11], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zieh den Körper nach unten.", "en": "Draw the body downwards."}, "kind": "line", "points": [[50, 31], [50, 64]]},
+      {"hint": {"de": "Ein Arm hängt herab.", "en": "One arm hangs down."}, "kind": "line", "points": [[50, 42], [30, 58]]},
+      {"hint": {"de": "Der andere Arm winkt nach oben.", "en": "The other arm waves upwards."}, "kind": "line", "points": [[50, 42], [66, 34], [76, 14]]},
+      {"hint": {"de": "Linkes Bein.", "en": "Left leg."}, "kind": "line", "points": [[50, 64], [36, 92]]},
+      {"hint": {"de": "Rechtes Bein.", "en": "Right leg."}, "kind": "line", "points": [[50, 64], [64, 92]]}
+    ]},
+    {"id": "jubeln", "group": "figures", "name": {"de": "Jubelnde Figur", "en": "Cheering figure"}, "strokes": [
+      {"hint": {"de": "Zeichne den Kopf als Kreis.", "en": "Draw the head as a circle."}, "kind": "ellipse", "center": [50, 24], "radius": [10, 10], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zieh den Körper nach unten.", "en": "Draw the body downwards."}, "kind": "line", "points": [[50, 34], [50, 64]]},
+      {"hint": {"de": "Linker Arm hoch.", "en": "Left arm up."}, "kind": "line", "points": [[50, 42], [24, 14]]},
+      {"hint": {"de": "Rechter Arm hoch.", "en": "Right arm up."}, "kind": "line", "points": [[50, 42], [76, 14]]},
+      {"hint": {"de": "Linkes Bein, weit gestellt.", "en": "Left leg, wide apart."}, "kind": "line", "points": [[50, 64], [30, 92]]},
+      {"hint": {"de": "Rechtes Bein.", "en": "Right leg."}, "kind": "line", "points": [[50, 64], [70, 92]]}
+    ]},
+    {"id": "laufen", "group": "figures", "name": {"de": "Laufende Figur", "en": "Running figure"}, "strokes": [
+      {"hint": {"de": "Zeichne den Kopf als Kreis.", "en": "Draw the head as a circle."}, "kind": "ellipse", "center": [58, 18], "radius": [10, 10], "from": -90, "sweep": 360},
+      {"hint": {"de": "Der Körper neigt sich nach vorn.", "en": "The body leans forward."}, "kind": "line", "points": [[55, 28], [46, 60]]},
+      {"hint": {"de": "Die Arme schwingen angewinkelt.", "en": "The arms swing, bent at the elbow."}, "kind": "line", "points": [[30, 50], [40, 38], [52, 38], [66, 44], [74, 34]]},
+      {"hint": {"de": "Das vordere Bein greift aus.", "en": "The front leg reaches out."}, "kind": "line", "points": [[46, 60], [64, 70], [62, 92]]},
+      {"hint": {"de": "Das hintere Bein stößt ab.", "en": "The back leg pushes off."}, "kind": "line", "points": [[46, 60], [32, 74], [14, 78]]}
+    ]},
+    {"id": "sitzen", "group": "figures", "name": {"de": "Sitzende Figur", "en": "Sitting figure"}, "strokes": [
+      {"hint": {"de": "Zeichne den Kopf als Kreis.", "en": "Draw the head as a circle."}, "kind": "ellipse", "center": [42, 18], "radius": [10, 10], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zieh den Rücken gerade nach unten.", "en": "Draw the back straight down."}, "kind": "line", "points": [[42, 28], [42, 62]]},
+      {"hint": {"de": "Oberschenkel nach vorn, Unterschenkel nach unten.", "en": "Thigh forwards, lower leg downwards."}, "kind": "line", "points": [[42, 62], [68, 62], [68, 90]]},
+      {"hint": {"de": "Ein Arm liegt auf dem Bein.", "en": "One arm rests on the leg."}, "kind": "line", "points": [[42, 40], [54, 52], [64, 56]]},
+      {"hint": {"de": "Zeichne die Lehne und das hintere Stuhlbein.", "en": "Draw the backrest and the back chair leg."}, "kind": "line", "points": [[28, 34], [28, 90]]},
+      {"hint": {"de": "Zeichne die Sitzfläche und das vordere Stuhlbein.", "en": "Draw the seat and the front chair leg."}, "kind": "line", "points": [[28, 68], [60, 68], [60, 90]]}
+    ]},
+    {"id": "zeigen", "group": "figures", "name": {"de": "Zeigende Figur", "en": "Pointing figure"}, "strokes": [
+      {"hint": {"de": "Zeichne den Kopf als Kreis.", "en": "Draw the head as a circle."}, "kind": "ellipse", "center": [40, 20], "radius": [11, 11], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zieh den Körper nach unten.", "en": "Draw the body downwards."}, "kind": "line", "points": [[40, 31], [40, 64]]},
+      {"hint": {"de": "Ein Arm zeigt nach rechts.", "en": "One arm points to the right."}, "kind": "line", "points": [[40, 42], [86, 34]]},
+      {"hint": {"de": "Der andere Arm hängt herab.", "en": "The other arm hangs down."}, "kind": "line", "points": [[40, 42], [26, 60]]},
+      {"hint": {"de": "Linkes Bein.", "en": "Left leg."}, "kind": "line", "points": [[40, 64], [26, 92]]},
+      {"hint": {"de": "Rechtes Bein.", "en": "Right leg."}, "kind": "line", "points": [[40, 64], [54, 92]]}
+    ]},
+    {"id": "sprechen", "group": "figures", "name": {"de": "Figur mit Sprechblase", "en": "Figure with speech bubble"}, "strokes": [
+      {"hint": {"de": "Zeichne den Kopf als Kreis.", "en": "Draw the head as a circle."}, "kind": "ellipse", "center": [28, 42], "radius": [10, 10], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zieh den Körper nach unten.", "en": "Draw the body downwards."}, "kind": "line", "points": [[28, 52], [28, 74]]},
+      {"hint": {"de": "Zieh die Arme quer.", "en": "Draw the arms across."}, "kind": "line", "points": [[14, 62], [42, 62]]},
+      {"hint": {"de": "Linkes Bein.", "en": "Left leg."}, "kind": "line", "points": [[28, 74], [18, 94]]},
+      {"hint": {"de": "Rechtes Bein.", "en": "Right leg."}, "kind": "line", "points": [[28, 74], [38, 94]]},
+      {"hint": {"de": "Zeichne die Sprechblase oben rechts.", "en": "Draw the speech bubble at the top right."}, "kind": "rect", "frame": [50, 8, 44, 28], "corner": 8},
+      {"hint": {"de": "Die Spitze zeigt zum Kopf.", "en": "The tip points to the head."}, "kind": "line", "points": [[58, 36], [46, 46], [70, 36]]}
+    ]},
+    {"id": "person", "group": "figures", "name": {"de": "Person als Zeichen", "en": "Person icon"}, "strokes": [
+      {"hint": {"de": "Zeichne den Kopf als Kreis.", "en": "Draw the head as a circle."}, "kind": "ellipse", "center": [50, 28], "radius": [16, 16], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zeichne die Schultern als Bogen.", "en": "Draw the shoulders as an arc."}, "kind": "ellipse", "center": [50, 90], "radius": [34, 34], "from": 180, "sweep": 180},
+      {"hint": {"de": "Schließ unten mit einer Linie.", "en": "Close with a line at the bottom."}, "kind": "line", "points": [[16, 90], [84, 90]]}
+    ]},
+    {"id": "gruppe", "group": "figures", "name": {"de": "Gruppe", "en": "Group"}, "strokes": [
+      {"hint": {"de": "Kopf der ersten Person.", "en": "Head of the first person."}, "kind": "ellipse", "center": [34, 34], "radius": [11, 11], "from": -90, "sweep": 360},
+      {"hint": {"de": "Schultern der ersten Person.", "en": "Shoulders of the first person."}, "kind": "ellipse", "center": [34, 86], "radius": [22, 26], "from": 180, "sweep": 180},
+      {"hint": {"de": "Kopf der zweiten Person.", "en": "Head of the second person."}, "kind": "ellipse", "center": [68, 34], "radius": [11, 11], "from": -90, "sweep": 360},
+      {"hint": {"de": "Schultern der zweiten Person.", "en": "Shoulders of the second person."}, "kind": "ellipse", "center": [68, 86], "radius": [22, 26], "from": 180, "sweep": 180},
+      {"hint": {"de": "Schließ unten mit einer Linie.", "en": "Close with a line at the bottom."}, "kind": "line", "points": [[12, 86], [90, 86]]}
+    ]},
+    {"id": "gesichtfroh", "group": "figures", "name": {"de": "Fröhliches Gesicht", "en": "Happy face"}, "strokes": [
+      {"hint": {"de": "Zeichne das Gesicht als großen Kreis.", "en": "Draw the face as a large circle."}, "kind": "ellipse", "center": [50, 50], "radius": [38, 38], "from": -90, "sweep": 360},
+      {"hint": {"de": "Linkes Auge.", "en": "Left eye."}, "kind": "ellipse", "center": [36, 40], "radius": [4, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Rechtes Auge.", "en": "Right eye."}, "kind": "ellipse", "center": [64, 40], "radius": [4, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Der Mund ist ein Bogen nach oben.", "en": "The mouth is an arc curving up."}, "kind": "ellipse", "center": [50, 54], "radius": [22, 18], "from": 160, "sweep": -140}
+    ]},
+    {"id": "gesichttraurig", "group": "figures", "name": {"de": "Trauriges Gesicht", "en": "Sad face"}, "strokes": [
+      {"hint": {"de": "Zeichne das Gesicht als großen Kreis.", "en": "Draw the face as a large circle."}, "kind": "ellipse", "center": [50, 50], "radius": [38, 38], "from": -90, "sweep": 360},
+      {"hint": {"de": "Linkes Auge.", "en": "Left eye."}, "kind": "ellipse", "center": [36, 40], "radius": [4, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Rechtes Auge.", "en": "Right eye."}, "kind": "ellipse", "center": [64, 40], "radius": [4, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Der Mund ist ein Bogen nach unten.", "en": "The mouth is an arc curving down."}, "kind": "ellipse", "center": [50, 76], "radius": [20, 14], "from": 200, "sweep": 140}
+    ]},
+    {"id": "gesichtneutral", "group": "figures", "name": {"de": "Neutrales Gesicht", "en": "Neutral face"}, "strokes": [
+      {"hint": {"de": "Zeichne das Gesicht als großen Kreis.", "en": "Draw the face as a large circle."}, "kind": "ellipse", "center": [50, 50], "radius": [38, 38], "from": -90, "sweep": 360},
+      {"hint": {"de": "Linkes Auge.", "en": "Left eye."}, "kind": "ellipse", "center": [36, 40], "radius": [4, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Rechtes Auge.", "en": "Right eye."}, "kind": "ellipse", "center": [64, 40], "radius": [4, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Der Mund ist ein gerader Strich.", "en": "The mouth is a straight line."}, "kind": "line", "points": [[36, 66], [64, 66]]}
+    ]},
+    {"id": "gesichtstaunen", "group": "figures", "name": {"de": "Erstauntes Gesicht", "en": "Surprised face"}, "strokes": [
+      {"hint": {"de": "Zeichne das Gesicht als großen Kreis.", "en": "Draw the face as a large circle."}, "kind": "ellipse", "center": [50, 50], "radius": [38, 38], "from": -90, "sweep": 360},
+      {"hint": {"de": "Linkes Auge.", "en": "Left eye."}, "kind": "ellipse", "center": [36, 40], "radius": [4, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Rechtes Auge.", "en": "Right eye."}, "kind": "ellipse", "center": [64, 40], "radius": [4, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Der Mund ist ein kleines Oval.", "en": "The mouth is a small oval."}, "kind": "ellipse", "center": [50, 68], "radius": [7, 9], "from": -90, "sweep": 360},
+      {"hint": {"de": "Linke Augenbraue, hochgezogen.", "en": "Left eyebrow, raised."}, "kind": "line", "points": [[28, 30], [36, 26], [44, 29]]},
+      {"hint": {"de": "Rechte Augenbraue.", "en": "Right eyebrow."}, "kind": "line", "points": [[56, 29], [64, 26], [72, 30]]}
+    ]},
+    {"id": "gluehbirne", "group": "objects", "name": {"de": "Glühbirne", "en": "Light bulb"}, "strokes": [
+      {"hint": {"de": "Zeichne den Glaskolben – unten bleibt er offen.", "en": "Draw the glass bulb and leave it open at the bottom."}, "kind": "ellipse", "center": [50, 38], "radius": [26, 26], "from": 120, "sweep": 300},
+      {"hint": {"de": "Setz die Fassung darunter.", "en": "Add the socket below."}, "kind": "rect", "frame": [38, 61, 24, 14], "corner": 2},
+      {"hint": {"de": "Ein kurzer Strich als Kontakt.", "en": "A short line as the contact."}, "kind": "line", "points": [[43, 82], [57, 82]]}
+    ]},
+    {"id": "haus", "group": "objects", "name": {"de": "Haus", "en": "House"}, "strokes": [
+      {"hint": {"de": "Zeichne die Wand.", "en": "Draw the wall."}, "kind": "rect", "frame": [22, 46, 56, 42]},
+      {"hint": {"de": "Setz das Dach als Winkel darüber.", "en": "Add the roof as an angle on top."}, "kind": "line", "points": [[12, 48], [50, 14], [88, 48]]},
+      {"hint": {"de": "Zeichne die Tür.", "en": "Draw the door."}, "kind": "rect", "frame": [44, 64, 14, 24]},
+      {"hint": {"de": "Zeichne ein Fenster.", "en": "Draw a window."}, "kind": "rect", "frame": [27, 56, 11, 11]}
+    ]},
+    {"id": "uhr", "group": "objects", "name": {"de": "Uhr", "en": "Clock"}, "strokes": [
+      {"hint": {"de": "Zeichne das Zifferblatt.", "en": "Draw the clock face."}, "kind": "ellipse", "center": [50, 50], "radius": [38, 38], "from": -90, "sweep": 360},
+      {"hint": {"de": "Der große Zeiger zeigt nach oben.", "en": "The long hand points up."}, "kind": "line", "points": [[50, 50], [50, 22]]},
+      {"hint": {"de": "Der kleine Zeiger zeigt schräg nach rechts.", "en": "The short hand points diagonally to the right."}, "kind": "line", "points": [[50, 50], [68, 58]]}
+    ]},
+    {"id": "brief", "group": "objects", "name": {"de": "Brief", "en": "Envelope"}, "strokes": [
+      {"hint": {"de": "Zeichne den Umschlag.", "en": "Draw the envelope."}, "kind": "rect", "frame": [10, 24, 80, 52]},
+      {"hint": {"de": "Zeichne die Klappe als Winkel.", "en": "Draw the flap as an angle."}, "kind": "line", "points": [[10, 24], [50, 56], [90, 24]]}
+    ]},
+    {"id": "lupe", "group": "objects", "name": {"de": "Lupe", "en": "Magnifier"}, "strokes": [
+      {"hint": {"de": "Zeichne das Glas.", "en": "Draw the lens."}, "kind": "ellipse", "center": [42, 42], "radius": [26, 26], "from": -90, "sweep": 360},
+      {"hint": {"de": "Setz den Griff schräg an.", "en": "Add the handle at an angle."}, "kind": "line", "points": [[61, 61], [88, 88]]}
+    ]},
+    {"id": "herz", "group": "objects", "name": {"de": "Herz", "en": "Heart"}, "strokes": [
+      {"hint": {"de": "Linke Hälfte: von der Kerbe oben im Bogen zur Spitze.", "en": "Left half: from the notch at the top round to the tip."}, "kind": "curve", "points": [[50, 31.9], [49.6, 29.5], [46.9, 23.8], [40.7, 17.9], [31.6, 15.3], [21.9, 17.7], [14.4, 24.6], [11.6, 34.3], [14.4, 44.5], [21.9, 54.1], [31.6, 62.8], [40.7, 70.9], [46.9, 77.9], [49.6, 82.9], [50, 84.7]]},
+      {"hint": {"de": "Rechte Hälfte genauso.", "en": "Right half the same way."}, "kind": "curve", "points": [[50, 31.9], [50.4, 29.5], [53.1, 23.8], [59.3, 17.9], [68.4, 15.3], [78.1, 17.7], [85.6, 24.6], [88.4, 34.3], [85.6, 44.5], [78.1, 54.1], [68.4, 62.8], [59.3, 70.9], [53.1, 77.9], [50.4, 82.9], [50, 84.7]]}
+    ]},
+    {"id": "sonne", "group": "objects", "name": {"de": "Sonne", "en": "Sun"}, "strokes": [
+      {"hint": {"de": "Zeichne die Scheibe.", "en": "Draw the disc."}, "kind": "ellipse", "center": [50, 50], "radius": [18, 18], "from": -90, "sweep": 360},
+      {"hint": {"de": "Setz ringsum acht Strahlen an – der erste zeigt nach oben.", "en": "Add eight rays all around, the first pointing up."}, "kind": "line", "points": [[50, 24], [50, 10]]},
+      {"hint": {"de": "Ein Strahl.", "en": "One ray."}, "kind": "line", "points": [[68.4, 31.6], [78.3, 21.7]]},
+      {"hint": {"de": "Ein Strahl.", "en": "One ray."}, "kind": "line", "points": [[76, 50], [90, 50]]},
+      {"hint": {"de": "Ein Strahl.", "en": "One ray."}, "kind": "line", "points": [[68.4, 68.4], [78.3, 78.3]]},
+      {"hint": {"de": "Ein Strahl.", "en": "One ray."}, "kind": "line", "points": [[50, 76], [50, 90]]},
+      {"hint": {"de": "Ein Strahl.", "en": "One ray."}, "kind": "line", "points": [[31.6, 68.4], [21.7, 78.3]]},
+      {"hint": {"de": "Ein Strahl.", "en": "One ray."}, "kind": "line", "points": [[24, 50], [10, 50]]},
+      {"hint": {"de": "Ein Strahl.", "en": "One ray."}, "kind": "line", "points": [[31.6, 31.6], [21.7, 21.7]]}
+    ]},
+    {"id": "wolke", "group": "objects", "name": {"de": "Wolke", "en": "Cloud"}, "strokes": [
+      {"hint": {"de": "Beginne links mit einem kleinen Bogen.", "en": "Start with a small arc on the left."}, "kind": "ellipse", "center": [24, 61], "radius": [14.3, 14.3], "from": 114.8, "sweep": 180},
+      {"hint": {"de": "Setz oben einen großen Bogen an.", "en": "Add a large arc on top."}, "kind": "ellipse", "center": [46, 44], "radius": [16.5, 16.5], "from": 166, "sweep": 180},
+      {"hint": {"de": "Schließ rechts mit einem dritten Bogen.", "en": "Finish with a third arc on the right."}, "kind": "ellipse", "center": [73, 57], "radius": [20.2, 20.2], "from": -122.9, "sweep": 180},
+      {"hint": {"de": "Zieh unten eine gerade Linie.", "en": "Draw a straight line at the bottom."}, "kind": "line", "points": [[84, 74], [18, 74]]}
+    ]},
+    {"id": "fahne", "group": "objects", "name": {"de": "Fahne", "en": "Flag"}, "strokes": [
+      {"hint": {"de": "Zeichne den Mast.", "en": "Draw the pole."}, "kind": "line", "points": [[22, 10], [22, 92]]},
+      {"hint": {"de": "Setz oben ein dreieckiges Tuch an.", "en": "Add a triangular flag at the top."}, "kind": "polygon", "points": [[22, 14], [84, 30], [22, 46]]}
+    ]},
+    {"id": "schluessel", "group": "objects", "name": {"de": "Schlüssel", "en": "Key"}, "strokes": [
+      {"hint": {"de": "Zeichne den Griff als Kreis.", "en": "Draw the bow as a circle."}, "kind": "ellipse", "center": [26, 50], "radius": [16, 16], "from": -90, "sweep": 360},
+      {"hint": {"de": "Setz ein kleines Loch hinein.", "en": "Add a small hole inside."}, "kind": "ellipse", "center": [21, 50], "radius": [4, 4], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zieh den Schaft nach rechts.", "en": "Draw the shaft to the right."}, "kind": "line", "points": [[42, 50], [90, 50]]},
+      {"hint": {"de": "Erster Zahn.", "en": "First tooth."}, "kind": "line", "points": [[74, 50], [74, 64]]},
+      {"hint": {"de": "Zweiter Zahn.", "en": "Second tooth."}, "kind": "line", "points": [[86, 50], [86, 62]]}
+    ]},
+    {"id": "zielscheibe", "group": "objects", "name": {"de": "Zielscheibe", "en": "Target"}, "strokes": [
+      {"hint": {"de": "Zeichne den äußeren Ring.", "en": "Draw the outer ring."}, "kind": "ellipse", "center": [50, 50], "radius": [38, 38], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zeichne den mittleren Ring.", "en": "Draw the middle ring."}, "kind": "ellipse", "center": [50, 50], "radius": [24, 24], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zeichne die Mitte.", "en": "Draw the centre."}, "kind": "ellipse", "center": [50, 50], "radius": [9, 9], "from": -90, "sweep": 360}
+    ]},
+    {"id": "bildschirm", "group": "objects", "name": {"de": "Bildschirm", "en": "Screen"}, "strokes": [
+      {"hint": {"de": "Zeichne den Bildschirm.", "en": "Draw the screen."}, "kind": "rect", "frame": [10, 14, 80, 52], "corner": 4},
+      {"hint": {"de": "Setz den Hals darunter.", "en": "Add the neck below."}, "kind": "line", "points": [[50, 66], [50, 82]]},
+      {"hint": {"de": "Zeichne den Fuß.", "en": "Draw the base."}, "kind": "line", "points": [[30, 84], [70, 84]]}
+    ]},
+    {"id": "buch", "group": "objects", "name": {"de": "Buch", "en": "Book"}, "strokes": [
+      {"hint": {"de": "Zeichne die Mitte des aufgeschlagenen Buchs.", "en": "Draw the centre of the open book."}, "kind": "line", "points": [[50, 24], [50, 84]]},
+      {"hint": {"de": "Linke Seite.", "en": "Left page."}, "kind": "line", "points": [[50, 24], [12, 18], [12, 78], [50, 84]]},
+      {"hint": {"de": "Rechte Seite.", "en": "Right page."}, "kind": "line", "points": [[50, 24], [88, 18], [88, 78], [50, 84]]}
+    ]},
+    {"id": "stift", "group": "objects", "name": {"de": "Stift", "en": "Pencil"}, "strokes": [
+      {"hint": {"de": "Zeichne den Schaft als schräges Rechteck.", "en": "Draw the barrel as a slanted rectangle."}, "kind": "polygon", "points": [[24, 62], [66, 20], [80, 34], [38, 76]]},
+      {"hint": {"de": "Setz unten die Spitze an.", "en": "Add the tip at the bottom."}, "kind": "line", "points": [[24, 62], [14, 86], [38, 76]]},
+      {"hint": {"de": "Trenn oben das Ende ab.", "en": "Mark off the end at the top."}, "kind": "line", "points": [[58, 28], [72, 42]]}
+    ]},
+    {"id": "kalender", "group": "objects", "name": {"de": "Kalender", "en": "Calendar"}, "strokes": [
+      {"hint": {"de": "Zeichne das Blatt.", "en": "Draw the sheet."}, "kind": "rect", "frame": [12, 18, 76, 68], "corner": 4},
+      {"hint": {"de": "Trenn oben die Kopfzeile ab.", "en": "Separate the header at the top."}, "kind": "line", "points": [[12, 36], [88, 36]]},
+      {"hint": {"de": "Linker Ring.", "en": "Left ring."}, "kind": "line", "points": [[32, 10], [32, 24]]},
+      {"hint": {"de": "Rechter Ring.", "en": "Right ring."}, "kind": "line", "points": [[68, 10], [68, 24]]}
+    ]},
+    {"id": "tasse", "group": "objects", "name": {"de": "Tasse", "en": "Cup"}, "strokes": [
+      {"hint": {"de": "Zeichne den Becher – unten etwas schmaler.", "en": "Draw the cup, a little narrower at the bottom."}, "kind": "polygon", "points": [[20, 34], [68, 34], [63, 82], [25, 82]]},
+      {"hint": {"de": "Setz rechts den Henkel an.", "en": "Add the handle on the right."}, "kind": "ellipse", "center": [66, 54], "radius": [16, 14], "from": -90, "sweep": 180},
+      {"hint": {"de": "Dampf steigt auf.", "en": "Steam rises."}, "kind": "curve", "points": [[36, 26], [32, 20], [38, 13], [34, 6]]},
+      {"hint": {"de": "Noch eine Dampffahne.", "en": "Another wisp of steam."}, "kind": "curve", "points": [[52, 26], [48, 20], [54, 13], [50, 6]]}
+    ]},
+    {"id": "blitz", "group": "objects", "name": {"de": "Blitz", "en": "Lightning"}, "strokes": [
+      {"hint": {"de": "Zeichne den Zacken in einem Zug.", "en": "Draw the bolt in one go."}, "kind": "polygon", "points": [[58, 8], [28, 54], [48, 54], [40, 92], [74, 42], [54, 42]]}
+    ]},
+    {"id": "schloss", "group": "objects", "name": {"de": "Schloss", "en": "Lock"}, "strokes": [
+      {"hint": {"de": "Zeichne den Körper.", "en": "Draw the body."}, "kind": "rect", "frame": [22, 44, 56, 46], "corner": 6},
+      {"hint": {"de": "Setz den Bügel als Bogen darauf.", "en": "Add the shackle as an arc on top."}, "kind": "ellipse", "center": [50, 44], "radius": [18, 30], "from": 180, "sweep": 180},
+      {"hint": {"de": "Zeichne das Schlüsselloch.", "en": "Draw the keyhole."}, "kind": "ellipse", "center": [50, 62], "radius": [5, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Ein kurzer Strich nach unten.", "en": "A short stroke downwards."}, "kind": "line", "points": [[50, 67], [50, 78]]}
+    ]},
+    {"id": "ordner", "group": "objects", "name": {"de": "Ordner", "en": "Folder"}, "strokes": [
+      {"hint": {"de": "Zeichne den Umriss mit der Lasche oben links.", "en": "Draw the outline with the tab at the top left."}, "kind": "polygon", "points": [[10, 26], [40, 26], [48, 36], [90, 36], [90, 82], [10, 82]]}
+    ]},
+    {"id": "baum", "group": "objects", "name": {"de": "Baum", "en": "Tree"}, "strokes": [
+      {"hint": {"de": "Zeichne die Krone.", "en": "Draw the crown."}, "kind": "ellipse", "center": [50, 36], "radius": [28, 26], "from": -90, "sweep": 360},
+      {"hint": {"de": "Linke Seite des Stamms.", "en": "Left side of the trunk."}, "kind": "line", "points": [[45, 62], [45, 90]]},
+      {"hint": {"de": "Rechte Seite des Stamms.", "en": "Right side of the trunk."}, "kind": "line", "points": [[55, 62], [55, 90]]},
+      {"hint": {"de": "Zeichne den Boden.", "en": "Draw the ground."}, "kind": "line", "points": [[28, 90], [72, 90]]}
+    ]},
+    {"id": "ortsmarke", "group": "objects", "name": {"de": "Ortsmarke", "en": "Location pin"}, "strokes": [
+      {"hint": {"de": "Zeichne oben einen Bogen, der unten offen bleibt.", "en": "Draw an arc at the top that stays open below."}, "kind": "ellipse", "center": [50, 38], "radius": [24, 24], "from": 150, "sweep": 240},
+      {"hint": {"de": "Führe beide Enden unten zur Spitze zusammen.", "en": "Bring both ends together to a point at the bottom."}, "kind": "line", "points": [[29.2, 50], [50, 90], [70.8, 50]]},
+      {"hint": {"de": "Setz einen kleinen Kreis in die Mitte.", "en": "Add a small circle in the middle."}, "kind": "ellipse", "center": [50, 38], "radius": [8, 8], "from": -90, "sweep": 360}
+    ]},
+    {"id": "unterstrich", "group": "highlights", "name": {"de": "Unterstreichung", "en": "Underline"}, "strokes": [
+      {"hint": {"de": "Zieh eine Linie unter das Wort.", "en": "Draw a line under the word."}, "kind": "line", "points": [[10, 56], [90, 56]]}
+    ]},
+    {"id": "doppelstrich", "group": "highlights", "name": {"de": "Doppelte Unterstreichung", "en": "Double underline"}, "strokes": [
+      {"hint": {"de": "Erste Linie.", "en": "First line."}, "kind": "line", "points": [[10, 50], [90, 50]]},
+      {"hint": {"de": "Zweite Linie knapp darunter.", "en": "Second line just below."}, "kind": "line", "points": [[10, 60], [90, 60]]}
+    ]},
+    {"id": "wellenstrich", "group": "highlights", "name": {"de": "Wellen-Unterstreichung", "en": "Wavy underline"}, "strokes": [
+      {"hint": {"de": "Zieh eine flache Welle unter das Wort.", "en": "Draw a flat wave under the word."}, "kind": "curve", "points": [[8, 54], [18, 48], [28, 54], [38, 60], [48, 54], [58, 48], [68, 54], [78, 60], [90, 54]]}
+    ]},
+    {"id": "haken", "group": "highlights", "name": {"de": "Haken", "en": "Check mark"}, "strokes": [
+      {"hint": {"de": "Kurz nach unten, dann lang nach oben.", "en": "Briefly down, then a long stroke up."}, "kind": "line", "points": [[16, 54], [40, 78], [86, 22]]}
+    ]},
+    {"id": "kreuz", "group": "highlights", "name": {"de": "Kreuz", "en": "Cross"}, "strokes": [
+      {"hint": {"de": "Erster Strich schräg nach unten.", "en": "First stroke diagonally down."}, "kind": "line", "points": [[20, 20], [80, 80]]},
+      {"hint": {"de": "Zweiter Strich kreuzt ihn.", "en": "The second stroke crosses it."}, "kind": "line", "points": [[80, 20], [20, 80]]}
+    ]},
+    {"id": "ausrufezeichen", "group": "highlights", "name": {"de": "Ausrufezeichen", "en": "Exclamation mark"}, "strokes": [
+      {"hint": {"de": "Zieh einen kräftigen Strich nach unten.", "en": "Draw a firm stroke downwards."}, "kind": "line", "points": [[50, 12], [50, 66]]},
+      {"hint": {"de": "Setz den Punkt darunter.", "en": "Add the dot below."}, "kind": "ellipse", "center": [50, 84], "radius": [4, 4], "from": -90, "sweep": 360}
+    ]},
+    {"id": "fragezeichen", "group": "highlights", "name": {"de": "Fragezeichen", "en": "Question mark"}, "strokes": [
+      {"hint": {"de": "Zieh den Bogen: links beginnen, über oben bis zur Mitte.", "en": "Draw the hook: start on the left, over the top to the centre."}, "kind": "ellipse", "center": [50, 32], "radius": [18, 18], "from": 180, "sweep": 270},
+      {"hint": {"de": "Ein kurzer Strich nach unten.", "en": "A short stroke downwards."}, "kind": "line", "points": [[50, 50], [50, 66]]},
+      {"hint": {"de": "Setz den Punkt darunter.", "en": "Add the dot below."}, "kind": "ellipse", "center": [50, 84], "radius": [4, 4], "from": -90, "sweep": 360}
+    ]},
+    {"id": "klammer", "group": "highlights", "name": {"de": "Geschweifte Klammer", "en": "Curly brace"}, "strokes": [
+      {"hint": {"de": "Von oben in die Mitte, kleine Nase nach links, weiter nach unten.", "en": "From the top to the middle, a small nose to the left, on to the bottom."}, "kind": "curve", "points": [[64, 10], [52, 14], [50, 28], [50, 42], [38, 50], [50, 58], [50, 72], [52, 86], [64, 90]]}
+    ]},
+    {"id": "eckklammern", "group": "highlights", "name": {"de": "Eckige Klammern", "en": "Square brackets"}, "strokes": [
+      {"hint": {"de": "Linke Klammer.", "en": "Left bracket."}, "kind": "line", "points": [[30, 14], [14, 14], [14, 86], [30, 86]]},
+      {"hint": {"de": "Rechte Klammer.", "en": "Right bracket."}, "kind": "line", "points": [[70, 14], [86, 14], [86, 86], [70, 86]]}
+    ]},
+    {"id": "kaestchen", "group": "highlights", "name": {"de": "Kästchen mit Haken", "en": "Checked box"}, "strokes": [
+      {"hint": {"de": "Zeichne das Kästchen.", "en": "Draw the box."}, "kind": "rect", "frame": [14, 24, 60, 60], "corner": 4},
+      {"hint": {"de": "Setz den Haken hinein – er darf oben herausragen.", "en": "Add the check mark and let it stick out at the top."}, "kind": "line", "points": [[26, 52], [42, 70], [90, 14]]}
+    ]},
+    {"id": "aufzaehlung", "group": "highlights", "name": {"de": "Aufzählung", "en": "Bullet list"}, "strokes": [
+      {"hint": {"de": "Erster Punkt.", "en": "First bullet."}, "kind": "ellipse", "center": [16, 26], "radius": [5, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Erste Zeile.", "en": "First line."}, "kind": "line", "points": [[30, 26], [88, 26]]},
+      {"hint": {"de": "Zweiter Punkt.", "en": "Second bullet."}, "kind": "ellipse", "center": [16, 50], "radius": [5, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Zweite Zeile.", "en": "Second line."}, "kind": "line", "points": [[30, 50], [88, 50]]},
+      {"hint": {"de": "Dritter Punkt.", "en": "Third bullet."}, "kind": "ellipse", "center": [16, 74], "radius": [5, 5], "from": -90, "sweep": 360},
+      {"hint": {"de": "Dritte Zeile, etwas kürzer.", "en": "Third line, a little shorter."}, "kind": "line", "points": [[30, 74], [74, 74]]}
+    ]},
+    {"id": "einkreisen", "group": "highlights", "name": {"de": "Einkreisen", "en": "Circling"}, "strokes": [
+      {"hint": {"de": "Zieh ein Oval um das Wort – die Enden dürfen sich überlappen.", "en": "Draw an oval around the word and let the ends overlap."}, "kind": "ellipse", "center": [50, 50], "radius": [42, 24], "from": -110, "sweep": 385}
+    ]},
+    {"id": "sternchen", "group": "highlights", "name": {"de": "Sternchen", "en": "Asterisk"}, "strokes": [
+      {"hint": {"de": "Ein Strich von oben nach unten.", "en": "One stroke from top to bottom."}, "kind": "line", "points": [[50, 16], [50, 84]]},
+      {"hint": {"de": "Ein Strich schräg von links oben.", "en": "One stroke diagonally from the top left."}, "kind": "line", "points": [[20, 33], [80, 67]]},
+      {"hint": {"de": "Ein Strich schräg von rechts oben.", "en": "One stroke diagonally from the top right."}, "kind": "line", "points": [[80, 33], [20, 67]]}
+    ]},
+    {"id": "markierung", "group": "highlights", "name": {"de": "Markierung", "en": "Highlight bar"}, "strokes": [
+      {"hint": {"de": "Zeichne einen schrägen Balken hinter das Wort.", "en": "Draw a slanted bar behind the word."}, "kind": "polygon", "points": [[14, 38], [92, 38], [86, 62], [8, 62]]}
+    ]},
+    {"id": "nummer", "group": "highlights", "name": {"de": "Nummer im Kreis", "en": "Number in a circle"}, "strokes": [
+      {"hint": {"de": "Zeichne den Kreis.", "en": "Draw the circle."}, "kind": "ellipse", "center": [50, 50], "radius": [34, 34], "from": -90, "sweep": 360},
+      {"hint": {"de": "Schreib die Eins hinein.", "en": "Write the one inside."}, "kind": "line", "points": [[40, 38], [52, 28], [52, 74]]}
+    ]},
+    {"id": "zackenstern", "group": "highlights", "name": {"de": "Zackenstern", "en": "Burst"}, "strokes": [
+      {"hint": {"de": "Viele kurze Zacken rundherum – abwechselnd außen und innen.", "en": "Many short spikes all around, out and in by turns."}, "kind": "polygon", "points": [[50, 8], [57.8, 21], [71, 13.6], [71.2, 28.8], [86.4, 29], [79, 42.2], [92, 50], [79, 57.8], [86.4, 71], [71.2, 71.2], [71, 86.4], [57.8, 79], [50, 92], [42.2, 79], [29, 86.4], [28.8, 71.2], [13.6, 71], [21, 57.8], [8, 50], [21, 42.2], [13.6, 29], [28.8, 28.8], [29, 13.6], [42.2, 21]]}
+    ]},
+    {"id": "trennlinie", "group": "highlights", "name": {"de": "Trennlinie mit Raute", "en": "Divider with diamond"}, "strokes": [
+      {"hint": {"de": "Linke Linie.", "en": "Left line."}, "kind": "line", "points": [[8, 50], [38, 50]]},
+      {"hint": {"de": "Kleine Raute in der Mitte.", "en": "Small diamond in the middle."}, "kind": "polygon", "points": [[50, 40], [60, 50], [50, 60], [40, 50]]},
+      {"hint": {"de": "Rechte Linie.", "en": "Right line."}, "kind": "line", "points": [[62, 50], [92, 50]]}
+    ]}
+  ]
+}

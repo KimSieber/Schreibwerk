@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap in der Ablage der Gegenprobe)
+//  Geändert: 15.12.2026 (v0.2.6: Übungsstand des Bereichs „Zeichnen lernen“ in der Ablage der Gegenprobe)
 //
 //  Zweck: Beleg, wie eine ältere Version eine Ablage mit den Dokumentarten
 //  von 0.3 behandelt (Auftrag 0.3, Abschnitt 1, Dateiformat). Die Tests
@@ -98,6 +99,13 @@ struct BoardCompatTests {
         try store.files.write(
             try StorageCoding.encode(node), to: store.paths.mindNodes(map.id).appendingPathComponent(node.id.uuidString + " 2.json")
         )
+
+        // Zeichnen lernen: Übungsstand einer Vorlage und die Konfliktkopie eines zweiten Geräts.
+        try store.markPracticed("haus", now: T.at(9))
+        try store.files.write(
+            try StorageCoding.encode(SketchPractice(templateID: "haus", sessions: [T.at(7)])),
+            to: store.paths.practice.appendingPathComponent("haus 2.json")
+        )
     }
 
     /// Liest die Ablage der Gegenprobe und prüft, dass das Whiteboard unversehrt ist.
@@ -136,10 +144,15 @@ struct BoardCompatTests {
         #expect(store.loadMindInkText(nodeID: Fixture.node, boardID: map.id) == "Schrift")
         #expect(try store.files.entryNames(in: store.paths.mindNodes(map.id)).count == 5, "die Konfliktkopie des Knotens liegt noch da")
 
+        // Zeichnen lernen: Übungsstand und Konfliktkopie sind unversehrt.
+        #expect(try store.files.entryNames(in: store.paths.practice) == ["haus 2.json", "haus.json"])
+        #expect(store.loadPractice("haus").sessions == [T.at(9)])
+
         // Die aktuelle Version führt die Kopie zusammen; nichts geht verloren.
         let resolver = ConflictResolver(store: store) { primary, other in primary + Data("+".utf8) + other }
         let report = try resolver.resolveAll(now: T.at(101))
-        #expect(report.resolved == 2 && report.unresolved == 0)
+        #expect(report.resolved == 3 && report.unresolved == 0)
+        #expect(store.loadPractice("haus").sessions == [T.at(7), T.at(9)], "die Markierungen beider Geräte bleiben")
         #expect(try store.loadTileDrawing(boardID: board.id, tile: Fixture.tile) == Data("kachel+kopie".utf8))
         #expect(store.loadMindTree(map, now: T.at(102)).node(Fixture.node)?.text == "Erster Punkt, geändert", "je Knoten gilt der jüngere Stand")
         #expect(try store.loadMindInk(nodeID: Fixture.node, boardID: map.id) == Data("knotenschrift".utf8))

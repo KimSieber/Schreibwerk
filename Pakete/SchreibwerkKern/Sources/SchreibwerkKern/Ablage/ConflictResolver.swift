@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Konfliktkopien der Flächen – Kacheln strichweise, Elemente je Element)
 //  Geändert: 15.12.2026 (v0.2.5: Konfliktkopien der Knoten einer Mindmap)
+//  Geändert: 15.12.2026 (v0.2.6: Übungsstände des Bereichs „Zeichnen lernen“)
 //
 //  Zweck: Erkennt Konfliktkopien, die ein Cloud-Anbieter beim Abgleich
 //  anlegt, und führt sie mit der eigentlichen Datei zusammen.
@@ -209,7 +210,27 @@ public struct ConflictResolver: Sendable {
                 try resolveBoard(boardID, &report)
             }
         }
+        try resolvePractice(&report)
         return report
+    }
+
+    /// Löst die Konfliktkopien der Übungsstände des Bereichs „Zeichnen lernen“ auf.
+    ///
+    /// Verarbeitung: Je Vorlage werden die Stände zusammengeführt – die
+    /// Markierungen beider Geräte bleiben erhalten (siehe `SketchPractice.merged`).
+    ///
+    /// - Parameter report: Zähler, der fortgeschrieben wird.
+    /// - Throws: Fehler des Dateisystems.
+    public func resolvePractice(_ report: inout Report) throws {
+        let directory = store.paths.practice
+        let names = try store.files.entryNames(in: directory)
+        let ids = Set(names.map { String($0.prefix(while: SketchTemplate.isIDCharacter)) }.filter(SketchTemplate.isValidID))
+        for id in ids.sorted() {
+            try resolveDescription(
+                SketchPractice.self, expected: id + StoragePaths.practiceSuffix, in: directory, &report,
+                merge: SketchPractice.merged
+            )
+        }
     }
 
     /// Löst die Konfliktkopien einer Fläche auf: Beschreibung nach jüngerem Stand, Zeichnungen
