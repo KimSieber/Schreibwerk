@@ -334,6 +334,78 @@ Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 
 - **Fehler, die die Tests aufgedeckt haben:** das Neusetzen der ganzen Zeichnung je geladener Kachel (siehe Leistung) und die für Bedienungshilfen noch vorhandenen Einträge „Auftrag“ und „Delegation“ in der Stiftpalette des Whiteboards – sie werden dort nicht mehr erzeugt.
 - Dialogverzeichnis in Ordnung (47 Dialoge, 183 Bedienelemente, 5 Ausnahmen); Dokumentationsprüfung 0 Lücken (1749 Funktionen); Textprüfung 256 von 256; Gegenprobe zum Dateiformat gegen Version 0.2 bestanden; Archiv (Release) und Bau ohne Warnung.
 
+## Schritt 0.2.5 – Mindmap
+
+Neue Dokumentart auf der Fläche des Whiteboards (Auftrag 5, SW-13): Knoten mit Text oder Handschrift, verbunden durch geschwungene Linien, selbsttätig angeordnet. Verschieben, Zoomen, kleine Übersicht, Hintergrund, Vorschaubild und Export stammen vom Whiteboard; neben den Knoten lässt sich frei schreiben, Textfelder und Bilder gibt es ebenfalls. Lupenleiste, Aufträge, PDF-Seiten und Seitenübersicht gibt es nicht.
+
+### Bibliothek
+
+- Menü „Hinzufügen“ › „Neue Mindmap“; das Formular fragt wie beim Whiteboard Titel, Farbe, Hintergrund und Ordner. Eigener Bereich „Mindmaps“ in der Seitenleiste; Karte, Sortierung, Suche, Duplizieren, Papierkorb und endgültiges Löschen wie beim Whiteboard.
+- Eine neue Mindmap enthält genau einen Knoten: das Thema in der Mitte der Fläche, mit dem Titel als Text. Der Titel folgt dem Text des Themas, solange beide gleich lauteten; wer der Mindmap in der Bibliothek einen eigenen Titel gibt, behält ihn.
+
+### Knoten und Baum (Kern)
+
+- **`MindNode`:** Kennung, Elternknoten, Reihenfolge unter den Geschwistern, Lage, Text, Farbe, eingeklappt, Größe der Handschrift, Änderungszeit. Felder, die diese Version nicht kennt, bleiben beim Schreiben erhalten.
+- **`MindTree`:** der Baum im Speicher mit allen Änderungen – Unterpunkt, Nachbarpunkt, Text, Farbe, Ein- und Ausklappen, Lage, Umhängen, Löschen samt Ast, Neu anordnen. Jede Änderung liefert ein `MindChange` (Knoten vorher und nachher); daraus entstehen die Schritte für „Rückgängig“ und das, was in die Ablage geschrieben wird.
+- **Lage:** `position` ist der Versatz der Knotenmitte zur Mitte des Elternknotens (beim Thema: der Ort auf der Fläche). Ohne Lage ordnet die App den Knoten selbsttätig an. Ein von Hand verschobener Ast bleibt beim Elternknoten: Wer den Elternknoten verschiebt, nimmt ihn mit.
+- **Farben:** Ein neuer Hauptast bekommt die Kennfarbe aus `WerkDesign`, die unter den Hauptästen am seltensten vorkommt (Reihenfolge: Blau, Koralle, Türkis, Violett, Bernstein, Rosa, Grün, Rot, Marine, Magenta, Braun, Schiefer). Unterpunkte tragen keine eigene Farbe und übernehmen die des nächsten Knotens über ihnen, der eine hat; über „Farbe“ bekommt jeder Knoten eine eigene, „Farbe zurücksetzen“ nimmt sie wieder. Das Thema ist marineblau gefüllt.
+- **Beschädigte Verweise** werden beim Lesen aufgelöst, nichts wird verworfen: Ein Knoten, dessen Elternknoten fehlt, hängt am Thema; in einem Kreis wird der Knoten mit der kleinsten Kennung an das Thema gehängt; fehlt das Thema, entsteht es mit dem Titel neu. Thema ist der Knoten ohne Elternknoten – trägt keiner die Kennung der Mindmap, der mit der kleinsten Kennung (so behält eine duplizierte Mindmap ihr Thema). Die Auflösung gilt zunächst nur im Speicher; geschrieben wird ein reparierter Knoten erst mit seiner nächsten Änderung, damit das Öffnen allein keine Datei ändert.
+
+### Anordnung und Verbindungen (Kern)
+
+- **`MindLayout`:** Die Hauptäste verteilen sich auf die rechte und die linke Seite des Themas, sodass beide Seiten möglichst gleich hoch werden; die Reihenfolge der Geschwister bleibt von oben nach unten erhalten. Jeder Ast bekommt so viel Höhe, wie seine Unterpunkte brauchen – Knoten überdecken sich nicht. Abstand zwischen den Ebenen 56 Punkt, zwischen Geschwistern 14 Punkt. Eingeklappte Äste brauchen keinen Platz.
+- **Von Hand gesetzte Lagen** bleiben: Ein verschobener Knoten liegt, wo er abgelegt wurde, samt seinem Ast; die übrigen Knoten rücken zusammen. „Neu anordnen“ nimmt alle von Hand gesetzten Lagen zurück (das Thema bleibt an seinem Ort), „Ast neu anordnen“ die im Ast des gewählten Knotens.
+- **Verbindungen (`MindConnector`):** kubische Kurve von der dem Kind zugewandten Kante des Elternknotens zur zugewandten Kante des Kinds, mit waagerechten Tangenten. Sie werden aus den Rahmen berechnet und folgen damit jeder Änderung – beim Tippen, Verschieben und Umhängen.
+- **Gegliederter Text (`MindOutline`):** eine Zeile je Knoten, je Ebene um einen Tabulator eingerückt, eingeklappte Äste eingeschlossen. Ein Knoten nur mit Handschrift steht mit dem erkannten Text darin, vor der Erkennung mit „(Handschrift)“; ein leerer Knoten als Gedankenstrich, damit die Gliederung darunter stimmt.
+
+### Bedienung
+
+- **Knotenebene (`MindSheetView`):** liegt über der Handschrift der Fläche und folgt Zoom und Ausschnitt. Sie zeichnet Knoten, Verbindungen und Zähler mit demselben Zeichner (`MindPainter`), der auch Vorschaubild und PDF bedient.
+- **Berührungen:** Ein eigener Erkenner auf der Zeichenfläche geht allen anderen Gesten vor und nimmt nur Berührungen an, die auf einem Knoten oder Zähler beginnen. Auf einem Knoten wird also nie gezeichnet und die Fläche nie verschoben; neben den Knoten verhält sich die Fläche wie das Whiteboard.
+- **Wählen und Tippen:** Ein Tipp wählt den Knoten; ein Tipp auf den gewählten Knoten oder „Text bearbeiten“ öffnet das Eingabefeld im Knoten, der beim Tippen mitwächst (Umbruch ab 240 Punkt). Ein Tipp neben die Knoten hebt die Auswahl auf. Läuft eine Texteingabe, beendet eine Berührung neben den Knoten nur die Eingabe – sie zeichnet nicht, und der Knoten bleibt gewählt.
+- **Leiste am gewählten Knoten (`MindBar`):** Unterpunkt, Nachbarpunkt, Text bearbeiten, Handschrift (iPad), Farbe, Ein-/Ausklappen, Löschen. Am Thema ist „Löschen“ ausgegraut; „Nachbarpunkt“ legt dort einen Unterpunkt an.
+- **Tastatur:** Tabulator legt einen Unterpunkt an, die Eingabetaste einen Nachbarpunkt – im Eingabefeld (die laufende Eingabe gilt) und bei gewähltem Knoten; die Löschtaste löscht den gewählten Knoten. So entsteht eine Mindmap, ohne die Hände von der Tastatur zu nehmen. Die Eingabetaste in einem eben angelegten, leer gebliebenen Knoten beendet die Reihe: Der leere Knoten verschwindet wieder.
+- **Verschieben und Umhängen:** Ziehen (ab 8 Punkt am Bildschirm) verschiebt den Knoten mit seinem Ast. Liegt der Finger dabei über einem anderen Knoten, wird dieser als Ziel hervorgehoben; Loslassen hängt den Ast dort an. Ziel kann kein Knoten des eigenen Asts sein und nicht der bisherige Elternknoten. Ein umgehängter Knoten verliert seine von Hand gesetzte Lage und reiht sich am Ziel ein.
+- **Ein- und Ausklappen:** Ein eingeklappter Knoten zeigt neben sich die Zahl der verborgenen Knoten; ein Tipp auf die Zahl klappt aus.
+- **Löschen:** Ein Knoten ohne Unterpunkte verschwindet sofort („Rückgängig“ bringt ihn zurück); bei einem Knoten mit Unterpunkten fragt die App vorher und nennt deren Zahl.
+- **Handschrift im Knoten (iPad):** „Handschrift“ öffnet ein Schreibfeld; geschrieben wird mit dem Stift der Stiftleiste. Die Handschrift steht im Knoten über dem Text, verkleinert auf höchstens 280 × 140 Punkt; der Knoten wächst mit.
+- **Rückgängig und Wiederherstellen:** eine gemeinsame Folge für Knoten und freie Handschrift (`StepHistory<BoardStep>`), in der Reihenfolge der Änderungen. Jede Änderung an Knoten ist ein Schritt; Anlegen und erster Text eines Knotens zählen zusammen als einer.
+- **Als Text kopieren** (Menü): legt den gegliederten Text in die Zwischenablage.
+
+### Ablage
+
+Zusätzliche Dateien im Ordner der Fläche; Formatversion weiter 1.
+
+```
+<Ablage>/Flaechen/<UUID>/flaeche.json            wie beim Whiteboard, Art „mindmap“
+<Ablage>/Flaechen/<UUID>/Knoten/<UUID>.json      ein Knoten
+<Ablage>/Flaechen/<UUID>/Knoten/<UUID>.data      Handschrift des Knotens (PencilKit-Zeichnung)
+<Ablage>/Flaechen/<UUID>/Knoten/<UUID>.txt       erkannter Text der Handschrift (abgeleitet)
+```
+
+Kacheln, Elemente, Anhänge und Vorschaubild wie beim Whiteboard. Das Thema trägt beim Anlegen die Kennung der Mindmap.
+
+- **Speichern:** Jede Änderung schreibt nur die betroffenen Knotendateien, in der Reihenfolge der Änderungen; ein gelöschter Knoten verliert Datei, Handschrift und erkannten Text. Was sich nicht schreiben lässt, bleibt für den nächsten Versuch stehen und wird gemeldet.
+- **Zusammenführen:** Konfliktkopien einer Knotendatei werden je Knoten nach jüngerem Stand zusammengeführt, Kopien der Handschrift strichweise wie Seiten (`ConflictResolver.resolveMindNodes`). Kommt die App wieder nach vorn, liest die geöffnete Mindmap die Knoten neu; solange getippt oder verschoben wird, bleibt der eigene Stand.
+- **Abgleich zwischen Geräten:** nicht angefasst. Wie das Whiteboard beobachtet die Mindmap ihren Ordner nicht laufend (der vorhandene Mechanismus ist auf die Seiten einer Notiz gebaut und ließe sich nur mit Umbau anwenden).
+
+### Suche, Vorschaubild, Export
+
+- Die Suche der Bibliothek findet den Text der Knoten und die erkannte Handschrift der Knoten (Erkennung im Hintergrund, wie bei Kacheln), dazu freie Handschrift, Textfelder und Titel wie beim Whiteboard. Der Treffer öffnet die Mindmap am Knoten und markiert ihn; liegt er in einem eingeklappten Ast, wird der nächste sichtbare Knoten darüber markiert.
+- Der belegte Bereich umfasst Knoten, Zähler, freie Handschrift, Textfelder und Bilder. Vorschaubild und PDF zeigen ihn wie beim Whiteboard, mit Knoten und Verbindungen über der Handschrift; eingeklappte Äste bleiben eingeklappt. Eine Mindmap ist nie leer – das Thema steht immer da –, sie hat also immer ein Vorschaubild und lässt sich immer exportieren.
+
+### iPhone
+
+Vollständig bedienbar mit Textknoten: wählen, Unter- und Nachbarpunkt, Text, Farbe, verschieben, umhängen, ein- und ausklappen, löschen, neu anordnen, kopieren, exportieren. Es fehlen – wie überall auf dem iPhone – die Stifteingabe und damit das Schreibfeld für Handschrift; vorhandene Handschrift in Knoten wird gezeigt.
+
+### Prüfung gegen 0.2
+
+Die Gegenprobe (`altversion_pruefen.sh`) enthält jetzt auch eine Mindmap mit zwei Knoten, Handschrift, erkanntem Text und der Konfliktkopie einer Knotendatei. Version 0.2 nimmt die Ablage an, übergeht `Flaechen/` und ändert keine Datei darin; danach liest die aktuelle Version die Mindmap unversehrt und führt die Kopie zusammen. Die Formatversion bleibt 1.
+
+### Tests
+
+PRUEFSTAND_025
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Alternative.
@@ -415,6 +487,35 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 | 17 | Eintrag „Aufträge“ und Einträge der Palette | Auf dem Whiteboard ausgeblendet; die Palette behält Größe und Anordnung | Eine zweite Palette nur für das Whiteboard |
 | 18 | Wo steht das Whiteboard in der Seitenleiste? | Eigener Bereich „Whiteboards“ unter „Lose Notizen“; in „Alle Notizen“ stehen alle Arten gemischt | Nur gemischt – die Arten ließen sich nicht mehr getrennt ansehen |
 
+### Schritt 0.2.5
+
+| Nr. | Frage | Gewählt | Verworfen |
+|---|---|---|---|
+| 1 | Wo liegen die Knoten? | Im Ordner der Fläche unter `Knoten/`, eine Datei je Knoten; die Mindmap ist eine Fläche mit der Art „mindmap“ und erbt Ablage, Kacheln, Elemente, Vorschaubild und Export | Eigener Ordner neben `Flaechen/` – alles, was das Whiteboard schon kann, wäre ein zweites Mal zu bauen und zu prüfen |
+| 2 | Woran erkennt die App das Thema? | Am fehlenden Elternknoten; beim Anlegen trägt es die Kennung der Mindmap | Nur an der Kennung der Mindmap – eine duplizierte Mindmap hat eine neue Kennung und verlöre ihr Thema |
+| 3 | Was bedeutet die Lage eines Knotens? | Versatz zum Elternknoten; ohne Lage ordnet die App selbsttätig an | Feste Orte auf der Fläche für alle Knoten: Jede selbsttätige Anordnung schriebe alle Dateien neu, und zwei Geräte änderten ständig dieselben Dateien |
+| 4 | Wann werden beim Lesen aufgelöste Verweise geschrieben? | Erst mit der nächsten Änderung des Knotens | Sofort beim Öffnen – Ansehen änderte Dateien, und zwei Geräte reparierten gegeneinander |
+| 5 | Wie verteilen sich die Hauptäste? | Auf beide Seiten, so dass die Höhen möglichst gleich sind; die Reihenfolge bleibt | Abwechselnd rechts und links – ein großer Ast machte eine Seite viel höher |
+| 6 | Welche Farbe bekommt ein neuer Hauptast? | Die unter den Hauptästen seltenste Kennfarbe, in fester Reihenfolge | Fortlaufend nach der Zahl der Äste – nach dem Löschen eines Asts stünden zwei gleichfarbige nebeneinander |
+| 7 | Wie werden Knoten bedient, wenn darunter gezeichnet werden kann? | Ein Erkenner, der allen anderen Gesten vorgeht und nur Berührungen auf Knoten annimmt; auf Knoten zeichnen Stift und Finger nicht | Ein eigener Modus „Knoten bearbeiten“ – jeder Wechsel zwischen Schreiben und Knoten kostete einen Tipp |
+| 8 | Wie beginnt die Texteingabe? | Neuer Knoten: sofort. Vorhandener Knoten: Tipp auf den gewählten Knoten oder „Text bearbeiten“ | Doppeltipp – er verzögerte jeden einfachen Tipp um die Wartezeit auf den zweiten |
+| 9 | Was tut die Eingabetaste im leeren neuen Knoten? | Sie beendet die Reihe; der leere Knoten verschwindet | Weitere leere Knoten anlegen – wer die Taste zweimal drückt, bekäme leere Knoten, die er einzeln löschen müsste |
+| 10 | Wie zählen Anlegen und erster Text für „Rückgängig“? | Als ein Schritt, solange kein anderer Schritt dazwischenkam | Zwei Schritte – nach „Rückgängig“ bliebe ein leerer Knoten stehen |
+| 11 | Eine Folge für „Rückgängig“ oder zwei? | Eine gemeinsame für Knoten und freie Handschrift, in der Reihenfolge der Änderungen | Je eine eigene – „Rückgängig“ nähme nicht das zuletzt Getane zurück |
+| 12 | Wie kommt Handschrift in einen Knoten? | Über ein Schreibfeld mit eigener Fläche; im Knoten steht sie verkleinert | Direkt im Knoten schreiben – auf einem Knoten in Lesegröße ist kein Platz zum Schreiben, und jede Berührung wäre zugleich Wählen, Ziehen oder Schreiben |
+| 13 | Text und Handschrift zugleich? | Ja, die Handschrift steht über dem Text | Entweder–oder – eine Skizze ließe sich nicht beschriften |
+| 14 | Lässt sich das Schreibfeld wegwischen? | Nein, nur „Abbrechen“ oder „Fertig“ | Wegwischen erlauben – beim Schreiben nahe am Rand ginge Geschriebenes verloren |
+| 15 | Was geschieht mit einer von Hand gesetzten Lage beim Umhängen? | Sie verfällt; der Knoten reiht sich am Ziel ein | Behalten – der Versatz zum alten Elternknoten zeigte am neuen irgendwohin |
+| 16 | Darf ein Knoten auf seinen bisherigen Elternknoten gezogen werden? | Nein, dort wird er nur verschoben | Als „Umhängen“ werten – die von Hand gesetzte Lage verfiele ohne erkennbaren Grund |
+| 17 | Rückfrage beim Löschen | Nur bei Knoten mit Unterpunkten, mit deren Zahl | Immer fragen – das Löschen eines einzelnen Knotens ist mit „Rückgängig“ sofort zurückzunehmen |
+| 18 | Wohin führt „Als Text kopieren“? | In die Zwischenablage, mit Hinweis | Teilen-Blatt – der Auftrag nennt Kopieren; Einfügen in andere Apps ist der kürzeste Weg |
+| 19 | Folgt der Titel dem Thema? | Ja, solange beide gleich lauteten | Immer – ein in der Bibliothek vergebener Titel ginge verloren; nie – nach dem Umbenennen des Themas hieße die Karte anders als die Mindmap |
+| 20 | Was zeigt ein Suchtreffer in einem eingeklappten Ast? | Der nächste sichtbare Knoten darüber wird markiert; der Ast bleibt eingeklappt | Ausklappen – das änderte die Mindmap (und ihre Datei) durch bloßes Suchen |
+| 21 | Wie stehen eingeklappte Äste in Vorschaubild und PDF? | Eingeklappt, mit Zähler – wie am Bildschirm | Für den Export ausklappen – das PDF zeigte etwas anderes als die Mindmap |
+| 22 | Übernimmt die geöffnete Mindmap Änderungen anderer Geräte? | Beim Zurückkehren in den Vordergrund, je Knoten nach jüngerem Stand | Laufendes Beobachten – das wäre ein Umbau des Abgleichs, den der Auftrag für 0.3 ausschließt |
+| 23 | Wo steht die Mindmap in der Seitenleiste? | Eigener Bereich „Mindmaps“ unter „Whiteboards“ | Mit den Whiteboards in einem Bereich – die Arten ließen sich nicht getrennt ansehen |
+| 24 | Was tut eine Berührung neben den Knoten, während getippt wird? | Sie beendet nur die Eingabe; der Knoten bleibt gewählt | Zugleich zeichnen oder die Auswahl aufheben – wer neben das Eingabefeld tippt, hinterließe einen Punkt auf der Fläche |
+
 ## Bekannte Grenzen
 
 - Die Abdeckungsprüfung sieht, ob eine Funktion lief, nicht, ob ihr Ergebnis geprüft wurde. Für Dialoge schließt das Dialogverzeichnis diese Lücke nur so weit, wie die Wirkung im Test geprüft wird; das Werkzeug kann das nicht selbst beurteilen.
@@ -434,6 +535,13 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 - Whiteboard: Die Fläche endet 65 536 Punkt vom Ursprung; der Ausschnitt hält dort an.
 - Whiteboard: Die Leistung ist mit einer erzeugten Fläche im Simulator gemessen, nicht mit echter Handschrift auf echten Geräten.
 - Whiteboard: Sehr große Flächen werden im PDF verkleinert (über 14 400 Punkt Kantenlänge) und in geringerer Auflösung gezeichnet.
+
+- Mindmap: Beim Verschieben eines Knotens an den Rand des Bildschirms wandert der Ausschnitt nicht mit; wer weiter ziehen will, legt den Knoten ab, verschiebt die Fläche und zieht erneut.
+- Mindmap: Die geöffnete Mindmap übernimmt Änderungen anderer Geräte erst, wenn die App wieder nach vorn kommt oder die Mindmap neu geöffnet wird (kein laufendes Beobachten, siehe Whiteboard).
+- Mindmap: Handschrift in Knoten entsteht nur auf dem iPad; das iPhone zeigt sie.
+- Mindmap: Die selbsttätige Anordnung berücksichtigt freie Handschrift, Textfelder und Bilder nicht; ein wachsender Ast kann über sie zu liegen kommen (Knoten liegen über der Handschrift).
+- Mindmap: Ein von Hand verschobener Ast wird von der selbsttätigen Anordnung der übrigen Knoten nicht umgangen; er kann andere Knoten überdecken, bis er verschoben oder „Neu anordnen“ gewählt wird.
+- Mindmap: Das Titelfeld der Bibliothek ändert den Text des Themas nicht (nur umgekehrt folgt der Titel dem Thema).
 
 ## Prüfliste für echte Geräte
 
@@ -486,3 +594,14 @@ Was der Simulator nicht belegen kann. Je Punkt: was zu tun ist und was zu erwart
 - Zwei Geräte über einen Cloud-Ordner: an verschiedenen Stellen und in derselben Kachel schreiben – nichts geht verloren, keine Konfliktkopie bleibt liegen.
 - Ablage mit Whiteboard in Version 0.2 öffnen (TestFlight-Build 8): Notizen bleiben bedienbar, das Whiteboard bleibt unberührt.
 - Englische Oberfläche des Whiteboards am Bildschirm.
+
+### Mindmap (0.2.5)
+
+- Knoten mit dem Apple Pencil antippen, ziehen und umhängen; auf Knoten darf dabei kein Strich entstehen, neben den Knoten muss der Stift sofort schreiben.
+- Schreibfeld für die Handschrift eines Knotens mit dem Apple Pencil: Schreibgefühl, Handballen, „Rückgängig“ und „Leeren“; Lesbarkeit der verkleinerten Handschrift im Knoten.
+- Erkennung echter Handschrift in Knoten: Suche in der Bibliothek, Treffer öffnet am Knoten.
+- Angeschlossene Tastatur: Tabulator, Eingabetaste und Löschtaste bei gewähltem Knoten und im Eingabefeld; Bildschirmtastatur: Der getippte Knoten bleibt über der Tastatur sichtbar.
+- Größere Mindmap (über 100 Knoten): Tippen, Verschieben und Zoomen bleiben flüssig.
+- Zwei Geräte über einen Cloud-Ordner: Knoten auf beiden Geräten ändern, App nach vorn holen – je Knoten gilt der jüngere Stand, keine Konfliktkopie bleibt liegen.
+- „Als Text kopieren“ und Einfügen in eine andere App (Einrückung mit Tabulatoren).
+- Englische Oberfläche der Mindmap am Bildschirm.
