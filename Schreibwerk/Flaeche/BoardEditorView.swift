@@ -413,7 +413,8 @@ struct BoardEditorView: View {
 
     /// Leiste oben: Rückgängig, Wiederherstellen, Einfügen und Mehr.
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
-        if !isReadOnly {
+        // Auf dem iPhone gibt es nichts Gezeichnetes zurückzunehmen – wohl aber die Änderungen an den Knoten einer Mindmap.
+        if !isReadOnly || model.mind != nil {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
                     proxy.undo()

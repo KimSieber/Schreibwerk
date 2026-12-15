@@ -287,7 +287,7 @@ struct BoardCanvas: UIViewRepresentable {
         /// Ein Tipp auf die Fläche entfernt die Fundstellen der Suche; neben den Knoten einer Mindmap hebt er deren Auswahl auf.
         func boardCanvasDidTap(_ view: BoardCanvasView) {
             model.clearMarks()
-            if let sheet = view.mindView, !sheet.lastTouchHit {
+            if let sheet = view.mindView, !sheet.lastTouchHit, sheet.model?.isClosingColorChoice() != true {
                 sheet.model?.select(nil)
                 sheet.refresh()
             }

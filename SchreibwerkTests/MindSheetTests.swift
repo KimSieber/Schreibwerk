@@ -530,6 +530,20 @@ struct MindSheetTests {
         sheet.touchEnded(at: place)
         coordinator.boardCanvasDidTap(view)
         #expect(mind.selectedID == first)
+
+        // Der Tipp, der die Farbwahl schließt, lässt die Auswahl stehen – auch kurz nach dem Schließen.
+        mind.setColorShown(true, at: 100)
+        #expect(mind.isColorShown && mind.isClosingColorChoice(at: 500))
+        mind.setColorShown(false, at: 100)
+        #expect(!mind.isColorShown)
+        #expect(mind.isClosingColorChoice(at: 100.3) && !mind.isClosingColorChoice(at: 101))
+        mind.setColorShown(true)
+        _ = sheet.touchBegan(at: CGPoint(x: 0, y: 3000))
+        mind.setColorShown(false)
+        coordinator.boardCanvasDidTap(view)
+        #expect(mind.selectedID == first)
+        try await Task.sleep(for: .milliseconds(Int(MindModel.colorCloseGrace * 1000) + 200))
+
         _ = sheet.touchBegan(at: CGPoint(x: 0, y: 3000))
         coordinator.boardCanvasDidTap(view)
         #expect(mind.selectedID == nil && sheet.nodeViews[first]?.content.isSelected == false)

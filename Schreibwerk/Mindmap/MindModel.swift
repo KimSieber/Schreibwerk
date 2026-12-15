@@ -127,6 +127,12 @@ final class MindModel {
     var deletionID: UUID?
     /// Knoten, dessen Handschrift gerade geschrieben wird (Schreibfeld offen).
     var inkPadID: UUID?
+    /// Farbwahl des gewählten Knotens offen.
+    private(set) var isColorShown = false
+    /// Betriebszeit, zu der die Farbwahl zuletzt geschlossen wurde.
+    @ObservationIgnored private var colorClosedAt: TimeInterval = -.infinity
+    /// Zeit nach dem Schließen der Farbwahl, in der ein Tipp auf die Fläche noch als der schließende Tipp gilt.
+    static let colorCloseGrace: TimeInterval = 0.6
 
     /// Getippter Text des Knotens, der bearbeitet wird.
     @ObservationIgnored private(set) var draft = ""
@@ -198,6 +204,30 @@ final class MindModel {
     }
 
     // MARK: - Abfragen
+
+    /// Öffnet oder schließt die Farbwahl.
+    ///
+    /// - Parameters:
+    ///   - shown: `true` öffnet sie.
+    ///   - time: Betriebszeit in Sekunden.
+    func setColorShown(_ shown: Bool, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        if isColorShown, !shown {
+            colorClosedAt = time
+        }
+        isColorShown = shown
+    }
+
+    /// Prüft, ob ein Tipp auf die Fläche nur die Farbwahl schließt.
+    ///
+    /// Auf dem iPad erreicht der Tipp neben die Farbwahl auch die Fläche.
+    /// Er soll die Farbwahl schließen, die Auswahl des Knotens aber stehen
+    /// lassen – sonst verschwände mit ihr die Leiste des Knotens.
+    ///
+    /// - Parameter time: Betriebszeit in Sekunden.
+    /// - Returns: `true`, solange die Farbwahl offen ist oder eben erst geschlossen wurde.
+    func isClosingColorChoice(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        isColorShown || time - colorClosedAt < Self.colorCloseGrace
+    }
 
     /// Gewählter Knoten.
     var selected: MindNode? {

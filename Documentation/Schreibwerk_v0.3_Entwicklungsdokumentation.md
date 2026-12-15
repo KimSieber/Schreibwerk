@@ -396,7 +396,7 @@ Kacheln, Elemente, Anhänge und Vorschaubild wie beim Whiteboard. Das Thema trä
 
 ### iPhone
 
-Vollständig bedienbar mit Textknoten: wählen, Unter- und Nachbarpunkt, Text, Farbe, verschieben, umhängen, ein- und ausklappen, löschen, neu anordnen, kopieren, exportieren. Es fehlen – wie überall auf dem iPhone – die Stifteingabe und damit das Schreibfeld für Handschrift; vorhandene Handschrift in Knoten wird gezeigt.
+Vollständig bedienbar mit Textknoten: wählen, Unter- und Nachbarpunkt, Text, Farbe, verschieben, umhängen, ein- und ausklappen, löschen, neu anordnen, kopieren, exportieren. „Rückgängig“ und „Wiederherstellen“ stehen dort für die Änderungen an den Knoten bereit. Es fehlen – wie überall auf dem iPhone – die Stifteingabe und damit das Schreibfeld für Handschrift; vorhandene Handschrift in Knoten wird gezeigt.
 
 ### Prüfung gegen 0.2
 
@@ -515,6 +515,8 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 | 22 | Übernimmt die geöffnete Mindmap Änderungen anderer Geräte? | Beim Zurückkehren in den Vordergrund, je Knoten nach jüngerem Stand | Laufendes Beobachten – das wäre ein Umbau des Abgleichs, den der Auftrag für 0.3 ausschließt |
 | 23 | Wo steht die Mindmap in der Seitenleiste? | Eigener Bereich „Mindmaps“ unter „Whiteboards“ | Mit den Whiteboards in einem Bereich – die Arten ließen sich nicht getrennt ansehen |
 | 24 | Was tut eine Berührung neben den Knoten, während getippt wird? | Sie beendet nur die Eingabe; der Knoten bleibt gewählt | Zugleich zeichnen oder die Auswahl aufheben – wer neben das Eingabefeld tippt, hinterließe einen Punkt auf der Fläche |
+| 25 | Gibt es „Rückgängig“ auf dem iPhone? | Ja, in der Mindmap: Knoten lassen sich dort anlegen, ändern und samt Ast löschen | Wie in Notiz und Whiteboard auf dem iPhone weglassen – dort gibt es nichts Gezeichnetes zurückzunehmen, in der Mindmap aber ginge ein versehentlich gelöschter Ast verloren |
+| 26 | Was tut der Tipp, der auf dem iPad die Farbwahl schließt? | Er schließt nur die Farbwahl; der Knoten bleibt gewählt | Die Auswahl aufheben wie jeder Tipp neben die Knoten – mit ihr verschwände die Leiste, und wer eine zweite Farbe probieren will, müsste den Knoten neu wählen |
 
 ## Bekannte Grenzen
 

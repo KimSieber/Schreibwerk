@@ -815,6 +815,8 @@ struct MindModelTests {
         let first = try fixture.add("Strand", under: fixture.boardID, in: mind)
         await mind.flush()
         #expect(board.errorMessage != nil)
+        // Auch das beim Ändern angestoßene Speichern abwarten; es meldet denselben Fehler.
+        await mind.flush()
         board.errorMessage = nil
         try FileManager.default.removeItem(at: directory)
         await mind.flush()

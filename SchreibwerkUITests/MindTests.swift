@@ -48,6 +48,34 @@ extension SchreibwerkUITests {
         app.descendants(matching: .any).matching(identifier: "mind.node").matching(NSPredicate(format: "label == %@", text)).firstMatch
     }
 
+    /// Knoten der geöffneten Mindmap, im freien Teil des Bildschirms.
+    ///
+    /// Liegt der Knoten außerhalb (auf dem iPhone ist eine Mindmap schnell
+    /// breiter als der Bildschirm), zeigt „Alles zeigen“ die ganze Mindmap.
+    ///
+    /// - Parameter text: Text des Knotens.
+    /// - Returns: der Knoten.
+    func shownMindNode(_ text: String) -> XCUIElement {
+        let node = mindNode(text)
+        XCTAssertTrue(node.waitForExistence(timeout: 8), "Knoten fehlt: \(text)")
+        let screen = app.windows.firstMatch.frame
+        let free = CGRect(x: screen.minX + 8, y: screen.minY + 120, width: screen.width - 16, height: screen.height - 120 - (isPhone ? 190 : 110))
+        if !free.contains(node.frame) {
+            tap(app.buttons["board.showAll"])
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        return node
+    }
+
+    /// Wählt einen Knoten der geöffneten Mindmap; danach steht die Leiste des Knotens da.
+    ///
+    /// - Parameter text: Text des Knotens.
+    func selectMindNode(_ text: String) {
+        let node = shownMindNode(text)
+        node.tap()
+        XCTAssertTrue(app.buttons["mind.addChild"].waitForExistence(timeout: 5), "Die Leiste des Knotens „\(text)“ fehlt")
+    }
+
     /// Knoten einer Mindmap in der Test-Ablage.
     ///
     /// - Parameter folder: Ordner der Fläche.
@@ -124,7 +152,7 @@ extension SchreibwerkUITests {
         XCTAssertFalse(element("page.indicator").exists, "Eine Mindmap hat keine Seiten")
 
         // Thema wählen: Die Leiste erscheint; das Thema lässt sich weder löschen noch einklappen.
-        tap(mindNode("Urlaub"))
+        selectMindNode("Urlaub")
         XCTAssertTrue(app.buttons["mind.addChild"].waitForExistence(timeout: 5), "Die Leiste am gewählten Knoten fehlt")
         XCTAssertFalse(app.buttons["mind.delete"].isEnabled, "Das Thema lässt sich nicht löschen")
         XCTAssertFalse(app.buttons["mind.collapse"].isEnabled, "Ohne Unterpunkte gibt es nichts einzuklappen")
@@ -152,7 +180,7 @@ extension SchreibwerkUITests {
         shot("70-Mindmap-Knoten")
 
         // Die Eingabetaste im leeren neuen Knoten beendet die Reihe.
-        tap(mindNode("Strand"))
+        selectMindNode("Strand")
         tap(app.buttons["mind.addSibling"])
         XCTAssertTrue(mindNode("Neuer Punkt").waitForExistence(timeout: 5), "Ein neuer Knoten zeigt den Platzhalter")
         typeIntoMindNode("\n")
@@ -160,20 +188,20 @@ extension SchreibwerkUITests {
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindNodes(in: folder).count == 4 })
 
         // Nachbarpunkt über die Leiste, Text bearbeiten.
-        tap(mindNode("Strand"))
+        selectMindNode("Strand")
         tap(app.buttons["mind.addSibling"])
         typeIntoMindNode("See")
         endMindTyping(on: canvas)
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindNode("See", in: folder)?["parentID"] as? String == topicID })
-        tap(mindNode("See"))
+        selectMindNode("See")
         tap(app.buttons["mind.edit"])
         typeIntoMindNode("bad")
         endMindTyping(on: canvas)
         XCTAssertTrue(mindNode("Seebad").waitForExistence(timeout: 5), "Der Text des Knotens lässt sich ändern")
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindNode("Seebad", in: folder) != nil })
         // Ein Tipp auf den gewählten Knoten öffnet die Eingabe ebenfalls.
-        tap(mindNode("Seebad"))
-        tap(mindNode("Seebad"))
+        selectMindNode("Seebad")
+        mindNode("Seebad").tap()
         XCTAssertTrue(element("mind.editor").waitForExistence(timeout: 5), "Ein Tipp auf den gewählten Knoten beginnt die Eingabe")
         endMindTyping(on: canvas)
 
@@ -188,20 +216,20 @@ extension SchreibwerkUITests {
 
         // Verschieben: Der Knoten bleibt, wo er losgelassen wird – auch wenn der Finger zeichnen darf.
         XCTAssertNil(mindNode("Seebad", in: folder)?["position"], "Neue Knoten sind selbsttätig angeordnet")
-        dragMindNode(mindNode("Seebad"), to: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.80)))
+        dragMindNode(shownMindNode("Seebad"), to: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.80)))
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindNode("Seebad", in: folder)?["position"] != nil }, "Die von Hand gesetzte Lage steht in der Ablage")
         XCTAssertTrue(boardTiles(in: folder).isEmpty, "Auf einem Knoten wird nicht gezeichnet")
         shot("71-Mindmap-verschoben")
 
         // Umhängen: „Gipfel“ auf „Strand“ ziehen.
         let strandID = mindNode("Strand", in: folder)?["id"] as? String
-        dragMindNode(mindNode("Gipfel"), to: mindNode("Strand").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        dragMindNode(shownMindNode("Gipfel"), to: mindNode("Strand").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         XCTAssertTrue(
             waitUntil(timeout: 10) { self.mindNode("Gipfel", in: folder)?["parentID"] as? String == strandID }, "Der Knoten hängt am Ziel"
         )
 
         // Einklappen und Ausklappen.
-        tap(mindNode("Strand"))
+        selectMindNode("Strand")
         XCTAssertTrue(app.buttons["mind.collapse"].isEnabled)
         tap(app.buttons["mind.collapse"])
         XCTAssertTrue(mindNode("Gipfel").waitForNonExistence(timeout: 5), "Der eingeklappte Ast ist verborgen")
@@ -212,11 +240,11 @@ extension SchreibwerkUITests {
         XCTAssertTrue(mindNode("Gipfel").waitForExistence(timeout: 5), "Ausklappen zeigt den Ast wieder")
 
         // Löschen: ein Blatt sofort, ein Knoten mit Unterpunkten erst nach der Rückfrage.
-        tap(mindNode("Berge"))
+        selectMindNode("Berge")
         tap(app.buttons["mind.delete"])
         XCTAssertTrue(mindNode("Berge").waitForNonExistence(timeout: 5), "Ein Knoten ohne Unterpunkte verschwindet sofort")
         XCTAssertFalse(app.alerts.firstMatch.exists)
-        tap(mindNode("Strand"))
+        selectMindNode("Strand")
         tap(app.buttons["mind.delete"])
         let question = app.alerts["Punkt mit Unterpunkten löschen?"]
         XCTAssertTrue(question.waitForExistence(timeout: 8), "Die Rückfrage vor dem Löschen fehlt")
@@ -235,11 +263,11 @@ extension SchreibwerkUITests {
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindTexts(in: folder) == ["Gipfel", "Seebad", "Strand", "Urlaub"] })
 
         // Neu anordnen: Die von Hand gesetzte Lage verfällt – für einen Ast und für die ganze Mindmap.
-        tap(mindNode("Seebad"))
+        selectMindNode("Seebad")
         tap(more)
         tap(app.buttons["mind.rearrangeBranch"])
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindNode("Seebad", in: folder)?["position"] == nil }, "„Ast neu anordnen“ ordnet den gewählten Ast selbsttätig an")
-        dragMindNode(mindNode("Seebad"), to: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.80)))
+        dragMindNode(shownMindNode("Seebad"), to: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.80)))
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindNode("Seebad", in: folder)?["position"] != nil })
         tap(more)
         tap(app.buttons["mind.rearrange"])
@@ -302,7 +330,7 @@ extension SchreibwerkUITests {
         let canvas = openNewMindmap("Dialoge")
         let folder = try boardFolder()
         let more = app.buttons["editor.more"]
-        tap(mindNode("Dialoge"))
+        selectMindNode("Dialoge")
         tap(app.buttons["mind.addChild"])
         typeIntoMindNode("Farbe\t")
         typeIntoMindNode("Unten")
@@ -310,13 +338,13 @@ extension SchreibwerkUITests {
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindNodes(in: folder).count == 3 })
 
         // Menü: ohne Auswahl schließen; „Ast neu anordnen“ gibt es nur mit einem gewählten Ast.
-        tap(mindNode("Dialoge"))
+        selectMindNode("Dialoge")
         tap(more)
         XCTAssertFalse(app.buttons["mind.rearrangeBranch"].isEnabled, "Am Thema gibt es keinen Ast neu anzuordnen")
         dismissWithoutChoice(app.buttons["mind.rearrange"])
 
         // Farbwahl: ohne Wahl schließen, eine Kennfarbe wählen, zurücksetzen.
-        tap(mindNode("Unten"))
+        selectMindNode("Unten")
         tap(app.buttons["mind.color"])
         XCTAssertFalse(app.buttons["mind.color.reset"].isEnabled, "Ohne eigene Farbe gibt es nichts zurückzusetzen")
         dismissWithoutChoice(app.buttons["mind.color.reset"])
@@ -331,7 +359,7 @@ extension SchreibwerkUITests {
         shot("75-Mindmap-Farbe")
 
         // Rückfrage vor dem Löschen: beide Knöpfe.
-        tap(mindNode("Farbe"))
+        selectMindNode("Farbe")
         tap(app.buttons["mind.delete"])
         let question = app.alerts["Punkt mit Unterpunkten löschen?"]
         XCTAssertTrue(question.waitForExistence(timeout: 8))
@@ -343,7 +371,7 @@ extension SchreibwerkUITests {
             // Schreibfeld für die Handschrift eines Knotens: Abbrechen, Rückgängig, Leeren, Fertig.
             let nodes = folder.appendingPathComponent("Knoten", isDirectory: true)
             let inkFiles = { ((try? FileManager.default.contentsOfDirectory(atPath: nodes.path)) ?? []).filter { $0.hasSuffix(".data") } }
-            tap(mindNode("Unten"))
+            selectMindNode("Unten")
             tap(app.buttons["mind.ink"])
             let pad = element("mind.ink.canvas")
             XCTAssertTrue(pad.waitForExistence(timeout: 8), "Das Schreibfeld fehlt")
@@ -379,7 +407,7 @@ extension SchreibwerkUITests {
             XCTAssertTrue(waitUntil(timeout: 10) { inkFiles().isEmpty }, "Ein leeres Schreibfeld entfernt die Handschrift")
         }
 
-        tap(mindNode("Farbe"))
+        selectMindNode("Farbe")
         tap(app.buttons["mind.delete"])
         XCTAssertTrue(question.waitForExistence(timeout: 8))
         question.buttons["Löschen"].tap()

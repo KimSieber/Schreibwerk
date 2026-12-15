@@ -28,8 +28,10 @@ struct MindBar: View {
     /// `true`, wenn Knoten Handschrift bekommen können (iPad).
     let canWrite: Bool
 
-    /// Farbwahl offen.
-    @State private var isColorShown = false
+    /// Farbwahl offen; der Zustand liegt beim Modell, damit die Fläche den Tipp erkennt, der sie schließt.
+    private var isColorShown: Binding<Bool> {
+        Binding(get: { mind.isColorShown }, set: { mind.setColorShown($0) })
+    }
 
     /// Kapsel mit den Knöpfen.
     var body: some View {
@@ -55,16 +57,16 @@ struct MindBar: View {
                 }
             }
             barButton("Farbe", systemImage: "paintpalette", identifier: "mind.color") {
-                isColorShown = true
+                mind.setColorShown(true)
             }
             // Dialog: mindmap.popover.farbe
-            .popover(isPresented: $isColorShown) {
+            .popover(isPresented: isColorShown) {
                 MindColorPanel(
                     selectedHex: mind.selectedID.map { MindPainter.colorHex(of: $0, in: mind.tree) },
                     canReset: node?.colorHex != nil
                 ) { hex in
                     mind.setColor(hex)
-                    isColorShown = false
+                    mind.setColorShown(false)
                 }
                 .presentationCompactAdaptation(.popover)
             }
