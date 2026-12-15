@@ -20,6 +20,26 @@
       "datei": "NoteEditorView.swift",
       "funktion": "closure #1 in NoteEditorView.photoPicked(_:_:)",
       "grund": "Wird nur aufgerufen, wenn in der Bildauswahl des Systems ein Bild gewählt wird. Die Bildauswahl läuft in einem eigenen Prozess; ihr Raster lässt sich im Simulator nicht bedienen (siehe Dialogverzeichnis, „editor.bildauswahl“). Das Laden und Einfügen selbst (`EditorInsertion.insertPhoto`, `insertImage`) ist getestet."
+    },
+    {
+      "datei": "BoardCanvasView.swift",
+      "funktion": "BoardCanvasView.pencilInteraction(_:didReceiveTap:)",
+      "grund": "Wird nur vom System bei einem Doppeltippen am Apple Pencil aufgerufen; der Wert `UIPencilInteraction.Tap` lässt sich in Tests nicht anlegen. Die Weitergabe der Geste (`reportPencil`) ist getestet."
+    },
+    {
+      "datei": "BoardCanvasView.swift",
+      "funktion": "BoardCanvasView.pencilInteraction(_:didReceiveSqueeze:)",
+      "grund": "Wird nur vom System beim Drücken des Apple Pencil Pro aufgerufen; der Wert `UIPencilInteraction.Squeeze` lässt sich in Tests nicht anlegen. Die Weitergabe der Geste (`reportPencil`) ist getestet."
+    },
+    {
+      "datei": "BoardEditorView.swift",
+      "funktion": "BoardEditorView.photoPicked(_:_:)",
+      "grund": "Wird nur aufgerufen, wenn in der Bildauswahl des Systems ein Bild gewählt wird. Die Bildauswahl läuft in einem eigenen Prozess; ihr Raster lässt sich im Simulator nicht bedienen (siehe Dialogverzeichnis, „flaeche.bildauswahl“). Das Laden und Einfügen selbst (`BoardInsertion.insertPhoto`, `insertImage`) ist getestet."
+    },
+    {
+      "datei": "BoardEditorView.swift",
+      "funktion": "closure #1 in BoardEditorView.photoPicked(_:_:)",
+      "grund": "Wird nur aufgerufen, wenn in der Bildauswahl des Systems ein Bild gewählt wird. Die Bildauswahl läuft in einem eigenen Prozess; ihr Raster lässt sich im Simulator nicht bedienen (siehe Dialogverzeichnis, „flaeche.bildauswahl“). Das Laden und Einfügen selbst (`BoardInsertion.insertPhoto`, `insertImage`) ist getestet."
     }
   ],
   "dateien": []

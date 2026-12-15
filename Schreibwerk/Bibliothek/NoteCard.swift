@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.2: Vorschau zeigt ohne Bild das Papier der
 //  Seite, nicht das der Notiz)
+//  Geändert: 15.12.2026 (v0.2.4: Karte des Whiteboards)
 //
 //  Zweck: Karte einer Notiz im Raster – Notizbücher als farbiger Einband
 //  mit Titel, lose Notizen als Blatt mit der Vorschau ihrer ersten Seite;

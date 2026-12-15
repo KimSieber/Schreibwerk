@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.4: „Neues Whiteboard“; Aufträge nur bei Notizen)
 //
 //  Zweck: Raster der Notizen des gewählten Bereichs mit Suche,
 //  Sortierung, Anlegen und den Aktionen je Notiz (bearbeiten, in Ordner

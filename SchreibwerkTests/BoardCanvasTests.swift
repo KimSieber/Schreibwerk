@@ -560,6 +560,8 @@ struct BoardCanvasTests {
         view.apply(elementsState, isRulerOn: false, isReadOnly: false)
         #expect(!view.canLongPress(at: BoardSupport.contentPoint(CGPoint(x: 900, y: 900), in: view)))
         view.apply(state, isRulerOn: false, isReadOnly: true)
+        #expect(!view.canLongPress(at: BoardSupport.contentPoint(CGPoint(x: 900, y: 900), in: view)), "beim Ansehen gibt es keine Stiftpalette")
+        view.apply(state, isRulerOn: false, isReadOnly: false)
         #expect(view.canLongPress(at: BoardSupport.contentPoint(CGPoint(x: 900, y: 900), in: view)))
 
         view.reportPencil(.doubleTap, isEnded: true)

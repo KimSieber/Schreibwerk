@@ -986,12 +986,14 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         return canvas.convert(content, to: self)
     }
 
-    /// Prüft, ob eine Berührung an einem Ort ein langer Druck werden kann: mit Stift oder Radierer und beim Ansehen, nicht auf einem Textfeld oder Bild.
+    /// Prüft, ob eine Berührung an einem Ort ein langer Druck werden kann: mit Stift oder Radierer, nicht auf einem Textfeld oder Bild.
+    ///
+    /// Beim Ansehen (iPhone) gibt es keinen langen Druck: Er öffnet die Stiftpalette, und Aufträge kennt die Fläche nicht.
     ///
     /// - Parameter point: Ort in der PencilKit-Fläche.
     /// - Returns: `true`, wenn dort ein langer Druck möglich ist.
     func canLongPress(at point: CGPoint) -> Bool {
-        guard let tool = appliedTool, tool.isReadOnly || tool.state.activeTool == .pen || tool.state.activeTool == .eraser else {
+        guard let tool = appliedTool, !tool.isReadOnly, tool.state.activeTool == .pen || tool.state.activeTool == .eraser else {
             return false
         }
         let onBoard = boardPoint(for: point)

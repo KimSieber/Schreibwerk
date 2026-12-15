@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.1: Umrechnung der erkannten Zeilen in
 //  Seitenkoordinaten als eigene Funktion)
+//  Geändert: 15.12.2026 (v0.2.4: Handschrift der Whiteboards je Kachel)
 //
 //  Zweck: Texterkennung für die Handschriftsuche.
 //  - `TextRecognizer`: erkennt Text in einem Bild mit der Texterkennung

@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.4: Bereich „Whiteboards“)
 //
 //  Zweck: Seitenleiste der Bibliothek – feste Bereiche (alle Notizen,
 //  Notizbücher, lose Notizen), die Ordner mit Kennfarbe und Zähler, der

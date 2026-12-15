@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.4: Bereich „Whiteboards“)
 //
 //  Zweck: Prüft die Wahl des Ablageordners (Lesezeichen, Testordner,
 //  nicht erreichbarer Ordner), den Ordnerwechsel im App-Zustand, die

@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.3: neues Erscheinungsbild – schwebende,
 //  durchscheinende Flächen mit Schatten, Bahnen für Stifte und Farben,
 //  Aufspringen; Anordnung und Kennungen unverändert, Tippflächen 44 pt)
+//  Geändert: 15.12.2026 (v0.2.4: ohne Einträge für Aufträge nutzbar – Whiteboard)
 //
 //  Zweck: Runde Stiftpalette – die eigenen Stifte im inneren Ring, der
 //  Farbspeicher im äußeren, in der Mitte Rückgängig und Wiederherstellen,

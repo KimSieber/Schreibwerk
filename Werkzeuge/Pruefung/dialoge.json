@@ -9,7 +9,7 @@
       "id": "bibliothek.blatt.notizNeu",
       "art": "Blatt",
       "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
-      "ausloeser": "Menü „Hinzufügen“ › „Neues Notizbuch“ oder „Neue Notiz“",
+      "ausloeser": "Menü „Hinzufügen“ › „Neues Notizbuch“, „Neue Notiz“ oder „Neues Whiteboard“",
       "bedienelemente": [
         {
           "name": "Titel",
@@ -24,6 +24,12 @@
           "kennung": "swatch.#"
         },
         {
+          "name": "Farbe (Farbfelder, nur Whiteboard)",
+          "wirkung": "Farbe der Karte des Whiteboards",
+          "test": "SchreibwerkUITests.testBoard",
+          "kennung": "swatch.#"
+        },
+        {
           "name": "Lineatur",
           "wirkung": "Lineatur neuer Seiten",
           "test": "SchreibwerkUITests.testDialogNoteForm",
@@ -34,6 +40,12 @@
           "wirkung": "Format neuer Seiten",
           "test": "SchreibwerkUITests.testDialogNoteForm",
           "kennung": "note.form.format"
+        },
+        {
+          "name": "Hintergrund (nur Whiteboard, anstelle von Lineatur und Format)",
+          "wirkung": "Hintergrund der Fläche: blank, Punkte oder Karos",
+          "test": "SchreibwerkUITests.testBoard",
+          "kennung": "note.form.background"
         },
         {
           "name": "Ordner",
@@ -90,6 +102,12 @@
           "wirkung": "Format neuer Seiten",
           "test": "SchreibwerkUITests.testDialogNoteForm",
           "kennung": "note.form.format"
+        },
+        {
+          "name": "Hintergrund (nur Whiteboard, anstelle von Lineatur und Format)",
+          "wirkung": "ändert den Hintergrund der Fläche",
+          "test": "SchreibwerkUITests.testBoard",
+          "kennung": "note.form.background"
         },
         {
           "name": "Ordner",
@@ -524,6 +542,12 @@
           "wirkung": "öffnet das Blatt „Neue Notiz“",
           "test": "SchreibwerkUITests.testDialogNoteForm",
           "kennung": "note.add.loose"
+        },
+        {
+          "name": "Neues Whiteboard",
+          "wirkung": "öffnet das Blatt „Neues Whiteboard“",
+          "test": "SchreibwerkUITests.testBoard",
+          "kennung": "note.add.whiteboard"
         },
         {
           "name": "Schließen ohne Auswahl",
@@ -1267,6 +1291,186 @@
           "wirkung": "schließt das Fenster",
           "test": "SchreibwerkUITests.testDialogPenTools",
           "kennung": "eraser.mode"
+        }
+      ]
+    },
+    {
+      "id": "flaeche.menue.einfuegen",
+      "art": "Menü",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "Leiste des Whiteboards › „Einfügen“",
+      "bedienelemente": [
+        {
+          "name": "Textfeld",
+          "wirkung": "setzt ein Textfeld in die Mitte des Ausschnitts und öffnet die Tastatur",
+          "test": "SchreibwerkUITests.testBoard",
+          "kennung": "insert.text"
+        },
+        {
+          "name": "Foto",
+          "wirkung": "öffnet die Bildauswahl",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "insert.photo"
+        },
+        {
+          "name": "Bild aus Dateien",
+          "wirkung": "öffnet die Dateiauswahl für Bilder",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "insert.file"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "flaeche.menue.mehr",
+      "art": "Menü",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "Leiste des Whiteboards › „Hintergrund und Export“",
+      "bedienelemente": [
+        {
+          "name": "Hintergrund",
+          "wirkung": "ändert den Hintergrund der Fläche: blank, Punkte oder Karos",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "Hintergrund"
+        },
+        {
+          "name": "Als PDF exportieren",
+          "wirkung": "erzeugt das PDF des belegten Bereichs und öffnet das Teilen-Blatt; ein leeres Whiteboard meldet, dass es nichts zu exportieren gibt",
+          "test": "SchreibwerkUITests.testBoard",
+          "kennung": "editor.export"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "flaeche.blatt.teilen",
+      "art": "Teilen",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "Menü „Hintergrund und Export“ › „Als PDF exportieren“",
+      "bedienelemente": [
+        {
+          "name": "Schließen",
+          "wirkung": "schließt das Teilen-Blatt",
+          "test": "SchreibwerkUITests.testBoard",
+          "kennung": "header.closeButton"
+        },
+        {
+          "name": "Kopieren",
+          "wirkung": "legt das PDF in die Zwischenablage und schließt das Teilen-Blatt",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "Kopieren"
+        },
+        {
+          "name": "Übrige Ziele des Teilen-Blatts",
+          "wirkung": "übergibt das PDF an die gewählte App oder Aktion",
+          "ausnahme": "Die Ziele stellt das System; sie hängen vom Gerät und den dort eingerichteten Apps ab und laufen außerhalb von Schreibwerk. Belegt sind Öffnen, „Schließen“ und „Kopieren“; AirDrop, Drucken und „In Dateien sichern“ stehen in der Prüfliste für echte Geräte."
+        }
+      ]
+    },
+    {
+      "id": "flaeche.bildauswahl",
+      "art": "Bildauswahl",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "Menü „Einfügen“ › „Foto“",
+      "bedienelemente": [
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt die Bildauswahl, nichts wird eingefügt",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "Cancel"
+        },
+        {
+          "name": "Bild wählen",
+          "wirkung": "fügt das Bild in der Mitte des Ausschnitts ein",
+          "ausnahme": "Die Bildauswahl läuft in einem eigenen Prozess des Systems; das Raster der Bilder meldet der Simulator dem Testwerkzeug nicht (iPad) bzw. erst hinter einer Einführung des Systems (iPhone). Belegt sind Öffnen und „Abbrechen“; das Einfügen eines Bildes ist über „Bild aus Dateien“ und in den Einzeltests belegt. Steht in der Prüfliste für echte Geräte."
+        }
+      ]
+    },
+    {
+      "id": "flaeche.dateiauswahl",
+      "art": "Dateiauswahl",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "Menü „Einfügen“ › „Bild aus Dateien“",
+      "bedienelemente": [
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt die Dateiauswahl, nichts wird eingefügt",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "cancelFilePicker"
+        },
+        {
+          "name": "Datei wählen",
+          "wirkung": "fügt das Bild in der Mitte des Ausschnitts ein",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "tapLocalFile"
+        }
+      ]
+    },
+    {
+      "id": "flaeche.hinweis",
+      "art": "Hinweis",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "Export eines leeren Whiteboards, oder ein Zugriff des Whiteboards auf die Ablage schlägt fehl",
+      "bedienelemente": [
+        {
+          "name": "OK",
+          "wirkung": "schließt den Hinweis",
+          "test": "SchreibwerkUITests.testBoard",
+          "kennung": "OK"
+        }
+      ]
+    },
+    {
+      "id": "flaeche.stiftpalette",
+      "art": "Eigener Dialog",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "langer Druck auf die Fläche, Knopf „Stiftpalette“ der Stiftleiste oder Geste am Apple Pencil (iPad); ohne die Einträge für Aufträge",
+      "bedienelemente": [
+        {
+          "name": "Stifte",
+          "wirkung": "wählt den Stift",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "ring.pen.2"
+        },
+        {
+          "name": "Farben",
+          "wirkung": "gibt dem gewählten Stift die Farbe",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "ring.color.5"
+        },
+        {
+          "name": "Stärke",
+          "wirkung": "ändert die Stärke des gewählten Stifts",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "ring.width"
+        },
+        {
+          "name": "Rückgängig",
+          "wirkung": "nimmt den letzten Schritt zurück",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "ring.undo"
+        },
+        {
+          "name": "Wiederholen",
+          "wirkung": "stellt den zurückgenommenen Schritt wieder her",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "ring.redo"
+        },
+        {
+          "name": "Tipp daneben",
+          "wirkung": "schließt die Palette",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "ring.pen.0"
         }
       ]
     }

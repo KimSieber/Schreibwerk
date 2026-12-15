@@ -4,9 +4,10 @@
 #  Schreibwerk
 #
 #  Zweck: Vollständiger Prüflauf vor einer Versionsmarke – Dialogverzeichnis,
-#  Dokumentations- und Textprüfung, Archiv (Release, ohne Signatur) ohne
-#  Warnung, alle Tests auf einem iPad- und einem iPhone-Simulator und die
-#  Prüfung der Abdeckung über beide Läufe.
+#  Dokumentations- und Textprüfung, Gegenprobe zum Dateiformat gegen
+#  Version 0.2, Archiv (Release, ohne Signatur) ohne Warnung, alle Tests
+#  auf einem iPad- und einem iPhone-Simulator und die Prüfung der
+#  Abdeckung über beide Läufe.
 #
 #  Gebaut wird einmal; die beiden Simulatoren laufen danach gleichzeitig
 #  (zwei verschiedene Simulatoren – nie zwei Läufe auf demselben). Die
@@ -25,7 +26,7 @@
 set -u
 
 if [ $# -lt 2 ]; then
-    sed -n '3,22p' "$0"
+    sed -n '3,23p' "$0"
     exit 2
 fi
 
@@ -47,6 +48,9 @@ python3 Werkzeuge/Doku/doku_pruefen.py || exit 1
 
 step "Texte"
 python3 Werkzeuge/Texte/texte_pruefen.py || exit 1
+
+step "Gegenprobe zum Dateiformat (Version 0.2)"
+Werkzeuge/Pruefung/altversion_pruefen.sh v0.2 || exit 1
 
 step "Archiv (Release, ohne Signatur)"
 rm -rf "$OUT/Schreibwerk.xcarchive"

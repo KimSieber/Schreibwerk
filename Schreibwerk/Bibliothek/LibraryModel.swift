@@ -7,6 +7,7 @@
 //  Ordnerwechsel auf die neu geöffnete Bibliothek über; v0.2.2: fehlende
 //  Vorschaubilder loser Notizen werden nachgezeichnet; v0.2.3: Merker der
 //  zuletzt gezeigten Seite gelöschter Notizen werden aufgeräumt)
+//  Geändert: 15.12.2026 (v0.2.4: Whiteboards – anlegen, suchen, Weg zum Öffnen, Erkennung je Kachel)
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
 //  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle

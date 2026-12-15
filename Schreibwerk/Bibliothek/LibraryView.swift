@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.4: Whiteboards öffnen sich in ihrer eigenen Ansicht)
 //
 //  Zweck: Bibliothek als zweispaltige Ansicht – links die Bereiche
 //  (LibrarySidebar), rechts die Notizen des gewählten Bereichs
