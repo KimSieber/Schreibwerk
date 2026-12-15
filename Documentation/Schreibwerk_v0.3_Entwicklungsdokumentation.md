@@ -243,6 +243,90 @@ Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 
 - Ein erster Prüflauf scheiterte an fünf Funktionen ohne Aufruf (Zoomen der Auftragsliste, zwei leere Aktionen der Farbpunkte, Schalter „Lupe“ im Menü „Mehr“). Die leeren Aktionen sind entfallen (`ColorSpot` nimmt die Aktion wahlweise); Zoomen und Schalter belegen jetzt `testListPage` und `testToolbarLensAndRing`. Der Schalter „Lupe“ im Menü „Mehr“ steht seitdem im Dialogverzeichnis.
 - Dialogverzeichnis in Ordnung (40 Dialoge, 158 Bedienelemente, 3 Ausnahmen); Dokumentationsprüfung 0 Lücken (1402 Funktionen); Textprüfung 241 von 241; Archiv (Release) und Bau ohne Warnung.
 
+## Schritt 0.2.4 – Whiteboard
+
+Neue Dokumentart: eine Fläche ohne Seitengrenzen (Auftrag 4, SW-12). Sie steht in der Bibliothek neben Notizbuch und loser Notiz, wächst in alle Richtungen und nutzt Stiftleiste, runde Stiftpalette, Textfelder und Bilder des Blatts. Lupenleiste, Aufträge, PDF-Seiten und Seitenübersicht gibt es auf dem Whiteboard nicht.
+
+### Bibliothek
+
+- Menü „Hinzufügen“ › „Neues Whiteboard“; das Formular fragt Titel, Farbe, Hintergrund (blank, Punkte, Karos) und Ordner – Lineatur und Format entfallen.
+- Eigene Karte (`BoardCover`): helles Querformat mit Farbstreifen und Zeichen, darauf das Vorschaubild des belegten Bereichs. Eigener Bereich „Whiteboards“ in der Seitenleiste; in „Alle Notizen“, in Ordnern, im Papierkorb, bei Sortierung und Suche stehen Whiteboards zwischen den übrigen Notizen.
+- Titel, Farbe, Ordner, Duplizieren, Papierkorb, Wiederherstellen und endgültiges Löschen laufen über dieselben Wege wie bei Notizen; der Eintrag „Aufträge“ des Kontextmenüs fehlt.
+
+### Fläche, Ausschnitt und Übersicht
+
+- **Koordinaten:** Der Anfang der Fläche ist ihr Mittelpunkt (0, 0). Die Fläche reicht 65 536 Punkt in jede Richtung (`BoardGrid.halfExtent`) – bei natürlicher Größe gut 170 Bildschirmbreiten eines iPad nach jeder Seite. Wer an den Rand des Belegten schreibt oder schiebt, bekommt weitere Fläche, ohne etwas zu tun: Die Fläche ist von Anfang an ganz da, belegt ist nur, was beschrieben wurde.
+- **Ausschnitt (Kern, `BoardCamera`):** Mittelpunkt und Zoom. Verschieben mit zwei Fingern, Zoomen mit Spreizen, von der Gesamtansicht (der belegte Bereich passt in den Bildschirm, mindestens bis 25 %) bis 400 %. „Alles zeigen“ passt den belegten Bereich in den freien Teil des Bildschirms und vergrößert nie über die natürliche Größe; „Zum Anfang“ zeigt die Mitte in natürlicher Größe. Die Leiste am unteren Rand zeigt den Zoom in Prozent.
+- **Kleine Übersicht (Kern, `BoardMinimap`):** zeigt den belegten Bereich und den sichtbaren Ausschnitt; Tippen oder Ziehen darin versetzt den Ausschnitt. Sie lässt sich über die Leiste ausblenden; die Wahl gilt je Gerät.
+- **Hintergrund (Kern, `BoardPattern`):** Punkte oder Karos laufen über die ganze Fläche, immer hell wie das Blatt. Gezeichnet wird nur der sichtbare Teil; wird das Muster beim Herauszoomen enger als 10 Punkt am Bildschirm, verdoppelt sich der Abstand.
+- **Zuletzt gezeigter Ausschnitt:** je Gerät gemerkt (`PageMemory`, wie die zuletzt gezeigte Seite); ein neues Whiteboard öffnet am Anfang.
+
+### Werkzeuge
+
+Alle Stifte, Radierer, Lasso, Lineal, Formenerkennung, Rückgängig und Wiederherstellen wie auf dem Blatt, mit derselben Stiftleiste und derselben runden Stiftpalette (ohne die Einträge „Auftrag“ und „Delegation“; die Anordnung bleibt). Textfelder und Bilder entstehen in der Mitte des Ausschnitts und lassen sich an jede Stelle schieben.
+
+- **Zeichenfläche (`BoardCanvasView`):** eine PencilKit-Fläche in festen Koordinaten; die Mitte der Fläche liegt bei (65 536, 65 536) der Zeichenfläche. Umgerechnet wird nur über die Verschiebung eines Strichs, seine Punkte bleiben unangetastet – das Speichern und Laden verändert keinen Strich.
+- **Rückgängig-Folge:** eine eigene Folge je Whiteboard (`StepHistory`, 100 Schritte) aus Strichen, die hinzukamen oder verschwanden. So bleibt sie richtig, auch wenn Kacheln nachgeladen oder freigegeben werden; Kacheln, auf die ein gemerkter Schritt verweist, bleiben geladen.
+
+### Ablage
+
+Neuer Ordner neben den vorhandenen; nichts Vorhandenes ändert Aufbau oder Bedeutung. Formatversion weiter 1 (siehe „Prüfung gegen 0.2“).
+
+```
+<Ablage>/Flaechen/<UUID>/flaeche.json                 Beschreibung: Art, Titel, Farbe, Ordner, Hintergrund,
+                                                      belegter Bereich, Papierkorb, Zeitpunkte
+<Ablage>/Flaechen/<UUID>/Kacheln/<x>_<y>/             zeichnung.data, kachel.json (Zahl der Striche, Ausdehnung),
+                                                      text.txt und rahmen.json (erkannte Handschrift)
+<Ablage>/Flaechen/<UUID>/Elemente/<UUID>.json         ein Textfeld oder Bild
+<Ablage>/Flaechen/<UUID>/Anhaenge/<Name>              Bilddateien
+<Ablage>/Flaechen/<UUID>/vorschau.jpg                 Vorschaubild des belegten Bereichs
+```
+
+- **Kacheln (Kern, `BoardGrid`, `BoardTiling`):** Quadrate von 1024 Punkt, benannt nach Spalte und Zeile ab der Mitte. Ein Strich wird an der Kachelgrenze nicht zerschnitten: Er gehört ganz zu der Kachel, in der sein erster Punkt liegt. `kachel.json` hält fest, wie weit die Striche einer Kachel über sie hinausreichen; daraus weiß die App, welche Kacheln einen Ausschnitt berühren, ohne die Zeichnungen zu laden.
+- **Verschieben und Radieren über Grenzen:** Nach jeder Änderung werden die Striche neu zugeordnet (`BoardTiling.changes`); geschrieben werden nur die Kacheln, deren Inhalt sich geändert hat, leere Kacheln verschwinden. Ein mit dem Lasso verschobener Strich wechselt die Kachel, wenn sein erster Punkt sie verlässt; ein Strich, den der punktgenaue Radierer teilt, wird zu zwei Strichen, jeder in der Kachel seines ersten Punkts.
+- **Elemente:** eine Datei je Textfeld oder Bild (`BoardElement`: die Felder der Elemente des Blatts und ein Änderungszeitpunkt).
+- **Beschreibung:** `flaeche.json` hat den Aufbau von `notiz.json` mit der Art `whiteboard`, ohne Seiten, und dem belegten Bereich.
+
+### Laden, Speichern, Zusammenführen
+
+- **Geladen wird, was im Ausschnitt und knapp daneben liegt:** Kacheln, deren Striche den Ausschnitt samt einer halben Bildschirmbreite Rand berühren. Freigegeben werden sie erst jenseits von anderthalb Bildschirmbreiten, damit beim Hin- und Herschieben nichts flackert. Während ein Strich gezogen wird, kommt und geht keine Kachel.
+- **Speichern:** kurz verzögert nach jeder Änderung, sofort beim Schließen und beim Wechsel in den Hintergrund – je geänderter Kachel eine Datei.
+- **Anderes Gerät:** Eine Kachel wird nur über den Stand geschrieben, den die App geladen hat. Hat sich die Datei inzwischen geändert, werden beide Stände strichweise zusammengeführt (`DrawingMerger`, wie bei Seiten); Elemente je Element nach jüngerem Stand. Konfliktkopien des Cloud-Anbieters räumt `ConflictResolver` für Kacheln, Elemente und Beschreibung wie bei Seiten auf.
+- Der Abgleich der geöffneten Notiz (`NoteWatcher`, `NoteSync`) ist unverändert und wird vom Whiteboard nicht benutzt: Ein geöffnetes Whiteboard beobachtet seinen Ordner nicht. Fremde Änderungen erscheinen beim Nachladen einer Kachel und beim nächsten Öffnen.
+
+### Suche, Vorschaubild, Export
+
+- **Suche:** Handschrift wird je Kachel erkannt (`text.txt`, `rahmen.json` bei der Kachel); die Bibliothek findet Whiteboards über Titel, erkannte Handschrift und Textfelder. Ein Treffer öffnet das Whiteboard an der ersten Fundstelle in natürlicher Größe und markiert alle Fundstellen; ein Tipp auf die Fläche nimmt die Markierungen weg.
+- **Vorschaubild:** der belegte Bereich, 480 Bildpunkte breit; geschrieben beim Schließen, wenn sich etwas geändert hat. Ein leeres Whiteboard hat keines und zeigt die leere Karte.
+- **Export als PDF (`BoardRenderer`):** der belegte Bereich mit 36 Punkt Rand auf einem Blatt in passender Größe. Blätter über 14 400 Punkt Kantenlänge (die Grenze des PDF-Formats) werden verkleinert. Ein leeres Whiteboard meldet „Dieses Whiteboard ist leer. Es gibt nichts zu exportieren.“
+
+### iPhone
+
+Ansehen, verschieben, zoomen, „Alles zeigen“, „Zum Anfang“, Übersicht; Textfelder und Bilder anlegen und bearbeiten; Hintergrund ändern und exportieren. Keine Stifteingabe und keine Stiftleiste – ein Finger verschiebt die Fläche.
+
+### Prüfung gegen 0.2
+
+`Werkzeuge/Pruefung/altversion_pruefen.sh` belegt, wie Version 0.2 eine Ablage mit Whiteboard behandelt: Der aktuelle Kern legt eine Ablage mit Notizbuch, Ordner und Whiteboard an; der Kern der Marke `v0.2` öffnet sie, liest die Bibliothek, ändert und löscht Notizen, leert den Papierkorb und räumt Konfliktkopien auf; danach liest der aktuelle Kern das Whiteboard wieder. Ergebnis: 0.2 nimmt die Ablage an, zeigt das Whiteboard nicht und ändert keine seiner Dateien. **Die Formatversion bleibt 1.** Die Gegenprobe läuft in jedem Prüflauf mit.
+
+### Leistung
+
+Ein Einzeltest (`BoardEditorTests.largeBoard`) erzeugt eine Fläche mit 400 Kacheln und 24 000 Strichen auf gut 20 000 × 20 000 Punkt und misst im Simulator:
+
+| Vorgang | iPad-Simulator | iPhone-Simulator | Schranke des Tests |
+|---|---|---|---|
+| Öffnen bis zum ersten Inhalt | 1,2 s | 1,4 s | 2 s |
+| Verschieben, je Schritt | 0,03 s | 0,05 s | 0,7 s |
+| Gesamtansicht (alle 24 000 Striche) | 4,8 s | 4,8 s | 12 s |
+| Speicherzuwachs in der Gesamtansicht | 42 MB | 49 MB | 600 MB |
+
+- Geladen wird nur, was im Ausschnitt und knapp daneben liegt (bei Zoomstufe 1 höchstens zwölf Kacheln); beim Verschieben bleiben höchstens die Kacheln im dreifachen Ausschnitt geladen.
+- **Fehler, den der Test aufgedeckt hat:** Jede geladene Kachel setzte die ganze Zeichnung der PencilKit-Fläche neu. Die Gesamtansicht brauchte so 15,7 s und 1,3 GB. Kacheln, die zusammen ankommen oder zusammen auf eine Schreibpause gewartet haben, werden jetzt gebündelt aufgenommen (`BoardCanvasView.batch`); die Zeichnung wird einmal gesetzt.
+- Die Zahlen stammen vom Simulator auf dem Entwicklungsrechner; auf echten Geräten sind sie nachzumessen (Prüfliste).
+
+### Tests
+
+PRUEFSTAND_024
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Alternative.
@@ -301,6 +385,29 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 | 20 | Wann endet die Suche? | „Suche schließen“, Suchknopf oder Tipp auf das Blatt; während der Eingabe blendet der erste Tipp nur die Tastatur aus | Nur über den Knopf – die Markierungen lägen beim Weiterschreiben im Weg |
 | 21 | Suchknopf auf dem iPhone | Immer im Menü „Mehr“: Die obere Leiste des iPhone fasst die vorhandenen Knöpfe gerade so | Zusätzlicher Knopf in der Leiste – das System lagert dann andere Knöpfe aus |
 
+### Schritt 0.2.4
+
+| Nr. | Frage | Gewählt | Verworfen |
+|---|---|---|---|
+| 1 | Wo liegen Whiteboards in der Ablage? | In einem eigenen Ordner `Flaechen/` neben `Notizen/`; Version 0.2 übergeht ihn vollständig, die Formatversion bleibt 1 | Unter `Notizen/` mit neuer Art – 0.2 läse die Beschreibung, scheiterte an der unbekannten Art und könnte den Ordner beim Aufräumen anfassen |
+| 2 | Wie groß ist eine Kachel? | 1024 Punkt: Ein Bildschirm des iPad berührt in natürlicher Größe höchstens sechs Kacheln, und eine dicht beschriebene Kachel bleibt eine kleine Datei | Kleinere Kacheln (mehr Dateien je Bildschirm, mehr Dateizugriffe beim Schieben) oder größere (zwei Geräte ändern öfter dieselbe Datei) |
+| 3 | Zu welcher Kachel gehört ein Strich, der über Grenzen läuft? | Zu der Kachel seines ersten Punkts – eindeutig, ohne Rechnen über die Form, und beim Weiterschreiben ändert sich die Zuordnung nicht | Kachel des Mittelpunkts oder der größten Überdeckung: Ein verlängerter oder teilweise radierter Strich spränge in eine andere Datei |
+| 4 | Wie „wächst“ die Fläche? | Sie ist von Anfang an ganz da (65 536 Punkt in jede Richtung); belegt ist, was beschrieben wurde. Niemand muss etwas tun, und kein Strich verschiebt je seine Koordinaten | Fläche bei Bedarf vergrößern und den Inhalt verschieben – jede Vergrößerung nach links oder oben änderte die Koordinaten aller Striche und damit alle Dateien |
+| 5 | Was geschieht am äußersten Rand der Fläche? | Der Ausschnitt hält dort an; ein Strich darüber hinaus zählt zur Randkachel | Unbegrenzte Fläche – PencilKit verliert bei sehr großen Koordinaten Genauigkeit |
+| 6 | Welcher Hintergrund für ein neues Whiteboard? | Blank; wählbar im Formular und im Menü der Fläche | Die Lineatur der letzten Notiz übernehmen – „liniert“ gibt es auf dem Whiteboard nicht |
+| 7 | Welche Zoomstufen? | Von der Gesamtansicht (mindestens bis 25 %, bei großen Flächen bis 2 %) bis 400 %; „Alles zeigen“ vergrößert nie über 100 % | Feste Stufen – beim Spreizen spränge die Ansicht |
+| 8 | Was merkt sich das Gerät? | Den zuletzt gezeigten Ausschnitt je Whiteboard und ob die Übersicht eingeblendet ist; in den Einstellungen des Geräts | In der Ablage – zwei Geräte überschrieben einander den Ausschnitt |
+| 9 | Eigene Rückgängig-Folge statt der von PencilKit? | Eigene Folge aus hinzugekommenen und verschwundenen Strichen; sie bleibt gültig, wenn Kacheln geladen oder freigegeben werden | Die Folge von PencilKit: Sie merkt sich ganze Zeichnungen und brächte freigegebene Kacheln als leer zurück |
+| 10 | Beobachtet ein geöffnetes Whiteboard seinen Ordner? | Nein. Geschrieben wird nur über den bekannten Stand, sonst wird zusammengeführt; fremde Änderungen erscheinen beim Nachladen und beim nächsten Öffnen | Den Beobachter der Notiz erweitern – der Auftrag schließt Änderungen am Abgleich aus, und er funktioniert auf echten Geräten nicht (SW-8) |
+| 11 | Wie findet die App die Kacheln eines Ausschnitts, ohne alle Zeichnungen zu laden? | Kleine Datei `kachel.json` je Kachel mit Zahl und Ausdehnung der Striche; fehlt sie, gilt die Kachel samt einer Kachelbreite ringsum als belegt, und die Angaben entstehen beim Laden neu | Ein Verzeichnis aller Kacheln in einer Datei – jede Änderung irgendwo schriebe dieselbe Datei, zwei Geräte kämen sich ständig in die Quere |
+| 12 | Wo steht der belegte Bereich? | In `flaeche.json`, wie der Auftrag verlangt; gerechnet wird beim Öffnen aus den Angaben der Kacheln und den Elementen, die Angabe in der Beschreibung wird beim Speichern daraus berichtigt | Nur aus der Angabe lesen – nach einem Zusammenführen zweier Geräte kann sie veraltet sein |
+| 13 | Worauf zeigt ein Suchtreffer? | Auf die erste Fundstelle in natürlicher Größe, alle Fundstellen markiert; ein Tipp auf die Fläche nimmt die Markierungen weg | Die Suchleiste der Notiz mit Zähler und Pfeilen – sie rechnet in Seiten |
+| 14 | Wie groß wird das PDF? | Belegter Bereich mit 36 Punkt Rand in natürlicher Größe; über 14 400 Punkt Kantenlänge verkleinert | Auf A4 einpassen – ein großes Whiteboard würde unleserlich klein |
+| 15 | Wie kommt die Handschrift ins PDF? | Als Bild in Stücken von höchstens 1024 Punkt, in dreifacher Auflösung; bei sehr großen Flächen sinkt die Auflösung, damit der Speicher reicht | Alles in einem Bild – bei großen Flächen reicht der Speicher nicht |
+| 16 | Langer Druck auf dem iPhone | Nichts: Er öffnete die Stiftpalette, und Stifte gibt es dort nicht | Die Palette trotzdem zeigen |
+| 17 | Eintrag „Aufträge“ und Einträge der Palette | Auf dem Whiteboard ausgeblendet; die Palette behält Größe und Anordnung | Eine zweite Palette nur für das Whiteboard |
+| 18 | Wo steht das Whiteboard in der Seitenleiste? | Eigener Bereich „Whiteboards“ unter „Lose Notizen“; in „Alle Notizen“ stehen alle Arten gemischt | Nur gemischt – die Arten ließen sich nicht mehr getrennt ansehen |
+
 ## Bekannte Grenzen
 
 - Die Abdeckungsprüfung sieht, ob eine Funktion lief, nicht, ob ihr Ergebnis geprüft wurde. Für Dialoge schließt das Dialogverzeichnis diese Lücke nur so weit, wie die Wirkung im Test geprüft wird; das Werkzeug kann das nicht selbst beurteilen.
@@ -313,6 +420,13 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 - Die Auftragsliste liest die Aufträge beim Einblenden und nach jeder eigenen Änderung. Ein Auftrag, den ein anderes Gerät anlegt, während die Liste zu sehen ist, erscheint erst beim nächsten Einblenden.
 - Die Schreibschrift der Auftragsliste ist eine Schrift des Systems. Fehlt sie auf einem Gerät, steht die Liste in der Systemschrift.
 - Suche in der Notiz: Seiten, deren Handschrift noch nicht erkannt ist, werden erst nach dem Nacherkennen gezählt; bei langen Notizen kann der Zähler deshalb kurz nach dem Öffnen der Suche noch steigen.
+
+- Whiteboard: Das geöffnete Whiteboard beobachtet seinen Ordner nicht. Änderungen anderer Geräte erscheinen beim Nachladen von Kacheln, beim nächsten Speichern (dann wird zusammengeführt) und nach dem erneuten Öffnen. Der Abgleich zwischen echten Geräten ist wie bei Notizen ungeprüft (SW-8, geplant für 0.4).
+- Whiteboard: Lupenleiste und Aufträge gibt es dort nicht (Auftrag); die Stiftpalette zeigt die Einträge für Aufträge nicht.
+- Whiteboard: Ein Strich gehört ungeteilt zur Kachel seines ersten Punkts; ein sehr langer Strich wird erst sichtbar, wenn diese Kachel in den Ladebereich reicht (die Reichweite jeder Kachel ist dafür abgelegt).
+- Whiteboard: Die Fläche endet 65 536 Punkt vom Ursprung; der Ausschnitt hält dort an.
+- Whiteboard: Die Leistung ist mit einer erzeugten Fläche im Simulator gemessen, nicht mit echter Handschrift auf echten Geräten.
+- Whiteboard: Sehr große Flächen werden im PDF verkleinert (über 14 400 Punkt Kantenlänge) und in geringerer Auflösung gezeichnet.
 
 ## Prüfliste für echte Geräte
 
@@ -351,3 +465,17 @@ Was der Simulator nicht belegen kann. Je Punkt: was zu tun ist und was zu erwart
 | 17 | Wie Nr. 16 auf dem iPhone mit Bildschirmtastatur | Suchfeld und Zähler bleiben über der Tastatur sichtbar; ein Tipp auf das Blatt blendet erst die Tastatur aus, der nächste beendet die Suche |
 | 18 | Notizbuch auf Seite 3 von 5 verlassen, App beenden, neu starten, Notizbuch öffnen | Es erscheint Seite 3; ein Notizbuch, das auf diesem Gerät noch nie offen war, zeigt die letzte Seite |
 | 19 | Englische Oberfläche: Stiftpalette, Auftragsliste, Suche in der Notiz, Farbauswahl | Alle neuen Texte sind englisch und nirgends abgeschnitten |
+
+### Whiteboard (0.2.4)
+
+- Schreiben mit dem Apple Pencil an beliebiger Stelle, auch weit vom Ursprung: Schreibgefühl, Handballen, Verschieben und Zoomen mit zwei Fingern während des Schreibens.
+- Formenerkennung (Stift am Strichende ruhen lassen), Radierer, Lasso und Lineal auf der Fläche; „Rückgängig“ und „Wiederherstellen“ über Leiste, Gesten und Tastatur.
+- Langer Druck öffnet die Stiftpalette an der Stelle, ohne Einträge für Aufträge; Doppeltipp und Drücken am Apple Pencil.
+- Großes Whiteboard mit echter Handschrift: Öffnen, Verschieben, Gesamtansicht und Rückkehr ins Detail bleiben flüssig; Speicher bleibt im Rahmen (Zahlen des Simulators nachmessen).
+- Kleine Übersicht: Lage des Ausschnitts, Tippen und Ziehen in der Übersicht.
+- Textfelder und Bilder auf der Fläche; Bild aus Fotos und aus Dateien.
+- Suche in der Bibliothek mit echter Handschrift: Treffer öffnet das Whiteboard an der Fundstelle.
+- Export als PDF und Teilen: Lesbarkeit, Größe des Blatts, Hintergrund.
+- Zwei Geräte über einen Cloud-Ordner: an verschiedenen Stellen und in derselben Kachel schreiben – nichts geht verloren, keine Konfliktkopie bleibt liegen.
+- Ablage mit Whiteboard in Version 0.2 öffnen (TestFlight-Build 8): Notizen bleiben bedienbar, das Whiteboard bleibt unberührt.
+- Englische Oberfläche des Whiteboards am Bildschirm.

@@ -307,6 +307,10 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     private(set) var knownMarks: [BoardInk.Mark] = []
     /// `true`, solange die Fläche selbst die Zeichnung setzt.
     private var isSettingDrawing = false
+    /// Tiefe der laufenden Bündelung (`batch`); größer als null heißt: Die PencilKit-Fläche wird erst am Ende gesetzt.
+    private var batchDepth = 0
+    /// `true`, wenn während einer Bündelung Striche gesetzt wurden, die die PencilKit-Fläche noch nicht zeigt.
+    private var needsCanvasUpdate = false
     /// Formenerkennung eingeschaltet.
     private(set) var isShapeAssistOn = true
     /// Erkennung des ruhig gehaltenen Stifts.
@@ -765,12 +769,39 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     ///   - strokes: Striche in den Koordinaten der PencilKit-Fläche.
     ///   - marks: ihre Merkmale.
     private func setStrokes(_ strokes: [PKStroke], _ marks: [BoardInk.Mark]) {
-        isSettingDrawing = true
-        canvas.drawing = PKDrawing(strokes: strokes)
-        isSettingDrawing = false
         knownStrokes = strokes
         knownMarks = marks
+        guard batchDepth == 0 else {
+            needsCanvasUpdate = true
+            return
+        }
+        showKnownStrokes()
+    }
+
+    /// Bringt den bekannten Stand auf die PencilKit-Fläche, ohne dass ein Schritt der Rückgängig-Folge entsteht.
+    private func showKnownStrokes() {
+        needsCanvasUpdate = false
+        isSettingDrawing = true
+        canvas.drawing = PKDrawing(strokes: knownStrokes)
+        isSettingDrawing = false
         canvas.boardUndoManager.removeAllActions()
+    }
+
+    /// Fasst mehrere Änderungen an den gezeigten Kacheln zusammen.
+    ///
+    /// Verarbeitung: Jedes Setzen der Zeichnung kostet Zeit und Speicher
+    /// im Verhältnis zu allen gezeigten Strichen. Kommen viele Kacheln
+    /// auf einmal (Gesamtansicht), wird die PencilKit-Fläche deshalb erst
+    /// am Ende einmal gesetzt; der bekannte Stand gilt sofort.
+    ///
+    /// - Parameter changes: Änderungen, z. B. das Aufnehmen mehrerer geladener Kacheln.
+    func batch(_ changes: () -> Void) {
+        batchDepth += 1
+        changes()
+        batchDepth -= 1
+        if batchDepth == 0, needsCanvasUpdate {
+            showKnownStrokes()
+        }
     }
 
     /// Nimmt die Striche einer geladenen Kachel auf.
@@ -901,7 +932,9 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         idleTimer = nil
         let changes = pendingChanges
         pendingChanges = []
-        changes.forEach { $0() }
+        batch {
+            changes.forEach { $0() }
+        }
     }
 
     /// PencilKit beginnt, ein Werkzeug zu führen.

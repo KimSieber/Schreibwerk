@@ -475,7 +475,8 @@ struct BoardEditorTests {
 
         // Zurück ins Detail: Was nicht mehr gebraucht wird, wird wieder abgegeben.
         made.view.showAll(nil, animated: false)
-        #expect(await fixture.wait(10) { made.view.shownTiles.count <= 12 })
+        // Geladen bleibt, was im Haltebereich liegt (dreifache Breite und Höhe um den Ausschnitt): höchstens 5 × 5 Kacheln.
+        #expect(await fixture.wait(10) { made.view.shownTiles.count <= 25 })
         print("WHITEBOARD-LEISTUNG oeffnen=\(openTime) verschieben=\(panTime) gesamt=\(allTime) speicherMB=\((memoryAll - memoryBefore) / 1024 / 1024)")
         await made.model.close()
         try await Support.remove(fixture.root)

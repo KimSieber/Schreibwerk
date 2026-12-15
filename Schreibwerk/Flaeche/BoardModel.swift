@@ -116,6 +116,8 @@ final class BoardModel {
 
     /// Zeigt die Striche einer geladenen Kachel auf der Zeichenfläche (in einer Schreibpause).
     @ObservationIgnored var showTile: (TileID, [PKStroke]) -> Void = { _, _ in }
+    /// Fasst mehrere Änderungen an den gezeigten Kacheln zusammen, damit die Zeichenfläche ihre Zeichnung nur einmal neu setzt.
+    @ObservationIgnored var batchTiles: (() -> Void) -> Void = { $0() }
     /// Nimmt entladene Kacheln von der Zeichenfläche.
     @ObservationIgnored var hideTiles: (Set<TileID>) -> Void = { _ in }
     /// Bringt den zusammengeführten Stand einer Kachel auf die Zeichenfläche: Kachel, Striche beim Speichern, zusammengeführte Striche.
@@ -407,6 +409,16 @@ final class BoardModel {
     ///   - requested: alle Kacheln, die gelesen werden sollten.
     private func adopt(_ decoded: [(tile: TileID, strokes: [PKStroke], stamp: FileStamp?)], requested: [TileID]) {
         loading.subtract(requested)
+        batchTiles {
+            adoptTiles(decoded)
+        }
+        updateTiles()
+    }
+
+    /// Nimmt gelesene Kacheln in den Stand auf und gibt sie an die Zeichenfläche.
+    ///
+    /// - Parameter decoded: gelesene Kacheln mit ihren Strichen.
+    private func adoptTiles(_ decoded: [(tile: TileID, strokes: [PKStroke], stamp: FileStamp?)]) {
         for item in decoded where tiles[item.tile] == nil {
             // Hat das Speichern die Kachel inzwischen geschrieben, gilt dessen Stand; der hier gelesene ist älter.
             tiles[item.tile] = TileState(base: item.strokes, stamp: item.stamp)
@@ -422,7 +434,6 @@ final class BoardModel {
             }
             showTile(item.tile, item.strokes)
         }
-        updateTiles()
     }
 
     /// Auf der Zeichenfläche haben sich Striche geändert.

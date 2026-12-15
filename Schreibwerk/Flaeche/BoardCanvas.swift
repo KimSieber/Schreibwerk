@@ -161,6 +161,13 @@ struct BoardCanvas: UIViewRepresentable {
                     model.tileShown(tile)
                 }
             }
+            model.batchTiles = { [weak view] changes in
+                if let view {
+                    view.batch(changes)
+                } else {
+                    changes()
+                }
+            }
             model.hideTiles = { [weak view, weak model] tiles in
                 view?.whenIdle {
                     guard let model else {

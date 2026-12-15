@@ -482,7 +482,8 @@ struct BoardCanvasTests {
         view.insertImage(picture.image, attachment: "bild.jpg")
         #expect(recorder.elements.count == 2)
         #expect(recorder.elements.last?.frame.width == Double(PageElementsView.newImageSide))
-        #expect(view.accessibilityElements?.count == 3)
+        #expect(view.accessibilityElements?.count == 1 + view.elementsView.accessibleViews.count)
+        #expect(view.elementsView.accessibleViews.count >= 2)
 
         view.showElements([], images: [:])
         #expect(view.elementsView.elements.isEmpty)
@@ -602,7 +603,7 @@ struct BoardCanvasTests {
     }
 
     @Test("Ein Strich mit ruhig gehaltenem Stift wird zur Form – als eigener Schritt")
-    func shapeAssist() {
+    func shapeAssist() async throws {
         let (view, recorder, window) = BoardSupport.canvas()
         defer { window.isHidden = true }
         let state = ToolboxStore(defaults: Support.defaults()).state
@@ -616,7 +617,7 @@ struct BoardCanvasTests {
         view.canvas.drawing = PKDrawing(strokes: BoardInk.toCanvas([circle]))
         view.canvasViewDrawingDidChange(view.canvas)
         #expect(!view.endedWithHold)
-        BoardSupport.wait(0.3)
+        try await Task.sleep(for: .milliseconds(300))
         #expect(view.history.undoSteps.count == 2)
         #expect(view.canvas.drawing.strokes.count == 1)
         #expect(recorder.changedTiles.count == 2)

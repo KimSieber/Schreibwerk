@@ -150,18 +150,18 @@ struct PenRing: View {
     /// - Returns: Stapel in fester Höhe, damit sich sein Mittelpunkt berechnen lässt.
     private func palette(state: ToolboxState) -> some View {
             VStack(spacing: WerkSpacing.xLarge) {
+                // Ohne Aufträge (Whiteboard, Mindmap) bleibt nur der Platz, damit die Scheibe an derselben Stelle liegt.
                 HStack(spacing: WerkSpacing.large) {
-                    AssignmentEntryButton(kind: .own, title: "Auftrag", identifier: "ring.assignment") {
-                        onAssign(.own)
-                    }
-                    AssignmentEntryButton(kind: .delegation, title: "Delegation", identifier: "ring.delegation") {
-                        onAssign(.delegation)
+                    if hasAssignments {
+                        AssignmentEntryButton(kind: .own, title: "Auftrag", identifier: "ring.assignment") {
+                            onAssign(.own)
+                        }
+                        AssignmentEntryButton(kind: .delegation, title: "Delegation", identifier: "ring.delegation") {
+                            onAssign(.delegation)
+                        }
                     }
                 }
                 .frame(height: Self.entryHeight)
-                .opacity(hasAssignments ? 1 : 0)
-                .allowsHitTesting(hasAssignments)
-                .accessibilityHidden(!hasAssignments)
                 ZStack {
                     disk
                     ForEach(Array(state.colors.enumerated()), id: \.offset) { index, hex in

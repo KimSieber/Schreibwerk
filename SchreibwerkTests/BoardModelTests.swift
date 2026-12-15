@@ -39,32 +39,41 @@ final class BoardSurfaceFake {
     ///
     /// - Parameter model: Zustand des Whiteboards.
     func connect(_ model: BoardModel) {
-        model.strokesOfTile = { [unowned self] tile in
-            strokes[tile] ?? []
+        model.strokesOfTile = { [weak self] tile in
+            self?.strokes[tile] ?? []
         }
-        model.pinnedTiles = { [unowned self] in
-            pinned
+        model.pinnedTiles = { [weak self] in
+            self?.pinned ?? []
         }
-        model.showTile = { [unowned self, unowned model] tile, loaded in
+        model.showTile = { [weak self, weak model] tile, loaded in
+            guard let self, let model else {
+                return
+            }
             var current = strokes[tile] ?? []
             let known = Set(current.map { BoardInk.mark($0).identity(in: tile) })
             current += loaded.filter { !known.contains(BoardInk.mark($0).identity(in: tile)) }
             strokes[tile] = current
             model.tileShown(tile)
         }
-        model.hideTiles = { [unowned self, unowned model] tiles in
+        model.hideTiles = { [weak self, weak model] tiles in
+            guard let self, let model else {
+                return
+            }
             hidden.append(tiles)
             for tile in tiles where model.canHide(tile) {
                 strokes[tile] = nil
             }
         }
-        model.mergeTile = { [unowned self, unowned model] tile, _, written in
+        model.mergeTile = { [weak self, weak model] tile, _, written in
+            guard let self, let model else {
+                return
+            }
             strokes[tile] = written
             merged.append(tile)
             model.tileShown(tile)
         }
-        model.commitPendingInput = { [unowned self] in
-            commits += 1
+        model.commitPendingInput = { [weak self] in
+            self?.commits += 1
         }
     }
 }
@@ -243,7 +252,7 @@ struct BoardModelTests {
         #expect(fixture.reported.last?.occupied?.cgRect == occupied)
         #expect(model.minimumZoom <= BoardCamera.overviewZoom)
 
-        let camera = BoardCamera(center: CGPoint(x: 400, y: 250), zoom: 2)
+        let camera = BoardCamera(center: CGPoint(x: 400, y: 250), zoom: 1)
         model.viewportChanged(camera, viewSize: Self.viewSize)
         await model.close()
         let id = fixture.boardID
