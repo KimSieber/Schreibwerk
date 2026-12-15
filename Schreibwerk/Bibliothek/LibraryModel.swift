@@ -4,7 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.1: Bereich und Sortierung gehen beim
-//  Ordnerwechsel auf die neu geöffnete Bibliothek über)
+//  Ordnerwechsel auf die neu geöffnete Bibliothek über; v0.2.2: fehlende
+//  Vorschaubilder loser Notizen werden nachgezeichnet)
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
 //  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle
@@ -42,7 +43,9 @@ final class LibraryModel {
     private(set) var unreadableCount = 0
     /// Treffer der Volltextsuche je Notiz; `nil`, solange kein Ergebnis zum Suchtext vorliegt.
     private(set) var searchHits: [UUID: SearchHit]?
-    /// Laufende Texterkennung für die Suche.
+    /// Zeitpunkt, zu dem zuletzt Vorschaubilder nachgezeichnet wurden; die Karten laden ihre Vorschau danach neu.
+    private(set) var previewStamp = Date.distantPast
+    /// Laufende Hintergrundarbeit: Vorschaubilder nachzeichnen, Text für die Suche erkennen.
     private var indexTask: Task<Void, Never>?
 
     /// Zugriff auf die Ablage.
@@ -167,14 +170,27 @@ final class LibraryModel {
         return String(localized: "S. \(String(number)): \(hit.snippet)")
     }
 
-    /// Erkennt im Hintergrund den Text aller Seiten, für die noch keiner abgelegt ist.
+    /// Zeichnet im Hintergrund fehlende Vorschaubilder nach und erkennt den Text aller Seiten, für die noch keiner abgelegt ist.
     ///
-    /// Kam Text hinzu, wird eine laufende Suche danach wiederholt, damit neue Fundstellen erscheinen.
+    /// Vorschaubilder: Die Karte einer losen Notiz zeigt ihre erste Seite; fehlt deren Vorschaubild
+    /// oder ist es älter als die Seite, wird es hier gezeichnet – auch wenn die Notiz auf diesem Gerät
+    /// nie geöffnet war. Kam Text hinzu, wird eine laufende Suche danach wiederholt, damit neue
+    /// Fundstellen erscheinen.
     func startIndexing() {
         let notes = snapshot.notes.filter { !$0.isTrashed }
         let service = service
         indexTask?.cancel()
         indexTask = Task {
+            var redrawn = 0
+            for note in notes where note.kind == .looseNote {
+                if Task.isCancelled {
+                    return
+                }
+                redrawn += await PreviewRefresher.refresh(note, service: service, limit: 1)
+            }
+            if redrawn > 0 {
+                previewStamp = now()
+            }
             var recognized = 0
             for note in notes {
                 if Task.isCancelled {

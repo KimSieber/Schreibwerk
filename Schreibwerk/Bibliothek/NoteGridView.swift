@@ -48,7 +48,7 @@ struct NoteGridView: View {
                     Button {
                         tap(note)
                     } label: {
-                        NoteCard(note: note, hit: model.hitText(for: note.id), service: model.service)
+                        NoteCard(note: note, hit: model.hitText(for: note.id), service: model.service, previewStamp: model.previewStamp)
                     }
                     .buttonStyle(.plain)
                     // Dialog: bibliothek.kontextmenue.notiz, bibliothek.kontextmenue.notizImPapierkorb

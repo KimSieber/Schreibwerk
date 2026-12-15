@@ -179,7 +179,7 @@
   "Seite %@": "Page %@",
   "Seite duplizieren": "Duplicate Page",
   "Seite löschen": "Delete Page",
-  "Seite löschen?": "Delete this page?",
+  "Seite %@ löschen?": "Delete page %@?",
   "Seite und Export": "Page and Export",
   "Seiten": "Pages",
   "Seitenübersicht": "Page Overview",
@@ -223,5 +223,6 @@
   "Über Schreibwerk": "About Schreibwerk",
   "„%@“ endgültig löschen?": "Permanently delete “%@”?",
   "„%@“ lässt sich nicht lesen.": "“%@” cannot be read.",
-  "„%@“ wurde nicht gefunden.": "“%@” was not found."
+  "„%@“ wurde nicht gefunden.": "“%@” was not found.",
+  "Zum Löschen markiert": "Marked for deletion"
 }

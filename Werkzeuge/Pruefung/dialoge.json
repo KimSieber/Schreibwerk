@@ -1091,7 +1091,7 @@
         {
           "name": "Seite löschen",
           "wirkung": "öffnet die Rückfrage vor dem Löschen",
-          "test": "SchreibwerkUITests.testEditorPagesAndText",
+          "test": "SchreibwerkUITests.testOverviewActsOnChosenPage",
           "kennung": "Seite löschen"
         },
         {
@@ -1106,12 +1106,12 @@
       "id": "uebersicht.rueckfrage.seiteLoeschen",
       "art": "Rückfrage",
       "datei": "Schreibwerk/Editor/PageOverview.swift",
-      "ausloeser": "Kontextmenü einer Miniatur › „Seite löschen“",
+      "ausloeser": "Kontextmenü einer Miniatur › „Seite löschen“; die Rückfrage hängt an dieser Miniatur und nennt die Seitennummer",
       "bedienelemente": [
         {
           "name": "Seite löschen",
-          "wirkung": "löscht die Seite unwiderruflich",
-          "test": "SchreibwerkUITests.testEditorPagesAndText",
+          "wirkung": "löscht die Seite, an der das Menü geöffnet wurde, unwiderruflich",
+          "test": "SchreibwerkUITests.testOverviewActsOnChosenPage",
           "kennung": "overview.delete.confirm"
         },
         {

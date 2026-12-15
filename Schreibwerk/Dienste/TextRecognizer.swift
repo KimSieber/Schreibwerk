@@ -3,6 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.1: Umrechnung der erkannten Zeilen in
+//  Seitenkoordinaten als eigene Funktion)
 //
 //  Zweck: Texterkennung für die Handschriftsuche.
 //  - `TextRecognizer`: erkennt Text in einem Bild mit der Texterkennung

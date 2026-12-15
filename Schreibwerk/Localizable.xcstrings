@@ -1781,6 +1781,16 @@
         }
       }
     },
+    "Seite %@ löschen?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete page %@?"
+          }
+        }
+      }
+    },
     "Seite duplizieren": {
       "localizations": {
         "en": {
@@ -1797,16 +1807,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Page"
-          }
-        }
-      }
-    },
-    "Seite löschen?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete this page?"
           }
         }
       }
@@ -2187,6 +2187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Date Modified"
+          }
+        }
+      }
+    },
+    "Zum Löschen markiert": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marked for deletion"
           }
         }
       }

@@ -3,6 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.2)
+//  Geändert: 15.12.2026 (v0.2.1: Das Abdeckfenster gibt beim Ausblenden
+//  die Rolle des Hauptfensters zurück)
 //
 //  Zweck: Deckt den Inhalt der App ab, solange sie gesperrt ist oder –
 //  bei eingeschalteter Sperre – nicht im Vordergrund steht (App-Umschalter).

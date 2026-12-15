@@ -3,6 +3,9 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.4; ersetzt das Blatt PageOverviewSheet)
+//  Geändert: 15.12.2026 (v0.2.2: Rückfrage zum Löschen hängt an der
+//  betroffenen Miniatur und nennt die Seite; fehlende Vorschaubilder
+//  werden beim Einblenden nachgezeichnet)
 //
 //  Zweck: Seitenübersicht der geöffneten Notiz, die man ein- und
 //  ausblendet.
@@ -16,7 +19,10 @@
 //    verschieben, über das Kontextmenü duplizieren, verschieben und (mit
 //    Rückfrage) löschen; neue Seite hinter der aktuellen (Knopf „+“) oder
 //    hinter einer beliebigen Seite (Kontextmenü) einfügen. Die aktuelle
-//    Seite ist hervorgehoben; gezeigt werden die abgelegten Vorschaubilder.
+//    Seite ist hervorgehoben; gezeigt werden die abgelegten Vorschaubilder,
+//    ohne Vorschaubild das Papier der Seite selbst.
+//  - Löschen: Die Rückfrage hängt an der Miniatur der Seite, die gelöscht
+//    wird, und nennt ihre Nummer; die Miniatur ist solange rot markiert.
 //
 //  Gezogene Seiten gelten nur innerhalb der App (`DraggedPage`); in
 //  andere Apps lässt sich keine Seite ziehen.
@@ -151,17 +157,17 @@ struct PageOverview: View {
         .werkBackground()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("overview.panel")
-        // Dialog: uebersicht.rueckfrage.seiteLoeschen
-        .confirmationDialog(Text("Seite löschen?"), isPresented: deleteBinding, titleVisibility: .visible) {
-            Button("Seite löschen", role: .destructive) {
-                if let pageID = pageToDelete {
-                    Task { await model.deletePage(pageID) }
-                }
-            }
-            .accessibilityIdentifier("overview.delete.confirm")
-        } message: {
-            Text("Das lässt sich nicht rückgängig machen.")
+        .task(id: model.pageIDs) {
+            await model.refreshPreviews()
         }
+    }
+
+    /// Frage vor dem Löschen einer Seite; nennt die Seite, um die es geht.
+    ///
+    /// - Parameter pageNumber: Nummer der Seite, gezählt ab 1.
+    /// - Returns: Text der Rückfrage.
+    static func deleteQuestion(pageNumber: Int) -> String {
+        String(localized: "Seite \(String(pageNumber)) löschen?")
     }
 
     /// Kopfzeile: neue Seite, Überschrift (im Raster) und Schließen.
@@ -224,12 +230,15 @@ struct PageOverview: View {
         }
     }
 
-    /// Bindung für die Rückfrage zum Löschen.
-    private var deleteBinding: Binding<Bool> {
+    /// Bindung für die Rückfrage zum Löschen einer bestimmten Seite.
+    ///
+    /// - Parameter pageID: Kennung der Seite, an deren Miniatur die Rückfrage hängt.
+    /// - Returns: Bindung, die genau für diese Seite offen ist.
+    private func deleteBinding(for pageID: UUID) -> Binding<Bool> {
         Binding(
-            get: { pageToDelete != nil },
+            get: { pageToDelete == pageID },
             set: { isShown in
-                if !isShown {
+                if !isShown, pageToDelete == pageID {
                     pageToDelete = nil
                 }
             }
@@ -272,6 +281,7 @@ struct PageOverview: View {
     private func cell(index: Int, pageID: UUID) -> some View {
         let isCurrent = index == model.pageIndex
         let isTarget = dropTarget == pageID
+        let isAsked = pageToDelete == pageID
         return Button {
             select(index)
         } label: {
@@ -289,6 +299,11 @@ struct PageOverview: View {
                     RoundedRectangle(cornerRadius: WerkCornerRadius.small, style: .continuous)
                         .fill(WerkTheme.accent.opacity(isTarget ? 0.22 : 0))
                 )
+                .overlay(
+                    RoundedRectangle(cornerRadius: WerkCornerRadius.small, style: .continuous)
+                        .fill(Color.red.opacity(isAsked ? 0.18 : 0))
+                        .stroke(Color.red, lineWidth: isAsked ? 2.5 : 0)
+                )
                 .shadow(color: .black.opacity(0.14), radius: 3, y: 1)
                 Text(verbatim: "\(index + 1)")
                     .font(.caption.monospacedDigit().weight(isCurrent ? .semibold : .regular))
@@ -298,6 +313,7 @@ struct PageOverview: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Seite \(String(index + 1))"))
+        .accessibilityValue(isAsked ? Text("Zum Löschen markiert") : Text(verbatim: ""))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .accessibilityIdentifier("overview.page.\(index + 1)")
         .draggable(DraggedPage(id: pageID))
@@ -340,6 +356,18 @@ struct PageOverview: View {
             } label: {
                 Label("Seite löschen", systemImage: "trash")
             }
+        }
+        // Die Rückfrage hängt an der Miniatur der Seite, die gelöscht wird, und nennt ihre Nummer.
+        // Dialog: uebersicht.rueckfrage.seiteLoeschen
+        .confirmationDialog(
+            Text(verbatim: Self.deleteQuestion(pageNumber: index + 1)), isPresented: deleteBinding(for: pageID), titleVisibility: .visible
+        ) {
+            Button("Seite löschen", role: .destructive) {
+                Task { await model.deletePage(pageID) }
+            }
+            .accessibilityIdentifier("overview.delete.confirm")
+        } message: {
+            Text("Das lässt sich nicht rückgängig machen.")
         }
     }
 }

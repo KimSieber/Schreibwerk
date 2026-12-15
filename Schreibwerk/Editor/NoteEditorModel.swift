@@ -5,7 +5,8 @@
 //  Erstellt: 12.12.2026
 //
 //  Geändert: 13.12.2026 (v0.1.1: Abgleich mit Änderungen anderer Geräte)
-//  Geändert: 15.12.2026 (v0.2.1: vor dem sofortigen Speichern wird die laufende Eingabe übernommen)
+//  Geändert: 15.12.2026 (v0.2.1: vor dem sofortigen Speichern wird die laufende Eingabe übernommen;
+//  v0.2.2: fehlende und veraltete Vorschaubilder werden nachgezeichnet)
 //
 //  Zweck: Zustand und Aktionen einer geöffneten Notiz – lädt Notiz und
 //  Seiten, hält die gezeigte Seite mit Handschrift, speichert Änderungen
@@ -574,7 +575,9 @@ final class NoteEditorModel {
 
     /// Fügt hinter einer Seite eine neue Seite ein und zeigt sie.
     ///
-    /// Die neue Seite bekommt das Papier der gezeigten Seite, sofern diese keine PDF-Seite ist.
+    /// Die neue Seite bekommt das Papier der Seite, hinter der sie eingefügt wird, sofern diese
+    /// keine PDF-Seite ist – auch dann, wenn gerade eine andere Seite gezeigt wird (Kontextmenü
+    /// der Seitenübersicht).
     ///
     /// - Parameter pageID: Seite, hinter der eingefügt wird; `nil` = die gezeigte Seite.
     func addPage(after pageID: UUID? = nil) async {
@@ -582,10 +585,11 @@ final class NoteEditorModel {
         let id = noteID
         let time = now()
         let current = pageID ?? currentPageID
-        let paper = page?.background == nil ? page?.paper : nil
         let state = await run { store -> NoteState in
             let note = try store.loadNote(id)
             let position = current.flatMap { note.pageIDs.firstIndex(of: $0) }.map { $0 + 1 }
+            let reference = try? current.map { try store.loadPage(noteID: id, pageID: $0) }
+            let paper = reference?.background == nil ? reference?.paper : nil
             let result = try store.addPage(to: id, at: position, paper: paper, now: time)
             return NoteState(note: result.note, existing: store.existingPageIDs(of: result.note), created: result.page.id)
         }
@@ -690,6 +694,9 @@ final class NoteEditorModel {
 
     /// Ändert das Papier der gezeigten Seite.
     ///
+    /// Das Vorschaubild wird sofort neu gezeichnet, nicht erst beim Verlassen der Seite: Die
+    /// Seitenübersicht kann neben dem Blatt stehen und zeigte sonst noch das alte Papier.
+    ///
     /// - Parameters:
     ///   - style: neue Lineatur oder `nil`.
     ///   - format: neues Format oder `nil`; Seiten mit PDF-Hintergrund behalten ihre Größe.
@@ -704,7 +711,11 @@ final class NoteEditorModel {
             changed.paper.format = format
             changed.size = PageSize(format.size)
         }
+        guard changed != page else {
+            return
+        }
         await savePage(changed)
+        await flush()
     }
 
     /// Übernimmt eine geänderte Beschreibung der gezeigten Seite und speichert sie.
@@ -1394,24 +1405,6 @@ final class NoteEditorModel {
         return state == nil ? 0 : sizes.count
     }
 
-    /// Inhalt einer Seite für den Export als Ergebnis eines Zugriffs.
-    private struct ExportPage: Sendable {
-        /// Beschreibung der Seite.
-        let page: PageMetadata
-        /// Daten der Handschrift.
-        let drawing: Data?
-        /// Aufträge der Seite.
-        let assignments: [Assignment]
-    }
-
-    /// Alle Seiten der Notiz samt Anhängen als Ergebnis eines Zugriffs.
-    private struct ExportContent: Sendable {
-        /// Seiten in ihrer Reihenfolge.
-        let pages: [ExportPage]
-        /// Anhänge nach Dateiname.
-        let attachments: [String: Data]
-    }
-
     /// Schreibt die ganze Notiz als PDF-Datei.
     ///
     /// - Returns: Adresse der Datei im temporären Ordner oder `nil` bei einem Fehler.
@@ -1433,43 +1426,26 @@ final class NoteEditorModel {
     /// - Parameter ids: Kennungen der Seiten in der gewünschten Reihenfolge.
     /// - Returns: Inhalt je Seite (PDF-Hintergründe als Vektorseite) oder `nil` bei einem Fehler.
     private func renderInputs(for ids: [UUID]) async -> [PageRenderInput]? {
-        let id = noteID
-        let content = await run { store -> ExportContent in
-            var pages: [ExportPage] = []
-            var attachments: [String: Data] = [:]
-            for pageID in ids {
-                let page = try store.loadPage(noteID: id, pageID: pageID)
-                for name in page.referencedAttachments where attachments[name] == nil {
-                    attachments[name] = try? store.loadAttachment(name, noteID: id)
-                }
-                pages.append(ExportPage(
-                    page: page, drawing: try store.loadDrawing(noteID: id, pageID: pageID),
-                    assignments: store.loadAssignments(noteID: id, pageID: pageID)
-                ))
-            }
-            return ExportContent(pages: pages, attachments: attachments)
-        }
-        guard let content else {
+        do {
+            return try await PreviewRefresher.renderInputs(for: ids, noteID: noteID, service: service)
+        } catch {
+            errorMessage = ErrorText.message(for: error)
             return nil
         }
-        var documents: [String: PDFDocument] = [:]
-        var loadedImages: [String: UIImage] = [:]
-        return content.pages.map { item -> PageRenderInput in
-            for element in item.page.elements where element.kind == .image {
-                if let name = element.attachment, loadedImages[name] == nil, let data = content.attachments[name] {
-                    loadedImages[name] = UIImage(data: data)
-                }
-            }
-            var input = PageRenderInput(
-                page: item.page, drawing: item.drawing.flatMap { try? PKDrawing(data: $0) }, images: loadedImages
-            )
-            if let reference = item.page.background, let data = content.attachments[reference.attachment] {
-                let document = documents[reference.attachment] ?? PDFDocument(data: data)
-                documents[reference.attachment] = document
-                input.pdfPage = document?.page(at: reference.pageIndex)
-            }
-            input.assignments = item.assignments
-            return input
+    }
+
+    /// Zeichnet fehlende und veraltete Vorschaubilder der Notiz nach.
+    ///
+    /// Gebraucht für Seiten, die auf diesem Gerät nie geändert wurden (auf einem anderen Gerät
+    /// geschrieben, importiert, Papier geändert). Die gezeigte Seite wird übergangen, solange sie
+    /// ungespeicherte Änderungen trägt; ihr Vorschaubild entsteht beim Speichern.
+    func refreshPreviews() async {
+        guard isLoaded, !isSuspended, let note else {
+            return
+        }
+        let skipped: Set<UUID> = isPageDirty ? Set([currentPageID].compactMap { $0 }) : []
+        if await PreviewRefresher.refresh(note, service: service, skipping: skipped) > 0 {
+            previewStamp = now()
         }
     }
 

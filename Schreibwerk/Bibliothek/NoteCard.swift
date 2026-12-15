@@ -3,6 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.2: Vorschau zeigt ohne Bild das Papier der
+//  Seite, nicht das der Notiz)
 //
 //  Zweck: Karte einer Notiz im Raster – Notizbücher als farbiger Einband
 //  mit Titel, lose Notizen als Blatt mit der Vorschau ihrer ersten Seite;
@@ -26,6 +28,8 @@ struct NoteCard: View {
     let hit: String?
     /// Zugriff auf die Ablage (für die Vorschau).
     let service: LibraryService
+    /// Zeitpunkt, zu dem zuletzt Vorschaubilder nachgezeichnet wurden.
+    var previewStamp = Date.distantPast
 
     /// Einband bzw. Blatt, darunter Titel, Datum und Fundstelle.
     var body: some View {
@@ -34,7 +38,10 @@ struct NoteCard: View {
                 if note.kind == .notebook {
                     NotebookCover(note: note)
                 } else {
-                    PagePreview(noteID: note.id, pageID: note.pageIDs.first, paper: note.defaultPaper, stamp: note.modifiedAt, service: service)
+                    PagePreview(
+                        noteID: note.id, pageID: note.pageIDs.first, paper: note.defaultPaper,
+                        stamp: max(note.modifiedAt, previewStamp), service: service
+                    )
                         .clipShape(RoundedRectangle(cornerRadius: WerkCornerRadius.small, style: .continuous))
                 }
             }
@@ -98,13 +105,13 @@ struct NotebookCover: View {
     }
 }
 
-/// Vorschau einer Seite: gespeichertes Vorschaubild, sonst das leere Papier.
+/// Vorschau einer Seite: gespeichertes Vorschaubild, sonst das leere Papier der Seite.
 struct PagePreview: View {
     /// Notiz der Seite.
     let noteID: UUID
     /// Seite oder `nil`, wenn die Notiz (noch) keine Seite kennt.
     let pageID: UUID?
-    /// Papier, das ohne Vorschaubild gezeigt wird.
+    /// Papier der Notiz; gezeigt, solange weder Vorschaubild noch Beschreibung der Seite geladen sind.
     let paper: PaperSettings
     /// Stand der Notiz; ändert er sich, wird die Vorschau neu geladen.
     let stamp: Date
@@ -113,10 +120,12 @@ struct PagePreview: View {
 
     /// Geladenes Vorschaubild.
     @State private var image: UIImage?
+    /// Papier und Größe der Seite selbst; dieselbe Quelle wie das Blatt im Editor.
+    @State private var sheet: Sheet?
 
-    /// Papier, darüber das Vorschaubild, sobald es geladen ist.
+    /// Papier der Seite, darüber das Vorschaubild, sobald es geladen ist.
     var body: some View {
-        PaperView(style: paper.style, pageSize: paper.format.size)
+        PaperView(style: sheet?.style ?? paper.style, pageSize: sheet?.size ?? paper.format.size)
             .overlay {
                 if let image {
                     Image(uiImage: image)
@@ -127,7 +136,16 @@ struct PagePreview: View {
             .clipped()
             .task(id: PreviewKey(pageID: pageID, stamp: stamp)) {
                 image = await PagePreview.load(noteID: noteID, pageID: pageID, service: service)
+                sheet = await PagePreview.loadSheet(noteID: noteID, pageID: pageID, service: service)
             }
+    }
+
+    /// Papier einer Seite, wie es ohne Vorschaubild gezeigt wird.
+    struct Sheet: Equatable, Sendable {
+        /// Lineatur; blank auf einer PDF-Seite.
+        let style: PaperStyle
+        /// Größe der Seite in Punkt.
+        let size: CGSize
     }
 
     /// Schlüssel, der das Neuladen auslöst.
@@ -151,5 +169,19 @@ struct PagePreview: View {
         }
         let data = try? await service.perform { try $0.loadPreview(noteID: noteID, pageID: pageID) }
         return data.flatMap { UIImage(data: $0) }
+    }
+
+    /// Lädt Papier und Größe einer Seite aus ihrer Beschreibung.
+    ///
+    /// - Parameters:
+    ///   - noteID: Notiz.
+    ///   - pageID: Seite oder `nil`.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: Papier der Seite oder `nil`, wenn sie sich nicht lesen lässt.
+    static func loadSheet(noteID: UUID, pageID: UUID?, service: LibraryService) async -> Sheet? {
+        guard let pageID, let page = try? await service.perform({ try $0.loadPage(noteID: noteID, pageID: pageID) }) else {
+            return nil
+        }
+        return Sheet(style: page.background == nil ? page.paper.style : .blank, size: page.size.cgSize)
     }
 }

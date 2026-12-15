@@ -3,6 +3,8 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.2: Änderungszeitpunkt einer Datei setzen;
+//  der Leseweg ist unverändert)
 //
 //  Zweck: Dateizugriffe der Ablage. Lesen, Schreiben und Löschen laufen
 //  über die Dateikoordination des Systems, damit sie sich mit dem Abgleich
@@ -123,6 +125,18 @@ public struct FileAccess: Sendable {
         try createDirectory(url.deletingLastPathComponent())
         try coordinate(url, writing: .forReplacing) { granted in
             try data.write(to: granted, options: .atomic)
+        }
+    }
+
+    /// Setzt den Änderungszeitpunkt einer Datei.
+    ///
+    /// - Parameters:
+    ///   - date: neuer Änderungszeitpunkt.
+    ///   - url: vorhandene Datei.
+    /// - Throws: Fehler des Dateisystems.
+    public func setModificationDate(_ date: Date, of url: URL) throws {
+        try coordinate(url, writing: .contentIndependentMetadataOnly) { granted in
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: granted.path)
         }
     }
 

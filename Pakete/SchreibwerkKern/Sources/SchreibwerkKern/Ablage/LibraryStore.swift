@@ -3,6 +3,8 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.2: Ein geschriebenes Vorschaubild ist nie
+//  älter als die Seite)
 //
 //  Zweck: Liest und schreibt die Ablage – Ordner der Bibliothek, Notizen,
 //  Seiten, Handschrift, erkannten Text, Vorschaubilder und Anhänge.
@@ -546,13 +548,24 @@ public struct LibraryStore: Sendable {
 
     /// Schreibt das Vorschaubild einer Seite.
     ///
+    /// Das Vorschaubild ist danach nie älter als die Seite: Liegt deren
+    /// Änderungszeitpunkt in der Zukunft (vorgehende Uhr eines anderen
+    /// Geräts), bekommt das Vorschaubild denselben Zeitpunkt – sonst gälte
+    /// es sofort wieder als veraltet (siehe `PreviewState`).
+    ///
     /// - Parameters:
     ///   - data: JPEG-Daten.
     ///   - noteID: Kennung der Notiz.
     ///   - pageID: Kennung der Seite.
     /// - Throws: Fehler des Dateisystems.
     public func savePreview(_ data: Data, noteID: UUID, pageID: UUID) throws {
-        try files.write(data, to: paths.pageItem(StoragePaths.previewFile, noteID, pageID))
+        let url = paths.pageItem(StoragePaths.previewFile, noteID, pageID)
+        try files.write(data, to: url)
+        let stamps = files.stamps(under: paths.page(noteID, pageID))
+        if let newest = PreviewState.newestSource(stamps), let written = stamps[StoragePaths.previewFile], written.modified < newest {
+            // Eine Tausendstelsekunde Abstand: Das Dateisystem darf den Zeitpunkt beim Setzen runden.
+            try files.setModificationDate(newest.addingTimeInterval(0.001), of: url)
+        }
     }
 
     // MARK: - Anhänge
