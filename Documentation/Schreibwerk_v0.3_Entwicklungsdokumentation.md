@@ -413,6 +413,62 @@ Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 
 - Ein erster Prüflauf scheiterte auf dem iPhone an einem Test, der mit der Mindmap nichts zu tun hat: Die Dateiauswahl des Systems hatte den Tipp auf den Speicherort übergangen (`testDialogPickers`). Die Testhilfe wiederholt den Tipp jetzt, wenn der Ordner nicht aufgeht; der zweite Lauf bestand vollständig.
 - Dialogverzeichnis in Ordnung (50 Dialoge, 197 Bedienelemente, 5 Ausnahmen); Dokumentationsprüfung 0 Lücken (2044 Funktionen); Textprüfung 278 von 278; Gegenprobe zum Dateiformat gegen Version 0.2 bestanden; Archiv (Release) und Bau ohne Warnung.
 
+## Schritt 0.2.6 – Zeichnen lernen
+
+Neuer Bereich der Bibliothek (Auftrag 6, SW-15): einfache Symbole, Figuren, Rahmen und Pfeile zum Nachzeichnen und Üben; dieselben Vorlagen lassen sich als Symbole in Notizen, Whiteboards und Mindmaps einfügen.
+
+### Vorlagen
+
+- **94 eigene Vorlagen** in sechs Gruppen: Grundformen (16), Rahmen und Sprechblasen (13), Pfeile und Verbinder (14), Figuren (13), Gegenstände und Symbole (21), Hervorhebungen (17) – zusammen 258 Striche. Alle sind für dieses Projekt neu gezeichnet und stehen mit dem Quelltext unter MIT-Lizenz; nichts stammt aus fremden Sammlungen, Büchern oder Apps.
+- **Aus Grundformen:** Jeder Strich ist ein Linienzug, ein Vieleck, ein Rechteck (auf Wunsch mit runden Ecken), ein Kreis, Oval oder Bogen oder eine weiche Kurve durch Stützpunkte. Gezeichnet wird in einem Zeichenfeld von 100 × 100 Einheiten mit 4 Einheiten Rand.
+- **Als Daten:** `Schreibwerk/Zeichnen/vorlagen.json` in den Ressourcen der App – je Vorlage Kennung, Gruppe, Name deutsch und englisch, die Striche in fester Reihenfolge und je Strich ein kurzer Hinweis in beiden Sprachen. Der Aufbau trägt eine eigene Versionsnummer (`formatVersion` 1); er gehört zur App, nicht zur Ablage.
+- **Prüfwerkzeug:** `python3 Werkzeuge/Zeichnen/vorlagen_pruefen.py` prüft die Daten nach denselben Regeln wie der Kern (`SketchCheck`): Kennung, Gruppe, Name und Hinweise in beiden Sprachen, mindestens ein Strich, kein Strich ohne Ausdehnung, alles in den Grenzen des Zeichenfelds, eindeutige Kennungen, mindestens 8 Vorlagen je Gruppe und 60 insgesamt. Es läuft im Prüflauf mit (`pruefen.sh`); zusätzlich prüft ein Einzeltest die Vorlagen, wie die App sie liest.
+- **Übersichtsbogen:** Mit `--bogen <Bild.png>` zeichnet das Werkzeug alle Vorlagen nach Gruppen auf einen Bogen. Er liegt unter `Documentation/Intern/` und dient der Sichtprüfung; die Güte der Zeichnungen steht in der Prüfliste für echte Geräte.
+
+### Kern
+
+- **`SketchTemplate`, `SketchStroke`, `SketchPath`, `SketchCatalog`:** Lesen und Schreiben der Vorlagen, Gruppen, Suche nach Namen (alle Suchwörter, beide Sprachen, ohne Groß-/Kleinschreibung und Akzente wie in der Bibliothek).
+- **`SketchCheck`:** Prüfung einer Vorlage und des ganzen Katalogs; die Beanstandungen sind einzeln benannt.
+- **`SketchGeometry`:** Umrechnung der Grundformen in Punktfolgen – im Zeichenfeld und in einem beliebigen Rahmen (mittig, unverzerrt). Der Abstand der Punkte gilt im Zielrahmen: Ein großes Symbol bekommt mehr Punkte, nicht größere Abstände; Ecken bleiben Ecken. Unbrauchbare Zahlen bringen die Rechnung nicht zu Fall.
+- **`SketchPractice`:** Übungsstand einer Vorlage – die Zeitpunkte der Markierungen „Geübt“ und der Zeitpunkt des letzten Zurücksetzens; Felder, die diese Version nicht kennt, bleiben beim Schreiben erhalten.
+
+### Bibliothek und Üben
+
+- **Seitenleiste:** eigener Eintrag „Zeichnen lernen“. Die rechte Spalte zeigt die Gruppen als Karten (Umfang, Zahl der geübten Vorlagen, drei Vorlagen als Bild); eine Gruppe öffnet das Raster ihrer Vorlagen mit Namen. Geübte Vorlagen tragen ein Zeichen mit der Anzahl. Das Suchfeld findet Vorlagen nach ihrem Namen über alle Gruppen.
+- **Schritt für Schritt:** Die Vorlage entsteht Strich für Strich; der Strich des Schritts ist hervorgehoben, darunter steht sein Hinweis. Vor, zurück und „Ablaufen lassen“ (1,2 Sekunden je Strich; am Ende hält der Ablauf an, ein weiterer Tipp beginnt von vorn).
+- **Durchpausen:** Die Vorlage liegt blass im Zeichenfeld, der nächste Strich ist hervorgehoben; darüber wird gezeichnet. Jeder gezeichnete Strich rückt die Hervorhebung weiter.
+- **Frei üben:** leeres Zeichenfeld neben der Vorlage (auf dem iPhone darunter).
+- **Leeren** jederzeit; es wird nicht bewertet. **„Geübt“** setzt der Nutzer selbst, so oft er mag. „Mehr“ › „Übungsstand zurücksetzen“ nimmt die Zählung zurück.
+- **„In eine Notiz übernehmen“** („Mehr“) legt die Zeichnung des Zeichenfelds als lose Notiz mit dem Namen der Vorlage auf einem leeren Blatt ab; die Ansicht nennt danach den Titel der Notiz. Sonst werden Übungszeichnungen nicht aufbewahrt.
+- **Zeichenfeld:** eine PencilKit-Fläche für Stift und Finger, immer hell; gezeichnet wird mit dem in der Stiftleiste gewählten Stift.
+
+### Symbole
+
+- **„Einfügen“ › „Symbol“** in Notizen, Whiteboards und Mindmaps öffnet die Auswahl aller Vorlagen nach Gruppen, mit Suchfeld. Die gewählte Vorlage kommt als echte Striche in Art, Farbe und Stärke des gewählten Stifts in die Mitte des sichtbaren Ausschnitts (160 Punkt Seitenlänge) und lässt sich danach wie Handschrift radieren, mit dem Lasso verschieben und umfärben.
+- **Ein Schritt der Rückgängig-Folge:** „Rückgängig“ nimmt das ganze Symbol zurück – auf dem Blatt über die Rückgängig-Verwaltung der Zeichenfläche, auf der Fläche über die Schrittfolge des Whiteboards.
+
+### Ablage
+
+```
+<Ablage>/Zeichnen/<Kennung der Vorlage>.json     Übungsstand einer Vorlage (seit 0.3)
+```
+
+- Eine Datei je Vorlage; sie entsteht mit der ersten Markierung. Formatversion der Ablage weiter 1: Version 0.2 kennt den Ordner nicht und übergeht ihn (Gegenprobe, siehe unten).
+- **Zusammenführen:** Konfliktkopien eines Cloud-Anbieters werden je Vorlage zusammengeführt – die Markierungen beider Geräte bleiben erhalten (Vereinigung der Zeitpunkte); es gilt das spätere Zurücksetzen, ältere Markierungen kommen danach nicht zurück.
+- Kennungen der Vorlagen bestehen nur aus Kleinbuchstaben und Ziffern, damit sich Konfliktkopien („haus 2.json“) sicher von Vorlagen unterscheiden lassen.
+
+### iPhone
+
+Stöbern, Schritt für Schritt ansehen, Durchpausen und Frei üben mit dem Finger, „Geübt“, Ablegen als Notiz; Symbole einfügen in Notizen, Whiteboards und Mindmaps.
+
+### Prüfung gegen 0.2
+
+Die Gegenprobe (`BoardCompatTests`) enthält jetzt auch einen Übungsstand samt Konfliktkopie: Version 0.2 liest die Ablage, lässt den Ordner `Zeichnen/` unberührt, und die aktuelle Version führt danach beide Stände zusammen.
+
+### Tests
+
+PRUEFSTAND_026
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Alternative.
@@ -525,6 +581,27 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 | 25 | Gibt es „Rückgängig“ auf dem iPhone? | Ja, in der Mindmap: Knoten lassen sich dort anlegen, ändern und samt Ast löschen | Wie in Notiz und Whiteboard auf dem iPhone weglassen – dort gibt es nichts Gezeichnetes zurückzunehmen, in der Mindmap aber ginge ein versehentlich gelöschter Ast verloren |
 | 26 | Was tut der Tipp, der auf dem iPad die Farbwahl schließt? | Er schließt nur die Farbwahl; der Knoten bleibt gewählt | Die Auswahl aufheben wie jeder Tipp neben die Knoten – mit ihr verschwände die Leiste, und wer eine zweite Farbe probieren will, müsste den Knoten neu wählen |
 
+### Schritt 0.2.6
+
+| Nr. | Frage | Gewählt | Verworfen |
+|---|---|---|---|
+| 1 | Wie werden Vorlagen beschrieben? | Als Folge von Grundformen (Linienzug, Vieleck, Rechteck, Ellipse/Bogen, weiche Kurve) in einem Zeichenfeld von 100 × 100 Einheiten | Abgelegte PencilKit-Zeichnungen – nicht lesbar, nicht prüfbar, an eine Größe gebunden; SVG – ein Format, das weit mehr zulässt, als geprüft werden kann |
+| 2 | Wo stehen die Namen und Hinweise? | In der Vorlagendatei, deutsch und englisch je Vorlage und je Strich | In der Texttabelle der App – über 350 weitere Texte, deren Zuordnung zu den Strichen das Werkzeug nicht prüfen könnte |
+| 3 | Wie viele Vorlagen? | 94 in sechs Gruppen (verlangt: 60, je Gruppe 8) | Genau das Verlangte – beim Aussortieren nach der Sichtprüfung auf echten Geräten bliebe kein Spielraum |
+| 4 | Was hält der Übungsstand fest? | Die Zeitpunkte der Markierungen und den des letzten Zurücksetzens | Nur eine Zahl – zwei Geräte, die beide zählen, lassen sich dann nicht ohne Verlust oder Doppelzählung zusammenführen |
+| 5 | Lässt sich der Übungsstand zurücksetzen? | Ja, je Vorlage über „Mehr“; ältere Markierungen anderer Geräte kommen danach nicht zurück | Kein Zurücksetzen – ein versehentliches „Geübt“ bliebe für immer stehen |
+| 6 | Welche Zeichen dürfen Kennungen haben? | Kleinbuchstaben a–z und Ziffern | Auch Bindestriche – „pfeil-rechts.json“ wäre von der Konfliktkopie einer Vorlage „pfeil“ nicht zu unterscheiden |
+| 7 | Wie gliedert sich der Bereich? | Gruppen als Karten, darin das Raster; die Suche geht über alle Gruppen | Ein einziges langes Raster mit Zwischenüberschriften – auf dem iPhone über zehn Bildschirme lang |
+| 8 | Wie rückt beim Durchpausen der nächste Strich vor? | Mit jedem gezeichneten Strich, ohne die Güte zu beurteilen | Vergleich des Strichs mit der Vorlage – das wäre eine Bewertung, die der Auftrag ausschließt, und sie stört, wer einen Strich in zwei Zügen zeichnet |
+| 9 | Womit wird im Zeichenfeld gezeichnet? | Mit dem in der Stiftleiste gewählten Stift des Geräts, mit Stift und Finger | Eigene Stiftwahl im Bereich – eine zweite Stiftleiste für eine Übung; nur Apple Pencil – auf dem iPhone ließe sich nicht üben |
+| 10 | Was geschieht bei „In eine Notiz übernehmen“? | Eine lose Notiz mit dem Namen der Vorlage auf leerem Blatt entsteht; die Übung bleibt offen und nennt den Titel | Sofort in die Notiz wechseln – wer weiterüben will, müsste zurückfinden |
+| 11 | Welche Zeichnung wird übernommen? | Die des gerade gezeigten Zeichenfelds (Durchpausen oder Frei üben); bei „Schritt für Schritt“ ist der Eintrag ausgegraut | Die Vorlage selbst – dafür gibt es „Einfügen › Symbol“ |
+| 12 | Wie groß und wo wird ein Symbol eingefügt? | 160 Punkt Seitenlänge, Mitte des sichtbaren Ausschnitts – wie Textfelder und Bilder | Größe vor dem Einfügen wählen – ein weiterer Dialog; die Striche lassen sich danach mit dem Lasso verschieben |
+| 13 | In welcher Tinte kommt ein Symbol? | Art, Farbe und Stärke des gewählten Stifts, auch wenn gerade Radierer oder Lasso gewählt ist | Immer schwarzer Stift – der Auftrag verlangt die gewählte Farbe und Stärke |
+| 14 | Wie wird das Symbol ein einziger Schritt für „Rückgängig“? | Alle Striche kommen in einer Änderung der Zeichnung hinzu | Strich für Strich einfügen – „Rückgängig“ nähme nur den letzten Strich |
+| 15 | Wie kommt der Bereich in die Seitenleiste? | Als eigener Bereich der Bibliothek (`LibrarySection.sketching`) ohne Notizen | Eigene Auswahl neben der Liste – zwei Auswahlen in einer Seitenleiste, die sich gegenseitig aufheben müssten |
+| 16 | Wo steht die Meldung nach dem Ablegen als Notiz? | Als Zeile unter dem Zeichenfeld | Als Hinweisfenster – es unterbräche die Übung für eine Mitteilung, die keine Antwort braucht |
+
 ## Bekannte Grenzen
 
 - Die Abdeckungsprüfung sieht, ob eine Funktion lief, nicht, ob ihr Ergebnis geprüft wurde. Für Dialoge schließt das Dialogverzeichnis diese Lücke nur so weit, wie die Wirkung im Test geprüft wird; das Werkzeug kann das nicht selbst beurteilen.
@@ -551,6 +628,13 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 - Mindmap: Die selbsttätige Anordnung berücksichtigt freie Handschrift, Textfelder und Bilder nicht; ein wachsender Ast kann über sie zu liegen kommen (Knoten liegen über der Handschrift).
 - Mindmap: Ein von Hand verschobener Ast wird von der selbsttätigen Anordnung der übrigen Knoten nicht umgangen; er kann andere Knoten überdecken, bis er verschoben oder „Neu anordnen“ gewählt wird.
 - Mindmap: Das Titelfeld der Bibliothek ändert den Text des Themas nicht (nur umgekehrt folgt der Titel dem Thema).
+
+- Zeichnen lernen: Die Güte der Vorlagen ist am Übersichtsbogen und im Simulator geprüft, nicht mit dem Apple Pencil auf echten Geräten (siehe Prüfliste).
+- Zeichnen lernen: Beim Durchpausen zählt jeder gezeichnete Strich als ein Schritt der Vorlage, gleich wo und wie er gezeichnet wurde; wer einen Strich der Vorlage in zwei Zügen zeichnet, ist der Hervorhebung einen Schritt voraus.
+- Zeichnen lernen: Dreht man das Gerät während einer Übung, behält die Zeichnung ihre Größe; passt das Zeichenfeld danach nicht mehr dazu, hilft „Leeren“.
+- Zeichnen lernen: Im Zeichenfeld gibt es kein „Rückgängig“ für einzelne Striche, nur „Leeren“.
+- Zeichnen lernen: Der Übungsstand wird beim Öffnen des Bereichs gelesen; Markierungen eines anderen Geräts erscheinen erst danach (kein laufendes Beobachten).
+- Symbole werden in fester Größe eingefügt (160 Punkt); danach lassen sie sich verschieben, aber nicht vergrößern oder verkleinern – das Lasso von PencilKit skaliert nicht.
 
 ## Prüfliste für echte Geräte
 
@@ -614,3 +698,13 @@ Was der Simulator nicht belegen kann. Je Punkt: was zu tun ist und was zu erwart
 - Zwei Geräte über einen Cloud-Ordner: Knoten auf beiden Geräten ändern, App nach vorn holen – je Knoten gilt der jüngere Stand, keine Konfliktkopie bleibt liegen.
 - „Als Text kopieren“ und Einfügen in eine andere App (Einrückung mit Tabulatoren).
 - Englische Oberfläche der Mindmap am Bildschirm.
+
+### Zeichnen lernen (0.2.6)
+
+- Güte der Vorlagen: jede Gruppe im Raster und einige Vorlagen in der Übung ansehen (Übersichtsbogen als Gegenstück) – Proportionen, Reihenfolge der Striche, Verständlichkeit der Hinweise in beiden Sprachen.
+- Durchpausen und Frei üben mit dem Apple Pencil: Schreibgefühl, Handballen, Strichstärke des gewählten Stifts; auf dem iPhone mit dem Finger.
+- „Ablaufen lassen“: Tempo angenehm, hält am Ende an.
+- „In eine Notiz übernehmen“: Die Zeichnung steht in der neuen losen Notiz an sinnvoller Stelle und in gleicher Größe.
+- Symbol einfügen in Notiz, Whiteboard und Mindmap: Tinte des gewählten Stifts (auch Marker und Füller), danach radieren, mit dem Lasso verschieben, umfärben; „Rückgängig“ nimmt das ganze Symbol.
+- Zwei Geräte über einen Cloud-Ordner: dieselbe Vorlage auf beiden als geübt markieren – nach dem Abgleich zählt jede Markierung einmal, keine Konfliktkopie bleibt liegen.
+- Englische Oberfläche des Bereichs am Bildschirm.
