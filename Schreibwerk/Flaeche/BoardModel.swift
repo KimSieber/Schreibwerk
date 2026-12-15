@@ -543,7 +543,10 @@ final class BoardModel {
     /// - Parameter shown: alle Elemente der Fläche in Zeichenreihenfolge.
     func updateElements(_ shown: [PageElement]) {
         let time = now()
-        var previous = Dictionary(elements.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var previous: [UUID: BoardElement] = [:]
+        for element in elements where previous[element.id] == nil {
+            previous[element.id] = element
+        }
         var result: [BoardElement] = []
         var changed = false
         for element in shown {

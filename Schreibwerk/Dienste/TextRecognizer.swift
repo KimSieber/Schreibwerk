@@ -240,7 +240,7 @@ enum SearchIndexer {
         }
         let recognized = await TextRecognizer.recognizeLines(cgImage)
         let text = recognized.map(\.text).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        let lines = boardLines(recognized, in: area).filter { !$0.words.isEmpty }
+        let lines = boardLines(recognized, in: area)
         return Recognition(text: text, layout: RecognizedLayout(drawing: drawing, lines: lines))
     }
 
@@ -249,10 +249,13 @@ enum SearchIndexer {
     /// - Parameters:
     ///   - recognized: erkannte Zeilen; die Rahmen der Wörter in Anteilen von Breite und Höhe des Bilds.
     ///   - area: Bereich der Fläche, den das Bild zeigt.
-    /// - Returns: Zeilen der Handschrift mit den Rahmen der Wörter in Flächenkoordinaten.
+    /// - Returns: Zeilen der Handschrift mit den Rahmen der Wörter in Flächenkoordinaten; Zeilen ohne Wörter entfallen.
     static func boardLines(_ recognized: [TextRecognizer.Line], in area: CGRect) -> [RecognizedLine] {
-        recognized.map { line in
-            RecognizedLine(source: .handwriting, words: line.words.map { word in
+        recognized.compactMap { line in
+            guard !line.words.isEmpty else {
+                return nil
+            }
+            return RecognizedLine(source: .handwriting, words: line.words.map { word in
                 RecognizedWord(text: word.text, frame: PageFrame(
                     x: area.minX + word.box.minX * area.width, y: area.minY + word.box.minY * area.height,
                     width: word.box.width * area.width, height: word.box.height * area.height

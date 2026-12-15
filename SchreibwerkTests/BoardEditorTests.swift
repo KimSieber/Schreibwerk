@@ -16,6 +16,7 @@
 
 import Foundation
 import PencilKit
+import PhotosUI
 import SchreibwerkKern
 import SwiftUI
 import Testing
@@ -258,6 +259,7 @@ struct BoardEditorTests {
         #expect(made.model.elements.count == 1)
         #expect(made.model.elements.first?.element.kind == .image)
         #expect(await !insertion.insertImage(Data([0, 1, 2])))
+        #expect(await insertion.insertPhoto(PhotosPickerItem(itemIdentifier: "gibt-es-nicht")) == false)
         made.model.errorMessage = nil
 
         let file = fixture.root.appendingPathComponent("bild.png")
@@ -385,6 +387,8 @@ struct BoardEditorTests {
         #expect(placed.first?.words.first?.frame == PageFrame(x: -1960, y: 5020, width: 120, height: 50))
         #expect(placed.first?.words.last?.frame == PageFrame(x: -1800, y: 5020, width: 100, height: 50))
         #expect(placed.first?.source == .handwriting)
+        let withEmpty = SearchIndexer.boardLines(lines + [TextRecognizer.Line(text: "", words: [])], in: CGRect(x: 0, y: 0, width: 100, height: 100))
+        #expect(withEmpty.count == 1, "Zeilen ohne Wörter entfallen")
 
         let nothing = await SearchIndexer.tileRecognition(drawing: Data([1, 2, 3]))
         #expect(nothing.text.isEmpty && nothing.layout.lines.isEmpty)

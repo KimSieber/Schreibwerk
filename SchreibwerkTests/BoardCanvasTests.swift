@@ -158,6 +158,12 @@ struct BoardCanvasTests {
         #expect(mark.identity(in: TileID(x: 0, y: 0)) != mark.identity(in: TileID(x: 1, y: 0)))
         #expect(Set([mark, BoardInk.mark(first), movedMark]).count == 2)
 
+        // Ein teilweise radierter Strich trägt eine Maske; sie gehört zum Merkmal.
+        var masked = first
+        masked.mask = UIBezierPath(rect: CGRect(x: 0, y: 0, width: 20, height: 10))
+        #expect(BoardInk.mark(masked).mask == [0, 0, 200, 100])
+        #expect(BoardInk.mark(masked) != mark)
+
         let groups = BoardInk.byTile([first, second, moved])
         #expect(groups.count == 3)
         #expect(groups[TileID(x: 0, y: 0)]?.count == 1)
@@ -211,6 +217,16 @@ struct BoardCanvasTests {
         var fewMarks: [BoardInk.Mark] = []
         InkStep.apply(&few, &fewMarks, taking: [], placing: added.added)
         #expect(fewMarks == [BoardInk.mark(third)])
+
+        // Mehrere Striche kommen an ihre Stellen zurück, gleich in welcher Reihenfolge sie genannt sind.
+        var both: [PKStroke] = []
+        var bothMarks: [BoardInk.Mark] = []
+        let placed = [
+            InkStep.Placed(index: 1, stroke: old[1], mark: oldMarks[1]),
+            InkStep.Placed(index: 0, stroke: old[0], mark: oldMarks[0])
+        ]
+        InkStep.apply(&both, &bothMarks, taking: [], placing: placed)
+        #expect(bothMarks == Array(oldMarks.prefix(2)))
     }
 
     @Test("Kacheln kommen auf die Fläche, ohne Striche zu verdoppeln, und gehen wieder")
