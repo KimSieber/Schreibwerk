@@ -157,7 +157,7 @@ struct PreviewTests {
 
         // PDF-Seite: ohne Vorschaubild ein blankes Blatt in der Größe der PDF-Seite, nie die Lineatur der Notiz.
         await model.importPDF(Support.pdf(sizes: [CGSize(width: 300, height: 400)]))
-        let pdfPage = try #require(model.pageIDs.last)
+        let pdfPage = try #require(model.pageIDs.first { !ids.contains($0) }, "die PDF-Seite steht hinter der gezeigten Seite")
         let sheet = await PagePreview.loadSheet(noteID: noteID, pageID: pdfPage, service: service)
         #expect(sheet == PagePreview.Sheet(style: .blank, size: CGSize(width: 300, height: 400)))
         await model.close()

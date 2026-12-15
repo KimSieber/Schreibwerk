@@ -157,9 +157,20 @@ struct PageOverview: View {
         .werkBackground()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("overview.panel")
-        .task(id: model.pageIDs) {
+        .task(id: PreviewTrigger(pageIDs: model.pageIDs, isReady: model.isLoaded && !model.isSuspended)) {
             await model.refreshPreviews()
         }
+    }
+
+    /// Anlass, fehlende Vorschaubilder nachzuzeichnen: die Seitenfolge und ob die Notiz bereit ist.
+    ///
+    /// Grund: Auf dem iPad steht die Übersicht schon, während die Notiz noch lädt; die Seitenfolge
+    /// allein löste das Nachzeichnen dann zu früh aus, und es geschah nichts.
+    struct PreviewTrigger: Equatable {
+        /// Seiten in ihrer Reihenfolge.
+        let pageIDs: [UUID]
+        /// `true`, sobald die Notiz geladen ist und der Zugriff auf die Ablage nicht ruht.
+        let isReady: Bool
     }
 
     /// Frage vor dem Löschen einer Seite; nennt die Seite, um die es geht.

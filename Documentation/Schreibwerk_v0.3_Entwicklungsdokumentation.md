@@ -12,7 +12,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | Marke | Inhalt | Auftrag | Stand |
 |---|---|---|---|
 | `v0.2.1` | Prüfung der Testabdeckung: Abdeckung je Datei und je Funktion, Dialogverzeichnis | 2 | fertig, markiert |
-| `v0.2.2` | Fehler: Seite löschen in der Übersicht, Papier der Miniaturen, Vorschauen auf dem iPhone | 3.1–3.3 | offen |
+| `v0.2.2` | Fehler: Seite löschen in der Übersicht, Papier der Miniaturen, Vorschauen auf dem iPhone | 3.1–3.3 | in Arbeit |
 | `v0.2.3` | Kleine Erweiterungen: Stiftpalette, Auftragsliste als erste Seite, Lupe in der Stiftleiste, Farben der Textfelder, Suche in der Notiz, zuletzt gezeigte Seite | 3.4–3.9 | offen |
 | `v0.2.4` | Whiteboard | 4 | offen |
 | `v0.2.5` | Mindmap | 5 | offen |
@@ -110,6 +110,61 @@ Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 
 
 Ein erster voller Lauf war nicht bestanden: ein Oberflächentest auf dem iPhone („Abbrechen“ der Dateiauswahl, siehe Hilfen) und zehn Funktionen ohne Aufruf. Die Lücken sind oben unter „Lücken im Quelltext von 0.2 geschlossen“ und „Fehler, die die neuen Tests aufgedeckt haben“ beschrieben.
 
+## Schritt 0.2.2 – Fehler aus dem Test von 0.2
+
+Drei Befunde aus dem Test auf echten Geräten, alle in der Seitenübersicht. Zu jedem entstand zuerst ein Test, der den Fehler zeigt; die Gegenprobe auf dem Stand von 0.2.1 steht unter „Tests“.
+
+### Seite löschen: Rückfrage und Hervorhebung an der richtigen Seite (SW-24)
+
+**Ursache.** Die Rückfrage hing an der ganzen Übersicht, nicht an einer Miniatur. Das System richtete sie deshalb an der Übersicht aus, und hervorgehoben war weiter nur die gezeigte Seite. Gelöscht wurde die richtige Seite – erkennen konnte man das nicht.
+
+**Behebung.**
+
+- Die Rückfrage hängt an der Miniatur der Seite, die gelöscht wird; auf dem iPad zeigt ihr Pfeil auf diese Miniatur.
+- Ihr Titel nennt die Seite: „Seite 3 löschen?“.
+- Solange die Rückfrage offen ist, ist die betroffene Miniatur rot hinterlegt und umrandet. Die Hervorhebung der gezeigten Seite (Rahmen in der Akzentfarbe) bleibt daneben stehen – beide Angaben sind richtig und unterscheidbar. Für Bedienungshilfen trägt die Miniatur solange den Wert „Zum Löschen markiert“.
+
+**Übrige Einträge des Kontextmenüs.** Duplizieren, „Nach vorn“, „Nach hinten“ und Löschen wirkten schon in 0.2 auf die Seite des Menüs. Bei „Neue Seite dahinter“ stand die neue Seite an der richtigen Stelle, bekam aber das Papier der *gezeigten* Seite statt der Seite, hinter der sie eingefügt wurde. Jetzt bekommt sie das Papier der Seite davor (`NoteEditorModel.addPage(after:)`).
+
+### Miniatur und Blatt zeigen dasselbe Papier (SW-26)
+
+**Ursache.** Das Blatt im Editor und das gezeichnete Vorschaubild nahmen das Papier aus der Beschreibung der Seite. Die Miniatur zeigte aber, solange kein Vorschaubild vorlag, das Papier der *Notiz*. Ein Vorschaubild entstand in 0.2 nur, wenn die Seite auf diesem Gerät geändert und danach verlassen wurde. Eine neu angelegte, noch leere Seite hatte also keines – und weil eine neue Seite das Papier ihrer Vorgängerin übernimmt, zeigte die Miniatur etwa Linien (Papier der Notiz), das Blatt aber Karos (Papier der Seite). Dazu kam: Nach einem Wechsel des Papiers blieb das alte Vorschaubild stehen, bis man die Seite verließ.
+
+**Behebung.**
+
+- **Eine Quelle:** Ohne Vorschaubild zeigt die Miniatur das Papier und die Größe der Seite selbst (`PagePreview.loadSheet`), auf PDF-Seiten ein blankes Blatt. Das Papier der Notiz dient nur noch für den Augenblick, bis die Beschreibung der Seite gelesen ist.
+- **Papierwechsel:** `setPaper` zeichnet das Vorschaubild sofort neu, nicht erst beim Verlassen der Seite.
+- **Veraltete Vorschaubilder** werden nach der folgenden Regel erkannt und neu gezeichnet – auch solche, die vor dieser Version entstanden sind.
+
+### Vorschaubilder entstehen auf jedem Gerät selbst (SW-27)
+
+**Ursache.** Vorschaubilder entstanden nur beim Speichern einer geänderten Seite. Ein Gerät, das eine Seite nur ansieht, zeichnete nie eines. Das iPhone hat keine Stifteingabe und ändert Seiten deshalb selten; es war darauf angewiesen, dass das Vorschaubild vom iPad über den Cloud-Ordner ankommt. Kam die Handschrift an, das Vorschaubild aber nicht oder ein älteres, blieb die Miniatur leer.
+
+**Regel (Kern, `PreviewState`).** Ein Vorschaubild muss neu gezeichnet werden, wenn es fehlt oder älter ist als eine der Dateien, die es zeigt: Beschreibung der Seite (`seite.json`), Handschrift (`zeichnung.data`), Aufträge (`Auftraege/<UUID>.json`). Verglichen werden die Änderungszeitpunkte der Dateien, so wie sie auf dem Gerät liegen. Erkannter Text, Rahmen der Wörter und Konfliktkopien zählen nicht.
+
+Damit zwei Geräte sich nicht gegenseitig zum Neuzeichnen bringen, ist ein geschriebenes Vorschaubild nie älter als die Seite: Liegt deren Änderungszeitpunkt in der Zukunft (vorgehende Uhr des anderen Geräts), setzt `LibraryStore.savePreview` den Zeitpunkt des Vorschaubilds knapp dahinter. Ein zweiter Lauf zeichnet dann nichts mehr.
+
+**Nachzeichnen (App, `PreviewRefresher`).** Zeichnet die betroffenen Seiten aus dem gespeicherten Stand – Beschreibung, Handschrift, Bilder, PDF-Hintergrund, Aufträge – mit demselben `PageRenderer`, der auch das Vorschaubild beim Speichern und den PDF-Export zeichnet. Das Laden dieser Eingaben lag bisher im Modell des Editors; es ist in den `PreviewRefresher` gewandert und wird von Export und Nachzeichnen gemeinsam benutzt. Ausgelöst wird:
+
+- beim Einblenden der Seitenübersicht und bei jeder Änderung der Seitenfolge, für alle Seiten der Notiz (`NoteEditorModel.refreshPreviews`). Die gezeigte Seite wird übergangen, solange sie ungespeicherte Änderungen trägt; ihr Vorschaubild entsteht beim Speichern;
+- in der Bibliothek zusammen mit der Texterkennung, für die erste Seite jeder losen Notiz – das ist das Bild ihrer Karte. Notizbücher zeigen dort den Einband.
+
+Beides gilt für iPad und iPhone gleich. Der Abgleich der geöffneten Notiz ist nicht berührt: Vorschaubilder waren schon bisher abgeleitete Dateien, die der Editor beim Vergleich der Stände nur zum Neuladen der Miniaturen heranzieht.
+
+### Dateiformat
+
+Unverändert. `vorschau.jpg` behält Namen, Ort und Bedeutung; neu ist nur, wann die Datei geschrieben wird. Eine ältere App liest die Vorschaubilder wie bisher.
+
+### Tests
+
+- **Erst der Test, dann die Behebung – Gegenprobe:** Die beiden Oberflächentests des Schritts liefen gegen den Stand von 0.2.1 und scheiterten dort auf iPad und iPhone: `testOverviewActsOnChosenPage` an „Die Rückfrage nennt die Seite, die gelöscht wird“ (SW-24), `testMissingPreviewsAreDrawn` an „Jede Seite bekommt ihr Vorschaubild, auch wenn sie nie geändert wurde“ (SW-27). Der Test zu SW-26 ist ein Einzeltest der neuen Funktion `PagePreview.loadSheet` (Miniatur ohne Vorschaubild zeigt Papier und Größe der Seite, nach Papierwechsel das neue Papier, auf PDF-Seiten ein blankes Blatt); er lässt sich gegen den alten Stand nicht übersetzen.
+- **Kern:** `PreviewStateTests` – Regel für veraltete Vorschaubilder (fehlt, älter als Beschreibung, Handschrift oder Auftrag; Text und Rahmen zählen nicht), Zeitpunkt des Vorschaubilds nie vor dem der Seite.
+- **App:** `PreviewTests` – Nachzeichnen aus dem gespeicherten Stand, nur was fehlt, gezeigte Seite mit ungespeicherten Änderungen bleibt dem Speichern überlassen, Bibliothek zeichnet die erste Seite loser Notizen, Papier der Miniatur; Tests der Übersicht für Rückfrage und Markierung an der betroffenen Seite sowie „Neue Seite dahinter“ mit dem Papier der Seite davor.
+- **Oberfläche:** `testOverviewActsOnChosenPage` (gezeigt wird Seite 3, bedient wird Seite 1: Rückfrage, Markierung, Löschen, danach die übrigen Einträge des Kontextmenüs), `testMissingPreviewsAreDrawn` (Notizbuch mit drei Seiten, das Vorschaubild der mittleren fehlt und entsteht beim Öffnen neu, die anderen bleiben unberührt).
+- **Fehler, den die neuen Tests aufgedeckt haben:** Auf dem iPad steht die Seitenübersicht beim Öffnen einer Notiz sofort; das Nachzeichnen wurde ausgelöst, bevor die Notiz geladen war, und geschah dann nicht. Der Auslöser hängt jetzt an Seitenfolge und Bereitschaft der Notiz (`PageOverview.PreviewTrigger`).
+
+PRUEFSTAND_022
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Alternative.
@@ -131,10 +186,24 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 | 11 | Wie erfährt das Modell vor dem Speichern, was gerade getippt wird? | Das Modell ruft vor jedem sofortigen Speichern einen Aufruf, den die Ansicht des Editors setzt; die Zeichenfläche meldet dann den Text, die Eingabe läuft weiter | Jeden Tastendruck sofort an das Modell melden: Jede Meldung löst Speichern, Vorschaubild und Rückgängig-Schritt aus – bei schnellem Tippen viele Schreibvorgänge und ein Rückgängig je Buchstabe. Oder die Eingabe vor dem Speichern beenden: Dann verschwände beim kurzen Wechsel der App die Tastatur |
 | 12 | Was geschieht mit der laufenden Eingabe beim Blättern? | Der Text wird auf seiner Seite gespeichert, die Eingabe endet | Das Textfeld in Arbeit stehen lassen (wie bei der Übernahme fremder Stände derselben Seite) – es wäre auf der neuen Seite erschienen |
 
+### Schritt 0.2.2
+
+| Nr. | Frage | Gewählt | Verworfen |
+|---|---|---|---|
+| 1 | Seite löschen: Was ist hervorgehoben, solange die Rückfrage offen ist? | Die betroffene Miniatur rot hinterlegt und umrandet; die gezeigte Seite behält ihren Rahmen in der Akzentfarbe | Den Rahmen der gezeigten Seite solange ausblenden – beim Abbrechen spränge die Anzeige, und beide Angaben sind richtig |
+| 2 | Woran erkennt ein Gerät ein veraltetes Vorschaubild? | An den Änderungszeitpunkten der Dateien, wie sie auf dem Gerät liegen: Vorschaubild fehlt oder ist älter als Beschreibung, Handschrift oder ein Auftrag der Seite | Eine Prüfsumme oder Stand-Datei je Seite – eine weitere Datei, die zwei Geräte gegeneinander ändern, und eine Änderung am Dateiformat |
+| 3 | Wann wird nachgezeichnet? | Beim Einblenden der Seitenübersicht und bei geänderter Seitenfolge für die Seiten dieser Notiz; in der Bibliothek für die erste Seite jeder losen Notiz (das Bild ihrer Karte) | Alle Seiten aller Notizen beim Start – bei großen Ablagen lange Laufzeit und Last, für Bilder, die niemand ansieht |
+| 4 | Was, wenn die Uhr des anderen Geräts vorgeht und die Seite „in der Zukunft“ geändert wurde? | Das geschriebene Vorschaubild bekommt einen Zeitpunkt knapp hinter dem der Seite; ein zweiter Lauf zeichnet nichts mehr | Hinnehmen – das Vorschaubild gälte bis zum Erreichen dieser Uhrzeit bei jedem Öffnen als veraltet |
+| 5 | Welches Papier bekommt „Neue Seite dahinter“? | Das Papier der Seite, hinter der sie eingefügt wird | Das Papier der gezeigten Seite (Verhalten von 0.2) – das Menü gehört zu einer anderen Seite |
+| 6 | Was zeigt die Miniatur einer PDF-Seite ohne Vorschaubild? | Ein blankes Blatt in der Größe der PDF-Seite, bis das Vorschaubild gezeichnet ist | Die Lineatur der Notiz – sie liegt nie auf einer PDF-Seite |
+
 ## Bekannte Grenzen
 
 - Die Abdeckungsprüfung sieht, ob eine Funktion lief, nicht, ob ihr Ergebnis geprüft wurde. Für Dialoge schließt das Dialogverzeichnis diese Lücke nur so weit, wie die Wirkung im Test geprüft wird; das Werkzeug kann das nicht selbst beurteilen.
 - Das Dialogverzeichnis erkennt Dialoge an den Aufrufen im Quelltext. Ein Dialog, der auf einem anderen Weg entsteht (eigene Ansicht über allem), wird nur gefunden, wenn sein Name unter `eigeneDialoge` steht.
+
+- Veraltete Vorschaubilder erkennt ein Gerät an Änderungszeitpunkten. Setzt ein Cloud-Anbieter beim Herunterladen eigene Zeitpunkte, zeichnet das Gerät im Zweifel einmal zu viel; zu wenig kann es nur zeichnen, wenn der Anbieter einer geänderten Datei einen älteren Zeitpunkt gibt als dem Vorschaubild.
+- Nachgezeichnet wird beim Einblenden der Seitenübersicht und in der Bibliothek für lose Notizen. Eine Seite, deren Handschrift erst danach vom anderen Gerät ankommt, bekommt ihr Vorschaubild beim nächsten Einblenden.
 
 ## Prüfliste für echte Geräte
 
@@ -149,3 +218,12 @@ Was der Simulator nicht belegen kann. Je Punkt: was zu tun ist und was zu erwart
 | 3 | „Einfügen“ → „Bild aus Fotos“, ein Foto wählen | Das Bild liegt auf der Seite, lässt sich verschieben und in der Größe ändern |
 | 4 | „Mehr“ → „Als PDF exportieren“; im Teilen-Blatt „In Dateien sichern“ und ein weiteres Ziel (Mail, AirDrop) wählen | Die PDF-Datei kommt vollständig an; nach dem Schließen des Blatts ist der Editor unverändert |
 | 5 | iPad in geteilter Ansicht (Schreibwerk schmal neben einer anderen App), Notiz öffnen, „Mehr“ → „Lupe“ | Die Lupenleiste erscheint; der Eintrag steht im Menü, solange die Leiste keinen Platz für den Knopf hat |
+
+### Fehler aus dem Test von 0.2 (0.2.2)
+
+| Nr. | Tun | Erwartet |
+|---|---|---|
+| 6 | Notizbuch mit mehreren Seiten, Seitenübersicht; gezeigt wird eine andere Seite als die, an der „Seite löschen“ gewählt wird (iPad und iPhone) | Die Rückfrage zeigt auf die gewählte Miniatur und nennt ihre Seitenzahl; diese Miniatur ist rot markiert; gelöscht wird sie |
+| 7 | Seiten mit unterschiedlicher Lineatur anlegen (neue Seite, Lineatur ändern), Seitenübersicht ansehen | Jede Miniatur zeigt die Lineatur ihres Blatts, auch bei leeren Seiten und sofort nach dem Wechsel |
+| 8 | Auf dem iPad in einem Notizbuch im Cloud-Ordner mehrere Seiten beschreiben; nach dem Abgleich dasselbe Notizbuch auf dem iPhone öffnen und die Seitenübersicht zeigen | Jede Miniatur zeigt die Handschrift ihrer Seite; keine beschriebene Seite erscheint leer |
+| 9 | Wie Nr. 8, danach auf dem iPad eine Seite ändern und auf dem iPhone die Übersicht erneut zeigen | Die Miniatur der geänderten Seite zeigt den neuen Stand, sobald die Handschrift angekommen ist |
