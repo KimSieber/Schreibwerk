@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //
 //  Geändert: 13.12.2026 (v0.1.1: Abgleich mit Änderungen anderer Geräte)
+//  Geändert: 15.12.2026 (v0.2.1: vor dem sofortigen Speichern wird die laufende Eingabe übernommen)
 //
 //  Zweck: Zustand und Aktionen einer geöffneten Notiz – lädt Notiz und
 //  Seiten, hält die gezeigte Seite mit Handschrift, speichert Änderungen
@@ -165,6 +166,9 @@ final class NoteEditorModel {
     private var layoutRequestedFor: UUID?
     /// Laufendes Nacherkennen der Wortlage der gezeigten Seite.
     private var layoutTask: Task<Void, Never>?
+    /// Übernimmt Eingaben, die die Oberfläche noch nicht gemeldet hat – den Text, der gerade in ein
+    /// Textfeld getippt wird. Die Ansicht des Editors setzt den Aufruf; er läuft vor jedem sofortigen Speichern.
+    var commitPendingInput: () -> Void = {}
     /// Laufendes Neuzeichnen des Vorschaubilds einer nicht gezeigten Seite, deren Aufträge geändert wurden.
     private var previewTask: Task<Void, Never>?
     /// Beobachter der Dateien der Notiz.
@@ -528,7 +532,10 @@ final class NoteEditorModel {
     }
 
     /// Speichert sofort: Handschrift und – wenn die Seite geändert wurde – ihr Vorschaubild.
+    ///
+    /// Vorher wird übernommen, was die Oberfläche noch nicht gemeldet hat (Text, der gerade getippt wird).
     func flush() async {
+        commitPendingInput()
         saveTask?.cancel()
         saveTask = nil
         await saveDrawing(forced: true)

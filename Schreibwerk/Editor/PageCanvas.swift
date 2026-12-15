@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 13.12.2026 (v0.1.1: Übernahme fremder Striche)
 //  Geändert: 14.12.2026 (v0.1.6: Rahmen der Lupe)
+//  Geändert: 15.12.2026 (v0.2.1: laufende Eingabe melden; beim Wechsel der Seite endet sie)
 //
 //  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
 //  - `CanvasProxy`: Zugang der Oberfläche zur Zeichenfläche (Rückgängig,
@@ -137,6 +138,11 @@ final class CanvasProxy {
         view?.elementsView.updateSelected(change)
     }
 
+    /// Gibt den Text, der gerade in ein Textfeld getippt wird, an das Modell weiter; die Eingabe läuft weiter.
+    func commitTyping() {
+        view?.elementsView.commitTyping()
+    }
+
     /// Beendet Eingabe und Auswahl eines Textfelds oder Bilds und schließt die runde Stiftpalette.
     func endSelection() {
         view?.elementsView.endEditing(true)
@@ -190,6 +196,11 @@ struct PageCanvas: UIViewRepresentable {
             if coordinator.shownContent != model.contentVersion {
                 coordinator.shownContent = model.contentVersion
                 coordinator.shownPage = model.pageVersion
+                if coordinator.shownPageID != page.id {
+                    // Andere Seite: Eine laufende Eingabe gehört zur verlassenen Seite und ist dort schon gespeichert.
+                    coordinator.shownPageID = page.id
+                    view.elementsView.leavePage()
+                }
                 view.load(pageSize: page.size.cgSize, paperStyle: page.paper.style, background: model.background, drawing: model.drawing)
                 view.showElements(page.elements, images: model.images)
                 coordinator.shownAssignments = -1
@@ -218,6 +229,8 @@ struct PageCanvas: UIViewRepresentable {
         let proxy: CanvasProxy
         /// Stand des Seiteninhalts, den die Fläche zeigt.
         var shownContent = -1
+        /// Seite, die die Fläche zeigt.
+        var shownPageID: UUID?
         /// Stand von Papier und Elementen, den die Fläche zeigt.
         var shownPage = -1
         /// Stand der Fundstellen, den die Fläche zuletzt angeordnet hat.

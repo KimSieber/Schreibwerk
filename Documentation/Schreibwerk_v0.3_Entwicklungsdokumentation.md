@@ -11,7 +11,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 
 | Marke | Inhalt | Auftrag | Stand |
 |---|---|---|---|
-| `v0.2.1` | Prüfung der Testabdeckung: Abdeckung je Datei und je Funktion, Dialogverzeichnis | 2 | in Arbeit |
+| `v0.2.1` | Prüfung der Testabdeckung: Abdeckung je Datei und je Funktion, Dialogverzeichnis | 2 | fertig, markiert |
 | `v0.2.2` | Fehler: Seite löschen in der Übersicht, Papier der Miniaturen, Vorschauen auf dem iPhone | 3.1–3.3 | offen |
 | `v0.2.3` | Kleine Erweiterungen: Stiftpalette, Auftragsliste als erste Seite, Lupe in der Stiftleiste, Farben der Textfelder, Suche in der Notiz, zuletzt gezeigte Seite | 3.4–3.9 | offen |
 | `v0.2.4` | Whiteboard | 4 | offen |
@@ -53,10 +53,15 @@ Der Bericht von `xccov` führt neben Funktionen zwei weitere Arten von Einträge
 | Laden der Bibliothek mit Konfliktkopie einer Handschrift | Test: Konfliktkopie wird beim Laden strichweise zusammengeführt |
 | Fehler beim Schreiben eines Auftrags erreicht den Editor | Test |
 | Zwei Zeichen von Aufträgen in Reichweite eines Tipps; Textstelle über mehrere Zeilen; Seitenanzeige öffnet die Übersicht; rechter Rand der Lupe | Tests |
+| Wechsel der App in den Hintergrund und zurück bei geöffneter Notiz (Speichern, Beobachtung der Ablage anhalten und fortsetzen) | Oberflächentest `testTypedTextSurvives`: Home-Taste, Blick in die Testablage, Rückkehr, danach eine Änderung „eines anderen Geräts“ |
+| Neuladen der Bibliothek durch Ziehen; Wischaktionen eines Ordners in der Seitenleiste | Oberflächentest `testRefreshAndFolderSwipe` |
+| Übernahme eines Bilds aus der Bildauswahl | Das Laden steht als eigene Funktion in `EditorInsertion` und ist getestet; die Ansicht ruft sie über eine benannte Funktion auf, die als einzige ausgenommen ist (Ausnahme mit Begründung, Prüfliste Nr. 3) |
 
-### Fehler, den die neuen Tests aufgedeckt haben
+### Fehler, die die neuen Tests aufgedeckt haben
 
 **iPhone: Nach der Ordnerwahl schlossen sich die Einstellungen, die Meldung „Ablage“ erschien nie.** Beim Wechsel des Ablageordners öffnet die App eine neue Bibliothek. Deren Bereich stand auf „Alle Notizen“; auf dem iPhone, das in der Seitenleiste keinen Bereich gewählt hat, wechselte die Ansicht dadurch von der Seitenleiste zur Notizliste und schloss dabei das Blatt der Einstellungen – samt der Meldung, ob die Notizen kopiert wurden. Jetzt gehen Bereich und Sortierung auf die neu geöffnete Bibliothek über (`LibraryModel.adoptViewState`); die Einstellungen bleiben offen und die Meldung erscheint. Belegt durch einen Einzeltest (Bereich und Sortierung bleiben über den Ordnerwechsel stehen) und den Oberflächentest der Einstellungen auf dem iPhone. Nebenwirkung auf dem iPad: Wer in einem Ordner der Bibliothek steht und die Ablage wechselt, bleibt in diesem Ordner, sofern es ihn in der neuen Ablage gibt.
+
+**Getippter Text ging verloren, wenn die App während der Eingabe in den Hintergrund wechselte.** Was in ein Textfeld getippt wird, kannte bis zum Ende der Eingabe nur die Ansicht des Textfelds; das Modell der Notiz erfuhr davon erst, wenn die Eingabe endete. Beim Wechsel in den Hintergrund speicherte der Editor deshalb den Stand ohne den getippten Text – beendete das System die App danach, war der Text weg. Der Test für den Hintergrundwechsel (eine der Lücken der Abdeckungsprüfung) zeigte das auf beiden Geräten. Jetzt holt das Modell vor jedem sofortigen Speichern, was die Oberfläche noch nicht gemeldet hat (`NoteEditorModel.commitPendingInput`, `PageElementsView.commitTyping`); die Eingabe läuft dabei weiter. Derselbe Weg greift beim Blättern und beim Verlassen der Notiz während der Eingabe. Beim Blättern endet die Eingabe mit der verlassenen Seite (`PageElementsView.leavePage`): Vorher blieb das Textfeld in Arbeit stehen und wäre mit dem Ende der Eingabe auf die neue Seite gewandert. Belegt durch Einzeltests (Melden ohne Ende der Eingabe, leeres Textfeld, Verlassen der Seite, Aufruf vor dem Speichern) und den Oberflächentest `testTypedTextSurvives` (Hintergrund, Blättern, Verlassen – jeweils mit Blick in die Testablage).
 
 ### Dialogverzeichnis
 
@@ -86,6 +91,8 @@ Drei Bedienelemente kann der Simulator nicht bedienen; sie stehen als Ausnahme m
 - **Dateien für die Dateiauswahl.** Die Tests legen Bild, PDF und Zielordner im lokalen Speicher der Dateien-App des Simulators ab und wählen sie in der Dateiauswahl des Systems.
 - **`-UITestStorage fresh` vergisst auch den gewählten Ordner**, damit jeder Test ohne Ordnerwahl beginnt.
 - **Hänger des Wartens.** Gelegentlich meldet die App im Simulator nach einer Texteingabe keine Ruhe mehr; XCUITest wartet dann vor jedem Schritt 60 Sekunden. `IdleWait` erkennt das am ersten überlangen Warten und setzt für den Rest des Tests eine kurze feste Pause.
+- **„Abbrechen“ der Dateiauswahl auf dem iPhone.** Öffnet sich die Dateiauswahl des Systems in einem Unterordner (sie merkt sich den zuletzt gezeigten), steht „Abbrechen“ auf dem iPhone im Menü „Mehr“ ihrer Leiste. Die Testhilfe öffnet dann erst dieses Menü.
+- **Wischaktionen.** Die Tests ziehen die Zeile nur ein Stück nach links und halten kurz, damit die Aktionen stehen bleiben; ein voller Wisch löste gleich die erste Aktion aus.
 - **Gewählte Farbe erkennbar.** Farbpunkte der Stiftleiste und der Stiftpalette tragen für Bedienungshilfen das Merkmal „ausgewählt“; das nützt VoiceOver und macht die Wahl prüfbar.
 
 ### Prüflauf in einem Schritt
@@ -94,7 +101,14 @@ Drei Bedienelemente kann der Simulator nicht bedienen; sie stehen als Ausnahme m
 
 ### Tests
 
-(wird mit dem Prüfstand des Schritts ergänzt)
+Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 Pro, iOS 27.2):
+
+- 299 Einzeltests (121 Kern, 12 Erscheinungsbild, 166 App) auf beiden Simulatoren bestanden.
+- 25 Oberflächentests: auf dem iPad alle bestanden; auf dem iPhone 21 bestanden, 4 übersprungen (Werkzeuge der Stiftleiste, Schreiben, Drehen, Lupe – sie brauchen Stift oder Stiftleiste).
+- Zeilenabdeckung 98,8 % (iPad), 96,0 % (iPhone); keine Datei unter 90 %. 1834 Funktionen geprüft, 4 ohne Aufruf, alle 4 als begründete Ausnahme (Doppeltippen und Drücken des Apple Pencil, Übernahme aus der Bildauswahl).
+- Dialogverzeichnis in Ordnung (39 Dialoge, 153 Bedienelemente, 3 Ausnahmen); Dokumentationsprüfung 0 Lücken (1217 Funktionen); Textprüfung 225 von 225; Archiv (Release) und Bau ohne Warnung.
+
+Ein erster voller Lauf war nicht bestanden: ein Oberflächentest auf dem iPhone („Abbrechen“ der Dateiauswahl, siehe Hilfen) und zehn Funktionen ohne Aufruf. Die Lücken sind oben unter „Lücken im Quelltext von 0.2 geschlossen“ und „Fehler, die die neuen Tests aufgedeckt haben“ beschrieben.
 
 ## Entscheidungen zur Bestätigung
 
@@ -113,6 +127,9 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 | 7 | Wie wird „Ordner nicht erreichbar“ geprüft? | Echter Ablauf: Ordner wählen, App beenden, Ordner löschen, App ohne Testablage starten | Ein Startargument, das den Zustand vortäuscht |
 | 8 | Ausweis über das System testbar machen? | `SystemAuthenticator` bekommt eine Fabrik für `LAContext`; Tests geben einen Zugang mit vorgegebenen Antworten vor | Ausnahme für Funktion und Datei |
 | 9 | Hänger des Wartens im Simulator | Erkennen und für den Rest des Tests feste Pausen | Das Warten überall abschalten (verdeckte echte Fehler durch zu frühe Schritte) oder lange Läufe hinnehmen (ein Test dauerte über zwölf Minuten) |
+| 10 | Übernahme eines Fotos aus der Bildauswahl: Das Raster der Bildauswahl lässt sich im Simulator nicht bedienen | Laden und Einfügen als eigene, getestete Funktion (`EditorInsertion.insertPhoto`); nur die zwei Zeilen der Ansicht, die sie aufrufen, sind ausgenommen (benannte Funktion `photoPicked`, Ausnahme mit Begründung, Prüfliste) | Die Bildauswahl durch eine eigene Ansicht ersetzen, die sich im Test bedienen ließe – die Auswahl des Systems braucht keine Freigabe der Fotomediathek und ist dem Nutzer vertraut |
+| 11 | Wie erfährt das Modell vor dem Speichern, was gerade getippt wird? | Das Modell ruft vor jedem sofortigen Speichern einen Aufruf, den die Ansicht des Editors setzt; die Zeichenfläche meldet dann den Text, die Eingabe läuft weiter | Jeden Tastendruck sofort an das Modell melden: Jede Meldung löst Speichern, Vorschaubild und Rückgängig-Schritt aus – bei schnellem Tippen viele Schreibvorgänge und ein Rückgängig je Buchstabe. Oder die Eingabe vor dem Speichern beenden: Dann verschwände beim kurzen Wechsel der App die Tastatur |
+| 12 | Was geschieht mit der laufenden Eingabe beim Blättern? | Der Text wird auf seiner Seite gespeichert, die Eingabe endet | Das Textfeld in Arbeit stehen lassen (wie bei der Übernahme fremder Stände derselben Seite) – es wäre auf der neuen Seite erschienen |
 
 ## Bekannte Grenzen
 

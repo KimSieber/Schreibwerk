@@ -304,4 +304,36 @@ struct EditorModelTests {
         #expect(model.images[stored.name] != nil)
         #expect(model.page?.elements.count == 2)
     }
+
+    @Test("Vor dem sofortigen Speichern wird die laufende Eingabe übernommen – auch beim Blättern")
+    func pendingInput() async throws {
+        let fixture = try EditorFixture()
+        let model = fixture.model
+        await model.open()
+        let first = try #require(model.currentPageID)
+        let typed = PageElement.text(frame: PageFrame(x: 40, y: 40, width: 200, height: 40), text: "getippt")
+        var calls = 0
+        model.commitPendingInput = {
+            calls += 1
+            if model.currentPageID == first {
+                model.updateElements([typed])
+            }
+        }
+        await model.flush()
+        #expect(calls == 1)
+        #expect(try fixture.store.loadPage(noteID: fixture.note.id, pageID: first).elements == [typed])
+
+        let later = PageElement.text(frame: PageFrame(x: 40, y: 140, width: 200, height: 40), text: "vor dem Blättern")
+        model.commitPendingInput = {
+            calls += 1
+            if model.currentPageID == first {
+                model.updateElements([typed, later])
+            }
+        }
+        await model.addPage()
+        #expect(calls >= 2 && model.pageIndex == 1)
+        #expect(try fixture.store.loadPage(noteID: fixture.note.id, pageID: first).elements == [typed, later])
+        #expect(model.page?.elements.isEmpty == true, "die neue Seite bekommt das Textfeld nicht")
+        await model.close()
+    }
 }

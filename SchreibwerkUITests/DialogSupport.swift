@@ -210,12 +210,20 @@ extension SchreibwerkUITests {
 
     /// Bricht die offene Datei- oder Ordnerwahl des Systems ab.
     ///
+    /// Auf dem iPhone steht „Abbrechen“ im Menü „Mehr“ der Auswahl, sobald sie in einem Unterordner
+    /// öffnet (die Auswahl merkt sich den zuletzt gezeigten Ordner); dann führt der Weg über dieses Menü.
+    ///
     /// - Parameters:
     ///   - file: Datei des Aufrufers (für Fehlermeldungen).
     ///   - line: Zeile des Aufrufers.
     func cancelFilePicker(file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(waitUntil(timeout: 30) { isFilePickerOpen }, "Die Dateiauswahl erscheint nicht", file: file, line: line)
         let cancel = app.buttons["Abbrechen"].firstMatch
+        let more = app.buttons["TopOverflowBarButtonItem"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 8) { cancel.exists || more.exists }, "Die Leiste der Dateiauswahl fehlt", file: file, line: line)
+        if !cancel.exists, more.exists {
+            more.tap()
+        }
         XCTAssertTrue(cancel.waitForExistence(timeout: 8), "„Abbrechen“ der Dateiauswahl fehlt", file: file, line: line)
         cancel.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !isFilePickerOpen }, "Die Dateiauswahl schließt sich nicht", file: file, line: line)

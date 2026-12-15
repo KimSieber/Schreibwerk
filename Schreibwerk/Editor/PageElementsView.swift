@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 13.12.2026 (v0.1.1: Element in Arbeit bleibt bei Übernahme fremder Stände stehen)
+//  Geändert: 15.12.2026 (v0.2.1: Text, der gerade getippt wird, lässt sich vor dem Speichern
+//  melden; beim Wechsel der Seite endet die Eingabe, ohne auf die neue Seite zu wandern)
 //
 //  Zweck: Textfelder und Bilder einer Seite als Ansichten in
 //  Seitenkoordinaten. Im Modus „Textfelder und Bilder“ lassen sie sich
@@ -206,6 +208,8 @@ final class PageElementsView: UIView, UITextViewDelegate {
     private var gestureStart = CGRect.zero
     /// Element, das gerade verschoben oder in der Größe geändert wird.
     private var draggedID: UUID?
+    /// `true`, während die Ansicht für eine andere Seite geleert wird; das Ende der Eingabe meldet dann nichts.
+    private var isLeavingPage = false
 
     /// `true`, wenn Elemente ausgewählt und bearbeitet werden dürfen.
     var isEditingEnabled = false {
@@ -437,6 +441,45 @@ final class PageElementsView: UIView, UITextViewDelegate {
         delegate?.elementsViewDidChange(self)
     }
 
+    /// Meldet den Text, der gerade getippt wird, ohne die Eingabe zu beenden.
+    ///
+    /// Grund: Der getippte Text steht bis zum Ende der Eingabe nur in dieser
+    /// Ansicht. Vor jedem Speichern – Wechsel der App in den Hintergrund,
+    /// Blättern, Schließen der Notiz – muss ihn das Modell kennen, sonst
+    /// ginge er verloren.
+    ///
+    /// - Returns: `true`, wenn ein Text gemeldet wurde; `false` ohne laufende Eingabe oder bei leerem Textfeld.
+    @discardableResult
+    func commitTyping() -> Bool {
+        guard let selectedID, let textView = items[selectedID]?.textView, textView.isEditable,
+              !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
+        commit()
+        return true
+    }
+
+    /// Verwirft Eingabe, Auswahl und Elemente, ohne etwas zu melden: Die Fläche zeigt gleich eine andere Seite.
+    ///
+    /// Was getippt wurde, hat das Modell vor dem Wechsel schon übernommen
+    /// (`commitTyping`). Ohne diesen Schritt bliebe das Textfeld in Arbeit
+    /// stehen und käme mit dem Ende der Eingabe auf die neue Seite.
+    func leavePage() {
+        isLeavingPage = true
+        endEditing(true)
+        isLeavingPage = false
+        draggedID = nil
+        for item in items.values {
+            item.removeFromSuperview()
+        }
+        items = [:]
+        elements = []
+        if selectedID != nil {
+            selectedID = nil
+            delegate?.elementsViewDidChangeSelection(self)
+        }
+    }
+
     /// Fügt ein Element hinzu und wählt es.
     ///
     /// - Parameters:
@@ -591,7 +634,8 @@ final class PageElementsView: UIView, UITextViewDelegate {
         textView.isEditable = false
         textView.isSelectable = false
         textView.isUserInteractionEnabled = false
-        guard textView.superview is ElementItemView else {
+        // Nur Textfelder dieser Seite melden: nicht beim Verlassen der Seite und nicht danach.
+        guard let item = textView.superview as? ElementItemView, items[item.elementID] === item, !isLeavingPage else {
             return
         }
         if !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

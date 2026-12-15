@@ -8,7 +8,9 @@
 //  Rückfragen, wenn ein anderes Gerät die Notiz löscht oder in den
 //  Papierkorb legt; v0.1.3: Trefferleiste; v0.1.4: Seitenübersicht als
 //  Leiste oder Raster statt als Blatt); 14.12.2026 (v0.1.5: Fenster
-//  für Aufträge; v0.1.6: Lupenleiste unter dem Blatt)
+//  für Aufträge; v0.1.6: Lupenleiste unter dem Blatt); 15.12.2026
+//  (v0.2.1: laufende Eingabe wird vor dem Speichern übernommen; Bild aus
+//  der Bildauswahl über eine benannte Funktion)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
@@ -252,9 +254,12 @@ struct NoteEditorView: View {
             toolbarContent
         }
         .task {
+            connectPendingInput()
             await model.open()
         }
         .onDisappear {
+            // Erst die laufende Eingabe übernehmen – die Zeichenfläche gibt es beim Schließen womöglich schon nicht mehr.
+            proxy.commitTyping()
             Task { await model.close() }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -297,17 +302,7 @@ struct NoteEditorView: View {
         }
         // Dialog: editor.bildauswahl
         .photosPicker(isPresented: $isPhotoPickerShown, selection: $pickedPhoto, matching: .images)
-        .onChange(of: pickedPhoto) { _, item in
-            guard let item else {
-                return
-            }
-            pickedPhoto = nil
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    await insertion.insertImage(data)
-                }
-            }
-        }
+        .onChange(of: pickedPhoto, photoPicked)
         // Dialog: editor.dateiauswahl
         .fileImporter(isPresented: $isFileImporterShown, allowedContentTypes: importKind == .pdf ? [.pdf] : [.image]) { result in
             if case .success(let url) = result {
@@ -476,6 +471,27 @@ struct NoteEditorView: View {
         .disabled(isGridVisible)
         .accessibilityAddTraits(lens.isOn ? .isSelected : [])
         .accessibilityIdentifier("editor.lens")
+    }
+
+    /// Verbindet das Modell mit der Zeichenfläche: Vor jedem sofortigen Speichern holt es den Text,
+    /// der gerade in ein Textfeld getippt wird.
+    private func connectPendingInput() {
+        model.commitPendingInput = { [weak proxy] in
+            proxy?.commitTyping()
+        }
+    }
+
+    /// Übernimmt ein in der Bildauswahl gewähltes Bild.
+    ///
+    /// - Parameters:
+    ///   - previous: bisherige Auswahl.
+    ///   - item: gewähltes Bild; `nil`, nachdem die Auswahl zurückgesetzt wurde.
+    private func photoPicked(_ previous: PhotosPickerItem?, _ item: PhotosPickerItem?) {
+        guard let item else {
+            return
+        }
+        pickedPhoto = nil
+        Task { await insertion.insertPhoto(item) }
     }
 
     /// Leiste oben: Rückgängig, Wiederherstellen, Einfügen, Lupe, Aufträge und Mehr.

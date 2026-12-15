@@ -18,7 +18,9 @@
 import Foundation
 import PDFKit
 import PencilKit
+import PhotosUI
 import SchreibwerkKern
+import SwiftUI
 import Testing
 import UIKit
 @testable import Schreibwerk
@@ -400,6 +402,8 @@ struct PageCanvasViewTests {
         proxy.view = view
         let insertion = EditorInsertion(model: fixture.model, toolbox: toolbox, proxy: proxy)
         let folder = Support.emptyDirectory()
+        proxy.commitTyping()
+        #expect(recorder.elements.isEmpty, "ohne laufende Eingabe meldet die Fläche nichts")
 
         let picture = folder.appendingPathComponent("bild.png")
         try Support.picture().data.write(to: picture)
@@ -410,6 +414,9 @@ struct PageCanvasViewTests {
         #expect(toolbox.state.activeTool == .elements)
 
         #expect(await insertion.insertImage(Data("kein Bild".utf8)) == false)
+        #expect(recorder.elements.count == 1)
+        // Ein Eintrag der Bildauswahl, der sich nicht laden lässt, fügt nichts ein.
+        #expect(await insertion.insertPhoto(PhotosPickerItem(itemIdentifier: "gibt-es-nicht")) == false)
         #expect(recorder.elements.count == 1)
 
         let pdf = folder.appendingPathComponent("blatt.pdf")
@@ -500,34 +507,60 @@ struct PageElementsViewTests {
         view.textViewDidChange(textView)
         #expect(view.elements[0].text == textView.text)
         #expect(view.elements[0].frame.height > 40)
+        // Vor dem Wechsel in den Hintergrund: Der getippte Text wird gemeldet, die Eingabe bleibt offen.
+        #expect(recorder.changes == 1, "bis hierher kennt nur die Ansicht den getippten Text")
+        let reported = view.commitTyping()
+        #expect(reported && recorder.changes == 2)
+        #expect(textView.isEditable, "die Eingabe läuft weiter")
         if textView.isFirstResponder {
             textView.resignFirstResponder()
         } else {
             view.textViewDidEndEditing(textView)
         }
         #expect(!textView.isEditable)
-        #expect(recorder.changes == 2)
+        #expect(recorder.changes == 3)
+        let idle = view.commitTyping()
+        #expect(!idle && recorder.changes == 3, "ohne laufende Eingabe gibt es nichts zu melden")
 
         view.updateSelected { $0.fontSize = 30 }
         #expect(view.elements[0].fontSize == 30)
         #expect(textView.font?.pointSize == 30)
         view.updateSelected { $0.colorHex = "#E24B4A" }
-        #expect(recorder.changes == 4)
+        #expect(recorder.changes == 5)
 
+        view.beginEditing(element.id)
         textView.text = "  "
         view.textViewDidChange(textView)
+        let blank = view.commitTyping()
+        #expect(!blank, "ein leeres Textfeld wird nicht gemeldet")
         view.textViewDidEndEditing(textView)
         #expect(view.elements.count == 1)
         #expect(!view.isEditing(element.id))
         view.select(nil)
         #expect(view.elements.isEmpty)
         #expect(view.selectedID == nil)
+        let nothing = view.commitTyping()
+        #expect(!nothing)
         view.updateSelected { $0.fontSize = 10 }
         view.delete(UUID())
         view.beginEditing(UUID())
         view.textViewDidChange(UITextView())
         view.textViewDidEndEditing(UITextView())
-        #expect(recorder.changes == 5)
+        #expect(recorder.changes == 6)
+
+        // Seite verlassen: Eingabe und Auswahl enden, ohne dass etwas gemeldet wird – auch nicht mit dem Ende der Eingabe.
+        let other = PageElement.text(frame: PageFrame(x: 40, y: 40, width: 200, height: 40), text: "bleibt auf seiner Seite")
+        view.add(other, image: nil, editing: true)
+        let changes = recorder.changes, selections = recorder.selections
+        let typed = try #require(view.itemView(for: other.id)?.textView)
+        view.leavePage()
+        #expect(view.elements.isEmpty && view.selectedID == nil && view.itemView(for: other.id) == nil)
+        #expect(recorder.changes == changes, "das verlassene Textfeld wird nicht noch einmal gemeldet")
+        #expect(recorder.selections == selections + 1, "die Leiste des Textfelds verschwindet")
+        view.textViewDidEndEditing(typed)
+        #expect(recorder.changes == changes)
+        view.leavePage()
+        #expect(recorder.selections == selections + 1, "ohne Auswahl gibt es nichts zu melden")
         #expect(PageElementsView(coder: NSCoder()) == nil)
         window.isHidden = true
     }

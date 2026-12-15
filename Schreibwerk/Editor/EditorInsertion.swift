@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026 (v0.1)
+//  Geändert: 15.12.2026 (v0.2.1: Laden eines Bilds aus der Bildauswahl)
 //
 //  Zweck: Einfügen von Bildern und Dateien in die geöffnete Notiz.
 //  Liest gewählte Dateien, legt Bilder als Anhang ab und setzt sie auf die
@@ -11,12 +12,14 @@
 //  Abgrenzung: Die Auswahl (Fotomediathek, Dateien) gehört zur
 //  NoteEditorView, das Ablegen zum NoteEditorModel.
 //
-//  Abhängigkeiten: Foundation, SchreibwerkKern, NoteEditorModel,
-//  ToolboxStore, CanvasProxy.
+//  Abhängigkeiten: Foundation, PhotosUI, SwiftUI, SchreibwerkKern,
+//  NoteEditorModel, ToolboxStore, CanvasProxy.
 //
 
 import Foundation
+import PhotosUI
 import SchreibwerkKern
+import SwiftUI
 
 /// Fügt Bilder und Dateien in die geöffnete Notiz ein.
 struct EditorInsertion {
@@ -67,6 +70,18 @@ struct EditorInsertion {
         toolbox.update { $0.select(.elements) }
         proxy.insertImage(stored.image, attachment: stored.name)
         return true
+    }
+
+    /// Lädt ein in der Bildauswahl gewähltes Bild und fügt es auf der gezeigten Seite ein.
+    ///
+    /// - Parameter item: Eintrag der Bildauswahl.
+    /// - Returns: `true`, wenn das Bild eingefügt wurde; `false`, wenn es sich nicht laden ließ.
+    @discardableResult
+    func insertPhoto(_ item: PhotosPickerItem) async -> Bool {
+        guard let data = try? await item.loadTransferable(type: Data.self) else {
+            return false
+        }
+        return await insertImage(data)
     }
 
     /// Liest eine gewählte Datei und fügt sie als Bild oder als PDF-Seiten ein.

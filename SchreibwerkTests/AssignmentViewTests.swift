@@ -387,9 +387,13 @@ struct AssignmentSignTests {
         let near = Assignment(kind: .own, y: 124, createdAt: AssignmentSupport.at(2))
         view.show([open, near], pageSize: CGSize(width: 595, height: 842))
         let upper = try #require(view.frame(of: open.id)), lower = try #require(view.frame(of: near.id))
-        #expect(lower.minY - upper.maxY < 2 * AssignmentMarksView.touchInset, "die Ränder beider Zeichen überlappen")
-        #expect(view.assignmentID(at: CGPoint(x: upper.midX, y: upper.maxY - 3)) == open.id, "in Reichweite zweier Zeichen zählt das nähere")
-        #expect(view.assignmentID(at: CGPoint(x: lower.midX, y: lower.minY + 3)) == near.id)
+        // Das zweite Zeichen weicht in die nächste Spalte aus; die Ränder beider Zeichen überlappen.
+        let inset = AssignmentMarksView.touchInset
+        let shared = upper.insetBy(dx: -inset, dy: -inset).intersection(lower.insetBy(dx: -inset, dy: -inset))
+        #expect(!shared.isEmpty && shared.width > 4 && shared.height > 4, "es gibt Orte in Reichweite beider Zeichen")
+        let above = CGPoint(x: shared.midX - 1, y: shared.midY - 1), below = CGPoint(x: shared.midX + 1, y: shared.midY + 1)
+        #expect(view.assignmentID(at: above) == open.id, "in Reichweite zweier Zeichen zählt das nähere")
+        #expect(view.assignmentID(at: below) == near.id)
         view.show([done, open], pageSize: CGSize(width: 595, height: 842))
         #expect(view.point(inside: CGPoint(x: 17, y: 400), with: nil))
         #expect(!view.point(inside: CGPoint(x: 300, y: 400), with: nil))

@@ -10,6 +10,16 @@
       "datei": "PageCanvasView.swift",
       "funktion": "PageCanvasView.pencilInteraction(_:didReceiveSqueeze:)",
       "grund": "Wird nur vom System beim Drücken des Apple Pencil Pro aufgerufen; der Wert `UIPencilInteraction.Squeeze` lässt sich in Tests nicht anlegen. Die Weitergabe der Geste (`reportPencil`) ist getestet."
+    },
+    {
+      "datei": "NoteEditorView.swift",
+      "funktion": "NoteEditorView.photoPicked(_:_:)",
+      "grund": "Wird nur aufgerufen, wenn in der Bildauswahl des Systems ein Bild gewählt wird. Die Bildauswahl läuft in einem eigenen Prozess; ihr Raster lässt sich im Simulator nicht bedienen (siehe Dialogverzeichnis, „editor.bildauswahl“). Das Laden und Einfügen selbst (`EditorInsertion.insertPhoto`, `insertImage`) ist getestet."
+    },
+    {
+      "datei": "NoteEditorView.swift",
+      "funktion": "closure #1 in NoteEditorView.photoPicked(_:_:)",
+      "grund": "Wird nur aufgerufen, wenn in der Bildauswahl des Systems ein Bild gewählt wird. Die Bildauswahl läuft in einem eigenen Prozess; ihr Raster lässt sich im Simulator nicht bedienen (siehe Dialogverzeichnis, „editor.bildauswahl“). Das Laden und Einfügen selbst (`EditorInsertion.insertPhoto`, `insertImage`) ist getestet."
     }
   ],
   "dateien": []
