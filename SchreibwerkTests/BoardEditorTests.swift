@@ -57,7 +57,7 @@ struct BoardEditorTests {
         let near = BoardSupport.stroke(x: 50, y: 50)
         first.view.setStrokesAsUserChange([near])
         #expect(first.model.dirtyTiles == [TileID(x: 0, y: 0)])
-        BoardSupport.wait(0.05)
+        try await Task.sleep(for: .milliseconds(50))
         #expect(first.proxy.canUndo)
 
         // Am Rand des Belegten weiterschreiben: Die Fläche wächst, ohne dass etwas zu tun wäre.

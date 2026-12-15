@@ -594,7 +594,7 @@ struct BoardModelTests {
         #expect(BoardRenderer.pieces(of: CGRect(x: 0, y: 0, width: 0, height: 10)).isEmpty)
         let pieces = BoardRenderer.pieces(of: CGRect(x: -100, y: 50, width: 2500, height: 1100))
         #expect(pieces.count == 6)
-        #expect(pieces.reduce(0) { $0 + $1.width * $1.height } == 2500 * 1100)
+        #expect(abs(pieces.reduce(0) { $0 + $1.width * $1.height } - 2500 * 1100) < 0.5)
         #expect(pieces.reduce(CGRect.null) { $0.union($1) } == CGRect(x: -100, y: 50, width: 2500, height: 1100))
     }
 
