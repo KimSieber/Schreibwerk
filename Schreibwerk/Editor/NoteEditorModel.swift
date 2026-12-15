@@ -1040,6 +1040,18 @@ final class NoteEditorModel {
         await showMatch(stop)
     }
 
+    /// Laufende Nummer der aktuellen Fundstelle; `nil`, wenn die gezeigte Seite keine hat oder die Auftragsliste zu sehen ist.
+    ///
+    /// Auf der Auftragsliste ist nichts markiert – dort steht nur die Zahl der Fundstellen der Notiz.
+    var searchPosition: Int? {
+        isListShown ? nil : search.position
+    }
+
+    /// `true`, wenn „Voriger“ und „Nächster“ etwas bewirken; von der Auftragsliste aus schon bei einer einzigen Fundstelle.
+    var canStepSearch: Bool {
+        search.canStep || (isListShown && search.total > 0)
+    }
+
     /// Zeigt die erste Fundstelle ab der gezeigten Seite (Eingabetaste im Suchfeld).
     func showFirstMatch() async {
         await searchTask?.value

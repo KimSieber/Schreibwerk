@@ -45,8 +45,8 @@ struct ColorSpot: View {
     let isSelected: Bool
     /// Kennung für Oberflächentests.
     let identifier: String
-    /// Wählt die Farbe.
-    let choose: () -> Void
+    /// Wählt die Farbe; `nil`, wenn der Kreis nur anzeigt (eigene Farbe eines Textfelds).
+    var choose: (() -> Void)?
     /// Ersetzt die Farbe durch eine andere; `nil`, wenn der Kreis zu keinem Platz des Farbspeichers gehört.
     var replace: (() -> Void)?
 
@@ -59,18 +59,24 @@ struct ColorSpot: View {
             .padding(3)
             .overlay(Circle().stroke(WerkTheme.accent, lineWidth: isSelected ? 2 : 0))
             .contentShape(Circle())
-            .onTapGesture(perform: choose)
-            .onLongPressGesture(minimumDuration: Self.pressDuration) {
-                replace?()
-            }
+            .onTapGesture(perform: select)
+            .onLongPressGesture(minimumDuration: Self.pressDuration, perform: requestReplace)
             .accessibilityElement()
             .accessibilityLabel(Text(verbatim: hex))
             .accessibilityHint(replace == nil ? Text(verbatim: "") : Text("Ein langer Druck ersetzt die Farbe"))
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction(named: Text("Farbe ersetzen")) {
-                replace?()
-            }
+            .accessibilityAction(named: Text("Farbe ersetzen"), requestReplace)
             .accessibilityIdentifier(identifier)
+    }
+
+    /// Wählt die Farbe, wenn der Kreis eine Wahl anbietet.
+    private func select() {
+        choose?()
+    }
+
+    /// Öffnet das Ersetzen der Farbe – nach langem Druck oder über die Bedienungshilfen.
+    private func requestReplace() {
+        replace?()
     }
 }
 

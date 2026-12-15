@@ -713,6 +713,12 @@
           "kennung": "editor.export.list"
         },
         {
+          "name": "Lupe (nur iPad, wenn die Stiftleiste keinen Platz für den Knopf hat)",
+          "wirkung": "schaltet die Lupenleiste ein und aus",
+          "test": "SchreibwerkUITests.testToolbarLensAndRing",
+          "kennung": "editor.lens"
+        },
+        {
           "name": "Als PDF exportieren",
           "wirkung": "erzeugt das PDF und öffnet das Teilen-Blatt",
           "test": "SchreibwerkUITests.testEditorPagesAndText",

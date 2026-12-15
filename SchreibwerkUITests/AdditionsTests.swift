@@ -130,6 +130,10 @@ extension SchreibwerkUITests {
             XCTAssertFalse(app.buttons["pen.1"].exists, "Auf der Auftragsliste gibt es keine Stiftleiste")
         }
         shot("60-Auftragsliste-leer")
+        // Zwei Finger vergrößern und verkleinern die Liste; sie bleibt dabei stehen.
+        list.pinch(withScale: 1.6, velocity: 1.5)
+        list.pinch(withScale: 0.6, velocity: -1.5)
+        XCTAssertTrue(list.exists && element("list.empty").exists, "Die Auftragsliste übersteht das Zoomen")
         tap(next)
         XCTAssertTrue(waitForValue("1 / 1", of: indicator))
         XCTAssertTrue(list.waitForNonExistence(timeout: 8))
@@ -210,6 +214,8 @@ extension SchreibwerkUITests {
         // Lose Notiz: keine Auftragsliste.
         tap(app.buttons["note.add"])
         tap(app.buttons["note.add.loose"])
+        saveForm()
+        tap(app.buttons["note.Notiz"])
         XCTAssertTrue(element("editor.canvas").waitForExistence(timeout: 10))
         XCTAssertEqual(first.label, "Erste Seite")
         XCTAssertFalse(first.isEnabled, "Die einzige Seite einer losen Notiz ist die erste")
@@ -261,12 +267,17 @@ extension SchreibwerkUITests {
         XCTAssertTrue(waitForValue("2 / 2", of: indicator))
 
         // Kein Treffer; danach wieder das alte Suchwort, Eingabetaste zeigt die erste Fundstelle ab der gezeigten Seite.
+        // Das Feld wieder antippen und weiterschreiben: Die Schreibmarke steht am Ende des Suchworts, nichts ist ausgewählt.
         tap(field)
         field.typeText("xyz")
         XCTAssertTrue(waitForLabel("Keine Treffer", of: count))
+        XCTAssertEqual(field.value as? String, "pythagxyz", "Wer das Suchfeld wieder antippt, schreibt am Suchwort weiter")
         XCTAssertFalse(next.isEnabled)
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "\n")
-        XCTAssertTrue(waitForLabel("Treffer 2 von 3", of: count), count.label)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
+        XCTAssertEqual(field.value as? String, "pythag")
+        field.typeText("\n")
+        XCTAssertEqual(field.value as? String, "pythag", "Die Eingabetaste lässt das Suchwort stehen")
+        XCTAssertTrue(waitForLabel("Treffer 2 von 3", of: count), "Die Eingabetaste zeigt die erste Fundstelle ab der gezeigten Seite")
 
         // Tipp auf das Blatt: Die Suche endet, die Leiste verschwindet.
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
@@ -305,7 +316,11 @@ extension SchreibwerkUITests {
             }
             XCTAssertTrue(swatch.waitForNonExistence(timeout: 8), "Die Farbauswahl schließt sich nicht")
         } else {
-            dismissWithoutChoice(swatch)
+            // Die Tastatur des Textfelds steht: Ein Tipp in die untere Hälfte träfe ihre Tasten, nicht die App.
+            XCTAssertTrue(swatch.waitForExistence(timeout: 8), "Die Farbauswahl fehlt")
+            Thread.sleep(forTimeInterval: 0.4)
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.055)).tap()
+            XCTAssertTrue(swatch.waitForNonExistence(timeout: 8), "Die Farbauswahl schließt sich nicht durch Tipp daneben")
         }
     }
 
@@ -368,7 +383,13 @@ extension SchreibwerkUITests {
         let kept = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'element.text' AND (value CONTAINS 'alt' OR label CONTAINS 'alt')")).firstMatch
         XCTAssertTrue(kept.waitForExistence(timeout: 5), "Textfeld „alt“ fehlt")
-        kept.tap()
+        // Auf dem iPad liegen Textfelder unter der Handschrift; gewählt werden sie im Modus „Textfelder und Bilder“.
+        let elementsMode = app.buttons["tool.elements"]
+        if !isPhone, !elementsMode.isSelected {
+            tap(elementsMode)
+        }
+        // Unten links antippen: Die Mitte des Textfelds kann unter der schwebenden Stiftleiste liegen.
+        kept.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.88)).tap()
         let own = app.buttons["element.color.own"]
         XCTAssertTrue(own.waitForExistence(timeout: 8), "Die Farbe außerhalb des Farbspeichers wird gezeigt")
         XCTAssertEqual(own.label.uppercased(), old.uppercased())
@@ -483,6 +504,26 @@ extension SchreibwerkUITests {
         XCTAssertTrue(element("lens.strip").waitForNonExistence(timeout: 8))
         XCTAssertFalse(lens.isSelected)
 
+        // Mit vielen Stiften hat die Leiste keinen Platz mehr: Die Lupe steht dann im Menü „Mehr“ und wirkt dort genauso.
+        let kinds = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'pen.add.'"))
+        for _ in 0 ..< 12 where lens.exists {
+            tap(app.buttons["pen.add"])
+            XCTAssertTrue(kinds.firstMatch.waitForExistence(timeout: 5), "Das Menü „Stift hinzufügen“ öffnet sich nicht")
+            kinds.firstMatch.tap()
+            XCTAssertTrue(kinds.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        XCTAssertFalse(lens.exists, "Ohne Platz in der Leiste verschwindet der Knopf der Lupe dort")
+        for isOn in [true, false] {
+            tap(app.buttons["editor.more"])
+            XCTAssertTrue(lens.waitForExistence(timeout: 5), "Die Lupe steht jetzt im Menü „Mehr“")
+            lens.tap()
+            if isOn {
+                XCTAssertTrue(element("lens.strip").waitForExistence(timeout: 8), "Der Eintrag im Menü schaltet die Lupe ein")
+            } else {
+                XCTAssertTrue(element("lens.strip").waitForNonExistence(timeout: 8), "Der Eintrag im Menü schaltet die Lupe wieder aus")
+            }
+        }
+
         // Stiftpalette: Einträge und Tippflächen; hell und dunkel.
         tap(ring)
         let assignment = app.buttons["ring.assignment"], delegation = app.buttons["ring.delegation"]
@@ -503,8 +544,11 @@ extension SchreibwerkUITests {
         Thread.sleep(forTimeInterval: 1)
         shot("68-Stiftpalette-dunkel")
         XCUIDevice.shared.appearance = .light
-        tap(app.buttons["ring.color.1"])
-        XCTAssertTrue(assignment.waitForNonExistence(timeout: 8), "Die Wahl einer Farbe schließt die Palette")
+        let color = app.buttons["ring.color.1"]
+        tap(color)
+        XCTAssertTrue(waitUntil { color.isSelected }, "Die gewählte Farbe ist markiert; die Palette bleibt für die Stärke offen")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        XCTAssertTrue(assignment.waitForNonExistence(timeout: 8), "Ein Tipp daneben schließt die Palette")
         _ = canvas
     }
 }

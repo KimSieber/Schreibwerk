@@ -227,7 +227,7 @@ struct ElementBar: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: WerkSpacing.small) {
                 if let own {
-                    ColorSpot(hex: own, size: 24, isSelected: true, identifier: "element.color.own") {}
+                    ColorSpot(hex: own, size: 24, isSelected: true, identifier: "element.color.own")
                 }
                 ForEach(Array(colors.enumerated()), id: \.offset) { index, hex in
                     ColorSpot(

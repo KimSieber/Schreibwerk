@@ -217,9 +217,13 @@ struct SearchHighlightTests {
         #expect(model.search.isActive)
         #expect(model.search.layoutMarks == [SearchMark(frame: PageFrame(x: 50, y: 100, width: 90, height: 24), origin: .handwriting)])
         #expect(model.search.elementRanges == [field.id: [NSRange(location: 4, length: 4), NSRange(location: 18, length: 4)]])
-        #expect(model.search.inputVersion == 1)
+        // Seit 0.2.3 zählt das Öffnen die Fundstellen der ganzen Notiz; danach bleibt die Eingabe stehen – nacherkannt wird nichts.
+        await model.waitForSearch()
+        let settled = model.search.inputVersion
+        #expect(settled >= 1)
         await model.waitForSearchLayout()
-        #expect(model.search.inputVersion == 1)
+        #expect(model.search.inputVersion == settled)
+        #expect(model.search.total == 3)
         await model.close()
 
         let plain = searchModel(fixture, query: nil, pageID: pageID)
@@ -244,10 +248,13 @@ struct SearchHighlightTests {
 
         let model = searchModel(fixture, query: "seite", pageID: pdfPage)
         await model.open()
-        #expect(model.search.inputVersion == 1)
-        #expect(model.search.layoutMarks.isEmpty)
         await model.waitForSearchLayout()
-        #expect(model.search.inputVersion == 2)
+        await model.waitForSearch()
+        #expect(fixture.store.loadRecognizedLayout(noteID: note.id, pageID: pdfPage) != nil, "die Lage der Wörter ist nacherkannt und abgelegt")
+        let settled = model.search.inputVersion
+        await model.refreshSearchMarks()
+        await model.waitForSearchLayout()
+        #expect(model.search.inputVersion == settled + 1, "mit abgelegter Lage wird nicht noch einmal nacherkannt")
         #expect(model.search.layoutMarks.count == 1)
         #expect(model.search.layoutMarks.first?.origin == .pdf)
         #expect(fixture.store.loadRecognizedLayout(noteID: note.id, pageID: pdfPage) != nil)

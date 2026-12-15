@@ -152,6 +152,8 @@ final class SearchHighlight {
         pageMatches = []
         layoutMarks = []
         elementRanges = [:]
+        // Zu den neuen Suchwörtern ist noch keine Seite angeordnet: Die Zählung wird erst mit deren Fundstellen abgeglichen.
+        pageID = nil
         marks = []
         currentIndex = 0
         wanted = nil
@@ -205,7 +207,12 @@ final class SearchHighlight {
     ///
     /// - Parameter marks: Fundstellen in Lesereihenfolge.
     func show(_ marks: [SearchMark]) {
-        guard isActive, marks != self.marks else {
+        guard isActive else {
+            return
+        }
+        guard marks != self.marks else {
+            // Nichts Neues zu zeigen – auch nicht, wenn die Seite keine Fundstelle hat: Die Zählung folgt dem, was zu sehen ist.
+            syncCount()
             return
         }
         self.marks = marks
@@ -390,6 +397,8 @@ struct SearchMarkBar: View {
     @State private var text = ""
     /// `true`, solange im Suchfeld geschrieben wird.
     @FocusState private var isFocused: Bool
+    /// Schreibmarke oder Auswahl im Suchfeld.
+    @State private var selection: TextSelection?
 
     /// Zustand der Suche.
     private var search: SearchHighlight {
@@ -420,14 +429,14 @@ struct SearchMarkBar: View {
     /// Suchfeld, Zähler, „Voriger“, „Nächster“ und „Schließen“.
     var body: some View {
         let count = Self.countText(
-            position: search.position, total: search.total, isSearching: search.isHit == nil, hasQuery: search.isActive
+            position: model.searchPosition, total: search.total, isSearching: search.isHit == nil, hasQuery: search.isActive
         )
         HStack(spacing: WerkSpacing.small) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField("In der Notiz suchen", text: $text)
+            TextField("In der Notiz suchen", text: $text, selection: $selection)
                 .textFieldStyle(.plain)
                 .font(.subheadline)
                 .textInputAutocapitalization(.never)
@@ -450,11 +459,11 @@ struct SearchMarkBar: View {
             barButton("Voriger Treffer", systemImage: "chevron.up", identifier: "search.marks.previous") {
                 Task { await model.stepSearch(by: -1) }
             }
-            .disabled(!search.canStep)
+            .disabled(!model.canStepSearch)
             barButton("Nächster Treffer", systemImage: "chevron.down", identifier: "search.marks.next") {
                 Task { await model.stepSearch(by: 1) }
             }
-            .disabled(!search.canStep)
+            .disabled(!model.canStepSearch)
             Divider()
                 .frame(height: 22)
             barButton("Suche schließen", systemImage: "xmark", identifier: "search.marks.close") {
@@ -479,6 +488,10 @@ struct SearchMarkBar: View {
         }
         .onChange(of: isFocused) { _, focused in
             search.isEditing = focused
+            if focused {
+                // Wer das Feld wieder antippt, schreibt am Suchwort weiter: Die Schreibmarke steht am Ende, nichts ist ausgewählt.
+                selection = TextSelection(insertionPoint: text.endIndex)
+            }
         }
         .onChange(of: search.blurVersion) { _, _ in
             isFocused = false

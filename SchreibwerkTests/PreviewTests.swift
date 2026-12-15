@@ -139,6 +139,8 @@ struct PreviewTests {
         // Papierwechsel im Editor: Die Vorschau der Seite wird mit dem neuen Papier gezeichnet.
         let model = fixture.model
         await model.open()
+        // Ohne gemerkte Seite öffnet sich die Notiz seit 0.2.3 auf der letzten Seite; geprüft wird die erste.
+        await model.goToPage(0)
         await model.refreshPreviews()
         #expect(store.pagesNeedingPreview(of: added.note).isEmpty)
         let blankShare = try inkShare(try store.loadPreview(noteID: noteID, pageID: ids[0]))
@@ -173,6 +175,7 @@ struct PreviewTests {
         await model.refreshPreviews()
         #expect(model.previewStamp == .distantPast, "vor dem Öffnen geschieht nichts")
         await model.open()
+        await model.goToPage(0)
         let ids = model.pageIDs
         #expect(ids.count == 2)
         model.drawingChanged(EditorFixture.sketch)

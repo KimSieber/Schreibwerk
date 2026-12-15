@@ -54,6 +54,8 @@ struct PenRing: View {
     }
     /// Kantenlänge der Tippfläche eines Stifts und einer Farbe in Punkt.
     static let tapSize: CGFloat = 44
+    /// Grund unter den Stiften: hell wie das Blatt, in heller und dunkler Darstellung.
+    static let paper = Color(white: 0.98)
     /// Breite der Bahn, auf der die Stifte liegen, in Punkt.
     static let trackWidth: CGFloat = 52
     /// Durchmesser der Nabe mit Rückgängig und Wiederholen in Punkt.
@@ -253,12 +255,12 @@ struct PenRing: View {
                 .foregroundStyle(Color(uiColor: InkMapping.color(hex: pen.colorHex)))
                 .frame(width: Self.tapSize, height: Self.tapSize)
                 .background {
-                    // Der gewählte Stift liegt als helle, erhabene Scheibe auf der Bahn.
-                    if isSelected {
-                        Circle()
-                            .fill(WerkTheme.card)
-                            .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
-                    }
+                    // Jeder Stift liegt auf einer Scheibe in der Farbe des Blatts: So bleibt die Tinte auch in der dunklen
+                    // Darstellung erkennbar. Die Scheibe des gewählten Stifts ist größer und erhaben.
+                    Circle()
+                        .fill(Self.paper)
+                        .padding(isSelected ? 0 : 5)
+                        .shadow(color: .black.opacity(isSelected ? 0.18 : 0.08), radius: isSelected ? 5 : 2, y: isSelected ? 2 : 1)
                 }
                 .overlay(Circle().strokeBorder(WerkTheme.accent, lineWidth: isSelected ? 2 : 0))
                 .scaleEffect(isSelected ? 1.08 : 1)

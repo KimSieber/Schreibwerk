@@ -13,7 +13,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 |---|---|---|---|
 | `v0.2.1` | Prüfung der Testabdeckung: Abdeckung je Datei und je Funktion, Dialogverzeichnis | 2 | fertig, markiert |
 | `v0.2.2` | Fehler: Seite löschen in der Übersicht, Papier der Miniaturen, Vorschauen auf dem iPhone | 3.1–3.3 | fertig, markiert |
-| `v0.2.3` | Kleine Erweiterungen: Stiftpalette, Auftragsliste als erste Seite, Lupe in der Stiftleiste, Farben der Textfelder, Suche in der Notiz, zuletzt gezeigte Seite | 3.4–3.9 | offen |
+| `v0.2.3` | Kleine Erweiterungen: Stiftpalette, Auftragsliste als erste Seite, Lupe in der Stiftleiste, Farben der Textfelder, Suche in der Notiz, zuletzt gezeigte Seite | 3.4–3.9 | fertig, markiert |
 | `v0.2.4` | Whiteboard | 4 | offen |
 | `v0.2.5` | Mindmap | 5 | offen |
 | `v0.2.6` | Zeichnen lernen | 6 | offen |
@@ -170,6 +170,79 @@ Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 
 - Zeilenabdeckung 98,8 % (iPad), 96,0 % (iPhone); keine Datei unter 90 %. 1854 Funktionen geprüft, 4 ohne Aufruf, alle 4 als begründete Ausnahme (unverändert).
 - Dialogverzeichnis in Ordnung (39 Dialoge, 153 Bedienelemente, 3 Ausnahmen); Dokumentationsprüfung 0 Lücken (1248 Funktionen); Textprüfung 226 von 226; Archiv (Release) und Bau ohne Warnung.
 
+## Schritt 0.2.3 – Kleine Erweiterungen
+
+Sechs Erweiterungen aus dem Test von 0.2 (Auftrag 3.4 bis 3.9). Das Dateiformat bleibt unverändert: Nichts davon legt neue Dateien in der Ablage an; was sich ein Gerät merkt, steht in den Einstellungen des Geräts.
+
+### Runde Stiftpalette in neuer Gestalt (3.4)
+
+Die Palette schwebt über dem Blatt: durchscheinende Fläche mit feiner Lichtkante und zwei Schatten (ein weicher, weiter und ein kurzer, dichter), eine eigene Spur für die Stifte, in der Mitte eine angehobene Nabe mit „Rückgängig“ und „Wiederholen“. Sie erscheint mit einer kurzen, federnden Bewegung aus der Stelle des Drucks; mit „Bewegung reduzieren“ blendet sie nur ein. Der Hintergrund wird nur noch leicht abgedunkelt, das Blatt bleibt lesbar.
+
+- **Anordnung:** unverändert – Stifte im inneren Ring, Farben außen, Strichstärke als Regler darunter, „Auftrag“ und „Delegation“ darüber. Die Anordnung des Vorbilds ist nicht übernommen.
+- **Bausteine in `WerkDesign`:** `WerkElevation` (zwei Höhen mit je zwei Schatten), `WerkFloatingBackground` und `werkFloating(in:elevation:)` (schwebende Fläche in beliebigem Umriss), `werkPop(isShown:)` mit `WerkAnimation.pop`. Sie enthalten keine Texte und keine App-Logik; auch die Einträge „Auftrag“/„Delegation“ und der Regler nutzen sie.
+- **Tippflächen:** Jeder Stift, jede Farbe und beide Knöpfe der Nabe haben mindestens 44 × 44 Punkt (bisher 34 bis 40). Der gewählte Stift und die gewählte Farbe sind größer gezeichnet und tragen für Bedienungshilfen weiter das Merkmal „ausgewählt“.
+- **Hell und dunkel:** geprüft über Bildschirmfotos des Oberflächentests in beiden Darstellungen. Die Stifte liegen auf kleinen Scheiben in der Farbe des Blatts – in der dunklen Darstellung wären dunkle Tinten auf der dunklen Fläche sonst nicht zu erkennen.
+
+### Auftragsliste als erste Seite des Notizbuchs (3.5)
+
+Ein Notizbuch beginnt mit der Auftragsliste. Sie wird aus den Aufträgen aller Seiten erzeugt und nirgends gespeichert; sie zählt nicht mit („1 / 12“ ist weiter die erste echte Seite) und lässt sich nicht beschreiben, verschieben, duplizieren oder löschen. Lose Notizen haben keine.
+
+- **Inhalt (Kern, `AssignmentBook`):** Abschnitte „Aufträge“ und „Delegationen“. Je Zeile Zeichen, Datum, Seitenzahl und Notiz (bei Delegationen der Empfänger davor). Offene zuerst, nach Datum; ohne Datum in Seitenreihenfolge. Erledigte darunter, blasser, mit Vermerk. Überfällige rot. Ohne Aufträge steht ein Hinweis. Reicht ein Blatt nicht, folgen weitere Listenseiten; ein Abschnittstitel steht nie als letzte Zeile allein.
+- **Aussehen (App, `AssignmentBookPainter`):** Schreibschrift auf dem Papier des Notizbuchs, die Zeilen auf der Lineatur (`AssignmentBookLayout` richtet sie am Linienabstand aus, zwei Schreibzeilen je Eintrag), die Zeichen wie am Seitenrand (`AssignmentPainter`). Derselbe Zeichner dient dem Blatt im Editor, der Miniatur und dem PDF.
+- **Bedienung:** Tipp auf die Zeile blättert zur Seite und hebt das Zeichen hervor; Tipp auf das Zeichen öffnet das Fenster des Auftrags. Das Blatt lässt sich verschieben und mit zwei Fingern vergrößern. Stiftleiste, Einfügen, Rückgängig, Lupe, Lineatur und Format ruhen, solange die Liste zu sehen ist.
+- **Seitenleiste:** zwei neue Knöpfe – „Zur Auftragsliste“ (bei losen Notizen „Erste Seite“) und „Letzte Seite“. „Vorige Seite“ führt von Seite 1 zur Liste, von dort blättern die Pfeile durch die Listenseiten. Die Anzeige zeigt auf der Liste „Aufträge“, bei mehreren Listenseiten mit Zähler. „Neue Seite“ legt von der Liste aus die neue Seite vorn an.
+- **Seitenübersicht:** Die Liste ist die erste Miniatur, mit Symbol und Beschriftung „Aufträge“ gekennzeichnet, ohne Kontextmenü und nicht ziehbar.
+- **Export:** Die Liste steht im PDF als erstes Blatt (alle Listenseiten). Abschalten lässt sich das im Menü „Mehr“ über „Auftragsliste im PDF“; die Wahl bleibt je Gerät stehen.
+- **Die bisherige Liste bleibt** (Blatt „Aufträge“ mit Filtern und Sortierung, auch aus der Bibliothek).
+- **iPhone:** alles gleich; Aufträge lassen sich dort wie bisher über den langen Druck erfassen.
+
+### Lupe in der Stiftleiste (3.6)
+
+Der Knopf der Lupe steht nicht mehr in der oberen Leiste, sondern in der Stiftleiste vor der Stiftpalette (nur iPad) und ist hervorgehoben, solange die Lupe an ist. Das Symbol ist ein Buchstabe unter der Lupe (`character.magnify`) – deutlich anders als die Lupe der Suche. Hat die Stiftleiste nicht genug Platz, um alle Knöpfe ohne Verschieben zu zeigen (`PenToolbar.hasRoomForLens`), steht die Lupe stattdessen als Schalter im Menü „Mehr“.
+
+### Farben der Textfelder aus dem Farbspeicher (3.7)
+
+Die Leiste eines Textfelds zeigt den Farbspeicher der Stifte statt einer festen Farbreihe. Ein langer Druck auf eine Farbe – in der Leiste des Textfelds oder im Fenster eines Stifts – öffnet die Farbauswahl des Systems und ersetzt diesen Platz (`ToolboxState.replaceColor`); das gewählte Textfeld oder der gewählte Stift bekommt die neue Farbe. Steht die gewählte Farbe schon im Farbspeicher, entsteht kein zweiter Eintrag. Der Farbspeicher gilt je Gerät.
+
+Farben vorhandener Textfelder bleiben, wie sie gespeichert sind. Steht die Farbe eines Textfelds nicht (mehr) im Farbspeicher, zeigt die Leiste sie zusätzlich vorn als gewählte Farbe.
+
+### Suche in der geöffneten Notiz (3.8)
+
+Suchknopf in der oberen Leiste des Editors, in schmaler Darstellung (iPhone) im Menü „Mehr“. Die vorhandene Trefferleiste hat ein Suchfeld bekommen; gesucht wird nur in dieser Notiz mit den Regeln der Bibliothek (Handschrift, Textfelder, PDF-Text, Aufträge; alle Suchwörter müssen in der Notiz vorkommen).
+
+- **Zählung (Kern):** `LibraryStore.searchCounts` zählt die Fundstellen je Seite, `SearchWalk` rechnet laufende Nummer und nächsten Halt über alle Seiten, im Kreis. Der Zähler zeigt „Treffer 2 von 5“, auf einer Seite ohne Fundstelle „5 Treffer“, sonst „Keine Treffer“.
+- **Wechsel:** Die Pfeile gehen zur nächsten oder vorigen Fundstelle und blättern, wenn sie auf einer anderen Seite liegt. Die Eingabetaste zeigt die erste Fundstelle ab der gezeigten Seite. Beim Tippen wird nicht geblättert.
+- **Markierung:** Auf jeder Seite sind alle Fundstellen markiert, die aktuelle kräftiger. Seiten, deren Handschrift noch nicht erkannt ist oder deren Wortlage fehlt, werden nach dem Öffnen der Suche nacherkannt; die Zählung folgt.
+- **Schließen:** über „Suche schließen“, den Suchknopf oder einen Tipp auf das Blatt. Danach sind Suchwort und Markierungen weg.
+- Wird die Notiz aus einem Suchtreffer der Bibliothek geöffnet, steht deren Suchwort im Feld; solange es nicht geändert wird, gilt die Regel der Bibliothek (der Titel zählt mit).
+
+### Zuletzt gezeigte Seite (3.9)
+
+Beim Öffnen erscheint die Seite, die auf diesem Gerät zuletzt zu sehen war. Gemerkt wird je Notiz in den Einstellungen des Geräts (Kern: `PageMemory`, `RememberedPage`), nicht in der Ablage: Kennung und Position der Seite, oder „Auftragsliste“.
+
+- Gibt es die Seite nicht mehr, erscheint die nächstgelegene (die Seite, die jetzt an der gemerkten Position steht, sonst die letzte).
+- Ohne gemerkte Seite erscheint die letzte Seite.
+- Ein Aufruf mit Ziel geht vor: Suchtreffer, Eintrag der Auftragsliste.
+- Einträge gelöschter Notizen räumt die Bibliothek beim Laden auf und beim endgültigen Löschen sofort. Notizen im Papierkorb behalten ihren Eintrag. Lässt sich ein Teil der Ablage gerade nicht lesen, wird nichts aufgeräumt.
+
+### Tests
+
+- **Kern:** `AssignmentBookTests` (Abschnitte, Reihenfolge, Seitenumbruch der Liste, Hinweis ohne Aufträge), `NoteSearchInNoteTests` (Zählung je Seite, laufende Nummer, Wechsel im Kreis, Regel „alle Suchwörter“), `PageMemoryTests` (gemerkte Seite, nächstgelegene Seite, Aufräumen), `ToolboxStateTests` (Farbe ersetzen ohne doppelten Eintrag).
+- **Erscheinungsbild:** `WerkDesignTests` – Höhen und Schatten, schwebende Fläche, Erscheinen mit und ohne Bewegung.
+- **App:** `ListPageTests` (Auftragsliste als Blatt, Miniatur und PDF; Seitenleiste; neue Seite von der Liste aus), `EditorAdditionsTests` (Suche in der Notiz, Farbspeicher der Textfelder, Farbauswahl, Lupe in der Stiftleiste, zuletzt gezeigte Seite samt Aufräumen in der Bibliothek), angepasst in `ViewRenderTests`.
+- **Oberfläche:** `testListPage`, `testNoteSearch`, `testPaletteColors`, `testLastShownPage`, `testToolbarLensAndRing` (Lupe in der Stiftleiste und Stiftpalette hell und dunkel, nur iPad).
+- **Fehler, die die neuen Tests aufgedeckt haben:** Zwei Fehler im Zähler der Suche. Nach einem neuen Suchwort wurde die Zahl der gezeigten Seite auf null gesetzt, bevor die Seite zum neuen Suchwort angeordnet war – der Zähler zeigte kurz zu wenig. Und auf einer Seite ohne Fundstelle wurde die Zählung nicht mit dem abgeglichen, was zu sehen ist. Beides ist in `SearchHighlight` behoben (`setQuery` vergisst die Seite, `show` gleicht auch ohne neue Fundstellen ab).
+- **Angepasste ältere Tests:** `PreviewTests` blättert nach dem Öffnen ausdrücklich auf Seite 1 (ohne gemerkte Seite öffnet eine Notiz jetzt auf der letzten). `SearchHighlightTests` prüft nicht mehr eine feste Zahl von Eingaben, sondern dass der Stand nach dem Zählen ruht und ein erneutes Bestimmen genau eine Eingabe auslöst.
+- **Weitere Fehler aus den Oberflächentests:** Wer das Suchfeld nach einem Wechsel der Fundstelle wieder antippte, fand das Suchwort ausgewählt vor – die nächste Eingabe ersetzte es, statt es fortzusetzen. Das Suchfeld setzt die Schreibmarke jetzt ans Ende, sobald es die Tastatur bekommt. Auf der Auftragsliste zählte die Leiste die Fundstellen der Seite dahinter mit („Treffer 1 von 1“), und bei einer einzigen Fundstelle waren die Pfeile gesperrt; dort steht jetzt nur die Zahl der Treffer, und die Pfeile führen zur Fundstelle (`NoteEditorModel.searchPosition`, `canStepSearch`).
+
+Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 Pro, iOS 27.2):
+
+- 350 Einzeltests (138 Kern, 14 Erscheinungsbild, 198 App) auf beiden Simulatoren bestanden.
+- 32 Oberflächentests: auf dem iPad alle bestanden; auf dem iPhone 27 bestanden, 5 übersprungen (Werkzeuge der Stiftleiste, Schreiben, Drehen, Lupe, Lupe in der Stiftleiste samt Stiftpalette – sie brauchen Stift oder Stiftleiste).
+- Zeilenabdeckung 98,8 % (iPad), 96,3 % (iPhone); keine Datei unter 90 %. 2076 Funktionen geprüft, 4 ohne Aufruf, alle 4 als begründete Ausnahme (unverändert).
+- Ein erster Prüflauf scheiterte an fünf Funktionen ohne Aufruf (Zoomen der Auftragsliste, zwei leere Aktionen der Farbpunkte, Schalter „Lupe“ im Menü „Mehr“). Die leeren Aktionen sind entfallen (`ColorSpot` nimmt die Aktion wahlweise); Zoomen und Schalter belegen jetzt `testListPage` und `testToolbarLensAndRing`. Der Schalter „Lupe“ im Menü „Mehr“ steht seitdem im Dialogverzeichnis.
+- Dialogverzeichnis in Ordnung (40 Dialoge, 158 Bedienelemente, 3 Ausnahmen); Dokumentationsprüfung 0 Lücken (1402 Funktionen); Textprüfung 241 von 241; Archiv (Release) und Bau ohne Warnung.
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Alternative.
@@ -202,6 +275,32 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 | 5 | Welches Papier bekommt „Neue Seite dahinter“? | Das Papier der Seite, hinter der sie eingefügt wird | Das Papier der gezeigten Seite (Verhalten von 0.2) – das Menü gehört zu einer anderen Seite |
 | 6 | Was zeigt die Miniatur einer PDF-Seite ohne Vorschaubild? | Ein blankes Blatt in der Größe der PDF-Seite, bis das Vorschaubild gezeichnet ist | Die Lineatur der Notiz – sie liegt nie auf einer PDF-Seite |
 
+### Schritt 0.2.3
+
+| Nr. | Frage | Gewählt | Verworfen |
+|---|---|---|---|
+| 1 | Stiftpalette: Was heißt „schwebend, modern“, wenn kein Beispielbild vorliegt? | Durchscheinende Fläche mit Lichtkante und doppeltem Schatten, eigene Spur für die Stifte, angehobene Nabe, federndes Erscheinen; die Anordnung bleibt | Neue Anordnung (Fächer, Halbkreis): Der Auftrag will die bisherige Anordnung behalten, und wer sie kennt, müsste umlernen |
+| 2 | Tippflächen der Palette | Auf 44 Punkt vergrößert; die Palette wächst dadurch leicht | Bisherige Größe behalten – „mindestens so gut wie bisher“ wäre erfüllt, aber unter der Empfehlung des Systems |
+| 3 | Für welche Notizen gilt die zuletzt gezeigte Seite? | Für alle Notizen; der Auftrag nennt das Notizbuch, lose Notizen mit mehreren Seiten (PDF) verhalten sich sonst anders als erwartet | Nur Notizbücher |
+| 4 | Was wird gemerkt? | Kennung und Position der Seite – die Position findet die nächstgelegene Seite, wenn die gemerkte gelöscht ist | Nur die Kennung: Dann bliebe ohne die Seite nur die letzte Seite, nicht die nächstgelegene |
+| 5 | Wann werden Einträge gelöschter Notizen aufgeräumt? | Beim Laden der Bibliothek (nur wenn alles lesbar war) und beim endgültigen Löschen; der Papierkorb behält die Einträge | Beim Legen in den Papierkorb aufräumen – nach dem Wiederherstellen wäre die Stelle verloren |
+| 6 | Zählt die Auftragsliste als gemerkte Seite? | Ja – wer die Liste als Einstieg nutzt, findet sie beim Öffnen wieder | Die Liste nie merken |
+| 7 | Auftragsliste: Wie viele Zeilen je Eintrag? | Zwei Schreibzeilen: oben Datum, Seite und Notiz, darunter der Vermerk oder die Fortsetzung der Notiz – auf jeder Lineatur lesbar | Eine Zeile: auf enger Lineatur zu klein und ohne Platz für den Vermerk |
+| 8 | Welches Papier hat die Auftragsliste? | Das Papier des Notizbuchs (Vorgabe für neue Seiten), immer hell wie jedes Blatt | Das Papier der ersten Seite – es kann je Seite abweichen und wäre bei einem Notizbuch aus PDF-Seiten nicht bestimmt |
+| 9 | Schrift der Auftragsliste | Eine Schreibschrift des Systems („Noteworthy“), mit der Systemschrift als Rückfall | Eigene Schriftdatei mitliefern (Lizenz, Größe der App) |
+| 10 | Wo steht der Schalter für den Export der Liste? | Im Menü „Mehr“ direkt über „Als PDF exportieren“, Vorgabe „an“, je Gerät gemerkt | Rückfrage bei jedem Export – ein zusätzlicher Schritt bei jedem Export |
+| 11 | Wie übernimmt die Liste Änderungen anderer Geräte? | Sie liest die Aufträge beim Einblenden und nach jeder eigenen Änderung neu; der Abgleich selbst bleibt unberührt | Den Beobachter der Notiz erweitern – der Auftrag schließt Änderungen am Abgleich aus |
+| 12 | Neue Seite von der Liste aus | Entsteht vorn als Seite 1 | Knopf sperren – auf der Liste ließe sich dann keine Seite anlegen |
+| 13 | Lupe: Was heißt „wenn dort Platz ist“? | Die Lupe steht in der Stiftleiste, wenn alle Knöpfe ohne Verschieben hineinpassen; sonst im Menü „Mehr“ | Immer in der Stiftleiste, notfalls verschiebbar – der Knopf wäre dann womöglich nicht zu sehen |
+| 14 | Wie wird eine Farbe des Farbspeichers ersetzt? | Langer Druck öffnet die Farbauswahl des Systems; die Wahl ersetzt genau diesen Platz | Eigenes Farbraster – die Auswahl des Systems kennt Raster, Spektrum, Regler und Pipette |
+| 15 | Was geschieht mit dem Stift oder Textfeld, das die ersetzte Farbe trug? | Das gerade gewählte bekommt die neue Farbe; alle anderen behalten ihre gespeicherte Farbe | Alle Stifte und Textfelder mit der alten Farbe umfärben – der Auftrag verlangt, dass gespeicherte Farben erhalten bleiben |
+| 16 | Farbe eines Textfelds, die nicht im Farbspeicher steht | Die Leiste zeigt sie zusätzlich vorn, als gewählt | Nichts als gewählt zeigen – die Farbe des Textfelds wäre nicht erkennbar |
+| 17 | Langer Druck auch in der runden Stiftpalette? | Nein – dort öffnet der lange Druck schon die Palette selbst und die Farben dienen der schnellen Wahl | Auch dort ersetzen: zwei Bedeutungen des langen Drucks an einer Stelle |
+| 18 | Suche: Blättert die Eingabe schon beim Tippen? | Nein; die Eingabetaste zeigt die erste Fundstelle ab der gezeigten Seite, die Pfeile wechseln | Sofort zur ersten Fundstelle blättern – bei jedem Buchstaben spränge das Blatt |
+| 19 | Zählt der Titel bei der Suche in der Notiz? | Nein, er ist in jeder Seite derselbe und nicht markierbar. Kommt die Notiz aus einem Treffer der Bibliothek, gilt deren Regel, bis das Suchwort geändert wird | Titel immer mitzählen – jedes Wort des Titels träfe alle Seiten |
+| 20 | Wann endet die Suche? | „Suche schließen“, Suchknopf oder Tipp auf das Blatt; während der Eingabe blendet der erste Tipp nur die Tastatur aus | Nur über den Knopf – die Markierungen lägen beim Weiterschreiben im Weg |
+| 21 | Suchknopf auf dem iPhone | Immer im Menü „Mehr“: Die obere Leiste des iPhone fasst die vorhandenen Knöpfe gerade so | Zusätzlicher Knopf in der Leiste – das System lagert dann andere Knöpfe aus |
+
 ## Bekannte Grenzen
 
 - Die Abdeckungsprüfung sieht, ob eine Funktion lief, nicht, ob ihr Ergebnis geprüft wurde. Für Dialoge schließt das Dialogverzeichnis diese Lücke nur so weit, wie die Wirkung im Test geprüft wird; das Werkzeug kann das nicht selbst beurteilen.
@@ -209,6 +308,11 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 
 - Veraltete Vorschaubilder erkennt ein Gerät an Änderungszeitpunkten. Setzt ein Cloud-Anbieter beim Herunterladen eigene Zeitpunkte, zeichnet das Gerät im Zweifel einmal zu viel; zu wenig kann es nur zeichnen, wenn der Anbieter einer geänderten Datei einen älteren Zeitpunkt gibt als dem Vorschaubild.
 - Nachgezeichnet wird beim Einblenden der Seitenübersicht und in der Bibliothek für lose Notizen. Eine Seite, deren Handschrift erst danach vom anderen Gerät ankommt, bekommt ihr Vorschaubild beim nächsten Einblenden.
+
+- Die zuletzt gezeigte Seite und der Farbspeicher gelten je Gerät. Ein anderes Gerät öffnet dieselbe Notiz an seiner eigenen Stelle und zeigt seine eigenen Farben.
+- Die Auftragsliste liest die Aufträge beim Einblenden und nach jeder eigenen Änderung. Ein Auftrag, den ein anderes Gerät anlegt, während die Liste zu sehen ist, erscheint erst beim nächsten Einblenden.
+- Die Schreibschrift der Auftragsliste ist eine Schrift des Systems. Fehlt sie auf einem Gerät, steht die Liste in der Systemschrift.
+- Suche in der Notiz: Seiten, deren Handschrift noch nicht erkannt ist, werden erst nach dem Nacherkennen gezählt; bei langen Notizen kann der Zähler deshalb kurz nach dem Öffnen der Suche noch steigen.
 
 ## Prüfliste für echte Geräte
 
@@ -232,3 +336,18 @@ Was der Simulator nicht belegen kann. Je Punkt: was zu tun ist und was zu erwart
 | 7 | Seiten mit unterschiedlicher Lineatur anlegen (neue Seite, Lineatur ändern), Seitenübersicht ansehen | Jede Miniatur zeigt die Lineatur ihres Blatts, auch bei leeren Seiten und sofort nach dem Wechsel |
 | 8 | Auf dem iPad in einem Notizbuch im Cloud-Ordner mehrere Seiten beschreiben; nach dem Abgleich dasselbe Notizbuch auf dem iPhone öffnen und die Seitenübersicht zeigen | Jede Miniatur zeigt die Handschrift ihrer Seite; keine beschriebene Seite erscheint leer |
 | 9 | Wie Nr. 8, danach auf dem iPad eine Seite ändern und auf dem iPhone die Übersicht erneut zeigen | Die Miniatur der geänderten Seite zeigt den neuen Stand, sobald die Handschrift angekommen ist |
+
+### Kleine Erweiterungen (0.2.3)
+
+| Nr. | Tun | Erwartet |
+|---|---|---|
+| 10 | Im Editor (iPad) mit dem Apple Pencil lange auf das Blatt drücken; hell und dunkel | Die Stiftpalette erscheint an der Stelle des Drucks mit kurzer, federnder Bewegung, schwebt mit Schatten über dem Blatt und ist in beiden Darstellungen gut lesbar; Stifte, Farben, „Rückgängig“ und „Wiederholen“ lassen sich mit Finger und Stift sicher treffen |
+| 11 | „Bewegung reduzieren“ einschalten (Einstellungen des Geräts) und die Stiftpalette öffnen | Die Palette blendet ein, ohne zu federn |
+| 12 | Notizbuch mit Aufträgen und Delegationen auf mehreren Seiten öffnen, „Zur Auftragsliste“ | Die Liste steht vor Seite 1 in Schreibschrift auf den Linien des Papiers; Tipp auf eine Zeile blättert zur Seite und hebt das Zeichen hervor; Tipp auf das Zeichen öffnet das Fenster des Auftrags |
+| 13 | „Mehr“ → „Als PDF exportieren“ mit und ohne „Auftragsliste im PDF“, in Dateien sichern und ansehen | Mit Schalter ist die Liste das erste Blatt des PDF, ohne fehlt sie; die Wahl steht beim nächsten Export noch |
+| 14 | Stiftleiste (iPad, ganze Breite): Knopf der Lupe antippen | Die Lupenleiste erscheint, der Knopf ist hervorgehoben; in geteilter Ansicht steht die Lupe stattdessen im Menü „Mehr“ (siehe Nr. 5) |
+| 15 | Textfeld wählen, lange auf eine Farbe seiner Leiste drücken, in der Farbauswahl des Systems Spektrum, Regler und Pipette nutzen | Die gewählte Farbe ersetzt diesen Platz im Farbspeicher – auch im Fenster der Stifte –, das Textfeld bekommt sie; andere Textfelder und Stifte behalten ihre Farbe |
+| 16 | Notizbuch mit echter Handschrift auf mehreren Seiten, Suchknopf, ein geschriebenes Wort eingeben; Pfeile und Eingabetaste | Der Zähler nennt alle Fundstellen der Notiz, die Wörter sind auf jeder Seite markiert, die Pfeile wechseln über die Seiten hinweg im Kreis; beim Tippen wird nicht geblättert |
+| 17 | Wie Nr. 16 auf dem iPhone mit Bildschirmtastatur | Suchfeld und Zähler bleiben über der Tastatur sichtbar; ein Tipp auf das Blatt blendet erst die Tastatur aus, der nächste beendet die Suche |
+| 18 | Notizbuch auf Seite 3 von 5 verlassen, App beenden, neu starten, Notizbuch öffnen | Es erscheint Seite 3; ein Notizbuch, das auf diesem Gerät noch nie offen war, zeigt die letzte Seite |
+| 19 | Englische Oberfläche: Stiftpalette, Auftragsliste, Suche in der Notiz, Farbauswahl | Alle neuen Texte sind englisch und nirgends abgeschnitten |

@@ -296,7 +296,10 @@ struct NoteSearchModelTests {
         #expect(model.currentPageID == pages[2], "die gezeigte Seite hat schon eine Fundstelle")
 
         // Von der Auftragsliste aus: vorwärts zur ersten, rückwärts zur letzten Fundstelle der Notiz.
+        #expect(model.searchPosition != nil && model.canStepSearch)
         await model.showList()
+        #expect(model.searchPosition == nil, "auf der Auftragsliste ist nichts markiert: nur die Zahl der Treffer")
+        #expect(model.canStepSearch)
         await model.stepSearch(by: 1)
         #expect(!model.isListShown && model.currentPageID == pages[0])
         await model.showList()
@@ -445,11 +448,11 @@ struct PaletteViewTests {
         let proxy = CanvasProxy()
         var chosen = 0, replaced = 0
         let spot = ColorSpot(hex: "#D85A30", size: 30, isSelected: true, identifier: "spot", choose: { chosen += 1 }, replace: { replaced += 1 })
-        spot.choose()
+        spot.choose?()
         spot.replace?()
         #expect(chosen == 1 && replaced == 1)
         Support.render(spot, size: CGSize(width: 80, height: 80))
-        Support.render(ColorSpot(hex: "#111111", size: 24, isSelected: false, identifier: "plain") {}, size: CGSize(width: 80, height: 80))
+        Support.render(ColorSpot(hex: "#111111", size: 24, isSelected: false, identifier: "plain"), size: CGSize(width: 80, height: 80))
         Support.render(
             ColorDots(colors: toolbox.state.colors, selected: "#111111", choose: { _ in }, replace: { _ in }), size: CGSize(width: 300, height: 200)
         )

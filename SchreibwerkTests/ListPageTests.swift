@@ -148,10 +148,11 @@ struct ListPageTests {
         // Überfälliges Datum: rote Schrift auf der unteren Schreibzeile, rechts vom Zeichen.
         let dateBand = CGRect(x: layout.textMinX, y: layout.baseline(row: 1, line: 1) - 16, width: 120, height: 18)
         #expect(count(image, dateBand, Self.isReddish) > 5)
-        // Erledigter Auftrag: grüner Haken, kein Rot in seiner Zeile.
+        // Erledigter Auftrag: grüner Haken über dem blassen Zeichen; rechts davon steht nichts in Rot.
         let doneRow = layout.rowFrame(2)
+        let doneText = CGRect(x: layout.textMinX, y: doneRow.minY, width: layout.textMaxX - layout.textMinX, height: doneRow.height)
         #expect(count(image, layout.signFrame(row: 2), Self.isGreenish) > 5)
-        #expect(count(image, doneRow, Self.isReddish) == 0)
+        #expect(count(image, doneText, Self.isReddish) == 0)
         // Seitenzähler „2 / 3“ rechts oben, Titel links.
         let counter = CGRect(x: layout.textMaxX - 40, y: layout.titleBaseline - 16, width: 40, height: 16)
         #expect(count(image, counter, Self.isInk) > 3)
