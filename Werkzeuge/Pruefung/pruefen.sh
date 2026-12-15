@@ -49,6 +49,9 @@ python3 Werkzeuge/Doku/doku_pruefen.py || exit 1
 step "Texte"
 python3 Werkzeuge/Texte/texte_pruefen.py || exit 1
 
+step "Vorlagen (Zeichnen lernen)"
+python3 Werkzeuge/Zeichnen/vorlagen_pruefen.py || exit 1
+
 step "Gegenprobe zum Dateiformat (Version 0.2)"
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.2 || exit 1
 
