@@ -123,6 +123,7 @@ struct AssignmentWindow: View {
         .onDisappear {
             commit()
         }
+        // Dialog: auftrag.rueckfrage.entfernen
         .confirmationDialog("Diesen Eintrag entfernen?", isPresented: $isRemovalAsked, titleVisibility: .visible) {
             Button("Entfernen", role: .destructive) {
                 isDiscarded = true

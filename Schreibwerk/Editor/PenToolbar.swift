@@ -124,6 +124,7 @@ struct PenToolbar: View {
         .accessibilityLabel(Text(verbatim: pen.kind.displayName))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("pen.\(index)")
+        // Dialog: stiftleiste.fenster.stift
         .popover(isPresented: isSelected ? $isPenEditorShown : .constant(false)) {
             PenEditor(toolbox: toolbox)
         }
@@ -134,6 +135,7 @@ struct PenToolbar: View {
     /// - Parameter state: Zustand der Stiftleiste.
     /// - Returns: Menü mit allen Stiftarten; gesperrt, wenn die Höchstzahl erreicht ist.
     private func addPenMenu(_ state: ToolboxState) -> some View {
+        // Dialog: stiftleiste.menue.stiftHinzufuegen
         Menu {
             ForEach(PenKind.allCases) { kind in
                 Button {
@@ -141,6 +143,7 @@ struct PenToolbar: View {
                 } label: {
                     Label(kind.displayName, systemImage: kind.systemImage)
                 }
+                .accessibilityIdentifier("pen.add." + kind.rawValue)
             }
         } label: {
             Image(systemName: "plus")
@@ -174,6 +177,7 @@ struct PenToolbar: View {
         .accessibilityLabel(Text("Radierer"))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("tool.eraser")
+        // Dialog: stiftleiste.fenster.radierer
         .popover(isPresented: $isEraserEditorShown) {
             EraserEditor(toolbox: toolbox)
         }
@@ -257,6 +261,7 @@ struct ColorDots: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: hex))
+                .accessibilityAddTraits(hex.uppercased() == selected.uppercased() ? .isSelected : [])
                 .accessibilityIdentifier("color.\(index)")
             }
         }
@@ -282,6 +287,7 @@ struct PenEditor: View {
             ColorDots(colors: toolbox.state.colors, selected: pen.colorHex) { hex in
                 toolbox.update { $0.updateSelectedPen(colorHex: hex) }
             }
+            // Dialog: stiftleiste.farbauswahl
             ColorPicker("Eigene Farbe", selection: colorBinding, supportsOpacity: false)
             VStack(alignment: .leading, spacing: WerkSpacing.xSmall) {
                 Text("Stärke")

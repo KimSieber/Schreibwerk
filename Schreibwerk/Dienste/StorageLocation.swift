@@ -3,8 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
-//  Geändert: 14.12.2026 (v0.1.6: Oberflächentests setzen auch die Breite
-//  der Lupe zurück)
+//  Geändert: 15.12.2026 (v0.2.1: Oberflächentests beginnen auch ohne
+//  gewählten Ordner)
 //
 //  Zweck: Bestimmt den Ordner der Ablage beim Start.
 //  - Ohne eigene Wahl ist es der Dokumentenordner der App (in der
@@ -16,8 +16,9 @@
 //    nicht stillschweigend auf den lokalen Ordner gewechselt – sonst
 //    sähe es aus, als wären die Notizen verschwunden.
 //  - Oberflächentests bekommen über das Startargument `-UITestStorage`
-//    einen eigenen Ordner im temporären Verzeichnis; mit `fresh` beginnt
-//    auch die Stiftleiste im Ausgangszustand.
+//    einen eigenen Ordner im temporären Verzeichnis; mit `fresh` beginnen
+//    auch die Einstellungen des Geräts im Ausgangszustand (Stiftleiste,
+//    Seitenübersicht, Lupe, gewählter Ordner).
 //
 //  Abhängigkeiten: Foundation.
 //
@@ -68,6 +69,7 @@ nonisolated enum StorageLocationResolver {
             let mode = arguments.indices.contains(index + 1) ? arguments[index + 1] : "fresh"
             if mode != "keep" {
                 defaults.removeObject(forKey: ToolboxStore.key)
+                defaults.removeObject(forKey: bookmarkKey)
                 defaults.removeObject(forKey: AppModel.folderChosenKey)
                 defaults.removeObject(forKey: PageOverview.stripKey)
                 defaults.removeObject(forKey: AssignmentListView.groupingKey)

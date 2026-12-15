@@ -112,9 +112,11 @@ Begründungen und Einzelheiten je Version stehen in den Entwicklungsdokumentatio
 
 ### Tests
 
-- Jede Funktion wird von Tests abgedeckt; Zeilenabdeckung mindestens 90 %. Kernlogik entsteht testgetrieben, soweit sinnvoll.
+- Jede Funktion wird von Tests abgedeckt; Zeilenabdeckung mindestens 90 % – insgesamt und für jede einzelne Datei. Kernlogik entsteht testgetrieben, soweit sinnvoll.
+- **Abdeckungsprüfung** (`Werkzeuge/Pruefung/abdeckung.py`): scheitert, wenn ein Lauf insgesamt oder eine einzelne Datei unter der Schwelle liegt oder wenn eine Funktion keinen Aufruf hat. Bewertet werden beide Simulatoren zusammen: Eine Funktion oder Zeile gilt als belegt, wenn sie in einem der Läufe lief (Lupenleiste und Stifteingabe laufen nur auf dem iPad). Ausnahmen stehen einzeln mit Begründung in `Werkzeuge/Pruefung/abdeckung_ausnahmen.json`; die Liste bleibt kurz, eine Ausnahme ohne Begründung oder ohne Bedarf lässt die Prüfung scheitern. Rückfallwerte in Ausdrücken (`a ?? b`) führt der Bericht als eigene Einträge; sie zählen nicht als Funktion und werden nur genannt (`--liste`).
+- **Dialogverzeichnis** (`Werkzeuge/Pruefung/dialoge.json`): führt jeden Dialog – Blatt, Hinweis, Rückfrage, Popover, Kontextmenü, Menü, Datei- und Bildauswahl, runde Stiftpalette, Fenster der Aufträge – mit Fundstelle, Auslöser, allen Bedienelementen samt Wirkung und dem Oberflächentest, der sie belegt. Im Quelltext trägt jede Dialogstelle die Zeile `// Dialog: <Kennung>`. `python3 Werkzeuge/Pruefung/dialoge_pruefen.py` scheitert bei einem Dialog ohne Eintrag, einem Bedienelement ohne Test und einem Eintrag ohne Gegenstück im Quelltext. Belegt heißt: im Oberflächentest geöffnet, jedes Bedienelement einmal bedient und die Wirkung geprüft – auch „Abbrechen“ und das Schließen ohne Eingabe. Was der Simulator nicht bedienen kann, steht als Ausnahme mit Begründung im Verzeichnis und in der Prüfliste für echte Geräte. **Wer einen Dialog oder ein Bedienelement hinzufügt, ergänzt Verzeichnis und Test im selben Schritt.**
 - Einzeltests mit Swift Testing (`@Test("deutscher Titel")`); verändernde Aufrufe nicht innerhalb von `#expect`. Oberflächentests mit XCTest.
-- Oberflächentests starten die App mit `-UITestStorage fresh` (eigener leerer Ordner, Stiftleiste im Ausgangszustand), auf Deutsch, das iPad im Querformat. Sie laufen auch auf dem iPhone; der Schreibtest wird dort übersprungen.
+- Oberflächentests starten die App mit `-UITestStorage fresh` (eigener leerer Ordner, Einstellungen des Geräts im Ausgangszustand, kein gewählter Ordner), auf Deutsch, das iPad im Querformat. Sie laufen auch auf dem iPhone; was den Stift braucht, wird dort übersprungen. Zustände, die sonst ein zweites Gerät herstellt (Notiz im Papierkorb, gelöschte Seite), stellen sie her, indem sie die Testablage von außen ändern (`DialogSupport.swift`).
 - Fenster in Tests über `Support.window(size:)` anlegen (Szene der App).
 - Geprüft wird auf einem iPad- und einem iPhone-Simulator:
 
@@ -126,7 +128,20 @@ xcrun xccov view --report --json <Ergebnis.xcresult> > abdeckung.json
 python3 Werkzeuge/Pruefung/abdeckung.py abdeckung.json 90
 ```
 
-Ein voller Lauf mit Oberflächentests dauert je Simulator etwa 12 bis 16 Minuten, ohne etwa 2 bis 3. Nie zwei Läufe gleichzeitig auf demselben Simulator.
+Mit beiden Läufen zusammen (je Lauf der Bericht und die Zeilendaten):
+
+```
+xcrun xccov view --archive --json <Ergebnis.xcresult> > zeilen.json
+python3 Werkzeuge/Pruefung/abdeckung.py ipad.json ipad-zeilen.json iphone.json iphone-zeilen.json 90
+```
+
+Der ganze Prüflauf in einem Schritt – Dialogverzeichnis, Dokumentations- und Textprüfung, Tests auf beiden Simulatoren, Abdeckung über beide Läufe:
+
+```
+Werkzeuge/Pruefung/pruefen.sh "<iPad-Simulator>" "<iPhone-Simulator>" [Ergebnisordner]
+```
+
+Das Skript baut einmal, prüft zusätzlich das Release-Archiv auf Warnungen und lässt die beiden Simulatoren gleichzeitig laufen. Nie zwei Läufe gleichzeitig auf demselben Simulator.
 
 ### Dokumentation
 

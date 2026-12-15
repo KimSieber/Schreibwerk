@@ -51,6 +51,7 @@ struct NoteGridView: View {
                         NoteCard(note: note, hit: model.hitText(for: note.id), service: model.service)
                     }
                     .buttonStyle(.plain)
+                    // Dialog: bibliothek.kontextmenue.notiz, bibliothek.kontextmenue.notizImPapierkorb
                     .contextMenu {
                         menu(for: note)
                     }
@@ -79,6 +80,7 @@ struct NoteGridView: View {
         .toolbar {
             toolbarContent
         }
+        // Dialog: bibliothek.rueckfrage.notizImPapierkorb
         .confirmationDialog(
             Text(verbatim: trashedNote?.title ?? ""),
             isPresented: binding(for: $trashedNote),
@@ -92,7 +94,9 @@ struct NoteGridView: View {
             Button("Endgültig löschen", role: .destructive) {
                 noteToDelete = note
             }
+            .accessibilityIdentifier("note.delete")
         }
+        // Dialog: bibliothek.rueckfrage.notizLoeschen
         .confirmationDialog(
             Text("„\(pendingDeleteTitle)“ endgültig löschen?"),
             isPresented: binding(for: $noteToDelete),
@@ -106,6 +110,7 @@ struct NoteGridView: View {
         } message: { _ in
             Text("Das lässt sich nicht rückgängig machen.")
         }
+        // Dialog: bibliothek.rueckfrage.papierkorbLeeren
         .confirmationDialog(
             Text("Papierkorb leeren?"),
             isPresented: $isEmptyTrashShown,
@@ -173,6 +178,7 @@ struct NoteGridView: View {
     /// Leiste: Sortierung und Anlegen bzw. „Papierkorb leeren“.
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
+            // Dialog: bibliothek.menue.sortierung
             Menu {
                 Picker("Sortierung", selection: $model.sortOrder) {
                     ForEach(NoteSortOrder.allCases) { order in
@@ -194,6 +200,7 @@ struct NoteGridView: View {
                 .disabled(model.snapshot.count(in: .trash) == 0)
                 .accessibilityIdentifier("trash.empty")
             } else {
+                // Dialog: bibliothek.menue.hinzufuegen
                 Menu {
                     Button {
                         sheet = .newNote(.notebook)
@@ -248,6 +255,7 @@ struct NoteGridView: View {
                 Label("Aufträge", systemImage: "a.circle")
             }
             .accessibilityIdentifier("note.assignments")
+            // Dialog: bibliothek.menue.inOrdnerBewegen
             Menu {
                 Button {
                     Task { await model.move(note.id, toFolder: nil) }

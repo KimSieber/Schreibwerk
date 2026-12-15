@@ -283,6 +283,8 @@ struct LensFrameTests {
         #expect(image.size == view.bounds.size)
         #expect(abs(view.accessibilityFrame.width - view.borderRect.width) < 0.5)
         #expect(view.accessibilityFrame.width < view.bounds.width)
+        view.accessibilityFrame = .zero
+        #expect(abs(view.accessibilityFrame.width - view.borderRect.width) < 0.5, "der Rahmen folgt der Rahmenlinie, nicht einer Zuweisung")
         let empty = LensFrameView(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
         empty.draw(empty.bounds)
         #expect(LensFrameView(coder: NSCoder()) == nil)

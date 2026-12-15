@@ -80,14 +80,24 @@ struct AppModelTests {
         let target = Support.emptyDirectory()
         #expect(app.isFirstFolderChoice)
         #expect(!app.lock.isEnabled)
+        // Schmale Geräte zeigen die Seitenleiste ohne gewählten Bereich; das bleibt beim Ordnerwechsel so.
+        library.selectedSection = nil
+        library.sortOrder = .title
         await app.useFolder(target)
+        #expect(app.library !== library)
+        #expect(app.library?.selectedSection == nil, "der Ordnerwechsel wählt keinen Bereich (sonst schließt das iPhone die Einstellungen)")
+        #expect(app.library?.sortOrder == .title)
         #expect(!app.isFirstFolderChoice)
         #expect(app.location?.kind == .custom)
         #expect(app.library?.snapshot.notes.map(\.title) == ["Mitgenommen"])
         #expect(app.notice == String(localized: "Der Ordner ist eingerichtet. Deine bisherigen Notizen wurden dorthin kopiert."))
 
+        let folder = await app.library?.createFolder(name: "Schule", colorHex: "#378ADD")
+        let folderID = try #require(folder).id
+        app.library?.selectedSection = .folder(folderID)
         await app.useFolder(target)
         #expect(app.notice == String(localized: "Der Ordner ist eingerichtet."))
+        #expect(app.library?.selectedSection == .folder(folderID), "ein Ordner, den es weiter gibt, bleibt gewählt")
 
         let restarted = AppModel(arguments: [], defaults: defaults)
         await restarted.start()

@@ -1,0 +1,1236 @@
+{
+  "hinweis": "Verzeichnis aller Dialoge der App. Geprüft von Werkzeuge/Pruefung/dialoge_pruefen.py; Aufbau siehe dort.",
+  "eigeneDialoge": [
+    "PenRing",
+    "AssignmentChoice"
+  ],
+  "dialoge": [
+    {
+      "id": "bibliothek.blatt.notizNeu",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
+      "ausloeser": "Menü „Hinzufügen“ › „Neues Notizbuch“ oder „Neue Notiz“",
+      "bedienelemente": [
+        {
+          "name": "Titel",
+          "wirkung": "Titel der Notiz; leer gilt der vorgeschlagene Titel",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "note.form.title"
+        },
+        {
+          "name": "Einband (Farbfelder, nur Notizbuch)",
+          "wirkung": "Einbandfarbe des Notizbuchs",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "swatch.#"
+        },
+        {
+          "name": "Lineatur",
+          "wirkung": "Lineatur neuer Seiten",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "note.form.style"
+        },
+        {
+          "name": "Format",
+          "wirkung": "Format neuer Seiten",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "note.form.format"
+        },
+        {
+          "name": "Ordner",
+          "wirkung": "Ordner der Notiz oder „Ohne Ordner“",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "note.form.folder"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt das Blatt, nichts wird angelegt",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "form.cancel"
+        },
+        {
+          "name": "Anlegen",
+          "wirkung": "legt die Notiz an und schließt das Blatt",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "saveForm"
+        },
+        {
+          "name": "Wegwischen",
+          "wirkung": "schließt das Blatt ohne Eingabe, nichts wird angelegt",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "swipeSheetAway"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.blatt.notizBearbeiten",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
+      "ausloeser": "Kontextmenü einer Notiz › „Bearbeiten“",
+      "bedienelemente": [
+        {
+          "name": "Titel",
+          "wirkung": "Titel der Notiz; leer gilt der vorgeschlagene Titel",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "note.form.title"
+        },
+        {
+          "name": "Einband (Farbfelder, nur Notizbuch)",
+          "wirkung": "Einbandfarbe des Notizbuchs",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "swatch.#"
+        },
+        {
+          "name": "Lineatur",
+          "wirkung": "Lineatur neuer Seiten",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "note.form.style"
+        },
+        {
+          "name": "Format",
+          "wirkung": "Format neuer Seiten",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "note.form.format"
+        },
+        {
+          "name": "Ordner",
+          "wirkung": "Ordner der Notiz oder „Ohne Ordner“",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "note.form.folder"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt das Blatt, nichts wird geändert",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "form.cancel"
+        },
+        {
+          "name": "Sichern",
+          "wirkung": "übernimmt die Änderungen und schließt das Blatt",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "saveForm"
+        },
+        {
+          "name": "Wegwischen",
+          "wirkung": "schließt das Blatt ohne Eingabe, nichts wird geändert",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "swipeSheetAway"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.blatt.ordnerNeu",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
+      "ausloeser": "Seitenleiste › „Neuer Ordner“",
+      "bedienelemente": [
+        {
+          "name": "Name",
+          "wirkung": "Name des Ordners; leer gilt der vorgeschlagene Name",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "folder.form.name"
+        },
+        {
+          "name": "Farbe (Farbfelder)",
+          "wirkung": "Kennfarbe des Ordners",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "swatch.#"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt das Blatt, nichts wird angelegt",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "form.cancel"
+        },
+        {
+          "name": "Anlegen",
+          "wirkung": "legt den Ordner an und schließt das Blatt",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "saveForm"
+        },
+        {
+          "name": "Wegwischen",
+          "wirkung": "schließt das Blatt ohne Eingabe, nichts wird angelegt",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "swipeSheetAway"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.blatt.ordnerBearbeiten",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
+      "ausloeser": "Kontextmenü eines Ordners › „Ordner bearbeiten“",
+      "bedienelemente": [
+        {
+          "name": "Name",
+          "wirkung": "Name des Ordners; leer gilt der vorgeschlagene Name",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "folder.form.name"
+        },
+        {
+          "name": "Farbe (Farbfelder)",
+          "wirkung": "Kennfarbe des Ordners",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "swatch.#"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt das Blatt, nichts wird geändert",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "form.cancel"
+        },
+        {
+          "name": "Sichern",
+          "wirkung": "übernimmt die Änderungen und schließt das Blatt",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "saveForm"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.blatt.einstellungen",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
+      "ausloeser": "Seitenleiste › „Einstellungen“",
+      "bedienelemente": [
+        {
+          "name": "Ordner wählen …",
+          "wirkung": "öffnet vor der ersten Wahl die Erklärung, sonst die Ordnerwahl",
+          "test": "SchreibwerkUITests.testSettingsAndAbout",
+          "kennung": "storage.choose"
+        },
+        {
+          "name": "Wieder in der App speichern",
+          "wirkung": "wechselt zurück in den Dokumentenordner der App",
+          "test": "SchreibwerkUITests.testDialogSettings",
+          "kennung": "storage.local"
+        },
+        {
+          "name": "Schreibwerk sperren",
+          "wirkung": "schaltet die Sperre ein oder aus, nachdem sich der Nutzer ausgewiesen hat",
+          "test": "SchreibwerkUITests.testLock",
+          "kennung": "lock.toggle"
+        },
+        {
+          "name": "Automatisch sperren",
+          "wirkung": "legt fest, nach welcher Zeit im Hintergrund gesperrt wird",
+          "test": "SchreibwerkUITests.testLock",
+          "kennung": "lock.delay"
+        },
+        {
+          "name": "Doppeltippen (nur iPad)",
+          "wirkung": "belegt das Doppeltippen am Apple Pencil",
+          "test": "SchreibwerkUITests.testDialogSettings",
+          "kennung": "pencil.doubleTap"
+        },
+        {
+          "name": "Drücken (nur iPad)",
+          "wirkung": "belegt das Drücken am Apple Pencil",
+          "test": "SchreibwerkUITests.testDialogSettings",
+          "kennung": "pencil.squeeze"
+        },
+        {
+          "name": "Über Schreibwerk",
+          "wirkung": "zeigt Version, Kontakt, Webseite und Copyright",
+          "test": "SchreibwerkUITests.testSettingsAndAbout",
+          "kennung": "about.open"
+        },
+        {
+          "name": "Fertig",
+          "wirkung": "schließt die Einstellungen",
+          "test": "SchreibwerkUITests.testSettingsAndAbout",
+          "kennung": "settings.done"
+        },
+        {
+          "name": "Wegwischen",
+          "wirkung": "schließt die Einstellungen",
+          "test": "SchreibwerkUITests.testDialogSettings",
+          "kennung": "swipeSheetAway"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.blatt.auftraege",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
+      "ausloeser": "Kontextmenü einer Notiz › „Aufträge“",
+      "bedienelemente": [
+        {
+          "name": "Art (Aufträge, Delegationen)",
+          "wirkung": "zeigt eigene Aufträge oder Delegationen",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "Delegationen"
+        },
+        {
+          "name": "Filter (Offen, Erledigt, Alle)",
+          "wirkung": "zeigt offene, erledigte oder alle Einträge",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "Erledigt"
+        },
+        {
+          "name": "Sortierung der Delegationen (Nach Datum, Nach Empfänger)",
+          "wirkung": "gruppiert Delegationen nach Empfänger",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "Nach Empfänger"
+        },
+        {
+          "name": "Zeile eines Eintrags",
+          "wirkung": "schließt die Listen und öffnet die Seite des Auftrags, sein Zeichen wird hervorgehoben",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "assignments.entry.1"
+        },
+        {
+          "name": "Erledigen / Wieder öffnen",
+          "wirkung": "schaltet den Auftrag zwischen offen und erledigt um",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "assignments.toggle.1"
+        },
+        {
+          "name": "Fertig",
+          "wirkung": "schließt die Listen",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "assignments.close"
+        },
+        {
+          "name": "Wegwischen",
+          "wirkung": "schließt die Listen",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "swipeSheetAway"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.hinweis.fehler",
+      "art": "Hinweis",
+      "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
+      "ausloeser": "ein Zugriff der Bibliothek auf die Ablage schlägt fehl",
+      "bedienelemente": [
+        {
+          "name": "OK",
+          "wirkung": "schließt den Hinweis",
+          "test": "SchreibwerkUITests.testDialogLibraryError",
+          "kennung": "OK"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.kontextmenue.notiz",
+      "art": "Kontextmenü",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "langer Druck auf eine Notiz",
+      "bedienelemente": [
+        {
+          "name": "Öffnen",
+          "wirkung": "öffnet die Notiz",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "Öffnen"
+        },
+        {
+          "name": "Bearbeiten",
+          "wirkung": "öffnet das Blatt „Notiz bearbeiten“",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "Bearbeiten"
+        },
+        {
+          "name": "Aufträge",
+          "wirkung": "öffnet die Listen der Aufträge der Notiz",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "Aufträge"
+        },
+        {
+          "name": "In Ordner bewegen",
+          "wirkung": "öffnet das Untermenü mit den Ordnern",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "In Ordner bewegen"
+        },
+        {
+          "name": "Duplizieren",
+          "wirkung": "legt eine Kopie der Notiz an",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "Duplizieren"
+        },
+        {
+          "name": "In den Papierkorb",
+          "wirkung": "legt die Notiz in den Papierkorb",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "In den Papierkorb"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.menue.inOrdnerBewegen",
+      "art": "Menü",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "Kontextmenü einer Notiz › „In Ordner bewegen“",
+      "bedienelemente": [
+        {
+          "name": "Ohne Ordner",
+          "wirkung": "nimmt die Notiz aus ihrem Ordner",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "Ohne Ordner"
+        },
+        {
+          "name": "Ordner (je Ordner ein Eintrag)",
+          "wirkung": "legt die Notiz in den Ordner",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "Schule"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.kontextmenue.notizImPapierkorb",
+      "art": "Kontextmenü",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "langer Druck auf eine Notiz im Papierkorb",
+      "bedienelemente": [
+        {
+          "name": "Wiederherstellen",
+          "wirkung": "holt die Notiz aus dem Papierkorb",
+          "test": "SchreibwerkUITests.testDialogTrash",
+          "kennung": "Wiederherstellen"
+        },
+        {
+          "name": "Endgültig löschen",
+          "wirkung": "öffnet die Rückfrage vor dem endgültigen Löschen",
+          "test": "SchreibwerkUITests.testDialogTrash",
+          "kennung": "Endgültig löschen"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testDialogTrash",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.rueckfrage.notizImPapierkorb",
+      "art": "Rückfrage",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "Tipp auf eine Notiz im Papierkorb",
+      "bedienelemente": [
+        {
+          "name": "Wiederherstellen",
+          "wirkung": "holt die Notiz aus dem Papierkorb",
+          "test": "SchreibwerkUITests.testDialogTrash",
+          "kennung": "note.restore"
+        },
+        {
+          "name": "Endgültig löschen",
+          "wirkung": "öffnet die Rückfrage vor dem endgültigen Löschen",
+          "test": "SchreibwerkUITests.testDialogTrash",
+          "kennung": "note.delete"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "die Notiz bleibt im Papierkorb",
+          "test": "SchreibwerkUITests.testDialogTrash",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.rueckfrage.notizLoeschen",
+      "art": "Rückfrage",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "„Endgültig löschen“ im Kontextmenü oder in der Rückfrage zur Notiz im Papierkorb",
+      "bedienelemente": [
+        {
+          "name": "Endgültig löschen",
+          "wirkung": "löscht die Notiz unwiderruflich",
+          "test": "SchreibwerkUITests.testDialogTrash",
+          "kennung": "note.delete.confirm"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "die Notiz bleibt im Papierkorb",
+          "test": "SchreibwerkUITests.testDialogTrash",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.rueckfrage.papierkorbLeeren",
+      "art": "Rückfrage",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "Papierkorb › „Papierkorb leeren“",
+      "bedienelemente": [
+        {
+          "name": "Alle endgültig löschen",
+          "wirkung": "löscht alle Notizen des Papierkorbs unwiderruflich",
+          "test": "SchreibwerkUITests.testDialogTrash",
+          "kennung": "trash.empty.confirm"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "der Papierkorb bleibt gefüllt",
+          "test": "SchreibwerkUITests.testDialogTrash",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.menue.sortierung",
+      "art": "Menü",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "Leiste der Bibliothek › „Sortierung“",
+      "bedienelemente": [
+        {
+          "name": "Zuletzt geändert",
+          "wirkung": "sortiert nach der letzten Änderung, Neues zuerst",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "Zuletzt geändert"
+        },
+        {
+          "name": "Zuletzt angelegt",
+          "wirkung": "sortiert nach dem Anlegen, Neues zuerst",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "Zuletzt angelegt"
+        },
+        {
+          "name": "Titel",
+          "wirkung": "sortiert nach Titel",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "Titel"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "die Reihenfolge bleibt",
+          "test": "SchreibwerkUITests.testDialogNoteMenus",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.menue.hinzufuegen",
+      "art": "Menü",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "Leiste der Bibliothek › „Hinzufügen“",
+      "bedienelemente": [
+        {
+          "name": "Neues Notizbuch",
+          "wirkung": "öffnet das Blatt „Neues Notizbuch“",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "note.add.notebook"
+        },
+        {
+          "name": "Neue Notiz",
+          "wirkung": "öffnet das Blatt „Neue Notiz“",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "note.add.loose"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testDialogNoteForm",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.kontextmenue.ordner",
+      "art": "Kontextmenü",
+      "datei": "Schreibwerk/Bibliothek/LibrarySidebar.swift",
+      "ausloeser": "langer Druck auf einen Ordner der Seitenleiste",
+      "bedienelemente": [
+        {
+          "name": "Ordner bearbeiten",
+          "wirkung": "öffnet das Blatt „Ordner bearbeiten“",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "Ordner bearbeiten"
+        },
+        {
+          "name": "Ordner löschen",
+          "wirkung": "öffnet die Rückfrage vor dem Löschen",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "Ordner löschen"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.rueckfrage.ordnerLoeschen",
+      "art": "Rückfrage",
+      "datei": "Schreibwerk/Bibliothek/LibrarySidebar.swift",
+      "ausloeser": "„Ordner löschen“ im Kontextmenü oder in den Wischaktionen eines Ordners",
+      "bedienelemente": [
+        {
+          "name": "Ordner löschen",
+          "wirkung": "löscht den Ordner; seine Notizen bleiben erhalten",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "folder.delete.confirm"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "der Ordner bleibt",
+          "test": "SchreibwerkUITests.testDialogFolderForm",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "einstellungen.hinweis.ersteOrdnerwahl",
+      "art": "Hinweis",
+      "datei": "Schreibwerk/Ansichten/SettingsView.swift",
+      "ausloeser": "„Ordner wählen …“ vor der ersten Ordnerwahl",
+      "bedienelemente": [
+        {
+          "name": "Weiter",
+          "wirkung": "öffnet die Ordnerwahl",
+          "test": "SchreibwerkUITests.testDialogSettings",
+          "kennung": "storage.introduction.continue"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt den Hinweis, der Ablageort bleibt",
+          "test": "SchreibwerkUITests.testSettingsAndAbout",
+          "kennung": "Abbrechen"
+        }
+      ]
+    },
+    {
+      "id": "einstellungen.ordnerwahl",
+      "art": "Dateiauswahl",
+      "datei": "Schreibwerk/Ansichten/SettingsView.swift",
+      "ausloeser": "„Ordner wählen …“ (nach der Erklärung bzw. ab der zweiten Wahl)",
+      "bedienelemente": [
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt die Ordnerwahl, der Ablageort bleibt",
+          "test": "SchreibwerkUITests.testDialogSettings",
+          "kennung": "cancelFilePicker"
+        },
+        {
+          "name": "Ordner öffnen",
+          "wirkung": "übernimmt den Ordner als Ablage und kopiert die bisherigen Notizen dorthin",
+          "test": "SchreibwerkUITests.testDialogSettings",
+          "kennung": "DOCPicker.actionButton"
+        }
+      ]
+    },
+    {
+      "id": "einstellungen.hinweis.ablage",
+      "art": "Hinweis",
+      "datei": "Schreibwerk/Ansichten/SettingsView.swift",
+      "ausloeser": "nach einem Ordnerwechsel oder einem Fehler dabei",
+      "bedienelemente": [
+        {
+          "name": "OK",
+          "wirkung": "schließt den Hinweis",
+          "test": "SchreibwerkUITests.testDialogSettings",
+          "kennung": "OK"
+        }
+      ]
+    },
+    {
+      "id": "editor.menue.einfuegen",
+      "art": "Menü",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Leiste des Editors › „Einfügen“",
+      "bedienelemente": [
+        {
+          "name": "Textfeld",
+          "wirkung": "setzt ein Textfeld auf die Seite und öffnet die Tastatur",
+          "test": "SchreibwerkUITests.testEditorPagesAndText",
+          "kennung": "insert.text"
+        },
+        {
+          "name": "Foto",
+          "wirkung": "öffnet die Bildauswahl",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "insert.photo"
+        },
+        {
+          "name": "Bild aus Dateien",
+          "wirkung": "öffnet die Dateiauswahl für Bilder",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "insert.file"
+        },
+        {
+          "name": "PDF als Seiten",
+          "wirkung": "öffnet die Dateiauswahl für PDF-Dateien",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "insert.pdf"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testDialogEditorMenus",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "editor.menue.mehr",
+      "art": "Menü",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Leiste des Editors › „Seite und Export“",
+      "bedienelemente": [
+        {
+          "name": "Aufträge (schmale Darstellung)",
+          "wirkung": "öffnet die Listen der Aufträge",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "editor.assignments"
+        },
+        {
+          "name": "Lupe (schmale Darstellung auf dem iPad)",
+          "wirkung": "schaltet die Lupenleiste ein oder aus",
+          "ausnahme": "In schmaler Darstellung steht die Lupe nur im geteilten Bildschirm des iPad im Menü; der Simulator-Test teilt den Bildschirm nicht. Derselbe Knopf ist in der Leiste belegt (testLens); der Fall steht in der Prüfliste für echte Geräte."
+        },
+        {
+          "name": "Lineatur",
+          "wirkung": "ändert die Lineatur der gezeigten Seite",
+          "test": "SchreibwerkUITests.testDialogEditorMenus",
+          "kennung": "Lineatur"
+        },
+        {
+          "name": "Format",
+          "wirkung": "ändert das Format der gezeigten Seite",
+          "test": "SchreibwerkUITests.testDialogEditorMenus",
+          "kennung": "Format"
+        },
+        {
+          "name": "Als PDF exportieren",
+          "wirkung": "erzeugt das PDF und öffnet das Teilen-Blatt",
+          "test": "SchreibwerkUITests.testEditorPagesAndText",
+          "kennung": "editor.export"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testDialogEditorMenus",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "editor.blatt.teilen",
+      "art": "Teilen",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Menü „Seite und Export“ › „Als PDF exportieren“",
+      "bedienelemente": [
+        {
+          "name": "Schließen",
+          "wirkung": "schließt das Teilen-Blatt",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "header.closeButton"
+        },
+        {
+          "name": "Kopieren",
+          "wirkung": "legt das PDF in die Zwischenablage und schließt das Teilen-Blatt",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "Kopieren"
+        },
+        {
+          "name": "Übrige Ziele des Teilen-Blatts",
+          "wirkung": "übergibt das PDF an die gewählte App oder Aktion",
+          "ausnahme": "Die Ziele stellt das System; sie hängen vom Gerät und den dort eingerichteten Apps ab und laufen außerhalb von Schreibwerk. Belegt sind Öffnen, „Schließen“ und „Kopieren“; AirDrop, Drucken und „In Dateien sichern“ stehen in der Prüfliste für echte Geräte."
+        }
+      ]
+    },
+    {
+      "id": "editor.blatt.auftraege",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Leiste des Editors › „Aufträge“",
+      "bedienelemente": [
+        {
+          "name": "Art (Aufträge, Delegationen)",
+          "wirkung": "zeigt eigene Aufträge oder Delegationen",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "Delegationen"
+        },
+        {
+          "name": "Filter (Offen, Erledigt, Alle)",
+          "wirkung": "zeigt offene, erledigte oder alle Einträge",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "Erledigt"
+        },
+        {
+          "name": "Sortierung der Delegationen (Nach Datum, Nach Empfänger)",
+          "wirkung": "gruppiert Delegationen nach Empfänger",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "Nach Empfänger"
+        },
+        {
+          "name": "Zeile eines Eintrags",
+          "wirkung": "schließt die Listen und öffnet die Seite des Auftrags, sein Zeichen wird hervorgehoben",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "assignments.entry.1"
+        },
+        {
+          "name": "Erledigen / Wieder öffnen",
+          "wirkung": "schaltet den Auftrag zwischen offen und erledigt um",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "assignments.toggle.1"
+        },
+        {
+          "name": "Fertig",
+          "wirkung": "schließt die Listen",
+          "test": "SchreibwerkUITests.testDialogAssignmentWindow",
+          "kennung": "assignments.close"
+        },
+        {
+          "name": "Wegwischen",
+          "wirkung": "schließt die Listen",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "swipeSheetAway"
+        }
+      ]
+    },
+    {
+      "id": "editor.bildauswahl",
+      "art": "Bildauswahl",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Menü „Einfügen“ › „Foto“",
+      "bedienelemente": [
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt die Bildauswahl, nichts wird eingefügt",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "Cancel"
+        },
+        {
+          "name": "Bild wählen",
+          "wirkung": "fügt das Bild auf der Seite ein",
+          "ausnahme": "Die Bildauswahl läuft in einem eigenen Prozess des Systems; das Raster der Bilder meldet der Simulator dem Testwerkzeug nicht (iPad) bzw. erst hinter einer Einführung des Systems (iPhone). Belegt sind Öffnen und „Abbrechen“; das Einfügen eines Bildes ist über „Bild aus Dateien“ und in den Einzeltests belegt. Steht in der Prüfliste für echte Geräte."
+        }
+      ]
+    },
+    {
+      "id": "editor.dateiauswahl",
+      "art": "Dateiauswahl",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Menü „Einfügen“ › „Bild aus Dateien“ oder „PDF als Seiten“",
+      "bedienelemente": [
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt die Dateiauswahl, nichts wird eingefügt",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "cancelFilePicker"
+        },
+        {
+          "name": "Datei wählen",
+          "wirkung": "fügt das Bild ein bzw. hängt die PDF-Seiten an",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "tapLocalFile"
+        }
+      ]
+    },
+    {
+      "id": "editor.hinweis.fehler",
+      "art": "Hinweis",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "ein Zugriff des Editors auf die Ablage schlägt fehl oder ein anderes Gerät hat die gezeigte Seite gelöscht",
+      "bedienelemente": [
+        {
+          "name": "OK",
+          "wirkung": "schließt den Hinweis",
+          "test": "SchreibwerkUITests.testDialogEditorNotices",
+          "kennung": "OK"
+        }
+      ]
+    },
+    {
+      "id": "editor.hinweis.imPapierkorb",
+      "art": "Hinweis",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "ein anderes Gerät legt die geöffnete Notiz in den Papierkorb",
+      "bedienelemente": [
+        {
+          "name": "Wiederherstellen",
+          "wirkung": "holt die Notiz aus dem Papierkorb, sie bleibt offen",
+          "test": "SchreibwerkUITests.testDialogEditorNotices",
+          "kennung": "Wiederherstellen"
+        },
+        {
+          "name": "Notiz schließen",
+          "wirkung": "schließt die Notiz, sie bleibt im Papierkorb",
+          "test": "SchreibwerkUITests.testDialogEditorNotices",
+          "kennung": "Notiz schließen"
+        }
+      ]
+    },
+    {
+      "id": "editor.hinweis.geloescht",
+      "art": "Hinweis",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "ein anderes Gerät löscht die geöffnete Notiz",
+      "bedienelemente": [
+        {
+          "name": "Behalten",
+          "wirkung": "schreibt die Notiz mit dem Stand dieses Geräts zurück",
+          "test": "SchreibwerkUITests.testDialogEditorNotices",
+          "kennung": "Behalten"
+        },
+        {
+          "name": "Notiz schließen",
+          "wirkung": "schließt die Notiz, sie bleibt gelöscht",
+          "test": "SchreibwerkUITests.testDialogEditorNotices",
+          "kennung": "Notiz schließen"
+        }
+      ]
+    },
+    {
+      "id": "editor.fenster.auftrag",
+      "art": "Popover",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Tipp auf das Zeichen eines Auftrags oder Anlegen über die Stiftpalette",
+      "bedienelemente": [
+        {
+          "name": "Datum",
+          "wirkung": "gibt dem Auftrag ein Datum oder nimmt es weg",
+          "test": "SchreibwerkUITests.testDialogAssignmentWindow",
+          "kennung": "assignment.hasDate"
+        },
+        {
+          "name": "Fällig am",
+          "wirkung": "wählt den Tag im Kalender",
+          "test": "SchreibwerkUITests.testDialogAssignmentWindow",
+          "kennung": "assignment.date"
+        },
+        {
+          "name": "Notiz",
+          "wirkung": "Text des Auftrags",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "assignment.note"
+        },
+        {
+          "name": "Empfänger (nur Delegation)",
+          "wirkung": "Empfänger der Delegation",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "assignment.recipient"
+        },
+        {
+          "name": "Vorschlag für den Empfänger",
+          "wirkung": "übernimmt den Namen als Empfänger",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "assignment.suggestion.0"
+        },
+        {
+          "name": "Erledigt",
+          "wirkung": "markiert den Auftrag als erledigt",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "assignment.done"
+        },
+        {
+          "name": "Erledigungsvermerk",
+          "wirkung": "Vermerk zum erledigten Auftrag",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "assignment.completionNote"
+        },
+        {
+          "name": "Entfernen",
+          "wirkung": "öffnet die Rückfrage vor dem Entfernen",
+          "test": "SchreibwerkUITests.testDialogAssignmentWindow",
+          "kennung": "assignment.remove"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "verwirft die Eingaben; ein neuer Auftrag wird nicht angelegt",
+          "test": "SchreibwerkUITests.testDialogAssignmentWindow",
+          "kennung": "assignment.cancel"
+        },
+        {
+          "name": "Fertig",
+          "wirkung": "übernimmt die Eingaben und schließt das Fenster",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "assignment.finish"
+        },
+        {
+          "name": "Schließen ohne Knopf (Tipp daneben, Wegwischen)",
+          "wirkung": "übernimmt die Eingaben",
+          "test": "SchreibwerkUITests.testDialogAssignmentWindow",
+          "kennung": "closeAssignmentWindowWithoutButton"
+        }
+      ]
+    },
+    {
+      "id": "auftrag.rueckfrage.entfernen",
+      "art": "Rückfrage",
+      "datei": "Schreibwerk/Editor/AssignmentWindow.swift",
+      "ausloeser": "Fenster eines Auftrags › „Entfernen“",
+      "bedienelemente": [
+        {
+          "name": "Entfernen",
+          "wirkung": "entfernt den Auftrag und sein Zeichen",
+          "test": "SchreibwerkUITests.testDialogAssignmentWindow",
+          "kennung": "assignment.remove.confirm"
+        },
+        {
+          "name": "Abbrechen / Schließen ohne Auswahl",
+          "wirkung": "der Auftrag bleibt, das Fenster bleibt offen",
+          "test": "SchreibwerkUITests.testDialogAssignmentWindow",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "editor.auswahl.auftrag",
+      "art": "Eigener Dialog",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "langer Fingerdruck auf die Seite (iPhone)",
+      "bedienelemente": [
+        {
+          "name": "Auftrag",
+          "wirkung": "legt an der Stelle einen Auftrag an und öffnet sein Fenster",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "ring.assignment"
+        },
+        {
+          "name": "Delegation",
+          "wirkung": "legt an der Stelle eine Delegation an und öffnet ihr Fenster",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "ring.delegation"
+        },
+        {
+          "name": "Tipp daneben",
+          "wirkung": "schließt die Auswahl, nichts wird angelegt",
+          "test": "SchreibwerkUITests.testDialogAssignmentWindow",
+          "kennung": "ring.assignment"
+        }
+      ]
+    },
+    {
+      "id": "editor.stiftpalette",
+      "art": "Eigener Dialog",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "langer Druck auf die Seite, Knopf „Stiftpalette“ der Stiftleiste oder Geste am Apple Pencil (iPad)",
+      "bedienelemente": [
+        {
+          "name": "Auftrag",
+          "wirkung": "legt an der Stelle einen Auftrag an und öffnet sein Fenster",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "ring.assignment"
+        },
+        {
+          "name": "Delegation",
+          "wirkung": "legt an der Stelle eine Delegation an und öffnet ihr Fenster",
+          "test": "SchreibwerkUITests.testAssignments",
+          "kennung": "ring.delegation"
+        },
+        {
+          "name": "Stifte",
+          "wirkung": "wählt den Stift",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "ring.pen.2"
+        },
+        {
+          "name": "Farben",
+          "wirkung": "gibt dem gewählten Stift die Farbe",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "ring.color.5"
+        },
+        {
+          "name": "Stärke",
+          "wirkung": "ändert die Stärke des gewählten Stifts",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "ring.width"
+        },
+        {
+          "name": "Rückgängig",
+          "wirkung": "nimmt den letzten Schritt zurück",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "ring.undo"
+        },
+        {
+          "name": "Wiederholen",
+          "wirkung": "stellt den zurückgenommenen Schritt wieder her",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "ring.redo"
+        },
+        {
+          "name": "Tipp daneben",
+          "wirkung": "schließt die Palette",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "ring.pen.0"
+        }
+      ]
+    },
+    {
+      "id": "uebersicht.kontextmenue.seite",
+      "art": "Kontextmenü",
+      "datei": "Schreibwerk/Editor/PageOverview.swift",
+      "ausloeser": "langer Druck auf eine Miniatur der Seitenübersicht",
+      "bedienelemente": [
+        {
+          "name": "Neue Seite dahinter",
+          "wirkung": "fügt hinter der Seite eine neue ein und zeigt sie",
+          "test": "SchreibwerkUITests.testEditorPagesAndText",
+          "kennung": "Neue Seite dahinter"
+        },
+        {
+          "name": "Seite duplizieren",
+          "wirkung": "legt eine Kopie der Seite dahinter an",
+          "test": "SchreibwerkUITests.testEditorPagesAndText",
+          "kennung": "Seite duplizieren"
+        },
+        {
+          "name": "Nach vorn",
+          "wirkung": "rückt die Seite eine Stelle vor",
+          "test": "SchreibwerkUITests.testDialogPageOverview",
+          "kennung": "Nach vorn"
+        },
+        {
+          "name": "Nach hinten",
+          "wirkung": "rückt die Seite eine Stelle zurück",
+          "test": "SchreibwerkUITests.testDialogPageOverview",
+          "kennung": "Nach hinten"
+        },
+        {
+          "name": "Seite löschen",
+          "wirkung": "öffnet die Rückfrage vor dem Löschen",
+          "test": "SchreibwerkUITests.testEditorPagesAndText",
+          "kennung": "Seite löschen"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testDialogPageOverview",
+          "kennung": "dismissPageMenu"
+        }
+      ]
+    },
+    {
+      "id": "uebersicht.rueckfrage.seiteLoeschen",
+      "art": "Rückfrage",
+      "datei": "Schreibwerk/Editor/PageOverview.swift",
+      "ausloeser": "Kontextmenü einer Miniatur › „Seite löschen“",
+      "bedienelemente": [
+        {
+          "name": "Seite löschen",
+          "wirkung": "löscht die Seite unwiderruflich",
+          "test": "SchreibwerkUITests.testEditorPagesAndText",
+          "kennung": "overview.delete.confirm"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "die Seite bleibt",
+          "test": "SchreibwerkUITests.testDialogPageOverview",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "stiftleiste.fenster.stift",
+      "art": "Popover",
+      "datei": "Schreibwerk/Editor/PenToolbar.swift",
+      "ausloeser": "Tipp auf den schon gewählten Stift der Stiftleiste (iPad)",
+      "bedienelemente": [
+        {
+          "name": "Stiftart",
+          "wirkung": "ändert die Art des gewählten Stifts",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "pen.editor.kind"
+        },
+        {
+          "name": "Farben des Farbspeichers",
+          "wirkung": "gibt dem gewählten Stift die Farbe",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "color.9"
+        },
+        {
+          "name": "Eigene Farbe",
+          "wirkung": "öffnet die Farbauswahl des Systems",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "Eigene Farbe"
+        },
+        {
+          "name": "Stärke",
+          "wirkung": "ändert die Stärke des gewählten Stifts",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "pen.editor.width"
+        },
+        {
+          "name": "Stift entfernen",
+          "wirkung": "entfernt den gewählten Stift aus der Leiste",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "pen.editor.remove"
+        },
+        {
+          "name": "Tipp daneben",
+          "wirkung": "schließt das Fenster, die Einstellungen bleiben",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "pen.editor.kind"
+        }
+      ]
+    },
+    {
+      "id": "stiftleiste.farbauswahl",
+      "art": "Farbauswahl",
+      "datei": "Schreibwerk/Editor/PenToolbar.swift",
+      "ausloeser": "Fenster des Stifts › „Eigene Farbe“",
+      "bedienelemente": [
+        {
+          "name": "Farbe wählen",
+          "wirkung": "gibt dem gewählten Stift die Farbe und nimmt sie vorn in den Farbspeicher auf",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "gelb 49"
+        },
+        {
+          "name": "Tipp daneben",
+          "wirkung": "schließt die Farbauswahl, die Farbe bleibt",
+          "test": "SchreibwerkUITests.testDialogPickers",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "stiftleiste.menue.stiftHinzufuegen",
+      "art": "Menü",
+      "datei": "Schreibwerk/Editor/PenToolbar.swift",
+      "ausloeser": "Stiftleiste › „Stift hinzufügen“ (iPad)",
+      "bedienelemente": [
+        {
+          "name": "Stiftart (je Art ein Eintrag)",
+          "wirkung": "nimmt einen Stift der Art in die Leiste auf und wählt ihn",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "pen.add."
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "kein Stift kommt hinzu",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "stiftleiste.fenster.radierer",
+      "art": "Popover",
+      "datei": "Schreibwerk/Editor/PenToolbar.swift",
+      "ausloeser": "Tipp auf den schon gewählten Radierer der Stiftleiste (iPad)",
+      "bedienelemente": [
+        {
+          "name": "Arbeitsweise (Ganze Striche, Punktgenau)",
+          "wirkung": "legt fest, ob ganze Striche oder punktgenau radiert wird",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "Punktgenau"
+        },
+        {
+          "name": "Breite (nur punktgenau)",
+          "wirkung": "ändert die Breite des Radierers",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "eraser.width"
+        },
+        {
+          "name": "Tipp daneben",
+          "wirkung": "schließt das Fenster",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "eraser.mode"
+        }
+      ]
+    }
+  ]
+}

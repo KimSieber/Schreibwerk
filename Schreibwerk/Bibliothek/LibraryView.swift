@@ -103,6 +103,7 @@ struct LibraryView: View {
                 sidebar.visibility = newPath.isEmpty ? .automatic : .detailOnly
             }
         }
+        // Dialog: bibliothek.blatt.notizNeu, bibliothek.blatt.notizBearbeiten, bibliothek.blatt.ordnerNeu, bibliothek.blatt.ordnerBearbeiten, bibliothek.blatt.einstellungen, bibliothek.blatt.auftraege
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .newNote(let kind):
@@ -121,6 +122,7 @@ struct LibraryView: View {
                 }
             }
         }
+        // Dialog: bibliothek.hinweis.fehler
         .alert("Hinweis", isPresented: errorBinding) {
             Button("OK", role: .cancel) {}
         } message: {

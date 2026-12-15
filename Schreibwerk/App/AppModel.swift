@@ -3,7 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
-//  Geändert: 13.12.2026 (v0.1.2: App-Sperre, Hinweis vor der ersten Ordnerwahl)
+//  Geändert: 15.12.2026 (v0.2.1: Bereich und Sortierung bleiben beim
+//  Ordnerwechsel stehen)
 //
 //  Zweck: Zustand der App als Ganzes – findet beim Start den Ordner der
 //  Ablage, öffnet die Bibliothek und wechselt den Ordner, wenn der Nutzer
@@ -89,6 +90,9 @@ final class AppModel {
     /// - Parameter location: Ordner der Ablage.
     private func open(_ location: StorageLocation) async {
         let model = LibraryModel(service: LibraryService(store: LibraryStore(root: location.root)))
+        if let library {
+            model.adoptViewState(of: library)
+        }
         await model.reload()
         self.location = location
         library = model

@@ -20,12 +20,14 @@ import XCTest
 /// Oberflächentests der App.
 final class SchreibwerkUITests: XCTestCase {
     /// Die App unter Test.
-    private var app: XCUIApplication!
+    var app: XCUIApplication!
 
     /// Startet die App vor jedem Test auf Deutsch mit leerer Test-Ablage; iPads im Querformat.
     override func setUp() {
         continueAfterFailure = false
+        IdleWait.install()
         IdleWait.isSkipped = false
+        IdleWait.isStalled = false
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCUIDevice.shared.orientation = .landscapeLeft
         }
@@ -35,14 +37,14 @@ final class SchreibwerkUITests: XCTestCase {
     }
 
     /// `true` auf dem iPhone: schmale Oberfläche ohne Stifteingabe.
-    private var isPhone: Bool {
+    var isPhone: Bool {
         UIDevice.current.userInterfaceIdiom == .phone
     }
 
     /// Hängt ein Bildschirmfoto an das Testergebnis.
     ///
     /// - Parameter name: Name des Anhangs.
-    private func shot(_ name: String) {
+    func shot(_ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -53,7 +55,7 @@ final class SchreibwerkUITests: XCTestCase {
     ///
     /// - Parameter identifier: Kennung für Oberflächentests.
     /// - Returns: erstes passendes Element.
-    private func element(_ identifier: String) -> XCUIElement {
+    func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
@@ -63,7 +65,7 @@ final class SchreibwerkUITests: XCTestCase {
     ///   - target: Element.
     ///   - file: Datei des Aufrufers (für Fehlermeldungen).
     ///   - line: Zeile des Aufrufers.
-    private func tap(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    func tap(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let first = target.firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 8), "Element fehlt: \(target)", file: file, line: line)
         first.tap()
@@ -79,7 +81,7 @@ final class SchreibwerkUITests: XCTestCase {
     ///   - page: Seitenzahl der Miniatur.
     ///   - file: Datei des Aufrufers (für Fehlermeldungen).
     ///   - line: Zeile des Aufrufers.
-    private func choosePageMenu(_ item: String, page: Int, file: StaticString = #filePath, line: UInt = #line) {
+    func choosePageMenu(_ item: String, page: Int, file: StaticString = #filePath, line: UInt = #line) {
         let cell = app.buttons["overview.page.\(page)"]
         XCTAssertTrue(cell.waitForExistence(timeout: 5), "Miniatur \(page) fehlt", file: file, line: line)
         IdleWait.install()
@@ -103,7 +105,7 @@ final class SchreibwerkUITests: XCTestCase {
     /// - Parameters:
     ///   - page: Seitenzahl der gezogenen Miniatur.
     ///   - target: Seitenzahl der Miniatur, auf der losgelassen wird.
-    private func dragPage(_ page: Int, onto target: Int) {
+    func dragPage(_ page: Int, onto target: Int) {
         IdleWait.install()
         IdleWait.isSkipped = true
         app.buttons["overview.page.\(page)"].press(
@@ -121,7 +123,7 @@ final class SchreibwerkUITests: XCTestCase {
     /// - Parameters:
     ///   - file: Datei des Aufrufers (für Fehlermeldungen).
     ///   - line: Zeile des Aufrufers.
-    private func saveForm(file: StaticString = #filePath, line: UInt = #line) {
+    func saveForm(file: StaticString = #filePath, line: UInt = #line) {
         let save = app.buttons["form.save"]
         tap(save, file: file, line: line)
         if save.waitForNonExistence(timeout: 3) {
@@ -134,7 +136,7 @@ final class SchreibwerkUITests: XCTestCase {
     }
 
     /// Sorgt dafür, dass die Seitenleiste zu sehen ist.
-    private func showSidebar() {
+    func showSidebar() {
         if element("section.all").waitForExistence(timeout: 2), element("section.all").isHittable {
             return
         }
@@ -150,7 +152,7 @@ final class SchreibwerkUITests: XCTestCase {
     }
 
     /// Verlässt die geöffnete Notiz über den Zurück-Knopf der Leiste.
-    private func leaveEditor() {
+    func leaveEditor() {
         let bar = app.navigationBars.firstMatch
         for label in ["Alle Notizen", "Notizbücher", "Zurück", "Back"] {
             let button = bar.buttons[label]
@@ -167,7 +169,7 @@ final class SchreibwerkUITests: XCTestCase {
     /// - Parameters:
     ///   - card: Notizkarte.
     ///   - item: Beschriftung des Eintrags.
-    private func choose(_ item: String, for card: XCUIElement) {
+    func choose(_ item: String, for card: XCUIElement) {
         XCTAssertTrue(card.waitForExistence(timeout: 8))
         card.press(forDuration: 1.0)
         tap(app.buttons[item])
@@ -330,6 +332,10 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 8))
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(element("lock.delay").waitForExistence(timeout: 8))
+        choosePickerValue("Nach 5 Minuten", in: "lock.delay")
+        XCTAssertTrue(pickerShows("Nach 5 Minuten", in: "lock.delay"), "Die gewählte Frist wird gezeigt")
+        choosePickerValue("Sofort", in: "lock.delay")
+        XCTAssertTrue(pickerShows("Sofort", in: "lock.delay"))
         shot("23-Sperre-Einstellungen")
         tap(app.buttons["settings.done"])
 
@@ -354,7 +360,7 @@ final class SchreibwerkUITests: XCTestCase {
     /// Wartet, bis die App im Hintergrund ist; erst dann greift die Sperre.
     ///
     /// - Returns: `true`, wenn die App innerhalb von zehn Sekunden den Vordergrund verlassen hat.
-    private func waitForBackground() -> Bool {
+    func waitForBackground() -> Bool {
         let app: XCUIApplication = self.app
         let left = XCTNSPredicateExpectation(
             predicate: NSPredicate { _, _ in app.state == .runningBackground || app.state == .runningBackgroundSuspended },
@@ -367,7 +373,7 @@ final class SchreibwerkUITests: XCTestCase {
     ///
     /// - Parameter title: Titel des Notizbuchs.
     /// - Returns: Zeichenfläche des geöffneten Notizbuchs.
-    private func openNewNotebook(_ title: String) -> XCUIElement {
+    func openNewNotebook(_ title: String) -> XCUIElement {
         XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 20))
         tap(app.buttons["note.add"])
         tap(app.buttons["note.add.notebook"])
@@ -387,7 +393,7 @@ final class SchreibwerkUITests: XCTestCase {
     ///   - canvas: Zeichenfläche.
     ///   - points: Anfang und Ende als Anteile der Fläche (0 bis 1).
     ///   - hold: Sekunden, die der Finger am Ende ruht (für die Formenerkennung).
-    private func draw(on canvas: XCUIElement, _ points: (CGVector, CGVector), hold: TimeInterval = 0) {
+    func draw(on canvas: XCUIElement, _ points: (CGVector, CGVector), hold: TimeInterval = 0) {
         let start = canvas.coordinate(withNormalizedOffset: points.0)
         let end = canvas.coordinate(withNormalizedOffset: points.1)
         if hold > 0 {
@@ -400,7 +406,7 @@ final class SchreibwerkUITests: XCTestCase {
     /// Wartet, bis das neu eingefügte Textfeld die Tastatur hat, und tippt dann.
     ///
     /// - Parameter text: Text, der getippt wird.
-    private func typeIntoNewTextBox(_ text: String) {
+    func typeIntoNewTextBox(_ text: String) {
         let focused = NSPredicate(format: "identifier == 'element.text' AND hasKeyboardFocus == true")
         let field = app.textViews.matching(focused).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Textfeld mit Tastatur fehlt")
@@ -663,7 +669,7 @@ final class SchreibwerkUITests: XCTestCase {
     /// - Parameters:
     ///   - file: Datei des Aufrufers (für Fehlermeldungen).
     ///   - line: Zeile des Aufrufers.
-    private func finishAssignment(file: StaticString = #filePath, line: UInt = #line) {
+    func finishAssignment(file: StaticString = #filePath, line: UInt = #line) {
         let finish = app.buttons["assignment.finish"]
         tap(finish, file: file, line: line)
         if finish.waitForNonExistence(timeout: 3) {
@@ -680,14 +686,14 @@ final class SchreibwerkUITests: XCTestCase {
     /// - Parameters:
     ///   - text: Text, der getippt wird.
     ///   - identifier: Kennung des Felds.
-    private func type(_ text: String, into identifier: String) {
+    func type(_ text: String, into identifier: String) {
         let field = element(identifier)
         tap(field)
         field.typeText(text)
     }
 
     /// Öffnet die Listen der Aufträge aus dem Editor: eigener Knopf, in schmaler Darstellung im Menü „Mehr“.
-    private func openAssignmentList() {
+    func openAssignmentList() {
         if !app.buttons["editor.assignments"].waitForExistence(timeout: 2) {
             tap(app.buttons["editor.more"])
         }
@@ -785,7 +791,7 @@ final class SchreibwerkUITests: XCTestCase {
     ///   - timeout: längste Wartezeit in Sekunden.
     ///   - condition: Bedingung.
     /// - Returns: `true`, wenn die Bedingung innerhalb der Wartezeit erfüllt war.
-    private func waitUntil(timeout: TimeInterval = 6, _ condition: () -> Bool) -> Bool {
+    func waitUntil(timeout: TimeInterval = 6, _ condition: () -> Bool) -> Bool {
         let end = Date().addingTimeInterval(timeout)
         while Date() < end {
             if condition() {
@@ -803,7 +809,7 @@ final class SchreibwerkUITests: XCTestCase {
     ///
     /// - Parameter timeout: längste Wartezeit in Sekunden.
     /// - Returns: `true`, wenn die Tastatur innerhalb der Wartezeit mindestens 120 Punkt hoch zu sehen war.
-    private func softwareKeyboardCovers(timeout: TimeInterval = 3) -> Bool {
+    func softwareKeyboardCovers(timeout: TimeInterval = 3) -> Bool {
         let keyboard = app.keyboards.firstMatch
         let screen = app.windows.firstMatch.frame
         return waitUntil(timeout: timeout) {
@@ -886,6 +892,18 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(strip.exists)
         shot("42-Lupe-vorgerueckt")
 
+        // Rechter Rand an der Kante des Fensters: Weiterschreiben führt in die nächste Zeile am linken Rand.
+        let line = frame.frame.minY
+        tap(app.buttons["lens.marginRight"])
+        XCTAssertEqual(frame.frame.minY, line, accuracy: 3, "der rechte Rand versetzt das Fenster nicht")
+        draw(on: strip, (CGVector(dx: 0.80, dy: 0.35), CGVector(dx: 0.92, dy: 0.65)))
+        XCTAssertTrue(fieldClose.waitForExistence(timeout: 5), "Feld erscheint am rechten Rand nicht")
+        draw(on: strip, (CGVector(dx: 0.08, dy: 0.40), CGVector(dx: 0.20, dy: 0.60)))
+        XCTAssertTrue(
+            waitUntil { frame.frame.minY > line + 10 && abs(frame.frame.minX - (left + width / 3)) < 3 },
+            "am rechten Rand beginnt keine neue Zeile am linken Rand"
+        )
+
         let kept = frame.frame.minX
         tap(app.buttons["lens.close"])
         XCTAssertTrue(waitUntil { !strip.exists && !frame.exists }, "Lupe blieb stehen")
@@ -920,7 +938,7 @@ final class SchreibwerkUITests: XCTestCase {
     ///   - value: erwarteter Wert.
     ///   - target: Element.
     /// - Returns: `true`, wenn der Wert innerhalb von acht Sekunden erscheint.
-    private func waitForValue(_ value: String, of target: XCUIElement) -> Bool {
+    func waitForValue(_ value: String, of target: XCUIElement) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: target)
         return XCTWaiter.wait(for: [expectation], timeout: 8) == .completed
     }
@@ -931,7 +949,7 @@ final class SchreibwerkUITests: XCTestCase {
     ///   - label: erwartete Beschriftung.
     ///   - target: Element.
     /// - Returns: `true`, wenn die Beschriftung innerhalb von fünf Sekunden erscheint.
-    private func waitForLabel(_ label: String, of target: XCUIElement) -> Bool {
+    func waitForLabel(_ label: String, of target: XCUIElement) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: target)
         return XCTWaiter().wait(for: [expectation], timeout: 5) == .completed
     }

@@ -3,12 +3,16 @@
 //  SchreibwerkUITests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.4)
+//  Geändert: 15.12.2026 (v0.2.1: Hänger des Wartens werden erkannt)
 //
 //  Zweck: Schaltet für einzelne Schritte das Warten von XCUITest auf
 //  „App ruht“ ab. Gebraucht wird das am Kontextmenü einer ziehbaren
 //  Miniatur: Solange das Menü offen ist, hält das System die Miniatur
 //  zum Ziehen angehoben; XCUITest wertet das als laufende Bewegung und
 //  wartet vor und nach jedem Schritt 60 Sekunden, obwohl die App ruht.
+//  Außerdem wird ein Hänger erkannt: Meldet die App im Simulator keine
+//  Ruhe mehr (gelegentlich nach Texteingaben), tritt für den Rest des
+//  Tests eine kurze feste Pause an die Stelle des Wartens.
 //
 //  Abgrenzung: Greift auf eine nicht veröffentlichte Methode von XCTest
 //  zu, nur im Testziel. Fehlt die Methode in einer anderen Fassung von
@@ -25,6 +29,12 @@ import XCTest
 nonisolated enum IdleWait {
     /// `true`, solange XCUITest nicht auf „App ruht“ warten soll.
     nonisolated(unsafe) static var isSkipped = false
+    /// `true`, sobald das Warten in diesem Test einmal hängen geblieben ist; danach tritt eine kurze feste Pause an seine Stelle.
+    nonisolated(unsafe) static var isStalled = false
+    /// Dauer in Sekunden, ab der ein Warten als hängen geblieben gilt (XCUITest gibt selbst erst nach 60 s auf).
+    static let stallLimit: TimeInterval = 25
+    /// Feste Pause in Sekunden, die nach einem Hänger an die Stelle des Wartens tritt.
+    static let stallPause: TimeInterval = 0.7
     /// Anzahl der umgelenkten Methoden; 0, wenn XCTest sie unter diesem Namen nicht führt.
     nonisolated(unsafe) private(set) static var hookCount = 0
     /// `true`, sobald die Umlenkung versucht wurde.
@@ -66,7 +76,7 @@ nonisolated enum IdleWait {
         case 3 where takesFlags(method, count: 1):
             typealias Function = @convention(c) (AnyObject, Selector, Bool) -> Void
             let block: @convention(block) (AnyObject, Bool) -> Void = { object, animations in
-                if !IdleWait.isSkipped {
+                IdleWait.wait {
                     unsafeBitCast(original, to: Function.self)(object, selector, animations)
                 }
             }
@@ -75,7 +85,7 @@ nonisolated enum IdleWait {
         case 4 where takesFlags(method, count: 2):
             typealias Function = @convention(c) (AnyObject, Selector, Bool, Bool) -> Void
             let block: @convention(block) (AnyObject, Bool, Bool) -> Void = { object, animations, isPreEvent in
-                if !IdleWait.isSkipped {
+                IdleWait.wait {
                     unsafeBitCast(original, to: Function.self)(object, selector, animations, isPreEvent)
                 }
             }
@@ -83,6 +93,30 @@ nonisolated enum IdleWait {
             return true
         default:
             return false
+        }
+    }
+
+    /// Wartet auf „App ruht“, solange das Warten nicht abgeschaltet und nicht hängen geblieben ist.
+    ///
+    /// Verarbeitung: Dauert ein Warten länger als `stallLimit`, meldet die App dem Testwerkzeug keine Ruhe mehr
+    /// (im Simulator gelegentlich nach Texteingaben; XCUITest wartet dann vor und nach jedem Schritt 60 s). Für den
+    /// Rest des Tests tritt eine kurze feste Pause an die Stelle des Wartens; die Tests warten ohnehin ausdrücklich
+    /// auf jedes Element.
+    ///
+    /// - Parameter original: das Warten von XCUITest.
+    private static func wait(_ original: () -> Void) {
+        if isSkipped {
+            return
+        }
+        if isStalled {
+            Thread.sleep(forTimeInterval: stallPause)
+            return
+        }
+        let start = Date()
+        original()
+        if Date().timeIntervalSince(start) > stallLimit {
+            isStalled = true
+            print("IdleWait: Die App meldet keine Ruhe; für den Rest des Tests gilt eine feste Pause.")
         }
     }
 

@@ -384,6 +384,13 @@ struct AssignmentSignTests {
         #expect(view.assignmentID(at: CGPoint(x: 2, y: 84)) == open.id, "der Rand um das Zeichen zählt mit")
         #expect(view.assignmentID(at: CGPoint(x: 60, y: 100)) == nil)
         #expect(view.assignmentID(at: CGPoint(x: 17, y: 250)) == nil)
+        let near = Assignment(kind: .own, y: 124, createdAt: AssignmentSupport.at(2))
+        view.show([open, near], pageSize: CGSize(width: 595, height: 842))
+        let upper = try #require(view.frame(of: open.id)), lower = try #require(view.frame(of: near.id))
+        #expect(lower.minY - upper.maxY < 2 * AssignmentMarksView.touchInset, "die Ränder beider Zeichen überlappen")
+        #expect(view.assignmentID(at: CGPoint(x: upper.midX, y: upper.maxY - 3)) == open.id, "in Reichweite zweier Zeichen zählt das nähere")
+        #expect(view.assignmentID(at: CGPoint(x: lower.midX, y: lower.minY + 3)) == near.id)
+        view.show([done, open], pageSize: CGSize(width: 595, height: 842))
         #expect(view.point(inside: CGPoint(x: 17, y: 400), with: nil))
         #expect(!view.point(inside: CGPoint(x: 300, y: 400), with: nil))
         #expect(view.hitTest(CGPoint(x: 17, y: 400), with: nil) === view)
@@ -701,6 +708,25 @@ struct AssignmentCanvasTests {
 
 @Suite("Aufträge: Editor")
 struct AssignmentEditorTests {
+    @Test("Ein Fehler beim Schreiben eines Auftrags erscheint als Meldung des Editors")
+    func writeErrorReachesEditor() async throws {
+        let fixture = try EditorFixture()
+        let model = fixture.model
+        await model.open()
+        #expect(model.errorMessage == nil)
+        let added = try #require(model.assignments.add(kind: .own, y: 120))
+        await model.assignments.waitForWrites()
+        #expect(model.errorMessage == nil)
+        try FileManager.default.removeItem(at: fixture.store.paths.note(fixture.note.id))
+        var changed = added
+        changed.note = "Bericht"
+        model.assignments.save(changed, pageID: fixture.note.pageIDs[0])
+        model.assignments.rewriteItems()
+        await model.assignments.waitForWrites()
+        #expect(model.errorMessage != nil, "der Fehler geht nicht verloren")
+        await model.close()
+    }
+
     @Test("Aufträge werden mit der Seite geladen und erscheinen in Vorschau und Export")
     func loading() async throws {
         let fixture = try EditorFixture()

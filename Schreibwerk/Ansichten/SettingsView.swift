@@ -66,6 +66,7 @@ struct StorageFolderPicker: View {
             Label(title, systemImage: "folder.badge.gearshape")
         }
         .accessibilityIdentifier("storage.choose")
+        // Dialog: einstellungen.hinweis.ersteOrdnerwahl
         .alert("Ordner für deine Notizen", isPresented: $isIntroductionShown) {
             Button("Weiter") {
                 isPickerShown = true
@@ -75,6 +76,7 @@ struct StorageFolderPicker: View {
         } message: {
             Text("Wähle im nächsten Schritt einen Ordner, zum Beispiel bei deinem Cloud-Anbieter. Dein Cloud-Anbieter fehlt? Schalte ihn in der Dateien-App unter „Speicherorte“ ein.")
         }
+        // Dialog: einstellungen.ordnerwahl
         .fileImporter(isPresented: $isPickerShown, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 Task { await app.useFolder(url) }
@@ -180,6 +182,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.done")
                 }
             }
+            // Dialog: einstellungen.hinweis.ablage
             .alert("Ablage", isPresented: noticeBinding) {
                 Button("OK", role: .cancel) {}
             } message: {

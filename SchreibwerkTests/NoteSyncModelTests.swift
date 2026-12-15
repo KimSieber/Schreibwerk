@@ -100,6 +100,10 @@ struct DrawingThreeWayTests {
         #expect(DrawingMerger.key(merged.strokes[2]) == DrawingMerger.key(mine))
         let unchanged = DrawingMerger.merge(base: base, local: base, remote: base)
         #expect(DrawingMerger.isSame(unchanged, base))
+        // Derselbe Strich doppelt (etwa nach Kopieren an dieselbe Stelle) bringt das Zusammenführen nicht aus dem Tritt.
+        let doubled = PKDrawing(strokes: [shared, shared])
+        let kept = DrawingMerger.merge(base: doubled, local: PKDrawing(strokes: [shared, shared, mine]), remote: doubled)
+        #expect(SyncSupport.heights(kept) == [100, 100, 200])
         #expect(!DrawingMerger.isSame(merged, base))
         #expect(!DrawingMerger.isSame(PKDrawing(strokes: [mine]), PKDrawing(strokes: [theirs])))
     }

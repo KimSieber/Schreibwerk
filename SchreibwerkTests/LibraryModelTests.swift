@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import PencilKit
 import SchreibwerkKern
 import Testing
 @testable import Schreibwerk
@@ -229,6 +230,29 @@ struct LibraryModelTests {
         #expect(try store.loadRecognizedText(noteID: note.id, pageID: pageID) == "")
         #expect(store.pagesNeedingRecognition(of: note).isEmpty)
         #expect(await SearchIndexer.indexMissingPages(of: note, service: model.service) == 0)
+    }
+
+    @Test("Laden führt die Konfliktkopie einer Handschrift strichweise zusammen")
+    func reloadMergesDrawingConflict() async throws {
+        let (model, root) = Support.library()
+        await model.reload()
+        let created = await model.createNote(kind: .notebook, title: "N", coverColorHex: "#378ADD", paper: .standard, folderID: nil)
+        let note = try #require(created)
+        let pageID = try #require(note.pageIDs.first)
+        let store = LibraryStore(root: root)
+        let shared = Support.stroke([CGPoint(x: 30, y: 100), CGPoint(x: 220, y: 100)])
+        let mine = Support.stroke([CGPoint(x: 30, y: 200), CGPoint(x: 220, y: 200)])
+        let theirs = Support.stroke([CGPoint(x: 30, y: 300), CGPoint(x: 220, y: 300)])
+        try store.saveDrawing(PKDrawing(strokes: [shared, mine]).dataRepresentation(), noteID: note.id, pageID: pageID)
+        let copy = store.paths.page(note.id, pageID).appendingPathComponent("zeichnung (Konfliktkopie).data")
+        try PKDrawing(strokes: [shared, theirs]).dataRepresentation().write(to: copy)
+
+        await model.reload()
+        #expect(!FileManager.default.fileExists(atPath: copy.path), "die Konfliktkopie ist aufgelöst")
+        let merged = try PKDrawing(data: try #require(try store.loadDrawing(noteID: note.id, pageID: pageID)))
+        let heights = merged.strokes.map { Int(($0.path.first?.location.y ?? 0).rounded()) }.sorted()
+        #expect(heights == [100, 200, 300], "gemeinsame Striche einmal, eigene und fremde bleiben")
+        #expect(model.errorMessage == nil)
     }
 
     @Test("Nach der Texterkennung wird eine laufende Suche wiederholt")

@@ -189,6 +189,87 @@ struct LockModelTests {
             #expect(await system.authenticate(reason: "Test") == false)
         }
     }
+
+    @Test("Ausweis über das System: Verfahren, Erfolg, Abbruch und fehlender Gerätecode mit vorgegebenem Zugang")
+    func systemAuthenticatorWithContext() async {
+        let nothing = ScriptedContext(policies: [], biometry: .none, outcome: true)
+        let unavailable = SystemAuthenticator { nothing }
+        #expect(unavailable.capability() == .unavailable)
+        #expect(await unavailable.authenticate(reason: "Test") == false)
+        #expect(nothing.reasons.isEmpty, "ohne Gerätecode wird das System nicht gefragt")
+
+        let code = ScriptedContext(policies: [.deviceOwnerAuthentication], biometry: .none, outcome: true)
+        let passcode = SystemAuthenticator { code }
+        #expect(passcode.capability() == .passcode)
+        #expect(await passcode.authenticate(reason: "Schreibwerk entsperren"))
+        #expect(code.reasons == ["Schreibwerk entsperren"])
+
+        let face = ScriptedContext(
+            policies: [.deviceOwnerAuthentication, .deviceOwnerAuthenticationWithBiometrics], biometry: .faceID, outcome: false
+        )
+        let faceID = SystemAuthenticator { face }
+        #expect(faceID.capability() == .faceID)
+        #expect(await faceID.authenticate(reason: "a") == false, "ein Fehlschlag weist nicht aus")
+
+        let cancelled = ScriptedContext(policies: [.deviceOwnerAuthentication], biometry: .touchID, outcome: nil)
+        #expect(await SystemAuthenticator { cancelled }.authenticate(reason: "b") == false, "ein Abbruch weist nicht aus")
+        #expect(cancelled.reasons == ["b"])
+    }
+}
+
+/// Zugang zum System mit vorgegebenen Antworten: ersetzt Face ID und Gerätecode in Tests.
+nonisolated final class ScriptedContext: LAContext, @unchecked Sendable {
+    /// Verfahren, die das Gerät eingerichtet hat.
+    private let policies: Set<Int>
+    /// Biometrie des Geräts.
+    private let biometry: LABiometryType
+    /// Ergebnis der Abfrage; `nil` bricht mit einem Fehler ab.
+    private let outcome: Bool?
+    /// Begründungen der Abfragen in ihrer Reihenfolge.
+    private(set) var reasons: [String] = []
+
+    /// Legt den Zugang an.
+    ///
+    /// - Parameters:
+    ///   - policies: eingerichtete Verfahren.
+    ///   - biometry: Biometrie des Geräts.
+    ///   - outcome: Ergebnis der Abfrage; `nil` für einen Abbruch.
+    init(policies: [LAPolicy], biometry: LABiometryType, outcome: Bool?) {
+        self.policies = Set(policies.map(\.rawValue))
+        self.biometry = biometry
+        self.outcome = outcome
+        super.init()
+    }
+
+    /// Biometrie des Geräts.
+    override var biometryType: LABiometryType {
+        biometry
+    }
+
+    /// Sagt, ob ein Verfahren eingerichtet ist.
+    ///
+    /// - Parameters:
+    ///   - policy: Verfahren.
+    ///   - error: bleibt unberührt.
+    /// - Returns: `true` für die vorgegebenen Verfahren.
+    override func canEvaluatePolicy(_ policy: LAPolicy, error: NSErrorPointer) -> Bool {
+        policies.contains(policy.rawValue)
+    }
+
+    /// Beantwortet die Abfrage mit dem vorgegebenen Ergebnis.
+    ///
+    /// - Parameters:
+    ///   - policy: Verfahren.
+    ///   - localizedReason: Begründung.
+    ///   - reply: bekommt das Ergebnis oder den Abbruch.
+    override func evaluatePolicy(_ policy: LAPolicy, localizedReason: String, reply: @escaping (Bool, Error?) -> Void) {
+        reasons.append(localizedReason)
+        if let outcome {
+            reply(outcome, nil)
+        } else {
+            reply(false, LAError(.userCancel))
+        }
+    }
 }
 
 @Suite("Abdeckung der gesperrten App")

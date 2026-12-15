@@ -248,14 +248,7 @@ enum SearchIndexer {
             if let cgImage = image.cgImage {
                 let recognized = await TextRecognizer.recognizeLines(cgImage)
                 parts.append(recognized.map(\.text).joined(separator: "\n"))
-                lines += recognized.map { line in
-                    RecognizedLine(source: .handwriting, words: line.words.map { word in
-                        RecognizedWord(text: word.text, frame: PageFrame(
-                            x: word.box.minX * page.size.width, y: word.box.minY * page.size.height,
-                            width: word.box.width * page.size.width, height: word.box.height * page.size.height
-                        ))
-                    })
-                }
+                lines += handwritingLines(recognized, pageSize: page.size)
             }
         }
         if let pdf, let reference = page.background {
@@ -264,5 +257,22 @@ enum SearchIndexer {
         }
         let text = parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
         return Recognition(text: text, layout: RecognizedLayout(drawing: drawing, lines: lines.filter { !$0.words.isEmpty }))
+    }
+
+    /// Rechnet erkannte Zeilen der Handschrift vom Bild auf die Seite um.
+    ///
+    /// - Parameters:
+    ///   - recognized: erkannte Zeilen; die Rahmen der Wörter in Anteilen von Breite und Höhe des Bilds.
+    ///   - pageSize: Größe der Seite in Punkten.
+    /// - Returns: Zeilen der Handschrift mit den Rahmen der Wörter in Seitenkoordinaten.
+    static func handwritingLines(_ recognized: [TextRecognizer.Line], pageSize: PageSize) -> [RecognizedLine] {
+        recognized.map { line in
+            RecognizedLine(source: .handwriting, words: line.words.map { word in
+                RecognizedWord(text: word.text, frame: PageFrame(
+                    x: word.box.minX * pageSize.width, y: word.box.minY * pageSize.height,
+                    width: word.box.width * pageSize.width, height: word.box.height * pageSize.height
+                ))
+            })
+        }
     }
 }

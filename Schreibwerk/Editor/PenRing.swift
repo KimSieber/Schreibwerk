@@ -223,6 +223,7 @@ struct PenRing: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: hex))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("ring.color.\(index)")
     }
 }

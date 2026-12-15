@@ -207,8 +207,10 @@ final class LockCoverController {
                     window.isHidden = false
                 }
             } else if !window.isHidden {
+                // Vor dem Ausblenden merken: Das System nimmt einem ausgeblendeten Fenster die Eingabe sofort.
+                let wasKey = window.isKeyWindow
                 window.isHidden = true
-                if window.isKeyWindow {
+                if wasKey {
                     entry.scene?.windows.first { $0 !== window && !$0.isHidden }?.makeKey()
                 }
             }

@@ -1,0 +1,16 @@
+{
+  "hinweis": "Ausnahmen der Abdeckungsprüfung (Werkzeuge/Pruefung/abdeckung.py). Jede Ausnahme braucht einen Grund; eine Ausnahme, die nicht mehr gebraucht wird, lässt die Prüfung scheitern. Jede Ausnahme steht auch in der Prüfliste für echte Geräte.",
+  "funktionen": [
+    {
+      "datei": "PageCanvasView.swift",
+      "funktion": "PageCanvasView.pencilInteraction(_:didReceiveTap:)",
+      "grund": "Wird nur vom System bei einem Doppeltippen am Apple Pencil aufgerufen; der Wert `UIPencilInteraction.Tap` lässt sich in Tests nicht anlegen. Die Weitergabe der Geste (`reportPencil`) ist getestet."
+    },
+    {
+      "datei": "PageCanvasView.swift",
+      "funktion": "PageCanvasView.pencilInteraction(_:didReceiveSqueeze:)",
+      "grund": "Wird nur vom System beim Drücken des Apple Pencil Pro aufgerufen; der Wert `UIPencilInteraction.Squeeze` lässt sich in Tests nicht anlegen. Die Weitergabe der Geste (`reportPencil`) ist getestet."
+    }
+  ],
+  "dateien": []
+}

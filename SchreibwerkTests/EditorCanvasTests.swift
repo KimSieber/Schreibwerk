@@ -539,6 +539,8 @@ struct PageElementsViewTests {
         let text = PageElement.text(frame: PageFrame(x: 100, y: 300, width: 200, height: 40), text: "Text")
         view.show([image, text], images: ["a.jpg": Support.picture().image])
         #expect(view.itemView(for: image.id)?.imageView?.image != nil)
+        view.show([image, text], images: ["a.jpg": Support.picture().image])
+        #expect(view.itemView(for: image.id)?.imageView?.image != nil, "ein erneut geliefertes Bild stört die Anzeige nicht")
         view.drag(image.id, translation: CGPoint(x: 10, y: 10), state: .began, resizing: false)
         #expect(view.elements[0].frame == image.frame)
 
@@ -775,6 +777,24 @@ struct TextRecognitionTests {
         let text = await SearchIndexer.text(of: withPDF, drawing: EditorFixture.sketch.dataRepresentation(), pdf: pdf)
         #expect(text.contains("Seite 2"))
         #expect(await SearchIndexer.text(of: plain, drawing: nil, pdf: pdf) == "")
+    }
+
+    @Test("Erkannte Zeilen der Handschrift: Rahmen der Wörter in Seitenkoordinaten")
+    func handwritingLines() {
+        let recognized = [
+            TextRecognizer.Line(text: "Die Zelle", words: [
+                TextRecognizer.Word(text: "Die", box: CGRect(x: 0.1, y: 0.2, width: 0.1, height: 0.05)),
+                TextRecognizer.Word(text: "Zelle", box: CGRect(x: 0.25, y: 0.2, width: 0.2, height: 0.05)),
+            ]),
+            TextRecognizer.Line(text: "ohne Lage", words: []),
+        ]
+        let lines = SearchIndexer.handwritingLines(recognized, pageSize: PageSize(width: 600, height: 800))
+        #expect(lines.count == 2)
+        #expect(lines.allSatisfy { $0.source == .handwriting })
+        #expect(lines[0].words.map(\.text) == ["Die", "Zelle"])
+        #expect(lines[0].words[1].frame == PageFrame(x: 150, y: 160, width: 120, height: 40))
+        #expect(lines[1].words.isEmpty)
+        #expect(SearchIndexer.handwritingLines([], pageSize: PageSize(width: 600, height: 800)).isEmpty)
     }
 
     @Test("Seiten mit PDF-Text werden für die Suche erschlossen")

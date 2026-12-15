@@ -269,6 +269,7 @@ struct NoteEditorView: View {
                 Task { await model.flush() }
             }
         }
+        // Dialog: editor.blatt.teilen
         .sheet(item: $exportedFile) { file in
             ActivityView(items: [file.url])
         }
@@ -285,6 +286,7 @@ struct NoteEditorView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             isKeyboardShown = false
         }
+        // Dialog: editor.blatt.auftraege
         .sheet(isPresented: $isAssignmentListShown) {
             if let note = model.note {
                 AssignmentListView(board: model.assignments, note: note) { entry in
@@ -293,6 +295,7 @@ struct NoteEditorView: View {
                 }
             }
         }
+        // Dialog: editor.bildauswahl
         .photosPicker(isPresented: $isPhotoPickerShown, selection: $pickedPhoto, matching: .images)
         .onChange(of: pickedPhoto) { _, item in
             guard let item else {
@@ -305,6 +308,7 @@ struct NoteEditorView: View {
                 }
             }
         }
+        // Dialog: editor.dateiauswahl
         .fileImporter(isPresented: $isFileImporterShown, allowedContentTypes: importKind == .pdf ? [.pdf] : [.image]) { result in
             if case .success(let url) = result {
                 let kind = importKind
@@ -313,11 +317,13 @@ struct NoteEditorView: View {
                 }
             }
         }
+        // Dialog: editor.hinweis.fehler
         .alert("Hinweis", isPresented: errorBinding) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(verbatim: model.errorMessage ?? "")
         }
+        // Dialog: editor.hinweis.imPapierkorb
         .alert("Notiz im Papierkorb", isPresented: noticeBinding(.trashed)) {
             Button("Wiederherstellen") {
                 Task { await model.restoreFromTrash() }
@@ -328,6 +334,7 @@ struct NoteEditorView: View {
         } message: {
             Text("Diese Notiz wurde auf einem anderen Gerät in den Papierkorb gelegt. Deine Änderungen sind gespeichert.")
         }
+        // Dialog: editor.hinweis.geloescht
         .alert("Notiz gelöscht", isPresented: noticeBinding(.deleted)) {
             Button("Behalten") {
                 Task { await model.keepDeletedNote() }
@@ -345,6 +352,7 @@ struct NoteEditorView: View {
     private var sheetArea: some View {
         ZStack {
             PageCanvas(model: model, toolbox: toolbox, proxy: proxy, isRulerOn: isRulerOn, isReadOnly: isReadOnly, isCovered: isGridVisible, lens: lens)
+                // Dialog: editor.fenster.auftrag
                 .popover(item: Bindable(proxy).openedAssignment, attachmentAnchor: .rect(.rect(openedSignFrame)), arrowEdge: .leading) { opened in
                     assignmentWindow(opened)
                 }
@@ -376,8 +384,10 @@ struct NoteEditorView: View {
             }
             if proxy.isRingShown, !isGridVisible {
                 if isReadOnly {
+                    // Dialog: editor.auswahl.auftrag
                     AssignmentChoice(proxy: proxy, onAssign: addAssignment)
                 } else {
+                    // Dialog: editor.stiftpalette
                     PenRing(toolbox: toolbox, proxy: proxy, onAssign: addAssignment)
                 }
             }
@@ -491,6 +501,7 @@ struct NoteEditorView: View {
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
+            // Dialog: editor.menue.einfuegen
             Menu {
                 Button {
                     switchToElements()
@@ -511,6 +522,7 @@ struct NoteEditorView: View {
                 } label: {
                     Label("Bild aus Dateien", systemImage: "folder")
                 }
+                .accessibilityIdentifier("insert.file")
                 Button {
                     importKind = .pdf
                     isFileImporterShown = true
@@ -535,6 +547,7 @@ struct NoteEditorView: View {
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
+            // Dialog: editor.menue.mehr
             Menu {
                 if horizontalSizeClass == .compact {
                     if !isReadOnly {
@@ -627,6 +640,7 @@ struct ActivityView: UIViewControllerRepresentable {
 
     /// Baut das Teilen-Blatt auf.
     func makeUIViewController(context: Context) -> UIActivityViewController {
+        // Dialog: editor.blatt.teilen
         UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
 

@@ -3,6 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.1: Bereich und Sortierung gehen beim
+//  Ordnerwechsel auf die neu geöffnete Bibliothek über)
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
 //  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle
@@ -56,6 +58,19 @@ final class LibraryModel {
     init(service: LibraryService, now: @escaping () -> Date = Date.init) {
         self.service = service
         self.now = now
+    }
+
+    /// Übernimmt, was die Oberfläche gerade zeigt, von der bisherigen Bibliothek: Bereich und Sortierung.
+    ///
+    /// Gebraucht beim Wechsel des Ablageordners. Ohne das spränge der Bereich auf „Alle Notizen“; auf
+    /// schmalen Geräten wechselte die Ansicht dadurch von der Seitenleiste zur Notizliste und schlösse
+    /// dabei die offenen Einstellungen samt der Meldung zum Ordnerwechsel. Einen Ordner, den es in der
+    /// neuen Ablage nicht gibt, ersetzt das Laden durch „Alle Notizen“.
+    ///
+    /// - Parameter previous: bisherige Bibliothek.
+    func adoptViewState(of previous: LibraryModel) {
+        selectedSection = previous.selectedSection
+        sortOrder = previous.sortOrder
     }
 
     /// Bereich, dessen Notizen gezeigt werden.

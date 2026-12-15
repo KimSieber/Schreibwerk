@@ -3,6 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.2)
+//  Geändert: 15.12.2026 (v0.2.1: Zugang zum System lässt sich für Tests
+//  vorgeben)
 //
 //  Zweck: Weist den Nutzer für die App-Sperre aus – mit Face ID, Touch ID
 //  oder Optic ID, ersatzweise mit dem Gerätecode – und sagt, was das Gerät
@@ -10,7 +12,9 @@
 //
 //  - `DeviceAuthenticating`: Schnittstelle, damit Tests ohne Face ID und
 //    Gerätecode auskommen.
-//  - `SystemAuthenticator`: Anbindung an LocalAuthentication.
+//  - `SystemAuthenticator`: Anbindung an LocalAuthentication. Den Zugang
+//    zum System (`LAContext`) legt eine Fabrik an; Tests geben dort einen
+//    eigenen Zugang vor und prüfen so beide Wege ohne Face ID.
 //  - `ScriptedAuthenticator`: liefert vorgegebene Ergebnisse; für Einzel-
 //    und Oberflächentests (Startargument `-UITestAuthentication`).
 //
@@ -50,11 +54,21 @@ nonisolated protocol DeviceAuthenticating: Sendable {
 
 /// Ausweisen über LocalAuthentication.
 nonisolated struct SystemAuthenticator: DeviceAuthenticating {
+    /// Legt für jede Abfrage einen frischen Zugang zum System an.
+    let makeContext: @Sendable () -> LAContext
+
+    /// Legt den Ausweis über das System an.
+    ///
+    /// - Parameter makeContext: Fabrik für den Zugang zum System; Tests geben einen eigenen vor.
+    init(makeContext: @escaping @Sendable () -> LAContext = { LAContext() }) {
+        self.makeContext = makeContext
+    }
+
     /// Stellt über das System fest, womit sich der Nutzer ausweisen kann.
     ///
     /// - Returns: eingerichtetes Verfahren oder `unavailable`.
     func capability() -> LockCapability {
-        let context = LAContext()
+        let context = makeContext()
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
             return .unavailable
         }
@@ -82,7 +96,7 @@ nonisolated struct SystemAuthenticator: DeviceAuthenticating {
     /// - Parameter reason: Begründung, die das System anzeigt.
     /// - Returns: `true`, wenn sich der Nutzer ausgewiesen hat.
     func authenticate(reason: String) async -> Bool {
-        let context = LAContext()
+        let context = makeContext()
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
             return false
         }

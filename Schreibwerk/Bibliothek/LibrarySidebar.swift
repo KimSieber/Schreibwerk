@@ -65,6 +65,7 @@ struct LibrarySidebar: View {
                 .accessibilityIdentifier("settings.open")
             }
         }
+        // Dialog: bibliothek.rueckfrage.ordnerLoeschen
         .confirmationDialog(
             Text("Ordner „\(pendingFolderName)“ löschen?"),
             isPresented: deleteBinding,
@@ -127,6 +128,7 @@ struct LibrarySidebar: View {
         .badge(model.snapshot.count(in: .folder(folder.id)))
         .tag(LibrarySection.folder(folder.id))
         .accessibilityIdentifier("folder." + folder.name)
+        // Dialog: bibliothek.kontextmenue.ordner
         .contextMenu {
             Button {
                 sheet = .editFolder(folder)

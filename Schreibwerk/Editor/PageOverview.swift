@@ -151,6 +151,7 @@ struct PageOverview: View {
         .werkBackground()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("overview.panel")
+        // Dialog: uebersicht.rueckfrage.seiteLoeschen
         .confirmationDialog(Text("Seite löschen?"), isPresented: deleteBinding, titleVisibility: .visible) {
             Button("Seite löschen", role: .destructive) {
                 if let pageID = pageToDelete {
@@ -309,6 +310,7 @@ struct PageOverview: View {
                 dropTarget = nil
             }
         }
+        // Dialog: uebersicht.kontextmenue.seite
         .contextMenu {
             Button {
                 Task { await model.addPage(after: pageID) }

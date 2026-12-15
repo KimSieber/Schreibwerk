@@ -260,6 +260,12 @@ struct NoteSyncTests {
 
         // Ohne eigene Änderung gilt der fremde Stand.
         #expect(ConflictMerge.pages(base: base, local: base, remote: remote) == remote)
+        // Eine doppelt geführte Kennung (beschädigte Datei) bricht das Zusammenführen nicht ab.
+        var doubled = base
+        doubled.elements = base.elements + [a]
+        var doubledLocal = doubled
+        doubledLocal.elements.append(e)
+        #expect(ConflictMerge.pages(base: doubled, local: doubledLocal, remote: doubled).elements == doubled.elements + [e])
         // Ohne fremde Änderung gilt der eigene Stand.
         #expect(ConflictMerge.pages(base: base, local: local, remote: base) == local)
 

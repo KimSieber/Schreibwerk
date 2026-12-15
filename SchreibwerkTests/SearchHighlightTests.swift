@@ -316,6 +316,15 @@ struct SearchHighlightTests {
         }
         #expect(rects[0].minX < rects[1].minX || rects[0].minY < rects[1].minY)
         #expect(view.elementsView.textRects(for: UUID(), ranges: ranges).isEmpty)
+        let wrapped = PageElement.text(
+            frame: PageFrame(x: 60, y: 420, width: 120, height: 200), text: "Mitochondrien liefern der Zelle Energie für alle Vorgänge"
+        )
+        view.showElements([field, wrapped], images: [:])
+        let whole = try #require(view.elementsView.textRects(for: wrapped.id, ranges: [NSRange(location: 0, length: 57)]).first)
+        let word = try #require(view.elementsView.textRects(for: wrapped.id, ranges: [NSRange(location: 0, length: 5)]).first)
+        #expect(whole.height > word.height * 1.8, "eine Stelle über mehrere Zeilen bekommt einen Rahmen um alle Zeilen")
+        view.showElements([field], images: [:])
+        #expect(SearchMarksView(coder: NSCoder()) == nil)
         #expect(view.elementsView.textRects(for: field.id, ranges: [NSRange(location: 400, length: 3)]) == [field.frame.cgRect])
 
         let ink = SearchMark(frame: PageFrame(x: 100, y: 700, width: 80, height: 24), origin: .handwriting)
