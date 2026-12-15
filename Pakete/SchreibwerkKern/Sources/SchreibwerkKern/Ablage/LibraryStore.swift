@@ -4,7 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.2: Ein geschriebenes Vorschaubild ist nie
-//  älter als die Seite)
+//  älter als die Seite; v0.2.4: Flächen – Whiteboards – stehen neben den
+//  Notizen in der Bibliothek, ihr Inhalt → BoardStore)
 //
 //  Zweck: Liest und schreibt die Ablage – Ordner der Bibliothek, Notizen,
 //  Seiten, Handschrift, erkannten Text, Vorschaubilder und Anhänge.
@@ -116,6 +117,16 @@ public struct LibraryStore: Sendable {
                 contents.unreadable.append(name)
             }
         }
+        for name in try files.entryNames(in: paths.boards) {
+            guard let id = UUID(uuidString: name) else {
+                continue
+            }
+            if let board = try? loadNote(id), board.kind.isBoard {
+                contents.notes.append(board)
+            } else {
+                contents.unreadable.append(name)
+            }
+        }
         return contents
     }
 
@@ -139,7 +150,10 @@ public struct LibraryStore: Sendable {
     public func copyLibrary(to destination: LibraryStore, now: Date) throws -> Int {
         try destination.prepare(now: now)
         var copied = 0
-        let pairs = [(paths.folders, destination.paths.folders), (paths.notes, destination.paths.notes)]
+        let pairs = [
+            (paths.folders, destination.paths.folders), (paths.notes, destination.paths.notes),
+            (paths.boards, destination.paths.boards),
+        ]
         for (sourceDirectory, targetDirectory) in pairs {
             for name in try files.entryNames(in: sourceDirectory) {
                 let target = targetDirectory.appendingPathComponent(name)
@@ -197,9 +211,28 @@ public struct LibraryStore: Sendable {
     /// - Returns: Beschreibung der Notiz.
     /// - Throws: `StorageError`, wenn die Datei fehlt, beschädigt oder zu neu ist.
     public func loadNote(_ id: UUID) throws -> NoteMetadata {
-        let note = try StorageCoding.decode(NoteMetadata.self, from: try files.read(paths.noteFile(id)), name: StoragePaths.noteFile)
+        let isBoard = isBoard(id)
+        let url = isBoard ? paths.boardFile(id) : paths.noteFile(id)
+        let name = isBoard ? StoragePaths.boardFile : StoragePaths.noteFile
+        let note = try StorageCoding.decode(NoteMetadata.self, from: try files.read(url), name: name)
         try StorageCoding.checkVersion(note.formatVersion)
         return note
+    }
+
+    /// `true`, wenn die Kennung zu einer Fläche gehört (ihr Ordner liegt unter `Flaechen/`).
+    ///
+    /// - Parameter id: Kennung einer Notiz oder Fläche.
+    /// - Returns: `true` für eine Fläche.
+    public func isBoard(_ id: UUID) -> Bool {
+        files.exists(paths.board(id))
+    }
+
+    /// Ordner eines Dokuments: der Notizordner oder der Ordner der Fläche.
+    ///
+    /// - Parameter id: Kennung der Notiz oder Fläche.
+    /// - Returns: Pfad des Ordners.
+    func documentFolder(_ id: UUID) -> URL {
+        isBoard(id) ? paths.board(id) : paths.note(id)
     }
 
     /// Schreibt die Beschreibung einer Notiz.
@@ -207,7 +240,8 @@ public struct LibraryStore: Sendable {
     /// - Parameter note: Beschreibung der Notiz.
     /// - Throws: Fehler des Dateisystems.
     public func saveNote(_ note: NoteMetadata) throws {
-        try files.write(try StorageCoding.encode(note), to: paths.noteFile(note.id))
+        let url = note.kind.isBoard ? paths.boardFile(note.id) : paths.noteFile(note.id)
+        try files.write(try StorageCoding.encode(note), to: url)
     }
 
     /// Ändert die Beschreibung einer Notiz und setzt ihren Änderungszeitpunkt.
@@ -268,9 +302,10 @@ public struct LibraryStore: Sendable {
         let source = try loadNote(id)
         let copy = NoteMetadata(
             kind: source.kind, title: title, coverColorHex: source.coverColorHex, folderID: source.folderID,
-            createdAt: now, modifiedAt: now, pageIDs: source.pageIDs, defaultPaper: source.defaultPaper
+            createdAt: now, modifiedAt: now, pageIDs: source.pageIDs, defaultPaper: source.defaultPaper,
+            occupied: source.occupied
         )
-        try files.copy(from: paths.note(id), to: paths.note(copy.id))
+        try files.copy(from: documentFolder(id), to: source.kind.isBoard ? paths.board(copy.id) : paths.note(copy.id))
         try saveNote(copy)
         return copy
     }
@@ -294,6 +329,7 @@ public struct LibraryStore: Sendable {
     /// - Throws: Fehler des Dateisystems.
     public func deleteNote(_ id: UUID) throws {
         try files.remove(paths.note(id))
+        try files.remove(paths.board(id))
     }
 
     // MARK: - Seiten

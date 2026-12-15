@@ -5,9 +5,13 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 13.12.2026 (v0.1.1: Übernahme fremder Striche)
 //  Geändert: 14.12.2026 (v0.1.6: Rahmen der Lupe)
-//  Geändert: 15.12.2026 (v0.2.1: laufende Eingabe melden; beim Wechsel der Seite endet sie)
+//  Geändert: 15.12.2026 (v0.2.1: laufende Eingabe melden; beim Wechsel der Seite endet sie;
+//  v0.2.4: Der Zugang gilt für Blatt und Fläche – `CanvasSurface`)
 //
 //  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
+//  - `CanvasSurface`: was Stiftleiste, Stiftpalette und Leisten von einer
+//    Zeichenfläche brauchen – das Blatt einer Seite und die Fläche eines
+//    Whiteboards erfüllen es beide.
 //  - `CanvasProxy`: Zugang der Oberfläche zur Zeichenfläche (Rückgängig,
 //    Wiederherstellen, Stiftpalette) samt beobachtbarem Zustand.
 //  - `PageCanvas`: übergibt Seiteninhalt und Werkzeug an die Fläche und
@@ -22,11 +26,45 @@ import PencilKit
 import SchreibwerkKern
 import SwiftUI
 
+/// Zeichenfläche, wie Stiftleiste, Stiftpalette und Leisten sie ansprechen: das Blatt einer Seite oder die Fläche eines Whiteboards.
+protocol CanvasSurface: AnyObject {
+    /// Textfelder und Bilder der Fläche.
+    var elementsView: PageElementsView { get }
+    /// `true`, wenn sich ein Schritt zurücknehmen lässt.
+    var canUndo: Bool { get }
+    /// `true`, wenn sich ein Schritt wiederherstellen lässt.
+    var canRedo: Bool { get }
+
+    /// Nimmt den letzten Schritt zurück.
+    func undo()
+
+    /// Stellt den zuletzt zurückgenommenen Schritt wieder her.
+    func redo()
+
+    /// Fügt in der Mitte des sichtbaren Ausschnitts ein leeres Textfeld ein und beginnt die Eingabe.
+    func insertText()
+
+    /// Fügt in der Mitte des sichtbaren Ausschnitts ein Bild ein.
+    ///
+    /// - Parameters:
+    ///   - image: Bild.
+    ///   - attachment: Dateiname des Bilds im Anhangsordner.
+    func insertImage(_ image: UIImage, attachment: String)
+}
+
+extension PageCanvasView: CanvasSurface {}
+
 /// Zugang der Oberfläche zur Zeichenfläche.
 @Observable
 final class CanvasProxy {
-    /// Zeichenfläche, sobald sie aufgebaut ist.
-    @ObservationIgnored weak var view: PageCanvasView?
+    /// Blatt einer Seite, sobald es aufgebaut ist; `nil` auf einer Fläche.
+    @ObservationIgnored weak var view: PageCanvasView? {
+        didSet {
+            surface = view
+        }
+    }
+    /// Zeichenfläche, sobald sie aufgebaut ist: das Blatt oder die Fläche eines Whiteboards.
+    @ObservationIgnored weak var surface: (any CanvasSurface)?
     /// `true`, wenn sich ein Schritt zurücknehmen lässt.
     private(set) var canUndo = false
     /// `true`, wenn sich ein Schritt wiederherstellen lässt.
@@ -60,7 +98,7 @@ final class CanvasProxy {
     ///
     /// - Parameter anchor: Stelle des langen Drucks.
     func openRing(at anchor: RingAnchor) {
-        view?.elementsView.endEditing(true)
+        surface?.elementsView.endEditing(true)
         ringAnchor = anchor
         isRingShown = true
     }
@@ -101,25 +139,25 @@ final class CanvasProxy {
 
     /// Liest neu, ob sich Schritte zurücknehmen und wiederherstellen lassen.
     func refresh() {
-        canUndo = view?.canUndo ?? false
-        canRedo = view?.canRedo ?? false
+        canUndo = surface?.canUndo ?? false
+        canRedo = surface?.canRedo ?? false
     }
 
     /// Nimmt den letzten Schritt zurück.
     func undo() {
-        view?.undo()
+        surface?.undo()
         refresh()
     }
 
     /// Stellt den zuletzt zurückgenommenen Schritt wieder her.
     func redo() {
-        view?.redo()
+        surface?.redo()
         refresh()
     }
 
     /// Fügt ein leeres Textfeld ein und beginnt die Eingabe.
     func insertText() {
-        view?.insertText()
+        surface?.insertText()
     }
 
     /// Fügt ein Bild ein.
@@ -128,32 +166,32 @@ final class CanvasProxy {
     ///   - image: Bild.
     ///   - attachment: Dateiname des Bilds im Anhangsordner.
     func insertImage(_ image: UIImage, attachment: String) {
-        view?.insertImage(image, attachment: attachment)
+        surface?.insertImage(image, attachment: attachment)
     }
 
     /// Ändert das gewählte Element.
     ///
     /// - Parameter change: Änderung am Element.
     func updateSelectedElement(_ change: (inout PageElement) -> Void) {
-        view?.elementsView.updateSelected(change)
+        surface?.elementsView.updateSelected(change)
     }
 
     /// Gibt den Text, der gerade in ein Textfeld getippt wird, an das Modell weiter; die Eingabe läuft weiter.
     func commitTyping() {
-        view?.elementsView.commitTyping()
+        surface?.elementsView.commitTyping()
     }
 
     /// Beendet Eingabe und Auswahl eines Textfelds oder Bilds und schließt die runde Stiftpalette.
     func endSelection() {
-        view?.elementsView.endEditing(true)
-        view?.elementsView.select(nil)
+        surface?.elementsView.endEditing(true)
+        surface?.elementsView.select(nil)
         closeRing()
     }
 
     /// Löscht das gewählte Element.
     func deleteSelectedElement() {
         if let id = selectedElement?.id {
-            view?.elementsView.delete(id)
+            surface?.elementsView.delete(id)
         }
     }
 }

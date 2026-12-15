@@ -214,6 +214,12 @@ struct NoteGridView: View {
                         Label("Neue Notiz", systemImage: "doc.badge.plus")
                     }
                     .accessibilityIdentifier("note.add.loose")
+                    Button {
+                        sheet = .newNote(.whiteboard)
+                    } label: {
+                        Label("Neues Whiteboard", systemImage: NoteKind.whiteboard.systemImage)
+                    }
+                    .accessibilityIdentifier("note.add.whiteboard")
                 } label: {
                     Label("Hinzufügen", systemImage: "plus")
                 }
@@ -249,12 +255,14 @@ struct NoteGridView: View {
             } label: {
                 Label("Bearbeiten", systemImage: "pencil")
             }
-            Button {
-                sheet = .assignments(note)
-            } label: {
-                Label("Aufträge", systemImage: "a.circle")
+            if !note.kind.isBoard {
+                Button {
+                    sheet = .assignments(note)
+                } label: {
+                    Label("Aufträge", systemImage: "a.circle")
+                }
+                .accessibilityIdentifier("note.assignments")
             }
-            .accessibilityIdentifier("note.assignments")
             // Dialog: bibliothek.menue.inOrdnerBewegen
             Menu {
                 Button {

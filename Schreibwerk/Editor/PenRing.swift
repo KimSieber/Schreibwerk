@@ -41,6 +41,8 @@ struct PenRing: View {
     let proxy: CanvasProxy
     /// Legt an der Stelle der Palette einen Auftrag der gewählten Art an.
     var onAssign: (AssignmentKind) -> Void = { _ in }
+    /// `false` auf einem Whiteboard: Dort gibt es keine Aufträge; die Einträge bleiben unsichtbar, die Palette behält ihre Maße.
+    var hasAssignments = true
 
     /// Höhe der Zeile mit den Einträgen „Auftrag“ und „Delegation“ in Punkt.
     static let entryHeight: CGFloat = 46
@@ -156,6 +158,9 @@ struct PenRing: View {
                     }
                 }
                 .frame(height: Self.entryHeight)
+                .opacity(hasAssignments ? 1 : 0)
+                .allowsHitTesting(hasAssignments)
+                .accessibilityHidden(!hasAssignments)
                 ZStack {
                     disk
                     ForEach(Array(state.colors.enumerated()), id: \.offset) { index, hex in

@@ -111,6 +111,16 @@
         }
       }
     },
+    "Alles zeigen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show All"
+          }
+        }
+      }
+    },
     "Als PDF exportieren": {
       "localizations": {
         "en": {
@@ -227,6 +237,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tasks are created in the note: press and hold on the page, then choose “Task” or “Delegation”."
+          }
+        }
+      }
+    },
+    "Ausschnitt im belegten Bereich": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View inside the used area"
+          }
+        }
+      }
+    },
+    "Ausschnitt neben dem belegten Bereich": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View beside the used area"
           }
         }
       }
@@ -481,6 +511,16 @@
         }
       }
     },
+    "Die Datei lässt sich nicht lesen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file can’t be read."
+          }
+        }
+      }
+    },
     "Die Notizen des Ordners bleiben erhalten.": {
       "localizations": {
         "en": {
@@ -577,6 +617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove this entry?"
+          }
+        }
+      }
+    },
+    "Dieses Whiteboard ist leer. Es gibt nichts zu exportieren.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This whiteboard is empty. There is nothing to export."
           }
         }
       }
@@ -941,6 +991,26 @@
         }
       }
     },
+    "Hintergrund": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background"
+          }
+        }
+      }
+    },
+    "Hintergrund und Export": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background and Export"
+          }
+        }
+      }
+    },
     "Hinweis": {
       "localizations": {
         "en": {
@@ -1077,6 +1147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lasso"
+          }
+        }
+      }
+    },
+    "Leer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty"
           }
         }
       }
@@ -1357,6 +1437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Notebook"
+          }
+        }
+      }
+    },
+    "Neues Whiteboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Whiteboard"
           }
         }
       }
@@ -2231,6 +2321,36 @@
         }
       }
     },
+    "Whiteboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whiteboard"
+          }
+        }
+      }
+    },
+    "Whiteboard bearbeiten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Whiteboard"
+          }
+        }
+      }
+    },
+    "Whiteboards": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whiteboards"
+          }
+        }
+      }
+    },
     "Wieder in der App speichern": {
       "localizations": {
         "en": {
@@ -2291,6 +2411,16 @@
         }
       }
     },
+    "Zoom": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom"
+          }
+        }
+      }
+    },
     "Zuletzt angelegt": {
       "localizations": {
         "en": {
@@ -2307,6 +2437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Date Modified"
+          }
+        }
+      }
+    },
+    "Zum Anfang": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Start"
           }
         }
       }
@@ -2377,6 +2517,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "About Schreibwerk"
+          }
+        }
+      }
+    },
+    "Übersicht": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overview"
           }
         }
       }

@@ -3,11 +3,18 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.4: Dokumentart Whiteboard)
 //
 //  Zweck: Beschreibung einer Notiz (`notiz.json`): Art (Notizbuch oder
 //  lose Notiz), Titel, Einbandfarbe, Ordner, Zeitpunkte, Papierkorb und
 //  die Reihenfolge der Seiten. Dazu die Papiereinstellung, die neue
 //  Seiten der Notiz übernehmen.
+//
+//  Ein Whiteboard hat dieselbe Beschreibung in einer eigenen Datei
+//  (`Flaechen/<Kennung>/flaeche.json`): keine Seiten; die Lineatur der
+//  Papiereinstellung ist der Hintergrund der Fläche, `occupied` ihr
+//  belegter Bereich. So gelten Titel, Farbe, Ordner, Papierkorb, Suche
+//  und Sortierung der Bibliothek für alle Dokumentarten gleich.
 //
 //  Abgrenzung: Inhalt einer Seite → PageMetadata; Ordner → LibraryFolder.
 //
@@ -22,6 +29,13 @@ public enum NoteKind: String, Codable, CaseIterable, Sendable {
     case notebook
     /// Lose Notiz ohne Einband.
     case looseNote
+    /// Whiteboard: eine Fläche ohne Seitengrenzen (seit 0.3). Liegt in der Ablage unter `Flaechen/`, nicht unter `Notizen/`.
+    case whiteboard
+
+    /// `true` für Dokumentarten mit einer Fläche statt Seiten.
+    public var isBoard: Bool {
+        self == .whiteboard
+    }
 }
 
 /// Papier einer Seite: Lineatur und Format.
@@ -67,8 +81,10 @@ public struct NoteMetadata: Codable, Equatable, Identifiable, Sendable {
     public var trashedAt: Date?
     /// Seiten in ihrer Reihenfolge.
     public var pageIDs: [UUID]
-    /// Papier, das neue Seiten übernehmen.
+    /// Papier, das neue Seiten übernehmen; bei einer Fläche gibt die Lineatur den Hintergrund an.
     public var defaultPaper: PaperSettings
+    /// Belegter Bereich einer Fläche in Flächenkoordinaten; `nil` bei Notizen und bei einer leeren Fläche.
+    public var occupied: PageFrame?
 
     /// `true`, wenn die Notiz im Papierkorb liegt.
     public var isTrashed: Bool {
@@ -89,6 +105,7 @@ public struct NoteMetadata: Codable, Equatable, Identifiable, Sendable {
     ///   - trashedAt: Zeitpunkt im Papierkorb oder `nil`.
     ///   - pageIDs: Seiten in ihrer Reihenfolge.
     ///   - defaultPaper: Papier für neue Seiten.
+    ///   - occupied: belegter Bereich einer Fläche.
     public init(
         formatVersion: Int = StorageFormat.current,
         id: UUID = UUID(),
@@ -100,7 +117,8 @@ public struct NoteMetadata: Codable, Equatable, Identifiable, Sendable {
         modifiedAt: Date,
         trashedAt: Date? = nil,
         pageIDs: [UUID] = [],
-        defaultPaper: PaperSettings = .standard
+        defaultPaper: PaperSettings = .standard,
+        occupied: PageFrame? = nil
     ) {
         self.formatVersion = formatVersion
         self.id = id
@@ -113,5 +131,6 @@ public struct NoteMetadata: Codable, Equatable, Identifiable, Sendable {
         self.trashedAt = trashedAt
         self.pageIDs = pageIDs
         self.defaultPaper = defaultPaper
+        self.occupied = occupied
     }
 }

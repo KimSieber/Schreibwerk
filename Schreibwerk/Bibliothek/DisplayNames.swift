@@ -3,6 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.4: Whiteboards – Bereich, Hintergründe,
+//  Zeichen und Name der Dokumentart)
 //
 //  Zweck: Anzeigenamen und Symbole für Werte aus Kern und
 //  Erscheinungsbild (Kennfarben, Lineaturen, Formate, Sortierungen,
@@ -55,6 +57,36 @@ nonisolated extension PaperStyle {
         case .dotted: return "circle.grid.3x3"
         }
     }
+
+    /// Hintergründe, die ein Whiteboard haben kann: blank, Punkte und Karos.
+    static let boardStyles: [PaperStyle] = [.blank, .dotted, .squared]
+
+    /// Hintergrund eines Whiteboards zu einer beliebigen Lineatur.
+    ///
+    /// - Returns: die Lineatur selbst, wenn ein Whiteboard sie haben kann; sonst blank.
+    var boardStyle: PaperStyle {
+        PaperStyle.boardStyles.contains(self) ? self : .blank
+    }
+}
+
+nonisolated extension NoteKind {
+    /// SF-Symbol der Dokumentart.
+    var systemImage: String {
+        switch self {
+        case .notebook: return "book.closed"
+        case .looseNote: return "doc.text"
+        case .whiteboard: return "scribble.variable"
+        }
+    }
+
+    /// Name der Dokumentart, zugleich Vorschlag für den Titel.
+    var displayName: String {
+        switch self {
+        case .notebook: return String(localized: "Notizbuch")
+        case .looseNote: return String(localized: "Notiz")
+        case .whiteboard: return String(localized: "Whiteboard")
+        }
+    }
 }
 
 nonisolated extension PaperFormat {
@@ -88,6 +120,7 @@ nonisolated extension LibrarySection {
         case .all: return "tray.full"
         case .notebooks: return "books.vertical"
         case .looseNotes: return "doc.text"
+        case .whiteboards: return "scribble.variable"
         case .folder: return "folder"
         case .trash: return "trash"
         }
@@ -102,6 +135,7 @@ nonisolated extension LibrarySection {
         case .all: return String(localized: "Alle Notizen")
         case .notebooks: return String(localized: "Notizbücher")
         case .looseNotes: return String(localized: "Lose Notizen")
+        case .whiteboards: return String(localized: "Whiteboards")
         case .folder(let id): return snapshot.folder(id)?.name ?? String(localized: "Ordner")
         case .trash: return String(localized: "Papierkorb")
         }
@@ -113,6 +147,7 @@ nonisolated extension LibrarySection {
         case .all: return "section.all"
         case .notebooks: return "section.notebooks"
         case .looseNotes: return "section.looseNotes"
+        case .whiteboards: return "section.whiteboards"
         case .folder: return "section.folder"
         case .trash: return "section.trash"
         }

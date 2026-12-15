@@ -3,10 +3,11 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.4: Bereich „Whiteboards“)
 //
 //  Zweck: Stand der Bibliothek im Speicher und die Regeln, nach denen die
-//  Oberfläche ihn zeigt: Bereiche (alle, Notizbücher, lose Notizen, ein
-//  Ordner, Papierkorb), Sortierung, Zähler und Vorschläge für freie Titel.
+//  Oberfläche ihn zeigt: Bereiche (alle, Notizbücher, lose Notizen,
+//  Whiteboards, ein Ordner, Papierkorb), Sortierung, Zähler und Vorschläge für freie Titel.
 //
 //  Abhängigkeiten: Foundation, Modell.
 //
@@ -21,6 +22,8 @@ public enum LibrarySection: Hashable, Sendable {
     case notebooks
     /// Nur lose Notizen.
     case looseNotes
+    /// Nur Whiteboards.
+    case whiteboards
     /// Notizen eines Ordners.
     case folder(UUID)
     /// Papierkorb.
@@ -73,6 +76,8 @@ public struct LibrarySnapshot: Equatable, Sendable {
             return !note.isTrashed && note.kind == .notebook
         case .looseNotes:
             return !note.isTrashed && note.kind == .looseNote
+        case .whiteboards:
+            return !note.isTrashed && note.kind == .whiteboard
         case .folder(let id):
             return !note.isTrashed && note.folderID == id
         }

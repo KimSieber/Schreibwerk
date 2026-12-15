@@ -84,14 +84,17 @@ struct LibraryView: View {
         } detail: {
             NavigationStack(path: $path) {
                 NoteGridView(model: model, sheet: $sheet) { noteID in
-                    let hitPage = model.searchHits?[noteID]?.pageID
-                    path = [NoteRoute(noteID: noteID, pageID: hitPage, searchQuery: hitPage == nil ? nil : model.searchText)]
+                    path = [model.route(for: noteID)]
                 }
                 .navigationDestination(for: NoteRoute.self) { route in
-                    NoteEditorView(
-                        noteID: route.noteID, initialPageID: route.pageID, initialAssignmentID: route.assignmentID,
-                        searchQuery: route.searchQuery, library: model, sidebar: sidebar
-                    )
+                    if model.snapshot.note(route.noteID)?.kind.isBoard == true {
+                        BoardEditorView(boardID: route.noteID, searchQuery: route.searchQuery, library: model)
+                    } else {
+                        NoteEditorView(
+                            noteID: route.noteID, initialPageID: route.pageID, initialAssignmentID: route.assignmentID,
+                            searchQuery: route.searchQuery, library: model, sidebar: sidebar
+                        )
+                    }
                 }
             }
         }

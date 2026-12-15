@@ -40,6 +40,16 @@ struct LibrarySnapshotTests {
         #expect(snapshot.count(in: .trash) == 1)
         #expect(snapshot.note(a.id) == a)
         #expect(snapshot.note(UUID()) == nil)
+
+        // Whiteboards: eigener Bereich, sonst wie die anderen Arten.
+        let d = note("D", .whiteboard, created: 4, modified: 9, folder: folder)
+        let e = note("E", .whiteboard, created: 5, modified: 1, trashed: true)
+        let mixed = LibrarySnapshot(notes: [a, b, c, d, e])
+        #expect(mixed.notes(in: .whiteboards).map(\.title) == ["D"])
+        #expect(mixed.notes(in: .all).map(\.title) == ["D", "A", "B"])
+        #expect(mixed.notes(in: .folder(folder)).map(\.title) == ["D", "A"])
+        #expect(mixed.notes(in: .trash).map(\.title) == ["C", "E"])
+        #expect(mixed.notes(in: .notebooks).map(\.title) == ["A"] && mixed.notes(in: .looseNotes).map(\.title) == ["B"])
     }
 
     @Test("Sortierung")

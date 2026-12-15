@@ -5,7 +5,8 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 13.12.2026 (v0.1.1: Element in Arbeit bleibt bei Übernahme fremder Stände stehen)
 //  Geändert: 15.12.2026 (v0.2.1: Text, der gerade getippt wird, lässt sich vor dem Speichern
-//  melden; beim Wechsel der Seite endet die Eingabe, ohne auf die neue Seite zu wandern)
+//  melden; beim Wechsel der Seite endet die Eingabe, ohne auf die neue Seite zu wandern;
+//  v0.2.4: Die Ansicht trägt auch die Elemente einer Fläche, deren Koordinaten um die Mitte liegen)
 //
 //  Zweck: Textfelder und Bilder einer Seite als Ansichten in
 //  Seitenkoordinaten. Im Modus „Textfelder und Bilder“ lassen sie sich
@@ -529,6 +530,17 @@ final class PageElementsView: UIView, UITextViewDelegate {
         delegate?.elementsViewDidChangeSelection(self)
     }
 
+    /// Begrenzt einen Rahmen auf die Fläche dieser Ansicht – die Seite oder, mit dem Ursprung in der Mitte, die Fläche eines Whiteboards.
+    ///
+    /// - Parameter rect: gewünschter Rahmen in den Koordinaten der Ansicht.
+    /// - Returns: Rahmen mit zulässiger Größe, ganz innerhalb der Fläche.
+    func limited(_ rect: CGRect) -> PageFrame {
+        let origin = bounds.origin
+        let moved = PageFrame(rect.offsetBy(dx: -origin.x, dy: -origin.y))
+            .clamped(to: PageSize(bounds.size), minimum: Double(Self.minimumSide))
+        return PageFrame(x: moved.x + Double(origin.x), y: moved.y + Double(origin.y), width: moved.width, height: moved.height)
+    }
+
     /// Setzt den Rahmen eines Elements, begrenzt auf die Seite.
     ///
     /// - Parameters:
@@ -538,7 +550,7 @@ final class PageElementsView: UIView, UITextViewDelegate {
         guard let index = elements.firstIndex(where: { $0.id == id }) else {
             return
         }
-        let clamped = PageFrame(rect).clamped(to: PageSize(bounds.size), minimum: Double(Self.minimumSide))
+        let clamped = limited(rect)
         elements[index].frame = clamped
         items[id]?.frame = clamped.cgRect
     }

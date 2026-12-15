@@ -1,0 +1,416 @@
+//
+//  BoardEditorView.swift
+//  Schreibwerk
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 15.12.2026 (v0.2.4)
+//
+//  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
+//  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
+//  Blatt, Knöpfe „Zum Anfang“ und „Alles zeigen“, kleine Übersicht,
+//  Einfügen von Textfeldern und Bildern, Hintergrund, Export als PDF.
+//
+//  - `BoardEditorView`: die Ansicht.
+//  - `BoardBar`: Knöpfe am unteren Rand.
+//  - `BoardInsertion`: legt Bilder als Anhang ab und fügt sie ein.
+//
+//  Nicht auf dem Whiteboard: Lupenleiste, Aufträge, PDF-Seiten,
+//  Seitenübersicht. Auf dem iPhone: ansehen, verschieben, zoomen,
+//  Textfelder und Bilder anlegen und bearbeiten – keine Stifteingabe.
+//
+//  Abhängigkeiten: SwiftUI, PhotosUI, UniformTypeIdentifiers,
+//  SchreibwerkKern, WerkDesign, BoardModel, BoardCanvas, BoardMinimapView,
+//  PenToolbar, PenRing, EditorBars (ElementBar), EditorInsertion,
+//  NoteEditorView (ActivityView, ExportedFile), LibraryModel.
+//
+
+import PhotosUI
+import SchreibwerkKern
+import SwiftUI
+import UniformTypeIdentifiers
+import WerkDesign
+
+/// Legt Bilder als Anhang eines Whiteboards ab und fügt sie auf der Fläche ein.
+struct BoardInsertion {
+    /// Zustand des Whiteboards.
+    let model: BoardModel
+    /// Zustand der Stiftleiste.
+    let toolbox: ToolboxStore
+    /// Zugang zur Zeichenfläche.
+    let proxy: CanvasProxy
+
+    /// Legt Bilddaten als Anhang ab und fügt das Bild in der Mitte des Ausschnitts ein.
+    ///
+    /// Auf dem iPad wechselt die Stiftleiste dabei in den Modus „Textfelder und Bilder“.
+    ///
+    /// - Parameter data: Bilddaten.
+    /// - Returns: `true`, wenn das Bild eingefügt wurde.
+    @discardableResult
+    func insertImage(_ data: Data) async -> Bool {
+        guard let stored = await model.addImage(data) else {
+            return false
+        }
+        toolbox.update { $0.select(.elements) }
+        proxy.insertImage(stored.image, attachment: stored.name)
+        return true
+    }
+
+    /// Fügt ein in der Bildauswahl gewähltes Bild ein.
+    ///
+    /// - Parameter item: gewähltes Bild.
+    /// - Returns: `true`, wenn das Bild eingefügt wurde.
+    @discardableResult
+    func insertPhoto(_ item: PhotosPickerItem) async -> Bool {
+        guard let data = try? await item.loadTransferable(type: Data.self) else {
+            return false
+        }
+        return await insertImage(data)
+    }
+
+    /// Fügt ein Bild aus einer gewählten Datei ein.
+    ///
+    /// - Parameter url: gewählte Datei.
+    /// - Returns: `true`, wenn das Bild eingefügt wurde.
+    @discardableResult
+    func importFile(_ url: URL) async -> Bool {
+        guard let data = EditorInsertion.read(url) else {
+            model.errorMessage = String(localized: "Die Datei lässt sich nicht lesen.")
+            return false
+        }
+        return await insertImage(data)
+    }
+}
+
+/// Knöpfe am unteren Rand eines Whiteboards: Zum Anfang, Alles zeigen, Zoomstufe, Übersicht.
+struct BoardBar: View {
+    /// Zoomstufe des Ausschnitts.
+    let zoom: Double
+    /// `true`, wenn die kleine Übersicht zu sehen ist.
+    let isMinimapShown: Bool
+    /// `true`, solange die Fläche lädt.
+    let isDisabled: Bool
+    /// Zeigt die Mitte der Fläche.
+    let goHome: () -> Void
+    /// Passt den belegten Bereich in den Bildschirm ein.
+    let showAll: () -> Void
+    /// Blendet die kleine Übersicht ein oder aus.
+    let toggleMinimap: () -> Void
+
+    /// Zoomstufe als Text.
+    ///
+    /// - Parameter zoom: Zoomstufe (1 = natürliche Größe).
+    /// - Returns: z. B. „100 %“; unter 10 % mit einer Nachkommastelle.
+    static func zoomText(_ zoom: Double) -> String {
+        let percent = zoom * 100
+        return percent < 10 ? percent.formatted(.number.precision(.fractionLength(1))) + " %" : "\(Int(percent.rounded())) %"
+    }
+
+    /// Kapsel mit den Knöpfen.
+    var body: some View {
+        HStack(spacing: WerkSpacing.xSmall) {
+            button("Zum Anfang", systemImage: "scope", identifier: "board.home", action: goHome)
+            button("Alles zeigen", systemImage: "arrow.down.right.and.arrow.up.left.rectangle", identifier: "board.showAll", action: showAll)
+            Divider()
+                .frame(height: 22)
+            Text(verbatim: Self.zoomText(zoom))
+                .font(.subheadline.monospacedDigit().weight(.medium))
+                .lineLimit(1)
+                .frame(minWidth: 58, minHeight: 36)
+                .accessibilityLabel(Text("Zoom"))
+                .accessibilityValue(Text(verbatim: Self.zoomText(zoom)))
+                .accessibilityIdentifier("board.zoom")
+            Divider()
+                .frame(height: 22)
+            button("Übersicht", systemImage: "map", identifier: "board.minimap", action: toggleMinimap)
+                .foregroundStyle(isMinimapShown ? WerkTheme.accent : Color.primary)
+                .accessibilityAddTraits(isMinimapShown ? .isSelected : [])
+        }
+        .padding(.horizontal, WerkSpacing.regular)
+        .padding(.vertical, WerkSpacing.xSmall)
+        .background(WerkTheme.card, in: Capsule())
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+    }
+
+    /// Knopf der Leiste.
+    ///
+    /// - Parameters:
+    ///   - title: Beschriftung für VoiceOver.
+    ///   - systemImage: SF-Symbol.
+    ///   - identifier: Kennung für Oberflächentests.
+    ///   - action: Aktion beim Tippen.
+    /// - Returns: Knopf.
+    private func button(_ title: LocalizedStringKey, systemImage: String, identifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 40, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.35 : 1)
+        .accessibilityLabel(Text(title))
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Ansicht eines geöffneten Whiteboards.
+struct BoardEditorView: View {
+    /// Schlüssel der Einstellung „kleine Übersicht zeigen“ (je Gerät).
+    nonisolated static let minimapKey = "board.minimapShown"
+
+    /// Zustand der Bibliothek (für den Titel, solange die Fläche lädt).
+    let library: LibraryModel
+    /// Zustand des Whiteboards.
+    @State private var model: BoardModel
+    /// Zustand der Stiftleiste.
+    @State private var toolbox = ToolboxStore()
+    /// Zugang zur Zeichenfläche.
+    @State private var proxy = CanvasProxy()
+    /// Wünsche an den Ausschnitt.
+    @State private var navigator = BoardNavigator()
+    /// Lineal eingeblendet.
+    @State private var isRulerOn = false
+    /// Kleine Übersicht eingeblendet; das Gerät merkt sich die Wahl.
+    @AppStorage(BoardEditorView.minimapKey) private var isMinimapShown = true
+    /// Fotoauswahl offen.
+    @State private var isPhotoPickerShown = false
+    /// Gewähltes Foto.
+    @State private var pickedPhoto: PhotosPickerItem?
+    /// Dateiauswahl offen.
+    @State private var isFileImporterShown = false
+    /// Adresse der exportierten PDF-Datei, solange das Teilen-Blatt offen ist.
+    @State private var exportedFile: ExportedFile?
+    /// Abschnitt der Szene (aktiv, im Hintergrund).
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Legt die Ansicht an.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung des Whiteboards.
+    ///   - searchQuery: Suchtext, dessen Fundstellen gezeigt werden, oder `nil`.
+    ///   - library: Zustand der Bibliothek; die geänderte Beschreibung wird dorthin gemeldet.
+    init(boardID: UUID, searchQuery: String? = nil, library: LibraryModel) {
+        self.library = library
+        _model = State(initialValue: BoardModel(
+            boardID: boardID, service: library.service, searchQuery: searchQuery,
+            onBoardChange: { [weak library] board in
+                library?.adopt(board)
+            }
+        ))
+    }
+
+    /// `true` auf dem iPhone: ansehen und ergänzen, aber nicht zeichnen.
+    private var isReadOnly: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone
+    }
+
+    /// Titel des Whiteboards.
+    private var title: String {
+        model.board?.title ?? library.snapshot.note(model.boardID)?.title ?? ""
+    }
+
+    /// Zeichenfläche mit Leisten, Übersicht und Meldungen.
+    var body: some View {
+        ZStack {
+            BoardCanvas(model: model, toolbox: toolbox, proxy: proxy, navigator: navigator, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
+                .ignoresSafeArea(.container, edges: .bottom)
+            VStack(spacing: WerkSpacing.regular) {
+                if !isReadOnly {
+                    PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn)
+                        .padding(.top, WerkSpacing.regular)
+                }
+                Spacer(minLength: 0)
+                if isMinimapShown, model.isLoaded {
+                    HStack {
+                        Spacer(minLength: 0)
+                        BoardMinimapView(occupied: model.occupied, visible: model.camera.visibleRect(viewSize: model.viewSize)) { point in
+                            navigator.go(.center(point))
+                        }
+                        .padding(.trailing, WerkSpacing.large)
+                    }
+                    .transition(.opacity)
+                }
+                if proxy.selectedElement != nil {
+                    ElementBar(proxy: proxy, toolbox: toolbox)
+                }
+                BoardBar(
+                    zoom: model.camera.zoom, isMinimapShown: isMinimapShown, isDisabled: !model.isLoaded,
+                    goHome: { navigator.go(.home) },
+                    showAll: { navigator.go(.showAll) },
+                    toggleMinimap: {
+                        withAnimation(WerkAnimation.standard) {
+                            isMinimapShown.toggle()
+                        }
+                    }
+                )
+                .padding(.bottom, WerkSpacing.large)
+            }
+            if proxy.isRingShown, !isReadOnly {
+                // Dialog: flaeche.stiftpalette
+                PenRing(toolbox: toolbox, proxy: proxy, hasAssignments: false)
+            }
+        }
+        .werkBackground()
+        .navigationTitle(Text(verbatim: title))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            toolbarContent
+        }
+        .task {
+            await model.open()
+        }
+        .onDisappear {
+            proxy.commitTyping()
+            Task { await model.close() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                Task { await model.flush() }
+            }
+        }
+        // Dialog: flaeche.blatt.teilen
+        .sheet(item: $exportedFile) { file in
+            ActivityView(items: [file.url])
+        }
+        // Dialog: flaeche.bildauswahl
+        .photosPicker(isPresented: $isPhotoPickerShown, selection: $pickedPhoto, matching: .images)
+        .onChange(of: pickedPhoto, photoPicked)
+        // Dialog: flaeche.dateiauswahl
+        .fileImporter(isPresented: $isFileImporterShown, allowedContentTypes: [.image], onCompletion: filePicked)
+        // Dialog: flaeche.hinweis
+        .alert("Hinweis", isPresented: errorBinding) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(verbatim: model.errorMessage ?? "")
+        }
+    }
+
+    /// Bindung, die die Meldung zeigt und beim Schließen zurücksetzt.
+    private var errorBinding: Binding<Bool> {
+        Binding(
+            get: { model.errorMessage != nil },
+            set: { isShown in
+                if !isShown {
+                    model.errorMessage = nil
+                }
+            }
+        )
+    }
+
+    /// Einfügen von Bildern in dieses Whiteboard.
+    private var insertion: BoardInsertion {
+        BoardInsertion(model: model, toolbox: toolbox, proxy: proxy)
+    }
+
+    /// Übernimmt ein in der Bildauswahl gewähltes Bild.
+    ///
+    /// - Parameters:
+    ///   - previous: bisherige Auswahl.
+    ///   - item: gewähltes Bild; `nil`, nachdem die Auswahl zurückgesetzt wurde.
+    private func photoPicked(_ previous: PhotosPickerItem?, _ item: PhotosPickerItem?) {
+        guard let item else {
+            return
+        }
+        pickedPhoto = nil
+        Task { await insertion.insertPhoto(item) }
+    }
+
+    /// Übernimmt eine in der Dateiauswahl gewählte Bilddatei.
+    ///
+    /// - Parameter result: gewählte Datei oder der Fehler der Auswahl.
+    private func filePicked(_ result: Result<URL, Error>) {
+        if case .success(let url) = result {
+            Task { await insertion.importFile(url) }
+        }
+    }
+
+    /// Exportiert den belegten Bereich als PDF und öffnet das Teilen-Blatt.
+    private func export() {
+        Task {
+            if let url = await model.exportPDF() {
+                exportedFile = ExportedFile(url: url)
+            }
+        }
+    }
+
+    /// Bindung für den Hintergrund der Fläche.
+    private var backgroundBinding: Binding<PaperStyle> {
+        Binding(
+            get: { model.background },
+            set: { style in Task { await model.setBackground(style) } }
+        )
+    }
+
+    /// Leiste oben: Rückgängig, Wiederherstellen, Einfügen und Mehr.
+    @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
+        if !isReadOnly {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    proxy.undo()
+                } label: {
+                    Label("Rückgängig", systemImage: "arrow.uturn.backward")
+                }
+                .disabled(!proxy.canUndo)
+                .accessibilityIdentifier("editor.undo")
+                Button {
+                    proxy.redo()
+                } label: {
+                    Label("Wiederholen", systemImage: "arrow.uturn.forward")
+                }
+                .disabled(!proxy.canRedo)
+                .accessibilityIdentifier("editor.redo")
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            // Dialog: flaeche.menue.einfuegen
+            Menu {
+                Button {
+                    toolbox.update { $0.select(.elements) }
+                    proxy.insertText()
+                } label: {
+                    Label("Textfeld", systemImage: "character.textbox")
+                }
+                .accessibilityIdentifier("insert.text")
+                Button {
+                    isPhotoPickerShown = true
+                } label: {
+                    Label("Foto", systemImage: "photo")
+                }
+                .accessibilityIdentifier("insert.photo")
+                Button {
+                    isFileImporterShown = true
+                } label: {
+                    Label("Bild aus Dateien", systemImage: "folder")
+                }
+                .accessibilityIdentifier("insert.file")
+            } label: {
+                Label("Einfügen", systemImage: "plus.rectangle.on.rectangle")
+            }
+            .disabled(!model.isLoaded)
+            .accessibilityIdentifier("editor.insert")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            // Dialog: flaeche.menue.mehr
+            Menu {
+                Picker("Hintergrund", selection: backgroundBinding) {
+                    ForEach(PaperStyle.boardStyles) { style in
+                        Label(style.displayName, systemImage: style.systemImage).tag(style)
+                    }
+                }
+                .pickerStyle(.menu)
+                Divider()
+                Button {
+                    export()
+                } label: {
+                    Label("Als PDF exportieren", systemImage: "square.and.arrow.up")
+                }
+                .disabled(model.isExporting)
+                .accessibilityIdentifier("editor.export")
+            } label: {
+                Label("Hintergrund und Export", systemImage: "ellipsis.circle")
+            }
+            .disabled(!model.isLoaded)
+            .accessibilityIdentifier("editor.more")
+        }
+    }
+}

@@ -37,6 +37,8 @@ struct NoteCard: View {
             Group {
                 if note.kind == .notebook {
                     NotebookCover(note: note)
+                } else if note.kind.isBoard {
+                    BoardCover(note: note, stamp: max(note.modifiedAt, previewStamp), service: service)
                 } else {
                     PagePreview(
                         noteID: note.id, pageID: note.pageIDs.first, paper: note.defaultPaper,
@@ -102,6 +104,66 @@ struct NotebookCover: View {
         }
         .aspectRatio(3.0 / 4.0, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: WerkCornerRadius.medium, style: .continuous))
+    }
+}
+
+/// Karte eines Whiteboards: der belegte Bereich als Bild, oben ein Streifen in der Farbe des Whiteboards, unten sein Zeichen.
+struct BoardCover: View {
+    /// Whiteboard.
+    let note: NoteMetadata
+    /// Stand des Whiteboards; ändert er sich, wird die Vorschau neu geladen.
+    let stamp: Date
+    /// Zugriff auf die Ablage.
+    let service: LibraryService
+
+    /// Geladenes Vorschaubild.
+    @State private var image: UIImage?
+
+    /// Farbwert des Whiteboards; unbekannte Werte fallen auf Blau zurück.
+    private var rgb: UInt32 {
+        WerkPalette.value(fromHex: note.coverColorHex) ?? WerkSwatch.blue.rgb
+    }
+
+    /// Helle Karte im Querformat 4:3 mit Vorschaubild, Farbstreifen und Zeichen.
+    var body: some View {
+        ZStack {
+            Color.white
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .padding(.top, 8)
+            }
+        }
+        .aspectRatio(4.0 / 3.0, contentMode: .fit)
+        .overlay(alignment: .top) {
+            WerkTheme.color(rgb)
+                .frame(height: 8)
+        }
+        .overlay(alignment: .bottomLeading) {
+            Image(systemName: note.kind.systemImage)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(WerkTheme.readableForeground(on: rgb))
+                .frame(width: 26, height: 26)
+                .background(WerkTheme.color(rgb), in: Circle())
+                .padding(WerkSpacing.small)
+                .accessibilityHidden(true)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: WerkCornerRadius.medium, style: .continuous))
+        .task(id: stamp) {
+            image = await BoardCover.load(note.id, service: service)
+        }
+    }
+
+    /// Lädt das Vorschaubild eines Whiteboards.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung des Whiteboards.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: Bild des belegten Bereichs oder `nil`, wenn es keines gibt (leeres Whiteboard).
+    static func load(_ boardID: UUID, service: LibraryService) async -> UIImage? {
+        let data = try? await service.perform { try $0.loadBoardPreview(boardID) }
+        return data.flatMap { UIImage(data: $0) }
     }
 }
 

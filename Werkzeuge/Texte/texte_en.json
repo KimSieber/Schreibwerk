@@ -239,5 +239,20 @@
   "S. %@": "p. %@",
   "Suche schließen": "Close Search",
   "Öffnet das Fenster des Auftrags": "Opens the task window",
-  "Öffnet die Seite des Auftrags": "Opens the page of the task"
+  "Öffnet die Seite des Auftrags": "Opens the page of the task",
+  "Alles zeigen": "Show All",
+  "Ausschnitt im belegten Bereich": "View inside the used area",
+  "Ausschnitt neben dem belegten Bereich": "View beside the used area",
+  "Die Datei lässt sich nicht lesen.": "The file can’t be read.",
+  "Dieses Whiteboard ist leer. Es gibt nichts zu exportieren.": "This whiteboard is empty. There is nothing to export.",
+  "Hintergrund": "Background",
+  "Hintergrund und Export": "Background and Export",
+  "Leer": "Empty",
+  "Neues Whiteboard": "New Whiteboard",
+  "Whiteboard": "Whiteboard",
+  "Whiteboard bearbeiten": "Edit Whiteboard",
+  "Whiteboards": "Whiteboards",
+  "Zoom": "Zoom",
+  "Zum Anfang": "Go to Start",
+  "Übersicht": "Overview"
 }

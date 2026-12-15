@@ -167,7 +167,10 @@ final class LibraryModel {
         let hits = await run { store -> [UUID: SearchHit] in
             var found: [UUID: SearchHit] = [:]
             for note in notes {
-                if let hit = NoteSearch.hit(for: terms, in: note, pages: store.searchTexts(of: note)) {
+                let hit = note.kind.isBoard
+                    ? NoteSearch.boardHit(for: terms, in: note, texts: store.boardSearchTexts(note.id))
+                    : NoteSearch.hit(for: terms, in: note, pages: store.searchTexts(of: note))
+                if let hit {
                     found[note.id] = hit
                 }
             }
@@ -181,12 +184,26 @@ final class LibraryModel {
     /// Text der Fundstelle einer Notiz für die Anzeige.
     ///
     /// - Parameter noteID: Kennung der Notiz.
-    /// - Returns: „S. 3: … Ausschnitt …“ oder `nil`, wenn es keine Fundstelle auf einer Seite gibt.
+    /// - Returns: „S. 3: … Ausschnitt …“, auf einem Whiteboard nur der Ausschnitt; `nil`, wenn nur der Titel passt.
     func hitText(for noteID: UUID) -> String? {
-        guard let hit = searchHits?[noteID], let number = hit.pageNumber else {
+        guard let hit = searchHits?[noteID] else {
             return nil
         }
+        guard let number = hit.pageNumber else {
+            return hit.snippet.isEmpty ? nil : hit.snippet
+        }
         return String(localized: "S. \(String(number)): \(hit.snippet)")
+    }
+
+    /// Ziel beim Öffnen einer Notiz aus dem Raster.
+    ///
+    /// - Parameter noteID: Kennung der Notiz.
+    /// - Returns: Ziel mit der Seite der Fundstelle und dem Suchtext, wenn die Suche im Inhalt fündig wurde; sonst nur die Notiz.
+    func route(for noteID: UUID) -> NoteRoute {
+        guard let hit = searchHits?[noteID], hit.pageID != nil || !hit.snippet.isEmpty else {
+            return NoteRoute(noteID: noteID, pageID: nil)
+        }
+        return NoteRoute(noteID: noteID, pageID: hit.pageID, searchQuery: searchText)
     }
 
     /// Zeichnet im Hintergrund fehlende Vorschaubilder nach und erkennt den Text aller Seiten, für die noch keiner abgelegt ist.
@@ -215,7 +232,11 @@ final class LibraryModel {
                 if Task.isCancelled {
                     return
                 }
-                recognized += await SearchIndexer.indexMissingPages(of: note, service: service)
+                if note.kind.isBoard {
+                    recognized += await SearchIndexer.indexMissingTiles(of: note.id, service: service)
+                } else {
+                    recognized += await SearchIndexer.indexMissingPages(of: note, service: service)
+                }
             }
             if recognized > 0, !Task.isCancelled {
                 await runSearch()
@@ -241,14 +262,13 @@ final class LibraryModel {
         guard trimmed.isEmpty else {
             return trimmed
         }
-        let base = kind == .notebook ? String(localized: "Notizbuch") : String(localized: "Notiz")
-        return snapshot.uniqueTitle(base: base)
+        return snapshot.uniqueTitle(base: kind.displayName)
     }
 
     /// Legt eine Notiz an.
     ///
     /// - Parameters:
-    ///   - kind: Notizbuch oder lose Notiz.
+    ///   - kind: Notizbuch, lose Notiz oder Whiteboard; ein Whiteboard übernimmt vom Papier nur den Hintergrund.
     ///   - title: Titel; leer = freier Standardtitel.
     ///   - coverColorHex: Einbandfarbe als Hex-Text.
     ///   - paper: Papier.
@@ -259,7 +279,12 @@ final class LibraryModel {
         let finalTitle = resolvedTitle(title, kind: kind)
         let time = now()
         let note = await run { store in
-            try store.createNote(kind: kind, title: finalTitle, coverColorHex: coverColorHex, paper: paper, folderID: folderID, now: time)
+            if kind.isBoard {
+                return try store.createBoard(
+                    kind: kind, title: finalTitle, coverColorHex: coverColorHex, background: paper.style.boardStyle, folderID: folderID, now: time
+                )
+            }
+            return try store.createNote(kind: kind, title: finalTitle, coverColorHex: coverColorHex, paper: paper, folderID: folderID, now: time)
         }
         if let note {
             snapshot.upsert(note)

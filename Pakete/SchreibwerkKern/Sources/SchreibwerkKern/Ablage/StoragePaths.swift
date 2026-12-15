@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.4: Flächen – Whiteboards – als zusätzlicher Ordner)
 //
 //  Zweck: Aufbau der Ablage – alle Ordner- und Dateinamen an einer Stelle.
 //
@@ -19,6 +20,15 @@
 //            vorschau.jpg                    Vorschaubild
 //            Auftraege/<Kennung>.json        ein Auftrag (siehe AssignmentStore)
 //          Anhaenge/<Name>                   Bilder und PDF-Dateien
+//      Flaechen/<Kennung>/                   eine Fläche (Whiteboard; seit 0.3)
+//          flaeche.json                      Beschreibung (Titel, Farbe, Ordner, Hintergrund, belegter Bereich)
+//          vorschau.jpg                      Vorschaubild des belegten Bereichs
+//          Kacheln/<Spalte>_<Zeile>/         eine Kachel der Fläche
+//            zeichnung.data                  Striche, deren erster Punkt in der Kachel liegt
+//            kachel.json                     Rahmen und Anzahl der Striche
+//            text.txt, rahmen.json           erkannter Text und Lage der Wörter
+//          Elemente/<Kennung>.json           ein Textfeld oder Bild
+//          Anhaenge/<Name>                   Bilder
 //
 //  Abhängigkeiten: Foundation.
 //
@@ -49,6 +59,16 @@ public struct StoragePaths: Sendable {
     public static let layoutFile = "rahmen.json"
     /// Vorschaubild einer Seite.
     public static let previewFile = "vorschau.jpg"
+    /// Ordner mit allen Flächen (Whiteboards; seit 0.3 – ältere Versionen übergehen den Ordner).
+    public static let boardsDirectory = "Flaechen"
+    /// Beschreibung einer Fläche.
+    public static let boardFile = "flaeche.json"
+    /// Ordner mit den Kacheln einer Fläche.
+    public static let tilesDirectory = "Kacheln"
+    /// Angaben zum Inhalt einer Kachel (Rahmen der Striche, Anzahl).
+    public static let tileFile = "kachel.json"
+    /// Ordner mit den Textfeldern und Bildern einer Fläche, eine Datei je Element.
+    public static let elementsDirectory = "Elemente"
 
     /// Wurzelordner der Ablage.
     public let root: URL
@@ -144,5 +164,103 @@ public struct StoragePaths: Sendable {
     /// - Returns: Pfad der Datei.
     public func attachment(_ name: String, _ noteID: UUID) -> URL {
         attachments(noteID).appendingPathComponent(name, isDirectory: false)
+    }
+
+    // MARK: - Flächen
+
+    /// Ordner mit allen Flächen.
+    public var boards: URL {
+        root.appendingPathComponent(Self.boardsDirectory, isDirectory: true)
+    }
+
+    /// Ordner einer Fläche.
+    ///
+    /// - Parameter id: Kennung der Fläche.
+    /// - Returns: Pfad des Ordners.
+    public func board(_ id: UUID) -> URL {
+        boards.appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    /// Beschreibungsdatei einer Fläche.
+    ///
+    /// - Parameter id: Kennung der Fläche.
+    /// - Returns: Pfad der Datei.
+    public func boardFile(_ id: UUID) -> URL {
+        board(id).appendingPathComponent(Self.boardFile, isDirectory: false)
+    }
+
+    /// Datei unmittelbar im Ordner einer Fläche (Vorschaubild).
+    ///
+    /// - Parameters:
+    ///   - name: Dateiname.
+    ///   - id: Kennung der Fläche.
+    /// - Returns: Pfad der Datei.
+    public func boardItem(_ name: String, _ id: UUID) -> URL {
+        board(id).appendingPathComponent(name, isDirectory: false)
+    }
+
+    /// Ordner mit den Kacheln einer Fläche.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Pfad des Ordners.
+    public func tiles(_ boardID: UUID) -> URL {
+        board(boardID).appendingPathComponent(Self.tilesDirectory, isDirectory: true)
+    }
+
+    /// Ordner einer Kachel.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Returns: Pfad des Ordners.
+    public func tile(_ boardID: UUID, _ tile: TileID) -> URL {
+        tiles(boardID).appendingPathComponent(tile.name, isDirectory: true)
+    }
+
+    /// Datei im Ordner einer Kachel.
+    ///
+    /// - Parameters:
+    ///   - name: Dateiname, z. B. `StoragePaths.drawingFile`.
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Returns: Pfad der Datei.
+    public func tileItem(_ name: String, _ boardID: UUID, _ tile: TileID) -> URL {
+        self.tile(boardID, tile).appendingPathComponent(name, isDirectory: false)
+    }
+
+    /// Ordner mit den Textfeldern und Bildern einer Fläche.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Pfad des Ordners.
+    public func boardElements(_ boardID: UUID) -> URL {
+        board(boardID).appendingPathComponent(Self.elementsDirectory, isDirectory: true)
+    }
+
+    /// Datei eines Textfelds oder Bilds einer Fläche.
+    ///
+    /// - Parameters:
+    ///   - elementID: Kennung des Elements.
+    ///   - boardID: Kennung der Fläche.
+    /// - Returns: Pfad der Datei.
+    public func boardElement(_ elementID: UUID, _ boardID: UUID) -> URL {
+        boardElements(boardID).appendingPathComponent(elementID.uuidString + ".json", isDirectory: false)
+    }
+
+    /// Ordner mit den Anhängen einer Fläche.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Pfad des Ordners.
+    public func boardAttachments(_ boardID: UUID) -> URL {
+        board(boardID).appendingPathComponent(Self.attachmentsDirectory, isDirectory: true)
+    }
+
+    /// Anhang einer Fläche.
+    ///
+    /// - Parameters:
+    ///   - name: Dateiname des Anhangs.
+    ///   - boardID: Kennung der Fläche.
+    /// - Returns: Pfad der Datei.
+    public func boardAttachment(_ name: String, _ boardID: UUID) -> URL {
+        boardAttachments(boardID).appendingPathComponent(name, isDirectory: false)
     }
 }

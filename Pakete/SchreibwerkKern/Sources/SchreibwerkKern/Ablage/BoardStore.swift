@@ -1,0 +1,372 @@
+//
+//  BoardStore.swift
+//  SchreibwerkKern
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 15.12.2026 (v0.2.4)
+//
+//  Zweck: Liest und schreibt den Inhalt einer Fläche (Whiteboard): je
+//  Kachel eine Zeichnungsdatei mit Angaben zu ihrem Inhalt, je Textfeld
+//  oder Bild eine Datei, dazu Anhänge, erkannten Text je Kachel und das
+//  Vorschaubild.
+//  - `BoardElement`: Textfeld oder Bild der Fläche mit Änderungszeitpunkt.
+//  - `LibraryStore`-Erweiterung: Fläche anlegen, Kacheln, Elemente,
+//    Anhänge, Text, Vorschau.
+//
+//  Die Beschreibung der Fläche (Titel, Farbe, Ordner, Papierkorb,
+//  Hintergrund, belegter Bereich) ist eine `NoteMetadata` und läuft über
+//  die Funktionen der Bibliothek in `LibraryStore`.
+//
+//  Abgrenzung: Kachelrechnung → BoardGrid; Verzeichnis und Ausschnitt →
+//  BoardView; Konfliktkopien → ConflictResolver.
+//
+//  Abhängigkeiten: Foundation, LibraryStore, StoragePaths, FileAccess,
+//  BoardGrid, BoardView, Modell.
+//
+
+import Foundation
+
+/// Textfeld oder Bild auf einer Fläche: das Element wie auf einer Seite, dazu sein Änderungszeitpunkt.
+///
+/// In der Datei stehen die Felder des Elements und `modifiedAt` nebeneinander.
+public struct BoardElement: Codable, Equatable, Identifiable, Sendable {
+    /// Zusätzliches Feld neben denen des Elements.
+    enum CodingKeys: String, CodingKey {
+        /// Zeitpunkt der letzten Änderung.
+        case modifiedAt
+    }
+
+    /// Textfeld oder Bild; der Rahmen steht in Flächenkoordinaten.
+    public var element: PageElement
+    /// Zeitpunkt der letzten Änderung; beim Zusammenführen gewinnt der jüngere Stand.
+    public var modifiedAt: Date
+
+    /// Kennung des Elements; zugleich Name seiner Datei.
+    public var id: UUID {
+        element.id
+    }
+
+    /// Legt ein Element der Fläche an.
+    ///
+    /// - Parameters:
+    ///   - element: Textfeld oder Bild.
+    ///   - modifiedAt: Zeitpunkt der letzten Änderung.
+    public init(element: PageElement, modifiedAt: Date) {
+        self.element = element
+        self.modifiedAt = modifiedAt
+    }
+
+    /// Liest ein Element aus seiner Datei.
+    ///
+    /// - Parameter decoder: Leser der Datei.
+    /// - Throws: wenn Felder fehlen oder nicht passen.
+    public init(from decoder: Decoder) throws {
+        element = try PageElement(from: decoder)
+        modifiedAt = try decoder.container(keyedBy: CodingKeys.self).decode(Date.self, forKey: .modifiedAt)
+    }
+
+    /// Schreibt die Felder des Elements und den Änderungszeitpunkt nebeneinander.
+    ///
+    /// - Parameter encoder: Schreiber der Datei.
+    /// - Throws: Fehler des Schreibers.
+    public func encode(to encoder: Encoder) throws {
+        try element.encode(to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(modifiedAt, forKey: .modifiedAt)
+    }
+
+    /// Führt zwei Stände desselben Elements zusammen.
+    ///
+    /// - Parameters:
+    ///   - primary: Stand der eigentlichen Datei.
+    ///   - other: Stand der Konfliktkopie.
+    /// - Returns: jüngerer Stand; bei gleichem Zeitpunkt der der eigentlichen Datei.
+    public static func merged(_ primary: BoardElement, _ other: BoardElement) -> BoardElement {
+        other.modifiedAt > primary.modifiedAt ? other : primary
+    }
+}
+
+extension LibraryStore {
+    // MARK: - Fläche
+
+    /// Legt eine leere Fläche an.
+    ///
+    /// - Parameters:
+    ///   - kind: Dokumentart mit Fläche.
+    ///   - title: Titel.
+    ///   - coverColorHex: Farbe der Karte als Hex-Text.
+    ///   - background: Hintergrund der Fläche (blank, Punkte oder Karos).
+    ///   - folderID: Ordner oder `nil`.
+    ///   - now: aktueller Zeitpunkt.
+    /// - Returns: Beschreibung der neuen Fläche.
+    /// - Throws: Fehler des Dateisystems.
+    public func createBoard(
+        kind: NoteKind = .whiteboard,
+        title: String,
+        coverColorHex: String,
+        background: PaperStyle = .blank,
+        folderID: UUID? = nil,
+        now: Date
+    ) throws -> NoteMetadata {
+        let board = NoteMetadata(
+            kind: kind.isBoard ? kind : .whiteboard, title: title, coverColorHex: coverColorHex, folderID: folderID,
+            createdAt: now, modifiedAt: now, defaultPaper: PaperSettings(style: background, format: .a4Portrait)
+        )
+        try saveNote(board)
+        return board
+    }
+
+    // MARK: - Kacheln
+
+    /// Kacheln einer Fläche, für die eine Zeichnung in der Ablage liegt.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Kacheln zeilenweise; Ordner, die keine Kachel bezeichnen oder keine Zeichnung enthalten, bleiben außen vor.
+    /// - Throws: Fehler des Dateisystems beim Auflisten.
+    public func boardTileIDs(_ boardID: UUID) throws -> [TileID] {
+        try files.entryNames(in: paths.tiles(boardID))
+            .compactMap { TileID(name: $0) }
+            .filter { files.exists(paths.tileItem(StoragePaths.drawingFile, boardID, $0)) }
+            .sorted()
+    }
+
+    /// Liest das Verzeichnis der Kacheln einer Fläche, ohne eine Zeichnung zu laden.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Verzeichnis; für Kacheln ohne lesbare Angaben steht `nil`.
+    /// - Throws: Fehler des Dateisystems beim Auflisten.
+    public func loadBoardIndex(_ boardID: UUID) throws -> BoardIndex {
+        var index = BoardIndex()
+        for tile in try boardTileIDs(boardID) {
+            index.set(tile, loadTileSummary(boardID: boardID, tile: tile))
+        }
+        return index
+    }
+
+    /// Liest die Angaben zum Inhalt einer Kachel.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Returns: Angaben oder `nil`, wenn die Datei fehlt oder nicht lesbar ist.
+    public func loadTileSummary(boardID: UUID, tile: TileID) -> TileSummary? {
+        guard let data = try? files.readIfPresent(paths.tileItem(StoragePaths.tileFile, boardID, tile)) else {
+            return nil
+        }
+        return try? StorageCoding.decode(TileSummary.self, from: data, name: StoragePaths.tileFile)
+    }
+
+    /// Liest die Zeichnung einer Kachel.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Returns: Zeichnung oder `nil`, wenn die Kachel leer ist.
+    /// - Throws: Fehler des Dateisystems.
+    public func loadTileDrawing(boardID: UUID, tile: TileID) throws -> Data? {
+        try files.readIfPresent(paths.tileItem(StoragePaths.drawingFile, boardID, tile))
+    }
+
+    /// Stand der Zeichnungsdatei einer Kachel (Änderungszeitpunkt und Größe).
+    ///
+    /// Gebraucht, um vor dem Schreiben zu erkennen, ob ein anderes Gerät die Kachel inzwischen geändert hat.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Returns: Stand oder `nil`, wenn die Kachel keine Zeichnung hat.
+    public func tileStamp(boardID: UUID, tile: TileID) -> FileStamp? {
+        files.stamp(paths.tileItem(StoragePaths.drawingFile, boardID, tile))
+    }
+
+    /// Schreibt die Zeichnung einer Kachel samt den Angaben zu ihrem Inhalt.
+    ///
+    /// Der erkannte Text der Kachel gilt danach nicht mehr und wird entfernt; die Erkennung holt ihn nach.
+    ///
+    /// - Parameters:
+    ///   - data: Zeichnung mit den Strichen der Kachel.
+    ///   - summary: Rahmen und Anzahl der Striche.
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Throws: Fehler des Dateisystems.
+    public func saveTile(_ data: Data, summary: TileSummary, boardID: UUID, tile: TileID) throws {
+        try files.write(data, to: paths.tileItem(StoragePaths.drawingFile, boardID, tile))
+        try files.write(try StorageCoding.encode(summary), to: paths.tileItem(StoragePaths.tileFile, boardID, tile))
+        try files.remove(paths.tileItem(StoragePaths.textFile, boardID, tile))
+        try files.remove(paths.tileItem(StoragePaths.layoutFile, boardID, tile))
+    }
+
+    /// Entfernt eine Kachel, die keine Striche mehr hat, samt allem, was zu ihr gehört.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Throws: Fehler des Dateisystems.
+    public func removeTile(boardID: UUID, tile: TileID) throws {
+        try files.remove(paths.tile(boardID, tile))
+    }
+
+    // MARK: - Erkannter Text der Kacheln
+
+    /// Liest den erkannten Text einer Kachel.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Returns: Text oder `nil`, wenn die Kachel noch nicht erkannt wurde.
+    /// - Throws: Fehler des Dateisystems.
+    public func loadTileText(boardID: UUID, tile: TileID) throws -> String? {
+        try files.readIfPresent(paths.tileItem(StoragePaths.textFile, boardID, tile))
+            .map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// Legt den erkannten Text einer Kachel und die Lage seiner Wörter ab.
+    ///
+    /// - Parameters:
+    ///   - text: erkannter Text; leer, wenn nichts erkannt wurde.
+    ///   - layout: Lage der Wörter in Flächenkoordinaten oder `nil`.
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Throws: Fehler des Dateisystems.
+    public func saveTileText(_ text: String, layout: RecognizedLayout?, boardID: UUID, tile: TileID) throws {
+        try files.write(Data(text.utf8), to: paths.tileItem(StoragePaths.textFile, boardID, tile))
+        let layoutURL = paths.tileItem(StoragePaths.layoutFile, boardID, tile)
+        if let layout {
+            try files.write(try StorageCoding.encode(layout), to: layoutURL)
+        } else {
+            try files.remove(layoutURL)
+        }
+    }
+
+    /// Liest die Lage der erkannten Wörter einer Kachel.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Returns: Lage der Wörter oder `nil`, wenn sie fehlt oder nicht lesbar ist.
+    public func loadTileLayout(boardID: UUID, tile: TileID) -> RecognizedLayout? {
+        guard let data = try? files.readIfPresent(paths.tileItem(StoragePaths.layoutFile, boardID, tile)) else {
+            return nil
+        }
+        return try? StorageCoding.decode(RecognizedLayout.self, from: data, name: StoragePaths.layoutFile)
+    }
+
+    /// Kacheln einer Fläche, deren Handschrift noch nicht erkannt ist.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Kacheln mit Zeichnung, aber ohne abgelegten Text.
+    /// - Throws: Fehler des Dateisystems beim Auflisten.
+    public func tilesNeedingText(_ boardID: UUID) throws -> [TileID] {
+        try boardTileIDs(boardID).filter { !files.exists(paths.tileItem(StoragePaths.textFile, boardID, $0)) }
+    }
+
+    // MARK: - Textfelder und Bilder
+
+    /// Liest die Textfelder und Bilder einer Fläche.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Elemente in Zeichenreihenfolge: das zuletzt geänderte liegt oben. Nicht lesbare Dateien bleiben außen vor.
+    /// - Throws: Fehler des Dateisystems beim Auflisten.
+    public func loadBoardElements(_ boardID: UUID) throws -> [BoardElement] {
+        var result: [BoardElement] = []
+        for name in try files.entryNames(in: paths.boardElements(boardID)) {
+            guard name.hasSuffix(".json"), let id = UUID(uuidString: String(name.dropLast(5))),
+                  let data = try? files.read(paths.boardElement(id, boardID)),
+                  let element = try? StorageCoding.decode(BoardElement.self, from: data, name: name), element.id == id else {
+                continue
+            }
+            result.append(element)
+        }
+        return result.sorted { first, second in
+            first.modifiedAt != second.modifiedAt ? first.modifiedAt < second.modifiedAt : first.id.uuidString < second.id.uuidString
+        }
+    }
+
+    /// Schreibt ein Textfeld oder Bild einer Fläche in seine eigene Datei.
+    ///
+    /// - Parameters:
+    ///   - element: Element mit Änderungszeitpunkt.
+    ///   - boardID: Kennung der Fläche.
+    /// - Throws: Fehler des Dateisystems.
+    public func saveBoardElement(_ element: BoardElement, boardID: UUID) throws {
+        try files.write(try StorageCoding.encode(element), to: paths.boardElement(element.id, boardID))
+    }
+
+    /// Löscht ein Textfeld oder Bild einer Fläche.
+    ///
+    /// - Parameters:
+    ///   - elementID: Kennung des Elements.
+    ///   - boardID: Kennung der Fläche.
+    /// - Throws: Fehler des Dateisystems.
+    public func removeBoardElement(_ elementID: UUID, boardID: UUID) throws {
+        try files.remove(paths.boardElement(elementID, boardID))
+    }
+
+    // MARK: - Anhänge und Vorschau
+
+    /// Legt ein Bild im Anhangsordner der Fläche ab.
+    ///
+    /// - Parameters:
+    ///   - data: Bilddaten.
+    ///   - fileExtension: Dateiendung ohne Punkt.
+    ///   - boardID: Kennung der Fläche.
+    /// - Returns: Dateiname des Anhangs.
+    /// - Throws: Fehler des Dateisystems.
+    public func addBoardAttachment(_ data: Data, fileExtension: String, boardID: UUID) throws -> String {
+        let name = UUID().uuidString + "." + fileExtension.lowercased()
+        try files.write(data, to: paths.boardAttachment(name, boardID))
+        return name
+    }
+
+    /// Liest einen Anhang der Fläche.
+    ///
+    /// - Parameters:
+    ///   - name: Dateiname des Anhangs.
+    ///   - boardID: Kennung der Fläche.
+    /// - Returns: Inhalt.
+    /// - Throws: `StorageError`, wenn die Datei fehlt; Fehler des Dateisystems.
+    public func loadBoardAttachment(_ name: String, boardID: UUID) throws -> Data {
+        try files.read(paths.boardAttachment(name, boardID))
+    }
+
+    /// Löscht Anhänge, auf die kein Bild der Fläche mehr verweist.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Namen der gelöschten Anhänge.
+    /// - Throws: Fehler des Dateisystems.
+    @discardableResult
+    public func removeUnusedBoardAttachments(_ boardID: UUID) throws -> [String] {
+        let referenced = Set(try loadBoardElements(boardID).compactMap(\.element.attachment))
+        let unused = try files.entryNames(in: paths.boardAttachments(boardID)).filter { !referenced.contains($0) }
+        for name in unused {
+            try files.remove(paths.boardAttachment(name, boardID))
+        }
+        return unused
+    }
+
+    /// Liest das Vorschaubild einer Fläche.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Bilddaten oder `nil`, wenn es keines gibt.
+    /// - Throws: Fehler des Dateisystems.
+    public func loadBoardPreview(_ boardID: UUID) throws -> Data? {
+        try files.readIfPresent(paths.boardItem(StoragePaths.previewFile, boardID))
+    }
+
+    /// Schreibt das Vorschaubild einer Fläche.
+    ///
+    /// - Parameters:
+    ///   - data: Bilddaten.
+    ///   - boardID: Kennung der Fläche.
+    /// - Throws: Fehler des Dateisystems.
+    public func saveBoardPreview(_ data: Data, boardID: UUID) throws {
+        try files.write(data, to: paths.boardItem(StoragePaths.previewFile, boardID))
+    }
+
+    /// Entfernt das Vorschaubild einer Fläche (sie ist leer geworden).
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Throws: Fehler des Dateisystems.
+    public func removeBoardPreview(_ boardID: UUID) throws {
+        try files.remove(paths.boardItem(StoragePaths.previewFile, boardID))
+    }
+}

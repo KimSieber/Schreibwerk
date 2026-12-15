@@ -149,12 +149,12 @@ struct TextAndMergeTests {
         #expect(Set(NoteSortOrder.allCases.map(\.displayName)).count == NoteSortOrder.allCases.count)
         let folder = LibraryFolder(name: "Privat", colorHex: "#378ADD", createdAt: Date(), modifiedAt: Date())
         let snapshot = LibrarySnapshot(folders: [folder])
-        let sections: [LibrarySection] = [.all, .notebooks, .looseNotes, .folder(folder.id), .trash]
-        #expect(Set(sections.map { $0.title(in: snapshot) }).count == 5)
+        let sections: [LibrarySection] = [.all, .notebooks, .looseNotes, .whiteboards, .folder(folder.id), .trash]
+        #expect(Set(sections.map { $0.title(in: snapshot) }).count == 6)
         #expect(LibrarySection.folder(folder.id).title(in: snapshot) == "Privat")
         #expect(!LibrarySection.folder(UUID()).title(in: snapshot).isEmpty)
-        #expect(Set(sections.map(\.systemImage)).count == 5)
-        #expect(Set(sections.map(\.testIdentifier)).count == 5)
+        #expect(Set(sections.map(\.systemImage)).count == 6)
+        #expect(Set(sections.map(\.testIdentifier)).count == 6)
         #expect(SettingsView.locationName(nil) == "–")
         #expect(SettingsView.locationName(StorageLocation(root: URL(fileURLWithPath: "/tmp/Meine Notizen"), kind: .custom)) == "Meine Notizen")
         #expect(!SettingsView.locationName(StorageLocation(root: URL(fileURLWithPath: "/tmp"), kind: .appDocuments)).isEmpty)

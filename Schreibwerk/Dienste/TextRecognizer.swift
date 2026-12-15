@@ -159,6 +159,107 @@ enum SearchIndexer {
         return indexed
     }
 
+    /// Größte Auflösung, in der die Handschrift einer Kachel erkannt wird, in Bildpunkten je Punkt (wie bei einer A4-Seite).
+    static let tileScale: CGFloat = 2.5
+    /// Größte Kantenlänge des Bilds einer Kachel in Bildpunkten.
+    static let tileImageSide: CGFloat = 3200
+
+    /// Erkennt die Handschrift aller Kacheln einer Fläche, für die noch kein Text abgelegt ist.
+    ///
+    /// Hat der Editor die Kachel inzwischen geändert, wird nichts geschrieben;
+    /// sie wird beim nächsten Durchlauf neu erkannt.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: Anzahl der Kacheln, deren Text neu abgelegt wurde.
+    @discardableResult
+    static func indexMissingTiles(of boardID: UUID, service: LibraryService) async -> Int {
+        let pending = (try? await service.perform { store -> [(tile: TileID, drawing: Data)] in
+            try store.tilesNeedingText(boardID).compactMap { tile in
+                guard let drawing = try? store.loadTileDrawing(boardID: boardID, tile: tile) else {
+                    return nil
+                }
+                return (tile, drawing)
+            }
+        }) ?? []
+        var indexed = 0
+        for item in pending {
+            if Task.isCancelled {
+                break
+            }
+            let recognition = await tileRecognition(drawing: item.drawing)
+            let tile = item.tile
+            let recognized = item.drawing
+            let saved: Bool? = try? await service.perform { store in
+                guard try store.loadTileDrawing(boardID: boardID, tile: tile) == recognized else {
+                    return false
+                }
+                try store.saveTileText(recognition.text, layout: recognition.layout, boardID: boardID, tile: tile)
+                return true
+            }
+            if saved == true {
+                indexed += 1
+            }
+        }
+        return indexed
+    }
+
+    /// Erkannte Handschrift einer Kachel und die Lage ihrer Wörter auf der Fläche.
+    ///
+    /// Verarbeitung: Gezeichnet wird der Bereich, den die Striche der
+    /// Kachel belegen – sie können über die Kachel hinausreichen –, auf
+    /// weißem Grund; die Rahmen der Wörter werden vom Bild auf die Fläche
+    /// umgerechnet.
+    ///
+    /// - Parameter drawing: Daten der Zeichnung in Flächenkoordinaten.
+    /// - Returns: Text (leer, wenn nichts erkannt wurde) und Lage der Wörter.
+    static func tileRecognition(drawing: Data) async -> Recognition {
+        guard let ink = try? PKDrawing(data: drawing), !ink.strokes.isEmpty else {
+            return Recognition(text: "", layout: RecognizedLayout(drawing: drawing, lines: []))
+        }
+        let area = ink.bounds.insetBy(dx: -12, dy: -12)
+        let scale = min(tileScale, tileImageSide / max(area.width, area.height))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        format.preferredRange = .standard
+        let size = CGSize(width: (area.width * scale).rounded(.up), height: (area.height * scale).rounded(.up))
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            var picture: UIImage?
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                picture = ink.image(from: area, scale: scale)
+            }
+            picture?.draw(in: CGRect(origin: .zero, size: size))
+        }
+        guard let cgImage = image.cgImage else {
+            return Recognition(text: "", layout: RecognizedLayout(drawing: drawing, lines: []))
+        }
+        let recognized = await TextRecognizer.recognizeLines(cgImage)
+        let text = recognized.map(\.text).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = boardLines(recognized, in: area).filter { !$0.words.isEmpty }
+        return Recognition(text: text, layout: RecognizedLayout(drawing: drawing, lines: lines))
+    }
+
+    /// Rechnet erkannte Zeilen der Handschrift vom Bild auf die Fläche um.
+    ///
+    /// - Parameters:
+    ///   - recognized: erkannte Zeilen; die Rahmen der Wörter in Anteilen von Breite und Höhe des Bilds.
+    ///   - area: Bereich der Fläche, den das Bild zeigt.
+    /// - Returns: Zeilen der Handschrift mit den Rahmen der Wörter in Flächenkoordinaten.
+    static func boardLines(_ recognized: [TextRecognizer.Line], in area: CGRect) -> [RecognizedLine] {
+        recognized.map { line in
+            RecognizedLine(source: .handwriting, words: line.words.map { word in
+                RecognizedWord(text: word.text, frame: PageFrame(
+                    x: area.minX + word.box.minX * area.width, y: area.minY + word.box.minY * area.height,
+                    width: word.box.width * area.width, height: word.box.height * area.height
+                ))
+            })
+        }
+    }
+
     /// Erkennt den Text einer einzelnen Seite neu und legt ihn mit der Lage der Wörter ab.
     ///
     /// Dient dem Editor, wenn eine Fundstelle auf einer Seite gezeigt werden

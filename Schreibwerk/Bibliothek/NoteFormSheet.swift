@@ -3,11 +3,14 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.4: Whiteboard – Farbe und Hintergrund statt
+//  Einband und Papier)
 //
 //  Zweck: Blatt zum Anlegen und Bearbeiten einer Notiz – Titel,
 //  Einbandfarbe (nur Notizbuch), Papier (Lineatur und Format) und Ordner.
 //  Beim Bearbeiten gilt das Papier für neue Seiten; bestehende Seiten
-//  behalten ihres.
+//  behalten ihres. Ein Whiteboard hat stattdessen eine Farbe für seine
+//  Karte und einen Hintergrund (blank, Punkte, Karos).
 //
 //  Abhängigkeiten: SwiftUI, SchreibwerkKern, WerkDesign, LibraryModel,
 //  SwatchGrid, DisplayNames.
@@ -66,7 +69,7 @@ struct NoteFormSheet: View {
             }
             _title = State(initialValue: "")
             _swatch = State(initialValue: WerkSwatch.allCases.randomElement() ?? .blue)
-            _style = State(initialValue: PaperSettings.standard.style)
+            _style = State(initialValue: Self.initialStyle(for: mode))
             _format = State(initialValue: PaperSettings.standard.format)
             _folderID = State(initialValue: folder)
         case .edit(let note):
@@ -97,10 +100,23 @@ struct NoteFormSheet: View {
     /// Überschrift des Blatts.
     private var heading: String {
         switch (isEditing, kind) {
+        case (true, .whiteboard): return String(localized: "Whiteboard bearbeiten")
         case (true, _): return String(localized: "Notiz bearbeiten")
         case (false, .notebook): return String(localized: "Neues Notizbuch")
         case (false, .looseNote): return String(localized: "Neue Notiz")
+        case (false, .whiteboard): return String(localized: "Neues Whiteboard")
         }
+    }
+
+    /// Lineatur, mit der das Formular beim Anlegen beginnt.
+    ///
+    /// - Parameter mode: Anlegen oder Bearbeiten.
+    /// - Returns: Standardpapier; für ein Whiteboard der blanke Hintergrund.
+    static func initialStyle(for mode: Mode) -> PaperStyle {
+        if case .create(let kind) = mode, kind.isBoard {
+            return .blank
+        }
+        return PaperSettings.standard.style
     }
 
     /// Formular mit Abbrechen und Sichern.
@@ -118,27 +134,23 @@ struct NoteFormSheet: View {
                     }
                     .werkCardRowBackground()
                 }
-                Section {
-                    Picker("Lineatur", selection: $style) {
-                        ForEach(PaperStyle.allCases) { style in
-                            Label(style.displayName, systemImage: style.systemImage).tag(style)
+                if kind.isBoard {
+                    Section("Farbe") {
+                        SwatchGrid(selection: $swatch)
+                    }
+                    .werkCardRowBackground()
+                    Section {
+                        Picker("Hintergrund", selection: $style) {
+                            ForEach(PaperStyle.boardStyles) { style in
+                                Label(style.displayName, systemImage: style.systemImage).tag(style)
+                            }
                         }
+                        .accessibilityIdentifier("note.form.background")
                     }
-                    .accessibilityIdentifier("note.form.style")
-                    Picker("Format", selection: $format) {
-                        ForEach(PaperFormat.allCases) { format in
-                            Text(verbatim: format.displayName).tag(format)
-                        }
-                    }
-                    .accessibilityIdentifier("note.form.format")
-                } header: {
-                    Text("Papier")
-                } footer: {
-                    if isEditing {
-                        Text("Gilt für neue Seiten. Bestehende Seiten behalten ihr Papier.")
-                    }
+                    .werkCardRowBackground()
+                } else {
+                    paperSection
                 }
-                .werkCardRowBackground()
                 Section {
                     Picker("Ordner", selection: $folderID) {
                         Text("Ohne Ordner").tag(UUID?.none)
@@ -169,6 +181,31 @@ struct NoteFormSheet: View {
                 }
             }
         }
+    }
+
+    /// Abschnitt „Papier“ mit Lineatur und Format (Notizbuch und lose Notiz).
+    private var paperSection: some View {
+        Section {
+            Picker("Lineatur", selection: $style) {
+                ForEach(PaperStyle.allCases) { style in
+                    Label(style.displayName, systemImage: style.systemImage).tag(style)
+                }
+            }
+            .accessibilityIdentifier("note.form.style")
+            Picker("Format", selection: $format) {
+                ForEach(PaperFormat.allCases) { format in
+                    Text(verbatim: format.displayName).tag(format)
+                }
+            }
+            .accessibilityIdentifier("note.form.format")
+        } header: {
+            Text("Papier")
+        } footer: {
+            if isEditing {
+                Text("Gilt für neue Seiten. Bestehende Seiten behalten ihr Papier.")
+            }
+        }
+        .werkCardRowBackground()
     }
 
     /// Legt die Notiz an bzw. übernimmt die Änderungen und schließt das Blatt.

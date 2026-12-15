@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.4: Konfliktkopien der Flächen – Kacheln strichweise, Elemente je Element)
 //
 //  Zweck: Erkennt Konfliktkopien, die ein Cloud-Anbieter beim Abgleich
 //  anlegt, und führt sie mit der eigentlichen Datei zusammen.
@@ -202,7 +203,104 @@ public struct ConflictResolver: Sendable {
                 try resolveNote(noteID, now: now, &report)
             }
         }
+        for name in try store.files.entryNames(in: store.paths.boards) {
+            if let boardID = UUID(uuidString: name) {
+                try resolveBoard(boardID, &report)
+            }
+        }
         return report
+    }
+
+    /// Löst die Konfliktkopien einer Fläche auf: Beschreibung nach jüngerem Stand, Zeichnungen
+    /// der Kacheln strichweise, Textfelder und Bilder je Element nach jüngerem Stand.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - report: Zähler, der fortgeschrieben wird.
+    /// - Throws: Fehler des Dateisystems.
+    public func resolveBoard(_ boardID: UUID, _ report: inout Report) throws {
+        let directory = store.paths.board(boardID)
+        try resolveDescription(
+            NoteMetadata.self, expected: StoragePaths.boardFile, in: directory, &report,
+            merge: ConflictMerge.notes
+        )
+        for copyName in ConflictNaming.conflictCopies(of: StoragePaths.previewFile, in: try store.files.entryNames(in: directory)) {
+            try store.files.remove(directory.appendingPathComponent(copyName))
+            report.resolved += 1
+        }
+        for name in try store.files.entryNames(in: store.paths.tiles(boardID)) {
+            if let tile = TileID(name: name) {
+                try resolveTile(boardID: boardID, tile: tile, &report)
+            }
+        }
+        let elements = store.paths.boardElements(boardID)
+        let ids = Set(try store.files.entryNames(in: elements).compactMap { UUID(uuidString: String($0.prefix(36))) })
+        for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+            try resolveDescription(
+                BoardElement.self, expected: id.uuidString + ".json", in: elements, &report,
+                merge: BoardElement.merged
+            )
+        }
+    }
+
+    /// Löst Konfliktkopien im Ordner einer Kachel auf.
+    ///
+    /// Verarbeitung: Zeichnungen werden strichweise zusammengeführt. Was aus
+    /// der Zeichnung abgeleitet ist – Angaben zum Inhalt, erkannter Text, Lage
+    /// der Wörter –, wird nach einer Zusammenführung entfernt und entsteht
+    /// neu; Kopien davon werden gelöscht.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    ///   - report: Zähler, der fortgeschrieben wird.
+    /// - Throws: Fehler des Dateisystems.
+    func resolveTile(boardID: UUID, tile: TileID, _ report: inout Report) throws {
+        let directory = store.paths.tile(boardID, tile)
+        let names = try store.files.entryNames(in: directory)
+        let drawingChanged = try mergeDrawingCopies(in: directory, names: names, &report)
+        for derived in [StoragePaths.tileFile, StoragePaths.textFile, StoragePaths.layoutFile] {
+            for copyName in ConflictNaming.conflictCopies(of: derived, in: names) {
+                try store.files.remove(directory.appendingPathComponent(copyName))
+                report.resolved += 1
+            }
+            if drawingChanged {
+                try store.files.remove(directory.appendingPathComponent(derived))
+            }
+        }
+    }
+
+    /// Führt die Konfliktkopien einer Zeichnungsdatei strichweise mit ihr zusammen.
+    ///
+    /// - Parameters:
+    ///   - directory: Ordner der Seite oder Kachel.
+    ///   - names: Namen der Einträge des Ordners.
+    ///   - report: Zähler, der fortgeschrieben wird.
+    /// - Returns: `true`, wenn die Zeichnung dabei geändert wurde.
+    /// - Throws: Fehler des Dateisystems.
+    func mergeDrawingCopies(in directory: URL, names: [String], _ report: inout Report) throws -> Bool {
+        let drawing = directory.appendingPathComponent(StoragePaths.drawingFile)
+        var drawingChanged = false
+        for copyName in ConflictNaming.conflictCopies(of: StoragePaths.drawingFile, in: names) {
+            let copy = directory.appendingPathComponent(copyName)
+            guard let other = try? store.files.read(copy) else {
+                report.unresolved += 1
+                continue
+            }
+            if let primary = try store.files.readIfPresent(drawing) {
+                guard let merged = mergeDrawings(primary, other) else {
+                    report.unresolved += 1
+                    continue
+                }
+                try store.files.write(merged, to: drawing)
+            } else {
+                try store.files.write(other, to: drawing)
+            }
+            try store.files.remove(copy)
+            report.resolved += 1
+            drawingChanged = true
+        }
+        return drawingChanged
     }
 
     /// Löst Konfliktkopien der Ordnerbeschreibungen auf.
@@ -279,27 +377,7 @@ public struct ConflictResolver: Sendable {
             merge: ConflictMerge.pages
         )
         let names = try store.files.entryNames(in: directory)
-        let drawing = directory.appendingPathComponent(StoragePaths.drawingFile)
-        var drawingChanged = false
-        for copyName in ConflictNaming.conflictCopies(of: StoragePaths.drawingFile, in: names) {
-            let copy = directory.appendingPathComponent(copyName)
-            guard let other = try? store.files.read(copy) else {
-                report.unresolved += 1
-                continue
-            }
-            if let primary = try store.files.readIfPresent(drawing) {
-                guard let merged = mergeDrawings(primary, other) else {
-                    report.unresolved += 1
-                    continue
-                }
-                try store.files.write(merged, to: drawing)
-            } else {
-                try store.files.write(other, to: drawing)
-            }
-            try store.files.remove(copy)
-            report.resolved += 1
-            drawingChanged = true
-        }
+        let drawingChanged = try mergeDrawingCopies(in: directory, names: names, &report)
         for derived in [StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.previewFile] {
             for copyName in ConflictNaming.conflictCopies(of: derived, in: names) {
                 try store.files.remove(directory.appendingPathComponent(copyName))
