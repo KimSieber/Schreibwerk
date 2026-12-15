@@ -3,25 +3,29 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.3)
+//  Geändert: 15.12.2026 (v0.2.3: Suche in der geöffneten Notiz – Suchfeld
+//  in der Leiste, Zähler und Wechsel über alle Seiten)
 //
-//  Zweck: Hervorgehobene Fundstellen in der geöffneten Notiz.
-//  - `SearchHighlight`: Zustand – Suchwörter, mit denen die Notiz aus der
-//    Suche geöffnet wurde, Fundstellen der gezeigten Seite, aktuelle
-//    Fundstelle. Wechsel zur nächsten und vorigen Fundstelle; die
-//    Markierung endet beim Weiterschreiben, nach einem Tipp auf die
-//    Seite oder über „Schließen“.
+//  Zweck: Suche und hervorgehobene Fundstellen in der geöffneten Notiz.
+//  - `SearchHighlight`: Zustand – Suchtext (aus der Suche der Bibliothek
+//    mitgebracht oder in der Notiz eingegeben), Fundstellen der gezeigten
+//    Seite, aktuelle Fundstelle, Zahl der Fundstellen je Seite der Notiz.
+//    Die Suche endet beim Weiterschreiben, nach einem Tipp auf die Seite
+//    oder über „Schließen“; dann sind auch die Markierungen fort.
 //  - `SearchMarksView`: zeichnet die Fundstellen über der Seite.
-//  - `SearchMarkBar`: kleine Leiste „Treffer 2 von 5“ mit Wechsel und
-//    Schließen.
+//  - `SearchMarkBar`: Leiste mit Suchfeld, Zähler „Treffer 2 von 5“,
+//    Wechsel und Schließen.
 //
-//  Ablauf: Das Modell der Notiz liefert die Fundstellen in Handschrift und
-//  PDF-Text (aus `rahmen.json`) und die Stellen in den Textfeldern
-//  (`setInput`). Die Zeichenfläche rechnet die Stellen der Textfelder in
-//  Rahmen um, ordnet alles in Lesereihenfolge und meldet das Ergebnis
-//  (`show`).
+//  Ablauf: Das Modell der Notiz zählt die Fundstellen je Seite
+//  (`setMatches`), liefert für die gezeigte Seite die Fundstellen in
+//  Handschrift und PDF-Text (aus `rahmen.json`) und die Stellen in den
+//  Textfeldern (`setInput`). Die Zeichenfläche rechnet die Stellen der
+//  Textfelder in Rahmen um, ordnet alles in Lesereihenfolge und meldet
+//  das Ergebnis (`show`). Der Wechsel zu einer Fundstelle auf einer
+//  anderen Seite läuft über das Modell (`stepSearch`), das blättert.
 //
 //  Abhängigkeiten: SwiftUI, UIKit, Observation, SchreibwerkKern,
-//  WerkDesign.
+//  WerkDesign, NoteEditorModel (Leiste).
 //
 
 import Observation
@@ -30,11 +34,31 @@ import SwiftUI
 import UIKit
 import WerkDesign
 
-/// Hervorgehobene Fundstellen der gezeigten Seite.
+/// Suche und hervorgehobene Fundstellen der geöffneten Notiz.
 @Observable
 final class SearchHighlight {
+    /// Herkunft des Suchtexts; sie bestimmt, wann die Notiz als Treffer gilt.
+    enum Scope: Equatable {
+        /// Aus der Suche der Bibliothek mitgebracht: Die Notiz ist Treffer (dort zählt auch der Titel).
+        case library
+        /// In der Notiz eingegeben: Alle Suchwörter müssen auf den Seiten stehen.
+        case note
+    }
+
     /// Vereinheitlichte Suchwörter; leer, wenn nichts hervorgehoben wird.
     private(set) var terms: [String]
+    /// Text im Suchfeld.
+    private(set) var query: String
+    /// `true`, solange die Suchleiste zu sehen ist.
+    private(set) var isOpen: Bool
+    /// Herkunft des Suchtexts.
+    private(set) var scope: Scope
+    /// `true`, wenn die Notiz zum Suchtext Treffer ist; `nil`, solange noch nicht gezählt wurde.
+    private(set) var isHit: Bool?
+    /// Zahl der Fundstellen je Seite der Notiz, in Seitenreihenfolge; leer, solange nicht gezählt wurde.
+    private(set) var pageMatches: [PageMatches] = []
+    /// Seite, zu der die Fundstellen gehören.
+    private(set) var pageID: UUID?
     /// Fundstellen in Handschrift und PDF-Text der gezeigten Seite.
     private(set) var layoutMarks: [SearchMark] = []
     /// Stellen in den Textfeldern der gezeigten Seite nach Kennung des Textfelds.
@@ -49,12 +73,23 @@ final class SearchHighlight {
     private(set) var displayVersion = 0
     /// Zählt Wünsche, die aktuelle Fundstelle in den sichtbaren Ausschnitt zu bringen.
     private(set) var revealVersion = 0
+    /// Zählt Wünsche, das Suchfeld zu verlassen (die Tastatur geht).
+    private(set) var blurVersion = 0
+    /// `true`, solange im Suchfeld geschrieben wird.
+    var isEditing = false
+    /// Fundstelle, die auf ihrer Seite aktuell sein soll – auch nach erneutem Anordnen.
+    private var wanted: SearchWalk.Stop?
 
     /// Legt den Zustand an.
     ///
     /// - Parameter query: Suchtext, mit dem die Notiz geöffnet wurde, oder `nil`.
     init(query: String? = nil) {
-        terms = query.map(NoteSearch.terms) ?? []
+        let words = query.map(NoteSearch.terms) ?? []
+        terms = words
+        self.query = words.isEmpty ? "" : (query ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        isOpen = !words.isEmpty
+        scope = .library
+        isHit = words.isEmpty ? nil : true
     }
 
     /// `true`, solange Fundstellen hervorgehoben werden sollen.
@@ -62,9 +97,81 @@ final class SearchHighlight {
         !terms.isEmpty
     }
 
+    /// `true`, solange Fundstellen gezeigt werden dürfen: Es gibt Suchwörter, und die Notiz ist nicht als Fehltreffer bestimmt.
+    var allowsMarks: Bool {
+        isActive && isHit != false
+    }
+
     /// Aktuelle Fundstelle.
     var current: SearchMark? {
         marks.indices.contains(currentIndex) ? marks[currentIndex] : nil
+    }
+
+    /// Zahl aller Fundstellen: über die Notiz, wenn gezählt wurde, sonst die der gezeigten Seite.
+    var total: Int {
+        pageMatches.isEmpty ? marks.count : SearchWalk.total(pageMatches)
+    }
+
+    /// Laufende Nummer der aktuellen Fundstelle über alle Seiten; `nil`, wenn die gezeigte Seite keine hat.
+    var position: Int? {
+        guard !marks.isEmpty else {
+            return nil
+        }
+        guard let pageID, !pageMatches.isEmpty else {
+            return currentIndex + 1
+        }
+        return SearchWalk.position(page: pageID, index: currentIndex, in: pageMatches)
+    }
+
+    /// `true`, wenn es eine Fundstelle gibt, zu der gewechselt werden kann.
+    var canStep: Bool {
+        total > 1 || (total == 1 && marks.isEmpty)
+    }
+
+    /// Blendet die Suchleiste ein.
+    func open() {
+        isOpen = true
+    }
+
+    /// Übernimmt den Text des Suchfelds.
+    ///
+    /// Ändern sich die Suchwörter, verfallen Fundstellen und Zählung; gesucht wird dann nach der Regel der Notiz.
+    ///
+    /// - Parameter text: Text des Suchfelds.
+    /// - Returns: `true`, wenn sich die Suchwörter geändert haben und neu gezählt werden muss.
+    @discardableResult
+    func setQuery(_ text: String) -> Bool {
+        query = text
+        let changed = NoteSearch.terms(text)
+        guard changed != terms else {
+            return false
+        }
+        terms = changed
+        scope = .note
+        isHit = nil
+        pageMatches = []
+        layoutMarks = []
+        elementRanges = [:]
+        marks = []
+        currentIndex = 0
+        wanted = nil
+        inputVersion += 1
+        displayVersion += 1
+        return true
+    }
+
+    /// Übernimmt die Zählung der Fundstellen über die Notiz.
+    ///
+    /// - Parameters:
+    ///   - matches: Zahl der Fundstellen je Seite, in Seitenreihenfolge.
+    ///   - isHit: `true`, wenn die Notiz zum Suchtext Treffer ist.
+    func setMatches(_ matches: [PageMatches], isHit: Bool) {
+        guard isActive else {
+            return
+        }
+        self.isHit = isHit
+        pageMatches = matches
+        syncCount()
     }
 
     /// Übernimmt die Fundstellen einer neu gezeigten Seite, bevor die Zeichenfläche sie anordnet.
@@ -75,12 +182,14 @@ final class SearchHighlight {
     /// - Parameters:
     ///   - layoutMarks: Fundstellen in Handschrift und PDF-Text.
     ///   - elementRanges: Stellen in den Textfeldern nach Kennung des Textfelds.
-    func setInput(layoutMarks: [SearchMark], elementRanges: [UUID: [NSRange]]) {
+    ///   - pageID: Kennung der Seite, zu der die Fundstellen gehören.
+    func setInput(layoutMarks: [SearchMark], elementRanges: [UUID: [NSRange]], pageID: UUID? = nil) {
         guard isActive else {
             return
         }
         self.layoutMarks = layoutMarks
         self.elementRanges = elementRanges
+        self.pageID = pageID
         inputVersion += 1
         if !marks.isEmpty {
             marks = []
@@ -89,9 +198,10 @@ final class SearchHighlight {
         }
     }
 
-    /// Zeigt die angeordneten Fundstellen und bringt die erste in den sichtbaren Ausschnitt.
+    /// Zeigt die angeordneten Fundstellen und bringt die aktuelle in den sichtbaren Ausschnitt.
     ///
-    /// Bleiben die Fundstellen gleich (z. B. nach erneutem Anordnen), bleibt auch die aktuelle stehen.
+    /// Aktuell wird die Fundstelle, zu der gewechselt wurde, sonst die erste. Bleiben die Fundstellen
+    /// gleich (z. B. nach erneutem Anordnen), bleibt auch die aktuelle stehen.
     ///
     /// - Parameter marks: Fundstellen in Lesereihenfolge.
     func show(_ marks: [SearchMark]) {
@@ -99,45 +209,93 @@ final class SearchHighlight {
             return
         }
         self.marks = marks
-        currentIndex = 0
+        if let wanted, wanted.pageID == pageID, !marks.isEmpty {
+            currentIndex = min(max(wanted.index, 0), marks.count - 1)
+        } else {
+            currentIndex = 0
+        }
+        syncCount()
         displayVersion += 1
         if !marks.isEmpty {
             revealVersion += 1
         }
     }
 
-    /// Wechselt zur nächsten Fundstelle; nach der letzten folgt die erste.
+    /// Gleicht die Zählung der gezeigten Seite an das an, was auf ihr markiert ist.
+    private func syncCount() {
+        guard let pageID, inputVersion > 0, let at = pageMatches.firstIndex(where: { $0.pageID == pageID }),
+              pageMatches[at].count != marks.count, isShowing else {
+            return
+        }
+        pageMatches[at].count = marks.count
+    }
+
+    /// `true`, wenn die Zeichenfläche die Fundstellen der gezeigten Seite schon angeordnet hat.
+    private var isShowing: Bool {
+        !marks.isEmpty || (layoutMarks.isEmpty && elementRanges.isEmpty)
+    }
+
+    /// Merkt die Fundstelle vor, die nach dem Blättern aktuell sein soll.
+    ///
+    /// - Parameter stop: Seite und Position der Fundstelle.
+    func aim(at stop: SearchWalk.Stop) {
+        wanted = stop
+    }
+
+    /// Macht eine Fundstelle der gezeigten Seite zur aktuellen.
+    ///
+    /// - Parameter index: Position unter den Fundstellen der Seite.
+    func select(_ index: Int) {
+        guard marks.indices.contains(index) else {
+            return
+        }
+        currentIndex = index
+        wanted = pageID.map { SearchWalk.Stop(pageID: $0, index: index) }
+        displayVersion += 1
+        revealVersion += 1
+    }
+
+    /// Wechselt zur nächsten Fundstelle der gezeigten Seite; nach der letzten folgt die erste.
     func next() {
         step(1)
     }
 
-    /// Wechselt zur vorigen Fundstelle; vor der ersten liegt die letzte.
+    /// Wechselt zur vorigen Fundstelle der gezeigten Seite; vor der ersten liegt die letzte.
     func previous() {
         step(-1)
     }
 
-    /// Wechselt um eine Fundstelle weiter oder zurück.
+    /// Wechselt auf der gezeigten Seite um eine Fundstelle weiter oder zurück.
     ///
     /// - Parameter offset: `1` oder `-1`.
     private func step(_ offset: Int) {
         guard !marks.isEmpty else {
             return
         }
-        currentIndex = (currentIndex + offset + marks.count) % marks.count
-        displayVersion += 1
-        revealVersion += 1
+        select((currentIndex + offset + marks.count) % marks.count)
     }
 
-    /// Beendet das Hervorheben.
+    /// Verlässt das Suchfeld; die Suche bleibt offen.
+    func endEditing() {
+        blurVersion += 1
+    }
+
+    /// Beendet die Suche: Die Leiste verschwindet, die Markierungen sind fort.
     func clear() {
-        guard isActive else {
+        guard isActive || isOpen else {
             return
         }
+        isOpen = false
+        isEditing = false
+        query = ""
         terms = []
+        isHit = nil
+        pageMatches = []
         layoutMarks = []
         elementRanges = [:]
         marks = []
         currentIndex = 0
+        wanted = nil
         inputVersion += 1
         displayVersion += 1
     }
@@ -223,40 +381,108 @@ final class SearchMarksView: UIView {
     }
 }
 
-/// Leiste zum Wechsel zwischen den Fundstellen der gezeigten Seite.
+/// Suchleiste der geöffneten Notiz: Suchfeld, Zähler, Wechsel zwischen den Fundstellen und Schließen.
 struct SearchMarkBar: View {
-    /// Zustand der Fundstellen.
-    let search: SearchHighlight
+    /// Zustand der geöffneten Notiz; er blättert zur Seite einer Fundstelle.
+    let model: NoteEditorModel
 
-    /// Text „Treffer 2 von 5“.
-    private var countText: String {
-        String(localized: "Treffer \(String(search.currentIndex + 1)) von \(String(search.marks.count))")
+    /// Text im Suchfeld.
+    @State private var text = ""
+    /// `true`, solange im Suchfeld geschrieben wird.
+    @FocusState private var isFocused: Bool
+
+    /// Zustand der Suche.
+    private var search: SearchHighlight {
+        model.search
     }
 
-    /// Knöpfe „Voriger“, Zähler, „Nächster“ und „Schließen“.
+    /// Text des Zählers.
+    ///
+    /// - Parameters:
+    ///   - position: laufende Nummer der aktuellen Fundstelle oder `nil`, wenn die gezeigte Seite keine hat.
+    ///   - total: Zahl aller Fundstellen.
+    ///   - isSearching: `true`, solange gesucht wird, aber noch nicht gezählt ist.
+    ///   - hasQuery: `true`, wenn Suchwörter eingegeben sind.
+    /// - Returns: „Treffer 2 von 5“, „5 Treffer“, „Keine Treffer“ oder leer.
+    static func countText(position: Int?, total: Int, isSearching: Bool, hasQuery: Bool) -> String {
+        guard hasQuery, !isSearching || total > 0 else {
+            return ""
+        }
+        guard total > 0 else {
+            return String(localized: "Keine Treffer")
+        }
+        guard let position else {
+            return String(localized: "\(String(total)) Treffer")
+        }
+        return String(localized: "Treffer \(String(position)) von \(String(total))")
+    }
+
+    /// Suchfeld, Zähler, „Voriger“, „Nächster“ und „Schließen“.
     var body: some View {
+        let count = Self.countText(
+            position: search.position, total: search.total, isSearching: search.isHit == nil, hasQuery: search.isActive
+        )
         HStack(spacing: WerkSpacing.small) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("In der Notiz suchen", text: $text)
+                .textFieldStyle(.plain)
+                .font(.subheadline)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($isFocused)
+                .frame(minWidth: 90, maxWidth: 220)
+                .onSubmit {
+                    Task { await model.showFirstMatch() }
+                }
+                .accessibilityIdentifier("search.marks.field")
+            if !count.isEmpty {
+                Text(verbatim: count)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(search.total == 0 ? Color.secondary : Color.primary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityIdentifier("search.marks.count")
+            }
             barButton("Voriger Treffer", systemImage: "chevron.up", identifier: "search.marks.previous") {
-                search.previous()
+                Task { await model.stepSearch(by: -1) }
             }
-            .disabled(search.marks.count < 2)
-            Text(verbatim: countText)
-                .font(.subheadline.monospacedDigit())
-                .accessibilityIdentifier("search.marks.count")
+            .disabled(!search.canStep)
             barButton("Nächster Treffer", systemImage: "chevron.down", identifier: "search.marks.next") {
-                search.next()
+                Task { await model.stepSearch(by: 1) }
             }
-            .disabled(search.marks.count < 2)
+            .disabled(!search.canStep)
             Divider()
                 .frame(height: 22)
-            barButton("Markierung schließen", systemImage: "xmark", identifier: "search.marks.close") {
-                search.clear()
+            barButton("Suche schließen", systemImage: "xmark", identifier: "search.marks.close") {
+                model.closeSearch()
             }
         }
-        .padding(.horizontal, WerkSpacing.large)
-        .padding(.vertical, WerkSpacing.small)
+        .padding(.leading, WerkSpacing.large)
+        .padding(.trailing, WerkSpacing.regular)
+        .padding(.vertical, WerkSpacing.xSmall)
         .background(WerkTheme.card, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        .padding(.horizontal, WerkSpacing.large)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("search.marks.bar")
+        .onAppear {
+            text = search.query
+            // Ohne Suchtext geöffnet: gleich schreiben können.
+            isFocused = search.query.isEmpty
+        }
+        .onChange(of: text) { _, changed in
+            model.setSearchText(changed)
+        }
+        .onChange(of: isFocused) { _, focused in
+            search.isEditing = focused
+        }
+        .onChange(of: search.blurVersion) { _, _ in
+            isFocused = false
+        }
     }
 
     /// Knopf der Leiste.
@@ -271,7 +497,7 @@ struct SearchMarkBar: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 16, weight: .medium))
-                .frame(width: 34, height: 34)
+                .frame(width: 34, height: 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

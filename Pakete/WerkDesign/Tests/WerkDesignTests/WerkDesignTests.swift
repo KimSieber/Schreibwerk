@@ -101,6 +101,30 @@ struct WerkMetricsTests {
     func animations() {
         #expect(WerkAnimation.standard != WerkAnimation.quick)
         #expect(WerkAnimation.drawer != WerkAnimation.quick)
+        #expect(WerkAnimation.pop != WerkAnimation.standard)
+    }
+
+    @Test("Höhenstufen: Schwebende Flächen werfen den weiteren Schatten")
+    func elevations() {
+        #expect(WerkElevation.allCases == [.raised, .floating])
+        for elevation in WerkElevation.allCases {
+            #expect(elevation.ambient.radius > elevation.key.radius, "der weiche Schatten reicht weiter als der an der Kante")
+            #expect(elevation.ambient.y > elevation.key.y)
+            #expect(elevation.ambient.opacity > 0 && elevation.ambient.opacity < 0.3)
+            #expect(elevation.key.opacity > 0 && elevation.key.opacity < 0.3)
+        }
+        #expect(WerkElevation.floating.ambient.radius > WerkElevation.raised.ambient.radius)
+        #expect(WerkElevation.floating.ambient.y > WerkElevation.raised.ambient.y)
+        #expect(WerkShadow(opacity: 0.1, radius: 4, y: 2) == WerkShadow(opacity: 0.1, radius: 4, y: 2))
+    }
+
+    @Test("Aufspringen: wächst aus leichter Verkleinerung, bei reduzierter Bewegung nicht")
+    func pop() {
+        #expect(WerkPop.scale(isShown: false, reducesMotion: false) == WerkPop.startScale)
+        #expect(WerkPop.startScale < 1 && WerkPop.startScale > 0.7)
+        #expect(WerkPop.scale(isShown: true, reducesMotion: false) == 1)
+        #expect(WerkPop.scale(isShown: false, reducesMotion: true) == 1)
+        #expect(WerkPop.scale(isShown: true, reducesMotion: true) == 1)
     }
 }
 
@@ -171,8 +195,14 @@ struct WerkThemeTests {
                 WerkCircleButton("Laden", systemImage: "arrow.down", isBusy: true) {}
                 WerkCircleLabel(systemImage: "xmark")
                 Text(verbatim: "Karte").werkCard()
+                Text(verbatim: "Schwebend").padding().werkFloating(in: Capsule())
+                Text(verbatim: "Leiste").padding().werkFloating(in: Circle(), elevation: .raised)
+                WerkFloatingBackground(shape: RoundedRectangle(cornerRadius: WerkCornerRadius.large)).frame(height: 40)
+                Text(verbatim: "Verborgen").werkPop(isShown: false)
+                Text(verbatim: "Gezeigt").werkPop(isShown: true)
             }
         )
+        #expect(WerkFloatingBackground<Circle>.tintOpacity > 0.4 && WerkFloatingBackground<Circle>.tintOpacity < 0.9)
         #expect(WerkCircleMetrics.diameter == 32)
     }
 }

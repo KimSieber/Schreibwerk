@@ -678,15 +678,21 @@
       "ausloeser": "Leiste des Editors › „Seite und Export“",
       "bedienelemente": [
         {
+          "name": "In der Notiz suchen (schmale Darstellung)",
+          "wirkung": "öffnet die Suchleiste der Notiz oder schließt sie",
+          "test": "SchreibwerkUITests.testNoteSearch",
+          "kennung": "editor.search"
+        },
+        {
           "name": "Aufträge (schmale Darstellung)",
           "wirkung": "öffnet die Listen der Aufträge",
           "test": "SchreibwerkUITests.testAssignments",
           "kennung": "editor.assignments"
         },
         {
-          "name": "Lupe (schmale Darstellung auf dem iPad)",
+          "name": "Lupe (wenn die Stiftleiste keinen Platz hat)",
           "wirkung": "schaltet die Lupenleiste ein oder aus",
-          "ausnahme": "In schmaler Darstellung steht die Lupe nur im geteilten Bildschirm des iPad im Menü; der Simulator-Test teilt den Bildschirm nicht. Derselbe Knopf ist in der Leiste belegt (testLens); der Fall steht in der Prüfliste für echte Geräte."
+          "ausnahme": "Die Lupe steht in der Stiftleiste; im Menü steht sie nur, wenn die Leiste den Knopf nicht ohne Verschieben zeigen kann – auf dem iPad im geteilten Bildschirm. Der Simulator-Test teilt den Bildschirm nicht. Der Knopf der Stiftleiste ist belegt (testLens, testToolbarLensAndRing), die Regel für den Platz durch Einzeltests; der Fall steht in der Prüfliste für echte Geräte."
         },
         {
           "name": "Lineatur",
@@ -699,6 +705,12 @@
           "wirkung": "ändert das Format der gezeigten Seite",
           "test": "SchreibwerkUITests.testDialogEditorMenus",
           "kennung": "Format"
+        },
+        {
+          "name": "Auftragsliste im PDF (nur Notizbücher)",
+          "wirkung": "legt fest, ob die Auftragsliste als erstes Blatt im PDF steht; die Wahl bleibt je Gerät stehen",
+          "test": "SchreibwerkUITests.testListPage",
+          "kennung": "editor.export.list"
         },
         {
           "name": "Als PDF exportieren",
@@ -1183,6 +1195,26 @@
           "wirkung": "schließt die Farbauswahl, die Farbe bleibt",
           "test": "SchreibwerkUITests.testDialogPickers",
           "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "farbspeicher.farbwahl",
+      "art": "Farbauswahl",
+      "datei": "Schreibwerk/Editor/ColorChooser.swift",
+      "ausloeser": "langer Druck auf eine Farbe des Farbspeichers – in der Leiste eines Textfelds oder im Fenster eines Stifts",
+      "bedienelemente": [
+        {
+          "name": "Farbe wählen",
+          "wirkung": "ersetzt die Farbe dieses Platzes im Farbspeicher; das gewählte Textfeld oder der gewählte Stift bekommt sie",
+          "test": "SchreibwerkUITests.testPaletteColors",
+          "kennung": "gelb 49"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "der Farbspeicher bleibt, wie er ist",
+          "test": "SchreibwerkUITests.testPaletteColors",
+          "kennung": "closeColorChooser"
         }
       ]
     },

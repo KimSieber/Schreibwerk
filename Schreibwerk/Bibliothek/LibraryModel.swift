@@ -5,7 +5,8 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.1: Bereich und Sortierung gehen beim
 //  Ordnerwechsel auf die neu geöffnete Bibliothek über; v0.2.2: fehlende
-//  Vorschaubilder loser Notizen werden nachgezeichnet)
+//  Vorschaubilder loser Notizen werden nachgezeichnet; v0.2.3: Merker der
+//  zuletzt gezeigten Seite gelöschter Notizen werden aufgeräumt)
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
 //  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle
@@ -52,15 +53,29 @@ final class LibraryModel {
     let service: LibraryService
     /// Liefert den aktuellen Zeitpunkt.
     private let now: () -> Date
+    /// Einstellungen des Geräts (Merker der zuletzt gezeigten Seite je Notiz).
+    private let defaults: UserDefaults
 
     /// Legt das Modell an.
     ///
     /// - Parameters:
     ///   - service: Zugriff auf die Ablage.
     ///   - now: liefert den aktuellen Zeitpunkt (für Tests austauschbar).
-    init(service: LibraryService, now: @escaping () -> Date = Date.init) {
+    ///   - defaults: Einstellungen des Geräts.
+    init(service: LibraryService, now: @escaping () -> Date = Date.init, defaults: UserDefaults = .standard) {
         self.service = service
         self.now = now
+        self.defaults = defaults
+    }
+
+    /// Entfernt die Merker der zuletzt gezeigten Seite von Notizen, die es in der Ablage nicht mehr gibt.
+    ///
+    /// Notizen im Papierkorb gibt es noch; ihre Merker bleiben.
+    private func cleanPageMemory() {
+        let existing = Set(snapshot.notes.map(\.id))
+        for key in PageMemory.staleKeys(Array(defaults.dictionaryRepresentation().keys), existing: existing) {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     /// Übernimmt, was die Oberfläche gerade zeigt, von der bisherigen Bibliothek: Bereich und Sortierung.
@@ -125,6 +140,10 @@ final class LibraryModel {
         unreadableCount = contents.unreadable.count
         if case .folder(let id) = section, snapshot.folder(id) == nil {
             selectedSection = .all
+        }
+        // Nur aufräumen, wenn alles lesbar war: Eine Notiz, die sich gerade nicht lesen lässt, gibt es noch.
+        if contents.unreadable.isEmpty {
+            cleanPageMemory()
         }
         startIndexing()
     }
@@ -314,6 +333,7 @@ final class LibraryModel {
         }
         if done == true {
             snapshot.removeNote(id)
+            defaults.removeObject(forKey: PageMemory.key(for: id))
         }
     }
 

@@ -177,14 +177,28 @@ enum PDFExporter {
         return (cleaned.isEmpty ? "Schreibwerk" : String(cleaned.prefix(80))) + ".pdf"
     }
 
+    /// Blatt, das vor den Seiten einer Notiz im PDF steht (Auftragsliste des Notizbuchs).
+    struct LeadingSheet {
+        /// Größe des Blatts in Punkt.
+        let size: CGSize
+        /// Zeichnet das Blatt in Seitenkoordinaten; der Kontext ist der aktuelle Kontext von UIKit.
+        let draw: (CGContext) -> Void
+    }
+
     /// Schreibt Seiten als PDF.
     ///
-    /// - Parameter inputs: Inhalt der Seiten in ihrer Reihenfolge.
+    /// - Parameters:
+    ///   - inputs: Inhalt der Seiten in ihrer Reihenfolge.
+    ///   - leading: Blätter, die vor den Seiten stehen.
     /// - Returns: PDF-Daten; jede Seite in ihrer eigenen Größe.
-    static func data(for inputs: [PageRenderInput]) -> Data {
-        let firstSize = inputs.first?.page.size.cgSize ?? PaperFormat.a4Portrait.size
+    static func data(for inputs: [PageRenderInput], leading: [LeadingSheet] = []) -> Data {
+        let firstSize = leading.first?.size ?? inputs.first?.page.size.cgSize ?? PaperFormat.a4Portrait.size
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: firstSize))
         return renderer.pdfData { context in
+            for sheet in leading {
+                context.beginPage(withBounds: CGRect(origin: .zero, size: sheet.size), pageInfo: [:])
+                sheet.draw(context.cgContext)
+            }
             for input in inputs {
                 context.beginPage(withBounds: CGRect(origin: .zero, size: input.page.size.cgSize), pageInfo: [:])
                 PageRenderer.draw(input, in: context.cgContext, scale: 1, inkScale: inkScale)
@@ -196,14 +210,15 @@ enum PDFExporter {
     ///
     /// - Parameters:
     ///   - inputs: Inhalt der Seiten in ihrer Reihenfolge.
+    ///   - leading: Blätter, die vor den Seiten stehen.
     ///   - title: Titel der Notiz (für den Dateinamen).
     /// - Returns: Adresse der Datei.
     /// - Throws: Fehler des Dateisystems.
-    static func write(_ inputs: [PageRenderInput], title: String) throws -> URL {
+    static func write(_ inputs: [PageRenderInput], leading: [LeadingSheet] = [], title: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Export-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent(fileName(for: title))
-        try data(for: inputs).write(to: url, options: .atomic)
+        try data(for: inputs, leading: leading).write(to: url, options: .atomic)
         return url
     }
 }

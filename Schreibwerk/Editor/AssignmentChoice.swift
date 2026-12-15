@@ -41,8 +41,7 @@ struct AssignmentEntryButton: View {
             .padding(.leading, WerkSpacing.regular)
             .padding(.trailing, WerkSpacing.xLarge)
             .frame(height: 44)
-            .background(WerkTheme.card, in: Capsule())
-            .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+            .werkFloating(in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

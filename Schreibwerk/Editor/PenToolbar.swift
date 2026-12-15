@@ -3,11 +3,14 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.3: Knopf der Lupenleiste; ein langer Druck
+//  auf eine Farbe des Farbspeichers tauscht sie aus)
 //
 //  Zweck: Stiftleiste über der Zeichenfläche – die eigenen Stifte,
 //  Radierer, Lasso, Textfelder und Bilder, Lineal, Formenerkennung,
-//  Fingerzeichnen und der Zugang zur runden Stiftpalette. Ein Tipp auf
-//  den gewählten Stift bzw. Radierer öffnet dessen Einstellungen.
+//  Fingerzeichnen, die Lupenleiste und der Zugang zur runden
+//  Stiftpalette. Ein Tipp auf den gewählten Stift bzw. Radierer öffnet
+//  dessen Einstellungen.
 //
 //  - `PenToolbar`: die Leiste.
 //  - `PenEditor`: Einstellungen des gewählten Stifts (Art, Farbe, Stärke).
@@ -30,6 +33,42 @@ struct PenToolbar: View {
     let proxy: CanvasProxy
     /// Lineal eingeblendet.
     @Binding var isRulerOn: Bool
+    /// Zustand der Lupenleiste; `nil`, wenn ihr Knopf nicht in der Leiste steht.
+    var isLensOn: Bool?
+    /// Schaltet die Lupenleiste um.
+    var toggleLens: () -> Void = {}
+
+    /// SF-Symbol der Lupenleiste: vergrößerte Schrift, deutlich anders als die Lupe der Suche.
+    static let lensImage = "character.magnify"
+    /// Kantenlänge eines Knopfs der Leiste.
+    static let buttonSize: CGFloat = 40
+    /// Größte Breite der Leiste in Punkt.
+    static let maxWidth: CGFloat = 760
+
+    /// Breite, die die Leiste braucht, um alle Knöpfe ohne Verschieben zu zeigen.
+    ///
+    /// - Parameters:
+    ///   - penCount: Anzahl der eigenen Stifte.
+    ///   - hasLens: `true` mit dem Knopf der Lupenleiste.
+    /// - Returns: Breite in Punkt samt Innen- und Außenrand.
+    static func neededWidth(penCount: Int, hasLens: Bool) -> CGFloat {
+        // Stifte, „Stift hinzufügen“, Radierer, Lasso, Elemente, Lineal, Formen, Finger, Stiftpalette.
+        let buttons = CGFloat(penCount + 8 + (hasLens ? 1 : 0))
+        let separators: CGFloat = 3
+        let separatorWidth = 1 + 2 * WerkSpacing.xSmall
+        let gaps = (buttons + separators - 1) * WerkSpacing.xSmall
+        return buttons * buttonSize + separators * separatorWidth + gaps + 4 * WerkSpacing.large
+    }
+
+    /// Prüft, ob der Knopf der Lupenleiste in der Leiste Platz hat.
+    ///
+    /// - Parameters:
+    ///   - penCount: Anzahl der eigenen Stifte.
+    ///   - width: Breite der Fläche des Editors.
+    /// - Returns: `true`, wenn die Leiste mit dem Knopf vollständig zu sehen ist; sonst steht „Lupe“ im Menü „Mehr“.
+    static func hasRoomForLens(penCount: Int, width: CGFloat) -> Bool {
+        neededWidth(penCount: penCount, hasLens: true) <= min(width, maxWidth + 2 * WerkSpacing.large)
+    }
 
     /// `true`, solange die Einstellungen des gewählten Stifts offen sind.
     @State private var isPenEditorShown = false
@@ -37,7 +76,7 @@ struct PenToolbar: View {
     @State private var isEraserEditorShown = false
 
     /// Kantenlänge eines Knopfs der Leiste.
-    private let buttonSize: CGFloat = 40
+    private let buttonSize = PenToolbar.buttonSize
 
     /// Leiste als Karte; bei wenig Platz waagerecht verschiebbar.
     var body: some View {
@@ -63,6 +102,9 @@ struct PenToolbar: View {
                     toolbox.update { $0.isFingerDrawingOn.toggle() }
                 }
                 separator
+                if let isLensOn {
+                    toggleButton(title: "Lupe", systemImage: Self.lensImage, isOn: isLensOn, identifier: "editor.lens", action: toggleLens)
+                }
                 toggleButton(title: "Stiftpalette", systemImage: "circle.hexagongrid", isOn: proxy.isRingShown, identifier: "tool.ring") {
                     proxy.toggleRing()
                 }
@@ -73,7 +115,7 @@ struct PenToolbar: View {
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .background(WerkTheme.card, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-        .frame(maxWidth: 760)
+        .frame(maxWidth: Self.maxWidth)
         .padding(.horizontal, WerkSpacing.large)
     }
 
@@ -241,6 +283,8 @@ struct ColorDots: View {
     let selected: String
     /// Wählt eine Farbe.
     let choose: (String) -> Void
+    /// Ersetzt die Farbe eines Platzes durch eine andere (langer Druck); `nil`, wenn das hier nicht geht.
+    var replace: ((Int) -> Void)?
 
     /// Sechs Kreise je Zeile.
     private let columns = Array(repeating: GridItem(.flexible(), spacing: WerkSpacing.regular), count: 6)
@@ -249,20 +293,11 @@ struct ColorDots: View {
     var body: some View {
         LazyVGrid(columns: columns, spacing: WerkSpacing.regular) {
             ForEach(Array(colors.enumerated()), id: \.offset) { index, hex in
-                Button {
-                    choose(hex)
-                } label: {
-                    Circle()
-                        .fill(Color(uiColor: InkMapping.color(hex: hex)))
-                        .frame(width: 30, height: 30)
-                        .overlay(Circle().stroke(Color.primary.opacity(0.15), lineWidth: 0.5))
-                        .padding(3)
-                        .overlay(Circle().stroke(WerkTheme.accent, lineWidth: hex.uppercased() == selected.uppercased() ? 2 : 0))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: hex))
-                .accessibilityAddTraits(hex.uppercased() == selected.uppercased() ? .isSelected : [])
-                .accessibilityIdentifier("color.\(index)")
+                ColorSpot(
+                    hex: hex, size: 30, isSelected: hex.uppercased() == selected.uppercased(), identifier: "color.\(index)",
+                    choose: { choose(hex) },
+                    replace: replace.map { action in { action(index) } }
+                )
             }
         }
     }
@@ -272,6 +307,9 @@ struct ColorDots: View {
 struct PenEditor: View {
     /// Zustand der Stiftleiste.
     let toolbox: ToolboxStore
+
+    /// Platz des Farbspeichers, dessen Farbe gerade ersetzt wird.
+    @State private var replacedSlot: PaletteSlot?
 
     /// Formular in einem schmalen Fenster.
     var body: some View {
@@ -284,8 +322,17 @@ struct PenEditor: View {
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("pen.editor.kind")
-            ColorDots(colors: toolbox.state.colors, selected: pen.colorHex) { hex in
-                toolbox.update { $0.updateSelectedPen(colorHex: hex) }
+            ColorDots(
+                colors: toolbox.state.colors, selected: pen.colorHex,
+                choose: { hex in toolbox.update { $0.updateSelectedPen(colorHex: hex) } },
+                replace: { index in replacedSlot = PaletteSlot(index: index) }
+            )
+            .paletteColorChooser(slot: $replacedSlot, colors: toolbox.state.colors) { index, hex in
+                toolbox.update { state in
+                    if let chosen = state.replaceColor(at: index, with: hex) {
+                        state.updateSelectedPen(colorHex: chosen)
+                    }
+                }
             }
             // Dialog: stiftleiste.farbauswahl
             ColorPicker("Eigene Farbe", selection: colorBinding, supportsOpacity: false)

@@ -316,6 +316,30 @@ public struct ToolboxState: Codable, Equatable, Sendable {
         }
     }
 
+    /// Ersetzt eine Farbe des Farbspeichers durch eine andere.
+    ///
+    /// Verarbeitung: Der Platz bekommt die neue Farbe. Steht sie schon an
+    /// anderer Stelle im Speicher, bleibt er unverändert – keine Farbe
+    /// steht doppelt. Stifte und Textfelder behalten die Farbe, die sie
+    /// tragen, auch wenn sie danach nicht mehr im Speicher steht.
+    ///
+    /// - Parameters:
+    ///   - index: Platz im Farbspeicher.
+    ///   - colorHex: neue Farbe als Hex-Text.
+    /// - Returns: die Farbe in der Schreibweise des Speichers; `nil`, wenn es den Platz nicht gibt.
+    @discardableResult
+    public mutating func replaceColor(at index: Int, with colorHex: String) -> String? {
+        guard colors.indices.contains(index) else {
+            return nil
+        }
+        let normalized = colorHex.uppercased()
+        if let known = colors.first(where: { $0.uppercased() == normalized }) {
+            return known
+        }
+        colors[index] = normalized
+        return normalized
+    }
+
     /// Zustand als JSON.
     ///
     /// - Returns: JSON-Daten oder `nil`, wenn sich der Zustand nicht kodieren lässt.

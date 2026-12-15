@@ -459,12 +459,16 @@ struct SearchHighlightTests {
     }
 
     @Test("Trefferleiste wird gezeichnet")
-    func bar() {
-        let search = SearchHighlight(query: "zelle")
+    func bar() async throws {
+        let fixture = try EditorFixture()
+        let model = searchModel(fixture, query: "zelle")
+        await model.open()
+        let search = model.search
         search.show([mark(10, 10), mark(80, 10)])
-        Support.render(SearchMarkBar(search: search), size: CGSize(width: 400, height: 120))
+        Support.render(SearchMarkBar(model: model), size: CGSize(width: 400, height: 120))
         search.next()
-        Support.render(SearchMarkBar(search: search), size: CGSize(width: 400, height: 120))
+        Support.render(SearchMarkBar(model: model), size: CGSize(width: 400, height: 120))
         #expect(search.currentIndex == 1)
+        await model.close()
     }
 }

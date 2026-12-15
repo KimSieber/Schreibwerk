@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ Treffer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Matches"
+          }
+        }
+      }
+    },
     "%@-fach": {
       "localizations": {
         "en": {
@@ -177,6 +187,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Task"
+          }
+        }
+      }
+    },
+    "Auftragsliste": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task List"
+          }
+        }
+      }
+    },
+    "Auftragsliste im PDF": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task List in PDF"
           }
         }
       }
@@ -591,6 +621,16 @@
         }
       }
     },
+    "Ein langer Druck ersetzt die Farbe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch and hold to replace the color"
+          }
+        }
+      }
+    },
     "Einband": {
       "localizations": {
         "en": {
@@ -681,6 +721,16 @@
         }
       }
     },
+    "Erledigt: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed: %@"
+          }
+        }
+      }
+    },
     "Erledigungsvermerk": {
       "localizations": {
         "en": {
@@ -701,12 +751,32 @@
         }
       }
     },
+    "Erste Seite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First Page"
+          }
+        }
+      }
+    },
     "Farbe": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Color"
+          }
+        }
+      }
+    },
+    "Farbe ersetzen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace Color"
           }
         }
       }
@@ -931,6 +1001,16 @@
         }
       }
     },
+    "In der Notiz suchen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search in Note"
+          }
+        }
+      }
+    },
     "Kalligrafiefeder": {
       "localizations": {
         "en": {
@@ -957,6 +1037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No Entries"
+          }
+        }
+      }
+    },
+    "Keine Treffer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Matches"
           }
         }
       }
@@ -1017,6 +1107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letter portrait"
+          }
+        }
+      }
+    },
+    "Letzte Seite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Page"
           }
         }
       }
@@ -1117,16 +1217,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Navy"
-          }
-        }
-      }
-    },
-    "Markierung schließen": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Close Highlighting"
           }
         }
       }
@@ -1277,6 +1367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing"
+          }
+        }
+      }
+    },
+    "Noch keine Aufträge.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tasks yet."
           }
         }
       }
@@ -1681,6 +1781,16 @@
         }
       }
     },
+    "S. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "p. %@"
+          }
+        }
+      }
+    },
     "S. %@: %@": {
       "localizations": {
         "en": {
@@ -1971,6 +2081,16 @@
         }
       }
     },
+    "Suche schließen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Search"
+          }
+        }
+      }
+    },
     "Suchen": {
       "localizations": {
         "en": {
@@ -2201,6 +2321,16 @@
         }
       }
     },
+    "Zur Auftragsliste": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Task List"
+          }
+        }
+      }
+    },
     "Zwischen Stift und Radierer wechseln": {
       "localizations": {
         "en": {
@@ -2217,6 +2347,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open"
+          }
+        }
+      }
+    },
+    "Öffnet das Fenster des Auftrags": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the task window"
+          }
+        }
+      }
+    },
+    "Öffnet die Seite des Auftrags": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the page of the task"
           }
         }
       }

@@ -137,6 +137,30 @@ struct ToolboxStateTests {
         #expect(!state.colors.contains("#7F77DD"))
     }
 
+    @Test("Farbspeicher: eine Farbe durch eine andere ersetzen; Stifte behalten ihre Farbe")
+    func replaceColor() {
+        var state = ToolboxState.standard()
+        let pen = state.selectedPen
+        let penSlot = state.colors.firstIndex(of: pen.colorHex.uppercased())
+        let replaced = state.replaceColor(at: 2, with: "#abcdef")
+        #expect(replaced == "#ABCDEF")
+        #expect(state.colors[2] == "#ABCDEF")
+        #expect(state.colors.count == ToolboxState.defaultColors.count, "der Speicher wächst nicht")
+        #expect(state.selectedPen.colorHex == pen.colorHex, "ein Stift behält seine Farbe, auch wenn sie nicht mehr im Speicher steht")
+        #expect(penSlot == 2, "der gewählte Füller trägt die dritte Farbe des Speichers")
+
+        // Steht die neue Farbe schon im Speicher, bleibt er, wie er ist.
+        let before = state.colors
+        let known = state.replaceColor(at: 5, with: before[0].lowercased())
+        #expect(known == before[0])
+        #expect(state.colors == before)
+        // Dieselbe Farbe am selben Platz ändert nichts; ein Platz außerhalb auch nicht.
+        #expect(state.replaceColor(at: 2, with: "#ABCDEF") == "#ABCDEF")
+        #expect(state.replaceColor(at: 99, with: "#000001") == nil)
+        #expect(state.replaceColor(at: -1, with: "#000001") == nil)
+        #expect(state.colors == before)
+    }
+
     @Test("Speichern und Lesen, Reparatur unvollständiger Daten")
     func persistence() throws {
         var state = ToolboxState.standard()

@@ -164,3 +164,192 @@ public extension LibraryStore {
         }
     }
 }
+
+/// Zahl der Fundstellen auf einer Seite (Suche in der geöffneten Notiz).
+public struct PageMatches: Equatable, Sendable {
+    /// Kennung der Seite.
+    public let pageID: UUID
+    /// Zahl der Fundstellen auf der Seite.
+    public var count: Int
+
+    /// Legt die Angabe an.
+    ///
+    /// - Parameters:
+    ///   - pageID: Kennung der Seite.
+    ///   - count: Zahl der Fundstellen.
+    public init(pageID: UUID, count: Int) {
+        self.pageID = pageID
+        self.count = count
+    }
+}
+
+/// Weg von Fundstelle zu Fundstelle über die Seiten einer Notiz.
+public enum SearchWalk {
+    /// Eine Fundstelle: die Seite und die Position unter den Fundstellen dieser Seite.
+    public struct Stop: Equatable, Sendable {
+        /// Kennung der Seite.
+        public let pageID: UUID
+        /// Position unter den Fundstellen der Seite, ab 0.
+        public let index: Int
+
+        /// Legt die Fundstelle an.
+        ///
+        /// - Parameters:
+        ///   - pageID: Kennung der Seite.
+        ///   - index: Position unter den Fundstellen der Seite.
+        public init(pageID: UUID, index: Int) {
+            self.pageID = pageID
+            self.index = index
+        }
+    }
+
+    /// Zahl aller Fundstellen der Notiz.
+    ///
+    /// - Parameter matches: Fundstellen je Seite in Seitenreihenfolge.
+    /// - Returns: Summe.
+    public static func total(_ matches: [PageMatches]) -> Int {
+        matches.reduce(0) { $0 + $1.count }
+    }
+
+    /// Laufende Nummer einer Fundstelle über alle Seiten.
+    ///
+    /// - Parameters:
+    ///   - page: Kennung der Seite.
+    ///   - index: Position unter den Fundstellen der Seite, ab 0.
+    ///   - matches: Fundstellen je Seite in Seitenreihenfolge.
+    /// - Returns: Nummer ab 1; `nil`, wenn die Seite fehlt oder diese Fundstelle nicht hat.
+    public static func position(page: UUID, index: Int, in matches: [PageMatches]) -> Int? {
+        guard let at = matches.firstIndex(where: { $0.pageID == page }), index >= 0, index < matches[at].count else {
+            return nil
+        }
+        return total(Array(matches[..<at])) + index + 1
+    }
+
+    /// Nächste oder vorige Fundstelle; nach der letzten folgt die erste und umgekehrt.
+    ///
+    /// - Parameters:
+    ///   - page: Kennung der gezeigten Seite.
+    ///   - index: Position der aktuellen Fundstelle auf dieser Seite.
+    ///   - offset: `1` = weiter, `-1` = zurück.
+    ///   - matches: Fundstellen je Seite in Seitenreihenfolge.
+    /// - Returns: Fundstelle, zu der gewechselt wird; `nil`, wenn es keine gibt.
+    public static func step(from page: UUID, index: Int, by offset: Int, in matches: [PageMatches]) -> Stop? {
+        guard total(matches) > 0 else {
+            return nil
+        }
+        let forward = offset >= 0
+        guard let at = matches.firstIndex(where: { $0.pageID == page }) else {
+            return forward ? edge(of: matches, first: true) : edge(of: matches, first: false)
+        }
+        let moved = index + (forward ? 1 : -1)
+        if matches[at].count > 0, moved >= 0, moved < matches[at].count {
+            return Stop(pageID: page, index: moved)
+        }
+        for distance in 1...matches.count {
+            let other = matches[((at + (forward ? distance : -distance)) % matches.count + matches.count) % matches.count]
+            if other.count > 0 {
+                return Stop(pageID: other.pageID, index: forward ? 0 : other.count - 1)
+            }
+        }
+        return nil
+    }
+
+    /// Erste Fundstelle ab einer Seite: auf ihr, sonst auf der nächsten Seite mit Fundstellen, sonst von vorn.
+    ///
+    /// - Parameters:
+    ///   - page: Kennung der gezeigten Seite.
+    ///   - matches: Fundstellen je Seite in Seitenreihenfolge.
+    /// - Returns: Fundstelle; `nil`, wenn es keine gibt.
+    public static func first(from page: UUID, in matches: [PageMatches]) -> Stop? {
+        let start = matches.firstIndex { $0.pageID == page } ?? 0
+        let order = Array(matches[start...]) + Array(matches[..<start])
+        return order.first { $0.count > 0 }.map { Stop(pageID: $0.pageID, index: 0) }
+    }
+
+    /// Erste oder letzte Fundstelle der Notiz.
+    ///
+    /// - Parameters:
+    ///   - matches: Fundstellen je Seite in Seitenreihenfolge.
+    ///   - first: `true` = erste, `false` = letzte.
+    /// - Returns: Fundstelle; `nil`, wenn es keine gibt.
+    static func edge(of matches: [PageMatches], first: Bool) -> Stop? {
+        if first {
+            return matches.first { $0.count > 0 }.map { Stop(pageID: $0.pageID, index: 0) }
+        }
+        return matches.last { $0.count > 0 }.map { Stop(pageID: $0.pageID, index: $0.count - 1) }
+    }
+}
+
+public extension LibraryStore {
+    /// Seiten einer Notiz, deren Wortlage fehlt oder nicht zur Handschrift der Seite gehört.
+    ///
+    /// Solche Seiten werden vor der Suche in der Notiz nacherkannt, damit ihre Fundstellen gezählt
+    /// und gezeigt werden können.
+    ///
+    /// - Parameter note: Notiz.
+    /// - Returns: Kennungen in Seitenreihenfolge.
+    func pagesNeedingLayout(of note: NoteMetadata) -> [UUID] {
+        existingPageIDs(of: note).filter { pageID in
+            guard let layout = loadRecognizedLayout(noteID: note.id, pageID: pageID) else {
+                return true
+            }
+            return !layout.matches(drawing: (try? loadDrawing(noteID: note.id, pageID: pageID)) ?? nil)
+        }
+    }
+
+    /// Prüft, ob alle Suchwörter auf den Seiten einer Notiz vorkommen.
+    ///
+    /// - Parameters:
+    ///   - queryTerms: vereinheitlichte Suchwörter.
+    ///   - note: Notiz.
+    /// - Returns: `true`, wenn jedes Suchwort in Handschrift, Textfeldern, PDF-Text oder Aufträgen einer Seite steht;
+    ///   `false` auch ohne Suchwort.
+    func pagesContainAll(_ queryTerms: [String], in note: NoteMetadata) -> Bool {
+        guard !queryTerms.isEmpty else {
+            return false
+        }
+        let texts = searchTexts(of: note).map { NoteSearch.normalize($0.text) }
+        return queryTerms.allSatisfy { term in texts.contains { $0.contains(term) } }
+    }
+
+    /// Zählt die Fundstellen je Seite für die Suche in der geöffneten Notiz.
+    ///
+    /// Verarbeitung: Es gilt die Regel der Bibliothek – alle Suchwörter
+    /// müssen in den Seiten der Notiz vorkommen (der Titel zählt hier
+    /// nicht, er steht auf keiner Seite). Dann zählt je Seite jedes
+    /// erkannte Wort (Handschrift, PDF-Text), das ein Suchwort enthält,
+    /// jede Stelle in einem Textfeld und jedes Zeichen eines Auftrags,
+    /// dessen Texte ein Suchwort enthalten. Die Wortlage zählt nur, wenn
+    /// sie zur Handschrift der Seite gehört.
+    ///
+    /// - Parameters:
+    ///   - queryTerms: vereinheitlichte Suchwörter (siehe `NoteSearch.terms`).
+    ///   - note: Notiz.
+    ///   - requiresAll: `false` zählt auch, wenn nicht alle Suchwörter auf den Seiten stehen – für eine
+    ///     Notiz, die die Suche der Bibliothek schon als Treffer bestimmt hat (dort zählt auch der Titel).
+    /// - Returns: Zahl der Fundstellen für jede vorhandene Seite, in Seitenreihenfolge.
+    func searchCounts(for queryTerms: [String], in note: NoteMetadata, requiresAll: Bool = true) -> [PageMatches] {
+        let pageIDs = existingPageIDs(of: note)
+        let none = pageIDs.map { PageMatches(pageID: $0, count: 0) }
+        guard !queryTerms.isEmpty, !requiresAll || pagesContainAll(queryTerms, in: note) else {
+            return none
+        }
+        return pageIDs.map { pageID in
+            var count = 0
+            if let layout = loadRecognizedLayout(noteID: note.id, pageID: pageID),
+               layout.matches(drawing: (try? loadDrawing(noteID: note.id, pageID: pageID)) ?? nil) {
+                count += NoteSearch.marks(for: queryTerms, in: layout).count
+            }
+            if let page = try? loadPage(noteID: note.id, pageID: pageID) {
+                for element in page.elements where element.kind == .text {
+                    count += NoteSearch.ranges(of: queryTerms, in: element.text ?? "").count
+                }
+                let signs = loadAssignments(noteID: note.id, pageID: pageID)
+                count += NoteSearch.marks(
+                    for: queryTerms, in: signs, placements: AssignmentLayout.placements(for: signs, pageSize: page.size)
+                ).count
+            }
+            return PageMatches(pageID: pageID, count: count)
+        }
+    }
+}

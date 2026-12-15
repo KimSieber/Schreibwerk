@@ -3,9 +3,13 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.3: Knöpfe zur ersten und zur letzten Seite,
+//  Auftragsliste des Notizbuchs vor der ersten Seite; Textfelder nutzen
+//  den ganzen Farbspeicher der Stifte, ein langer Druck ersetzt eine Farbe)
 //
 //  Zweck: Leisten am unteren Rand des Editors.
-//  - `PageBar`: vorige und nächste Seite, Seitenzahl (öffnet die
+//  - `PageBar`: zur ersten Seite (im Notizbuch die Auftragsliste), vorige
+//    und nächste Seite, zur letzten Seite, Seitenzahl (öffnet die
 //    Übersicht) und neue Seite.
 //  - `ElementBar`: Einstellungen des gewählten Textfelds (Schriftgröße,
 //    Farbe) und Löschen des gewählten Elements.
@@ -27,31 +31,70 @@ struct PageBar: View {
     /// Blendet die Seitenübersicht ein oder aus.
     let toggleOverview: () -> Void
 
+    /// Breite der Darstellung (schmal auf dem iPhone und in geteilter Ansicht).
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    /// Kantenlänge eines Knopfs: schmaler, wenn wenig Platz ist.
+    private var buttonWidth: CGFloat {
+        horizontalSizeClass == .compact ? 31 : 36
+    }
+
+    /// Text der Seitenanzeige.
+    ///
+    /// - Parameters:
+    ///   - listPage: gezeigte Listenseite der Auftragsliste ab 0 oder `nil`.
+    ///   - listCount: Anzahl der Listenseiten.
+    ///   - pageIndex: Position der gezeigten Seite.
+    ///   - pageCount: Anzahl der Seiten.
+    /// - Returns: „3 / 12“; auf der Auftragsliste „Aufträge“, bei mehreren Listenseiten mit Zähler.
+    static func positionText(listPage: Int?, listCount: Int, pageIndex: Int, pageCount: Int) -> String {
+        guard let listPage else {
+            return "\(pageCount == 0 ? 0 : pageIndex + 1) / \(pageCount)"
+        }
+        let name = String(localized: "Aufträge")
+        return listCount > 1 ? "\(name) \(listPage + 1)/\(listCount)" : name
+    }
+
     /// Kapsel mit den Knöpfen.
     var body: some View {
-        HStack(spacing: WerkSpacing.xSmall) {
+        let position = Self.positionText(
+            listPage: model.listPage, listCount: model.listPages.count, pageIndex: model.pageIndex, pageCount: model.pageCount
+        )
+        HStack(spacing: horizontalSizeClass == .compact ? 0 : WerkSpacing.xSmall) {
             button("Seitenübersicht", systemImage: "square.grid.2x2", identifier: "page.overview", isDisabled: !model.isLoaded, action: toggleOverview)
                 .foregroundStyle(isOverviewShown ? WerkTheme.accent : Color.primary)
                 .accessibilityAddTraits(isOverviewShown ? .isSelected : [])
             Divider()
                 .frame(height: 22)
-            button("Vorige Seite", systemImage: "chevron.left", identifier: "page.previous", isDisabled: model.pageIndex <= 0) {
-                Task { await model.goToPage(model.pageIndex - 1) }
+            button(
+                model.hasList ? LocalizedStringKey("Zur Auftragsliste") : LocalizedStringKey("Erste Seite"),
+                systemImage: "chevron.backward.to.line", identifier: "page.first",
+                isDisabled: !model.isLoaded || model.isAtFirst
+            ) {
+                Task { await model.goToFirst() }
+            }
+            button("Vorige Seite", systemImage: "chevron.left", identifier: "page.previous", isDisabled: !model.canGoBack) {
+                Task { await model.goBack() }
             }
             Button {
                 toggleOverview()
             } label: {
-                Text(verbatim: "\(model.pageCount == 0 ? 0 : model.pageIndex + 1) / \(model.pageCount)")
+                Text(verbatim: position)
                     .font(.subheadline.monospacedDigit().weight(.medium))
-                    .frame(minWidth: 64, minHeight: 36)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(minWidth: 60, minHeight: 36)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Seite"))
-            .accessibilityValue(Text(verbatim: "\(model.pageIndex + 1) / \(model.pageCount)"))
+            .accessibilityValue(Text(verbatim: position))
             .accessibilityIdentifier("page.indicator")
-            button("Nächste Seite", systemImage: "chevron.right", identifier: "page.next", isDisabled: model.pageIndex >= model.pageCount - 1) {
-                Task { await model.goToPage(model.pageIndex + 1) }
+            button("Nächste Seite", systemImage: "chevron.right", identifier: "page.next", isDisabled: !model.canGoForward) {
+                Task { await model.goForward() }
+            }
+            button("Letzte Seite", systemImage: "chevron.forward.to.line", identifier: "page.last", isDisabled: !model.isLoaded || model.isAtLast) {
+                Task { await model.goToLast() }
             }
             Divider()
                 .frame(height: 22)
@@ -80,7 +123,7 @@ struct PageBar: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 15, weight: .semibold))
-                .frame(width: 36, height: 36)
+                .frame(width: buttonWidth, height: 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -102,8 +145,32 @@ struct ElementBar: View {
 
     /// Zugang zur Zeichenfläche.
     let proxy: CanvasProxy
-    /// Farbspeicher der Stiftleiste.
-    let colors: [String]
+    /// Zustand der Stiftleiste mit dem gemeinsamen Farbspeicher.
+    let toolbox: ToolboxStore
+
+    /// Platz des Farbspeichers, dessen Farbe gerade ersetzt wird.
+    @State private var replacedSlot: PaletteSlot?
+
+    /// Farbe eines Textfelds, wenn sie nicht im Farbspeicher steht.
+    ///
+    /// - Parameters:
+    ///   - colorHex: gespeicherte Farbe des Textfelds oder `nil`.
+    ///   - palette: Farbspeicher.
+    /// - Returns: die Farbe, wenn sie im Farbspeicher fehlt; sie bleibt dem Textfeld erhalten und wird vor dem Speicher gezeigt.
+    static func ownColor(_ colorHex: String?, in palette: [String]) -> String? {
+        guard let colorHex, !palette.contains(where: { $0.uppercased() == colorHex.uppercased() }) else {
+            return nil
+        }
+        return colorHex
+    }
+
+    /// Breite, die die Farben nebeneinander brauchen.
+    ///
+    /// - Parameter count: Anzahl der Farben.
+    /// - Returns: Breite in Punkt.
+    static func colorsWidth(count: Int) -> CGFloat {
+        CGFloat(count) * 30 + CGFloat(max(count - 1, 0)) * WerkSpacing.small
+    }
 
     /// Neue Schriftgröße nach einem Schritt, begrenzt auf den zulässigen Bereich.
     ///
@@ -131,21 +198,7 @@ struct ElementBar: View {
                 }
                 Divider()
                     .frame(height: 22)
-                ForEach(Array(colors.prefix(6).enumerated()), id: \.offset) { index, hex in
-                    Button {
-                        proxy.updateSelectedElement { $0.colorHex = hex }
-                    } label: {
-                        Circle()
-                            .fill(Color(uiColor: InkMapping.color(hex: hex)))
-                            .frame(width: 24, height: 24)
-                            .overlay(Circle().stroke(Color.primary.opacity(0.2), lineWidth: 0.5))
-                            .padding(2)
-                            .overlay(Circle().stroke(WerkTheme.accent, lineWidth: hex.uppercased() == element?.colorHex?.uppercased() ? 2 : 0))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: hex))
-                    .accessibilityIdentifier("element.color.\(index)")
-                }
+                colorRow(selected: element?.colorHex)
                 Divider()
                     .frame(height: 22)
             }
@@ -158,6 +211,49 @@ struct ElementBar: View {
         .padding(.vertical, WerkSpacing.small)
         .background(WerkTheme.card, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        .padding(.horizontal, WerkSpacing.large)
+        .paletteColorChooser(slot: $replacedSlot, colors: toolbox.state.colors) { index, hex in
+            replaceColor(at: index, with: hex)
+        }
+    }
+
+    /// Farben des gemeinsamen Farbspeichers; davor die eigene Farbe des Textfelds, wenn sie dort nicht steht.
+    ///
+    /// - Parameter selected: Farbe des gewählten Textfelds.
+    /// - Returns: Reihe farbiger Kreise, bei wenig Platz waagerecht verschiebbar.
+    private func colorRow(selected: String?) -> some View {
+        let colors = toolbox.state.colors
+        let own = Self.ownColor(selected, in: colors)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: WerkSpacing.small) {
+                if let own {
+                    ColorSpot(hex: own, size: 24, isSelected: true, identifier: "element.color.own") {}
+                }
+                ForEach(Array(colors.enumerated()), id: \.offset) { index, hex in
+                    ColorSpot(
+                        hex: hex, size: 24, isSelected: hex.uppercased() == selected?.uppercased(), identifier: "element.color.\(index)",
+                        choose: { proxy.updateSelectedElement { $0.colorHex = hex } },
+                        replace: { replacedSlot = PaletteSlot(index: index) }
+                    )
+                }
+            }
+            .padding(.vertical, 1)
+        }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .frame(maxWidth: Self.colorsWidth(count: colors.count + (own == nil ? 0 : 1)))
+    }
+
+    /// Ersetzt eine Farbe des Farbspeichers und gibt sie dem gewählten Textfeld.
+    ///
+    /// - Parameters:
+    ///   - index: Platz im Farbspeicher.
+    ///   - hex: gewählte Farbe.
+    private func replaceColor(at index: Int, with hex: String) {
+        var chosen: String?
+        toolbox.update { chosen = $0.replaceColor(at: index, with: hex) }
+        if let chosen {
+            proxy.updateSelectedElement { $0.colorHex = chosen }
+        }
     }
 
     /// Ändert die Schriftgröße des gewählten Textfelds um einen Schritt.

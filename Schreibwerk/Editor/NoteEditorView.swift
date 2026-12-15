@@ -75,6 +75,8 @@ struct NoteEditorView: View {
     @State private var isExporting = false
     /// Listen der Aufträge offen.
     @State private var isAssignmentListShown = false
+    /// Auftragsliste des Notizbuchs im PDF voranstellen; das Gerät merkt sich die Wahl.
+    @AppStorage(NoteEditorView.exportListKey) private var exportsList = true
     /// Zustand der Lupe; beim Öffnen einer Notiz ist sie aus.
     @State private var lens = LensStore()
     /// `true`, solange die Bildschirmtastatur zu sehen ist.
@@ -107,6 +109,9 @@ struct NoteEditorView: View {
             }
         ))
     }
+
+    /// Schlüssel der Einstellung „Auftragsliste im PDF“ (je Gerät).
+    nonisolated static let exportListKey = "editor.exportAssignmentList"
 
     /// `true` auf dem iPhone: ansehen und ergänzen, aber nicht zeichnen.
     private var isReadOnly: Bool {
@@ -174,7 +179,17 @@ struct NoteEditorView: View {
     /// `true`, wenn die Lupenleiste zu sehen ist: eingeschaltet, nur auf dem iPad, nicht unter dem Raster der Seitenübersicht
     /// und nicht, solange die Bildschirmtastatur den Platz braucht.
     private var isLensPanelVisible: Bool {
-        lens.isOn && !isReadOnly && !isGridVisible && !isKeyboardShown
+        lens.isOn && !isReadOnly && !isGridVisible && !isKeyboardShown && !model.isListShown
+    }
+
+    /// `true`, solange die Auftragsliste des Notizbuchs anstelle des Blatts zu sehen ist.
+    private var isListVisible: Bool {
+        model.isListShown && !isGridVisible
+    }
+
+    /// `true`, solange das Blatt verdeckt ist: vom Raster der Seitenübersicht oder von der Auftragsliste.
+    private var isSheetCovered: Bool {
+        isGridVisible || model.isListShown
     }
 
     /// Schaltet die Lupe ein oder aus.
@@ -282,6 +297,13 @@ struct NoteEditorView: View {
             proxy.openedAssignment = nil
             proxy.closeRing()
         }
+        .onChange(of: model.isListShown) { _, isShown in
+            if isShown {
+                proxy.endSelection()
+                proxy.openedAssignment = nil
+                proxy.closeRing()
+            }
+        }
         .onChange(of: lensPage, initial: true) { _, page in
             lens.show(page)
         }
@@ -346,12 +368,17 @@ struct NoteEditorView: View {
     /// Blatt mit Leisten; im Hochformat und auf dem iPhone liegt das Raster der Seitenübersicht darüber.
     private var sheetArea: some View {
         ZStack {
-            PageCanvas(model: model, toolbox: toolbox, proxy: proxy, isRulerOn: isRulerOn, isReadOnly: isReadOnly, isCovered: isGridVisible, lens: lens)
+            PageCanvas(model: model, toolbox: toolbox, proxy: proxy, isRulerOn: isRulerOn, isReadOnly: isReadOnly, isCovered: isSheetCovered, lens: lens)
                 // Dialog: editor.fenster.auftrag
                 .popover(item: Bindable(proxy).openedAssignment, attachmentAnchor: .rect(.rect(openedSignFrame)), arrowEdge: .leading) { opened in
                     assignmentWindow(opened)
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
+            if isListVisible {
+                AssignmentBookView(model: model)
+                    .ignoresSafeArea(.container, edges: .bottom)
+                    .transition(.opacity)
+            }
             if isGridVisible {
                 PageOverview(model: model, layout: .grid, width: areaSize.width) {
                     withAnimation(WerkAnimation.standard) {
@@ -362,22 +389,25 @@ struct NoteEditorView: View {
                 .transition(.opacity)
             }
             VStack(spacing: WerkSpacing.regular) {
-                if !isReadOnly, !isGridVisible {
-                    PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn)
-                        .padding(.top, WerkSpacing.regular)
+                if !isReadOnly, !isSheetCovered {
+                    PenToolbar(
+                        toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn,
+                        isLensOn: isLensInToolbar ? lens.isOn : nil, toggleLens: toggleLens
+                    )
+                    .padding(.top, WerkSpacing.regular)
                 }
-                if !model.search.marks.isEmpty, !isGridVisible {
-                    SearchMarkBar(search: model.search)
+                if model.search.isOpen, !isGridVisible {
+                    SearchMarkBar(model: model)
                         .padding(.top, isReadOnly ? WerkSpacing.regular : 0)
                 }
                 Spacer(minLength: 0)
-                if proxy.selectedElement != nil, !isGridVisible {
-                    ElementBar(proxy: proxy, colors: toolbox.state.colors)
+                if proxy.selectedElement != nil, !isSheetCovered {
+                    ElementBar(proxy: proxy, toolbox: toolbox)
                 }
                 PageBar(model: model, isOverviewShown: isStripVisible || isGridVisible, toggleOverview: toggleOverview)
                     .padding(.bottom, WerkSpacing.large)
             }
-            if proxy.isRingShown, !isGridVisible {
+            if proxy.isRingShown, !isSheetCovered {
                 if isReadOnly {
                     // Dialog: editor.auswahl.auftrag
                     AssignmentChoice(proxy: proxy, onAssign: addAssignment)
@@ -461,15 +491,34 @@ struct NoteEditorView: View {
         .accessibilityIdentifier("editor.assignments")
     }
 
-    /// Knopf, der die Lupe ein- und ausschaltet (nur iPad).
-    private var lensButton: some View {
+    /// Knopf, der die Suche in der Notiz öffnet und wieder schließt.
+    private var searchButton: some View {
         Button {
-            toggleLens()
+            if model.search.isOpen {
+                model.closeSearch()
+            } else {
+                proxy.endSelection()
+                model.openSearch()
+            }
         } label: {
-            Label("Lupe", systemImage: lens.isOn ? "minus.magnifyingglass" : "plus.magnifyingglass")
+            Label("In der Notiz suchen", systemImage: "magnifyingglass")
         }
-        .disabled(isGridVisible)
-        .accessibilityAddTraits(lens.isOn ? .isSelected : [])
+        .disabled(!model.isLoaded || isGridVisible)
+        .accessibilityAddTraits(model.search.isOpen ? .isSelected : [])
+        .accessibilityIdentifier("editor.search")
+    }
+
+    /// `true`, wenn der Knopf der Lupe in der Stiftleiste steht: auf dem iPad, solange die Leiste ihn ohne Verschieben zeigt.
+    private var isLensInToolbar: Bool {
+        !isReadOnly && PenToolbar.hasRoomForLens(penCount: toolbox.state.pens.count, width: areaSize.width)
+    }
+
+    /// Eintrag „Lupe“ im Menü „Mehr“ (iPad, wenn die Stiftleiste keinen Platz für den Knopf hat).
+    private var lensButton: some View {
+        Toggle(isOn: Binding(get: { lens.isOn }, set: { _ in toggleLens() })) {
+            Label("Lupe", systemImage: PenToolbar.lensImage)
+        }
+        .disabled(isSheetCovered)
         .accessibilityIdentifier("editor.lens")
     }
 
@@ -494,9 +543,10 @@ struct NoteEditorView: View {
         Task { await insertion.insertPhoto(item) }
     }
 
-    /// Leiste oben: Rückgängig, Wiederherstellen, Einfügen, Lupe, Aufträge und Mehr.
+    /// Leiste oben: Rückgängig, Wiederherstellen, Einfügen, Suche, Aufträge und Mehr.
     ///
-    /// In schmaler Darstellung (iPhone, geteilte Ansicht) stehen „Lupe“ und „Aufträge“ im Menü „Mehr“.
+    /// In schmaler Darstellung (iPhone, geteilte Ansicht) stehen „Suchen“ und „Aufträge“ im Menü „Mehr“;
+    /// „Lupe“ steht dort, wenn die Stiftleiste keinen Platz für den Knopf hat.
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         if !isReadOnly {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -505,14 +555,14 @@ struct NoteEditorView: View {
                 } label: {
                     Label("Rückgängig", systemImage: "arrow.uturn.backward")
                 }
-                .disabled(!proxy.canUndo || isGridVisible)
+                .disabled(!proxy.canUndo || isSheetCovered)
                 .accessibilityIdentifier("editor.undo")
                 Button {
                     proxy.redo()
                 } label: {
                     Label("Wiederholen", systemImage: "arrow.uturn.forward")
                 }
-                .disabled(!proxy.canRedo || isGridVisible)
+                .disabled(!proxy.canRedo || isSheetCovered)
                 .accessibilityIdentifier("editor.redo")
             }
         }
@@ -549,14 +599,12 @@ struct NoteEditorView: View {
             } label: {
                 Label("Einfügen", systemImage: "plus.rectangle.on.rectangle")
             }
-            .disabled(isGridVisible)
+            .disabled(isSheetCovered)
             .accessibilityIdentifier("editor.insert")
         }
         if horizontalSizeClass != .compact {
-            if !isReadOnly {
-                ToolbarItem(placement: .topBarTrailing) {
-                    lensButton
-                }
+            ToolbarItem(placement: .topBarTrailing) {
+                searchButton
             }
             ToolbarItem(placement: .topBarTrailing) {
                 assignmentListButton
@@ -566,10 +614,13 @@ struct NoteEditorView: View {
             // Dialog: editor.menue.mehr
             Menu {
                 if horizontalSizeClass == .compact {
-                    if !isReadOnly {
-                        lensButton
-                    }
+                    searchButton
                     assignmentListButton
+                }
+                if !isReadOnly, !isLensInToolbar {
+                    lensButton
+                }
+                if horizontalSizeClass == .compact || (!isReadOnly && !isLensInToolbar) {
                     Divider()
                 }
                 Picker("Lineatur", selection: styleBinding) {
@@ -578,14 +629,21 @@ struct NoteEditorView: View {
                     }
                 }
                 .pickerStyle(.menu)
+                .disabled(model.isListShown)
                 Picker("Format", selection: formatBinding) {
                     ForEach(PaperFormat.allCases) { format in
                         Text(verbatim: format.displayName).tag(format)
                     }
                 }
                 .pickerStyle(.menu)
-                .disabled(model.page?.background != nil)
+                .disabled(model.page?.background != nil || model.isListShown)
                 Divider()
+                if model.hasList {
+                    Toggle(isOn: $exportsList) {
+                        Label("Auftragsliste im PDF", systemImage: "checklist")
+                    }
+                    .accessibilityIdentifier("editor.export.list")
+                }
                 Button {
                     export()
                 } label: {
@@ -630,7 +688,7 @@ struct NoteEditorView: View {
     private func export() {
         isExporting = true
         Task {
-            if let url = await model.exportPDF() {
+            if let url = await model.exportPDF(includesList: exportsList) {
                 exportedFile = ExportedFile(url: url)
             }
             isExporting = false

@@ -404,9 +404,13 @@ struct PageCanvas: UIViewRepresentable {
             proxy.openedAssignment = CanvasProxy.OpenedAssignment(id: id, isNew: false)
         }
 
-        /// Ein Tipp auf die Seite beendet das Hervorheben der Fundstellen.
+        /// Ein Tipp auf die Seite beendet die Suche samt Markierungen; wird im Suchfeld geschrieben, geht nur die Tastatur.
         func pageCanvasDidTap(_ view: PageCanvasView) {
-            model.search.clear()
+            if model.search.isEditing {
+                model.search.endEditing()
+            } else {
+                model.closeSearch()
+            }
         }
 
         /// Gibt die geänderte Handschrift an das Modell weiter.

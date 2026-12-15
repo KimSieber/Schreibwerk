@@ -150,9 +150,9 @@ struct ViewRenderTests {
         #expect(PenRing.offset(index: 0, count: 0, radius: 10).height == -10)
 
         proxy.selectedElement = .text(frame: PageFrame(x: 0, y: 0, width: 100, height: 40), text: "A")
-        Support.render(ElementBar(proxy: proxy, colors: toolbox.state.colors), size: CGSize(width: 600, height: 120))
+        Support.render(ElementBar(proxy: proxy, toolbox: toolbox), size: CGSize(width: 600, height: 120))
         proxy.selectedElement = .image(frame: PageFrame(x: 0, y: 0, width: 100, height: 40), attachment: "a.jpg")
-        Support.render(ElementBar(proxy: proxy, colors: toolbox.state.colors), size: CGSize(width: 600, height: 120))
+        Support.render(ElementBar(proxy: proxy, toolbox: toolbox), size: CGSize(width: 600, height: 120))
         #expect(ElementBar.steppedFontSize(16, direction: 1) == 18)
         #expect(ElementBar.steppedFontSize(8, direction: -1) == 8)
         #expect(ElementBar.steppedFontSize(72, direction: 1) == 72)

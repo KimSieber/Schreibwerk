@@ -3,6 +3,7 @@
 //  WerkDesign
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (Bewegung „Aufspringen“ für schwebende Flächen)
 //
 //  Zweck: Feste Stufen für Abstände, Eckenradien und Bewegungen – eine
 //  Stufenfolge statt einzelner Zahlen in jeder Ansicht. Wer das
@@ -55,4 +56,6 @@ public enum WerkAnimation {
     public static let quick: Animation = .snappy(duration: 0.2)
     /// Seitliche Schublade.
     public static let drawer: Animation = .snappy(duration: 0.28)
+    /// Aufspringen einer schwebenden Fläche – federnd, mit leichtem Überschwingen.
+    public static let pop: Animation = .spring(response: 0.3, dampingFraction: 0.72)
 }

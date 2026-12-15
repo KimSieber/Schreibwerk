@@ -3,6 +3,9 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 15.12.2026 (v0.2.3: neues Erscheinungsbild – schwebende,
+//  durchscheinende Flächen mit Schatten, Bahnen für Stifte und Farben,
+//  Aufspringen; Anordnung und Kennungen unverändert, Tippflächen 44 pt)
 //
 //  Zweck: Runde Stiftpalette – die eigenen Stifte im inneren Ring, der
 //  Farbspeicher im äußeren, in der Mitte Rückgängig und Wiederherstellen,
@@ -10,6 +13,11 @@
 //  Erscheint über einen langen Druck auf die Seite (dann mit dem
 //  Mittelpunkt an dieser Stelle), über eine Geste am Apple Pencil oder
 //  über die Stiftleiste; ein Tipp daneben schließt sie.
+//
+//  Erscheinungsbild: Die Palette schwebt über der Seite – Flächen,
+//  Schatten und das Aufspringen kommen aus WerkDesign (`werkFloating`,
+//  `werkPop`). Die Seite bleibt darunter sichtbar und wird nur leicht
+//  abgedunkelt.
 //
 //  Abhängigkeiten: SwiftUI, SchreibwerkKern, WerkDesign, ToolboxStore,
 //  PageCanvas (CanvasProxy), InkMapping, AssignmentChoice
@@ -44,6 +52,19 @@ struct PenRing: View {
     static var diskSize: CGFloat {
         2 * colorRadius + 56
     }
+    /// Kantenlänge der Tippfläche eines Stifts und einer Farbe in Punkt.
+    static let tapSize: CGFloat = 44
+    /// Breite der Bahn, auf der die Stifte liegen, in Punkt.
+    static let trackWidth: CGFloat = 52
+    /// Durchmesser der Nabe mit Rückgängig und Wiederholen in Punkt.
+    static var hubSize: CGFloat {
+        2 * penRadius - trackWidth - 12
+    }
+    /// Deckkraft, mit der die Seite hinter der Palette abgedunkelt wird.
+    static let scrimOpacity = 0.12
+
+    /// `true`, sobald die Palette aufgesprungen ist.
+    @State private var isShown = false
 
     /// Mittelpunkt der Scheibe mit den Ringen.
     ///
@@ -97,20 +118,25 @@ struct PenRing: View {
     var body: some View {
         let state = toolbox.state
         ZStack {
-            Color.black.opacity(0.18)
+            Color.black.opacity(isShown ? Self.scrimOpacity : 0)
                 .ignoresSafeArea()
+                .animation(WerkAnimation.standard, value: isShown)
                 .onTapGesture {
                     proxy.closeRing()
                 }
                 .accessibilityIdentifier("ring.dismiss")
             GeometryReader { geometry in
                 palette(state: state)
+                    .werkPop(isShown: isShown)
                     .position(Self.stackCenter(
                         diskCenter: Self.diskCenter(anchor: proxy.ringAnchor?.point, in: geometry.size, spacing: WerkSpacing.xLarge)
                     ))
             }
         }
         .accessibilityAddTraits(.isModal)
+        .onAppear {
+            isShown = true
+        }
     }
 
     /// Einträge für Aufträge, Scheibe mit den Ringen und Stärkeregler.
@@ -129,10 +155,7 @@ struct PenRing: View {
                 }
                 .frame(height: Self.entryHeight)
                 ZStack {
-                    Circle()
-                        .fill(WerkTheme.card)
-                        .frame(width: 2 * Self.colorRadius + 56, height: 2 * Self.colorRadius + 56)
-                        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+                    disk
                     ForEach(Array(state.colors.enumerated()), id: \.offset) { index, hex in
                         colorButton(hex, index: index, state: state)
                             .offset(Self.offset(index: index, count: state.colors.count, radius: Self.colorRadius))
@@ -141,19 +164,16 @@ struct PenRing: View {
                         penButton(pen, index: index, state: state)
                             .offset(Self.offset(index: index, count: state.pens.count, radius: Self.penRadius))
                     }
-                    HStack(spacing: WerkSpacing.small) {
-                        WerkCircleButton(String(localized: "Rückgängig"), systemImage: "arrow.uturn.backward") {
+                    HStack(spacing: WerkSpacing.tiny) {
+                        hubButton("Rückgängig", systemImage: "arrow.uturn.backward", identifier: "ring.undo", isDisabled: !proxy.canUndo) {
                             proxy.undo()
                         }
-                        .disabled(!proxy.canUndo)
-                        .accessibilityIdentifier("ring.undo")
-                        WerkCircleButton(String(localized: "Wiederholen"), systemImage: "arrow.uturn.forward") {
+                        hubButton("Wiederholen", systemImage: "arrow.uturn.forward", identifier: "ring.redo", isDisabled: !proxy.canRedo) {
                             proxy.redo()
                         }
-                        .disabled(!proxy.canRedo)
-                        .accessibilityIdentifier("ring.redo")
                     }
                 }
+                .frame(width: Self.diskSize, height: Self.diskSize)
                 HStack(spacing: WerkSpacing.large) {
                     Image(systemName: "lineweight")
                         .foregroundStyle(.secondary)
@@ -164,9 +184,48 @@ struct PenRing: View {
                 }
                 .padding(.horizontal, WerkSpacing.xLarge)
                 .frame(width: 2 * Self.colorRadius, height: Self.sliderHeight)
-                .background(WerkTheme.card, in: Capsule())
-                .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+                .werkFloating(in: Capsule())
             }
+    }
+
+    /// Scheibe der Palette: schwebende Fläche, darauf die Bahn der Stifte und die Nabe in der Mitte.
+    private var disk: some View {
+        ZStack {
+            WerkFloatingBackground(shape: Circle())
+            // Bahn der Stifte: eine flache Rinne, die den inneren Ring zusammenhält.
+            Circle()
+                .strokeBorder(Color.primary.opacity(0.055), lineWidth: Self.trackWidth)
+                .frame(width: 2 * Self.penRadius + Self.trackWidth, height: 2 * Self.penRadius + Self.trackWidth)
+            // Nabe: kleine erhabene Scheibe für Rückgängig und Wiederholen.
+            WerkFloatingBackground(shape: Circle(), elevation: .raised)
+                .frame(width: Self.hubSize, height: Self.hubSize)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Knopf der Nabe.
+    ///
+    /// - Parameters:
+    ///   - title: Beschriftung für VoiceOver.
+    ///   - systemImage: SF-Symbol.
+    ///   - identifier: Kennung für Oberflächentests.
+    ///   - isDisabled: Knopf gesperrt.
+    ///   - action: Aktion beim Tippen.
+    /// - Returns: Knopf mit einer Tippfläche von 44 Punkt.
+    private func hubButton(
+        _ title: LocalizedStringKey, systemImage: String, identifier: String, isDisabled: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(isDisabled ? Color.secondary.opacity(0.5) : Color.primary)
+                .frame(width: Self.tapSize, height: Self.tapSize)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .accessibilityLabel(Text(title))
+        .accessibilityIdentifier(identifier)
     }
 
     /// Bindung für die Stärke des gewählten Stifts.
@@ -190,11 +249,21 @@ struct PenRing: View {
             toolbox.update { $0.selectPen(pen.id) }
         } label: {
             Image(systemName: pen.kind.systemImage)
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(Color(uiColor: InkMapping.color(hex: pen.colorHex)))
-                .frame(width: 42, height: 42)
-                .background(Circle().fill(isSelected ? WerkTheme.accent.opacity(0.2) : Color.primary.opacity(0.06)))
-                .overlay(Circle().stroke(WerkTheme.accent, lineWidth: isSelected ? 2 : 0))
+                .frame(width: Self.tapSize, height: Self.tapSize)
+                .background {
+                    // Der gewählte Stift liegt als helle, erhabene Scheibe auf der Bahn.
+                    if isSelected {
+                        Circle()
+                            .fill(WerkTheme.card)
+                            .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
+                    }
+                }
+                .overlay(Circle().strokeBorder(WerkTheme.accent, lineWidth: isSelected ? 2 : 0))
+                .scaleEffect(isSelected ? 1.08 : 1)
+                .animation(WerkAnimation.quick, value: isSelected)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: pen.kind.displayName))
@@ -217,9 +286,14 @@ struct PenRing: View {
             Circle()
                 .fill(Color(uiColor: InkMapping.color(hex: hex)))
                 .frame(width: 30, height: 30)
-                .overlay(Circle().stroke(Color.primary.opacity(0.15), lineWidth: 0.5))
-                .padding(3)
-                .overlay(Circle().stroke(WerkTheme.accent, lineWidth: isSelected ? 2 : 0))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.7), lineWidth: 1.5))
+                .shadow(color: .black.opacity(0.22), radius: isSelected ? 4 : 2, y: 1)
+                .padding(4)
+                .overlay(Circle().strokeBorder(WerkTheme.accent, lineWidth: isSelected ? 2 : 0))
+                .scaleEffect(isSelected ? 1.12 : 1)
+                .animation(WerkAnimation.quick, value: isSelected)
+                .frame(width: Self.tapSize, height: Self.tapSize)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: hex))

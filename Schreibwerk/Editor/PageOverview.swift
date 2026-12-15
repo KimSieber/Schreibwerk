@@ -5,7 +5,8 @@
 //  Erstellt: 13.12.2026 (v0.1.4; ersetzt das Blatt PageOverviewSheet)
 //  Geändert: 15.12.2026 (v0.2.2: Rückfrage zum Löschen hängt an der
 //  betroffenen Miniatur und nennt die Seite; fehlende Vorschaubilder
-//  werden beim Einblenden nachgezeichnet)
+//  werden beim Einblenden nachgezeichnet; v0.2.3: Auftragsliste des
+//  Notizbuchs als erste Miniatur)
 //
 //  Zweck: Seitenübersicht der geöffneten Notiz, die man ein- und
 //  ausblendet.
@@ -21,6 +22,9 @@
 //    hinter einer beliebigen Seite (Kontextmenü) einfügen. Die aktuelle
 //    Seite ist hervorgehoben; gezeigt werden die abgelegten Vorschaubilder,
 //    ohne Vorschaubild das Papier der Seite selbst.
+//  - Notizbücher: Die erste Miniatur ist die erzeugte Auftragsliste – mit
+//    eigenem Kennzeichen, ohne Seitenzahl, ohne Kontextmenü, nicht
+//    verschiebbar. Ein Tipp schlägt sie auf.
 //  - Löschen: Die Rückfrage hängt an der Miniatur der Seite, die gelöscht
 //    wird, und nennt ihre Nummer; die Miniatur ist solange rot markiert.
 //
@@ -145,7 +149,16 @@ struct PageOverview: View {
                         .padding(.bottom, layout == .grid ? Self.gridBottomSpace : 0)
                 }
                 .onAppear {
-                    reader.scrollTo(model.currentPageID, anchor: .center)
+                    if !model.isListShown {
+                        reader.scrollTo(model.currentPageID, anchor: .center)
+                    }
+                }
+                .onChange(of: model.isListShown) { _, isShown in
+                    if isShown {
+                        withAnimation(WerkAnimation.standard) {
+                            reader.scrollTo("overview.list", anchor: .top)
+                        }
+                    }
                 }
                 .onChange(of: model.currentPageID) { _, pageID in
                     withAnimation(WerkAnimation.standard) {
@@ -158,6 +171,7 @@ struct PageOverview: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("overview.panel")
         .task(id: PreviewTrigger(pageIDs: model.pageIDs, isReady: model.isLoaded && !model.isSuspended)) {
+            await model.reloadList()
             await model.refreshPreviews()
         }
     }
@@ -228,6 +242,9 @@ struct PageOverview: View {
         switch layout {
         case .strip:
             LazyVStack(spacing: WerkSpacing.large) {
+                if model.hasList {
+                    listCell
+                }
                 cells
             }
         case .grid:
@@ -236,9 +253,45 @@ struct PageOverview: View {
                 count: Self.columnCount(for: width)
             )
             LazyVGrid(columns: columns, spacing: WerkSpacing.xLarge) {
+                if model.hasList {
+                    listCell
+                }
                 cells
             }
         }
+    }
+
+    /// Zelle der Auftragsliste: erste Miniatur eines Notizbuchs, gekennzeichnet, ohne Kontextmenü und nicht verschiebbar.
+    private var listCell: some View {
+        let isCurrent = model.isListShown
+        return Button {
+            Task {
+                await model.showList()
+                if layout == .grid {
+                    onClose()
+                }
+            }
+        } label: {
+            VStack(spacing: WerkSpacing.small) {
+                AssignmentBookSheet(
+                    rows: model.listPages[0], layout: model.listLayout, style: model.listPaper.style, pageCount: model.listPages.count
+                )
+                .clipShape(RoundedRectangle(cornerRadius: WerkCornerRadius.small, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: WerkCornerRadius.small, style: .continuous)
+                        .stroke(WerkTheme.accent, lineWidth: isCurrent ? 2.5 : 0)
+                )
+                .shadow(color: .black.opacity(0.14), radius: 3, y: 1)
+                Label("Aufträge", systemImage: "checklist")
+                    .font(.caption.weight(isCurrent ? .semibold : .regular))
+                    .foregroundStyle(isCurrent ? WerkTheme.accent : Color.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Auftragsliste"))
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .accessibilityIdentifier("overview.list")
+        .id("overview.list")
     }
 
     /// Bindung für die Rückfrage zum Löschen einer bestimmten Seite.
@@ -290,7 +343,7 @@ struct PageOverview: View {
     ///   - pageID: Kennung der Seite.
     /// - Returns: Knopf, der die Seite zeigt.
     private func cell(index: Int, pageID: UUID) -> some View {
-        let isCurrent = index == model.pageIndex
+        let isCurrent = index == model.pageIndex && !model.isListShown
         let isTarget = dropTarget == pageID
         let isAsked = pageToDelete == pageID
         return Button {

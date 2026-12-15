@@ -1,0 +1,510 @@
+//
+//  AdditionsTests.swift
+//  SchreibwerkUITests
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 15.12.2026 (v0.2.3)
+//
+//  Zweck: Oberflächentests der kleinen Erweiterungen aus Schritt 0.2.3 –
+//  Auftragsliste als erste Seite des Notizbuchs (Blättern, Einträge,
+//  Seitenübersicht, Export), Suche in der geöffneten Notiz, gemeinsamer
+//  Farbspeicher für Stifte und Textfelder mit der Farbauswahl, zuletzt
+//  gezeigte Seite, Lupe in der Stiftleiste und die runde Stiftpalette in
+//  heller und dunkler Darstellung.
+//
+//  Abhängigkeiten: XCTest, PDFKit, SchreibwerkUITests (Grundhilfen),
+//  DialogSupport, EditorDialogTests (storedPage), PageFixTests
+//  (openNotebookWithThreePages), SystemEventTests (storedTexts).
+//
+
+import PDFKit
+import XCTest
+
+extension SchreibwerkUITests {
+    /// Öffnet die Suche in der Notiz: eigener Knopf, in schmaler Darstellung im Menü „Mehr“.
+    ///
+    /// - Returns: Suchfeld der Leiste.
+    @discardableResult
+    func openNoteSearch() -> XCUIElement {
+        if !app.buttons["editor.search"].waitForExistence(timeout: 2) {
+            tap(app.buttons["editor.more"])
+        }
+        tap(app.buttons["editor.search"])
+        let field = app.textFields["search.marks.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "Suchleiste fehlt")
+        return field
+    }
+
+    /// Legt auf der gezeigten Seite über den langen Druck einen Auftrag oder eine Delegation an.
+    ///
+    /// - Parameters:
+    ///   - kind: Kennung des Eintrags der Palette (`ring.assignment` oder `ring.delegation`).
+    ///   - note: Notiz des Auftrags.
+    ///   - height: Höhe des Drucks als Anteil der Fläche.
+    ///   - canvas: Zeichenfläche.
+    func addAssignment(_ kind: String, note: String, at height: CGFloat, on canvas: XCUIElement) {
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height)).press(forDuration: 1.0)
+        tap(app.buttons[kind])
+        XCTAssertTrue(app.buttons["assignment.cancel"].waitForExistence(timeout: 8), "Fenster des Auftrags fehlt")
+        type(note, into: "assignment.note")
+        finishAssignment()
+    }
+
+    /// Zuletzt exportierte PDF-Datei der App.
+    ///
+    /// - Returns: Datei im temporären Ordner der App.
+    /// - Throws: `XCTSkip`, wenn der Ordner der App nicht erreichbar ist; Fehler, wenn keine Datei da ist.
+    func latestExport() throws -> URL {
+        let files = FileManager.default
+        let temporary = try storageRoot().deletingLastPathComponent()
+        var found: (url: URL, date: Date)?
+        for name in (try? files.contentsOfDirectory(atPath: temporary.path)) ?? [] where name.hasPrefix("Export-") {
+            let folder = temporary.appendingPathComponent(name)
+            for file in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] where file.hasSuffix(".pdf") {
+                let url = folder.appendingPathComponent(file)
+                let date = (try? files.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date ?? .distantPast
+                if found == nil || date > found!.date {
+                    found = (url, date)
+                }
+            }
+        }
+        return try XCTUnwrap(found?.url, "Es gibt keine exportierte PDF-Datei")
+    }
+
+    /// Exportiert die Notiz über das Menü „Mehr“ und schließt das Teilen-Blatt wieder.
+    ///
+    /// - Returns: Anzahl der Blätter der exportierten PDF-Datei.
+    /// - Throws: wenn die Datei nicht zu finden oder nicht lesbar ist.
+    func exportedPageCount() throws -> Int {
+        let before = try? latestExport()
+        tap(app.buttons["editor.more"])
+        tap(app.buttons["editor.export"])
+        XCTAssertTrue(
+            waitUntil(timeout: 20) { (try? self.latestExport()) != nil && (try? self.latestExport()) != before },
+            "Die PDF-Datei entsteht nicht"
+        )
+        let close = app.navigationBars["UIActivityContentView"].buttons.firstMatch
+        if close.waitForExistence(timeout: 15) {
+            close.tap()
+        } else {
+            dismissWithoutChoice(app.otherElements["ActivityListView"])
+        }
+        XCTAssertTrue(app.buttons["editor.more"].waitForExistence(timeout: 15), "Der Editor erscheint nach dem Teilen nicht wieder")
+        let document = try XCTUnwrap(PDFDocument(url: try latestExport()), "Die PDF-Datei ist nicht lesbar")
+        return document.pageCount
+    }
+
+    /// Stellt den Schalter „Auftragsliste im PDF“ im Menü „Mehr“ um.
+    func toggleListExport() {
+        tap(app.buttons["editor.more"])
+        tap(element("editor.export.list"))
+        // Das Menü schließt sich nach der Wahl; bleibt es offen, schließt ein Tipp daneben.
+        if !app.buttons["editor.export"].waitForNonExistence(timeout: 3) {
+            dismissWithoutChoice(app.buttons["editor.export"])
+        }
+    }
+
+    /// Auftragsliste als erste Seite (Auftrag 3.5): Blättern mit den Knöpfen „Zur Auftragsliste“ und „Letzte Seite“,
+    /// leerer Zustand, Einträge mit Sprung zur Seite und Fenster des Auftrags, Miniatur in der Übersicht,
+    /// gesperrte Werkzeuge, neue Seite von der Liste aus, Export mit und ohne Liste, lose Notiz ohne Liste.
+    func testListPage() throws {
+        let canvas = openNewNotebook("Planung")
+        let indicator = element("page.indicator")
+        let first = app.buttons["page.first"], last = app.buttons["page.last"]
+        let previous = app.buttons["page.previous"], next = app.buttons["page.next"]
+        let list = element("list.page")
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        XCTAssertEqual(first.label, "Zur Auftragsliste")
+        XCTAssertEqual(last.label, "Letzte Seite")
+        XCTAssertFalse(last.isEnabled, "Die einzige Seite ist die letzte")
+        XCTAssertTrue(previous.isEnabled, "Vor der ersten Seite steht die Auftragsliste")
+
+        // Leere Liste, gesperrte Werkzeuge.
+        tap(first)
+        XCTAssertTrue(list.waitForExistence(timeout: 8), "Die Auftragsliste erscheint nicht")
+        XCTAssertTrue(waitForValue("Aufträge", of: indicator))
+        XCTAssertTrue(element("list.empty").waitForExistence(timeout: 8), "Hinweis der leeren Liste fehlt")
+        XCTAssertFalse(first.isEnabled)
+        XCTAssertFalse(previous.isEnabled)
+        XCTAssertFalse(app.buttons["editor.insert"].isEnabled, "Auf der Auftragsliste lässt sich nichts einfügen")
+        if !isPhone {
+            XCTAssertFalse(app.buttons["pen.1"].exists, "Auf der Auftragsliste gibt es keine Stiftleiste")
+        }
+        shot("60-Auftragsliste-leer")
+        tap(next)
+        XCTAssertTrue(waitForValue("1 / 1", of: indicator))
+        XCTAssertTrue(list.waitForNonExistence(timeout: 8))
+        tap(previous)
+        XCTAssertTrue(waitForValue("Aufträge", of: indicator))
+        tap(last)
+        XCTAssertTrue(waitForValue("1 / 1", of: indicator))
+
+        // Zwei Seiten mit einem Auftrag und einer Delegation.
+        addAssignment("ring.assignment", note: "Angebot einholen", at: 0.30, on: canvas)
+        XCTAssertTrue(element("assignment.sign.1").waitForExistence(timeout: 8))
+        tap(app.buttons["page.add"])
+        XCTAssertTrue(waitForValue("2 / 2", of: indicator))
+        addAssignment("ring.delegation", note: "Unterlagen", at: 0.40, on: canvas)
+        XCTAssertTrue(element("assignment.sign.1").waitForExistence(timeout: 8))
+
+        tap(first)
+        XCTAssertTrue(list.waitForExistence(timeout: 8))
+        let own = app.buttons["list.entry.1"], delegated = app.buttons["list.entry.2"]
+        XCTAssertTrue(own.waitForExistence(timeout: 8), "Eintrag des Auftrags fehlt")
+        XCTAssertTrue(delegated.waitForExistence(timeout: 8), "Eintrag der Delegation fehlt")
+        XCTAssertTrue(own.label.contains("Angebot einholen") && own.label.contains("Seite 1"), own.label)
+        XCTAssertTrue(delegated.label.contains("Unterlagen") && delegated.label.contains("Seite 2"), delegated.label)
+        XCTAssertFalse(element("list.empty").exists)
+        shot("61-Auftragsliste")
+
+        // Tipp auf das Zeichen: Fenster des Auftrags; erledigen.
+        tap(app.buttons["list.sign.1"])
+        let done = app.switches["assignment.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 8), "Das Zeichen öffnet das Fenster des Auftrags")
+        done.switches.firstMatch.tap()
+        type("per Mail", into: "assignment.completionNote")
+        finishAssignment()
+        XCTAssertTrue(waitUntil(timeout: 8) { own.label.contains("per Mail") }, "Der erledigte Auftrag steht mit Vermerk in der Liste: \(own.label)")
+        shot("62-Auftragsliste-erledigt")
+
+        // Tipp auf den Text: Seite des Auftrags.
+        tap(delegated)
+        XCTAssertTrue(waitForValue("2 / 2", of: indicator), "Der Eintrag blättert zur Seite des Auftrags")
+        XCTAssertTrue(list.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(element("assignment.sign.1").waitForExistence(timeout: 8))
+
+        // Übersicht: Die Liste ist die erste Miniatur, ohne Kontextmenü.
+        tap(app.buttons["page.overview"])
+        let cell = app.buttons["overview.list"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 8), "Miniatur der Auftragsliste fehlt")
+        XCTAssertEqual(cell.label, "Auftragsliste")
+        XCTAssertFalse(cell.isSelected)
+        let pageOne = app.buttons["overview.page.1"]
+        XCTAssertTrue(pageOne.waitForExistence(timeout: 8))
+        XCTAssertTrue(cell.frame.minY < pageOne.frame.minY || cell.frame.minX < pageOne.frame.minX, "Die Auftragsliste steht vor Seite 1")
+        cell.press(forDuration: 1.2)
+        XCTAssertFalse(app.buttons["Seite löschen"].waitForExistence(timeout: 2), "Die Auftragsliste hat kein Kontextmenü")
+        if !list.exists {
+            cell.tap()
+        }
+        XCTAssertTrue(list.waitForExistence(timeout: 8), "Die Miniatur zeigt die Auftragsliste")
+        XCTAssertTrue(waitForValue("Aufträge", of: indicator))
+        if app.buttons["overview.list"].exists {
+            XCTAssertTrue(waitUntil { cell.isSelected }, "Die Miniatur der gezeigten Liste ist hervorgehoben")
+            tap(app.buttons["page.overview"])
+        }
+
+        // Export: mit Liste drei Blätter, ohne zwei; die Wahl bleibt stehen.
+        XCTAssertEqual(try exportedPageCount(), 3, "Die Auftragsliste ist das erste Blatt des PDF")
+        toggleListExport()
+        XCTAssertEqual(try exportedPageCount(), 2, "Abgeschaltet fehlt die Auftragsliste im PDF")
+        toggleListExport()
+
+        // Neue Seite von der Liste aus: Sie wird die erste Seite.
+        XCTAssertTrue(waitForValue("Aufträge", of: indicator))
+        tap(app.buttons["page.add"])
+        XCTAssertTrue(waitForValue("1 / 3", of: indicator), "Von der Auftragsliste aus entsteht die neue Seite vorn")
+        XCTAssertTrue(list.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(element("assignment.sign.1").waitForExistence(timeout: 2), "Die neue Seite ist leer")
+        leaveEditor()
+
+        // Lose Notiz: keine Auftragsliste.
+        tap(app.buttons["note.add"])
+        tap(app.buttons["note.add.loose"])
+        XCTAssertTrue(element("editor.canvas").waitForExistence(timeout: 10))
+        XCTAssertEqual(first.label, "Erste Seite")
+        XCTAssertFalse(first.isEnabled, "Die einzige Seite einer losen Notiz ist die erste")
+        XCTAssertFalse(previous.isEnabled)
+        tap(app.buttons["page.overview"])
+        XCTAssertTrue(app.buttons["overview.page.1"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["overview.list"].exists, "Eine lose Notiz hat keine Auftragsliste")
+        tap(app.buttons["editor.more"])
+        XCTAssertTrue(app.buttons["editor.export"].waitForExistence(timeout: 5))
+        XCTAssertFalse(element("editor.export.list").exists, "Der Schalter für die Auftragsliste fehlt bei losen Notizen")
+        dismissWithoutChoice(app.buttons["editor.export"])
+    }
+
+    /// Suche in der Notiz (Auftrag 3.8): Knopf, Suchfeld, Zähler, Wechsel über Seiten hinweg im Kreis,
+    /// keine Treffer, Schließen über den Knopf, über die Leiste und durch Tipp auf das Blatt.
+    func testNoteSearch() {
+        let canvas = openNewNotebook("Geometrie")
+        let indicator = element("page.indicator")
+        tap(app.buttons["editor.insert"])
+        tap(app.buttons["insert.text"])
+        typeIntoNewTextBox("Satz des Pythagoras")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+        tap(app.buttons["page.add"])
+        XCTAssertTrue(waitForValue("2 / 2", of: indicator))
+        tap(app.buttons["editor.insert"])
+        tap(app.buttons["insert.text"])
+        typeIntoNewTextBox("Pythagoras im Alltag, Pythagoras")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8), "Tastatur bleibt stehen")
+
+        let field = openNoteSearch()
+        let count = element("search.marks.count")
+        let next = app.buttons["search.marks.next"], previous = app.buttons["search.marks.previous"]
+        XCTAssertFalse(count.exists, "Ohne Suchwort gibt es keinen Zähler")
+        XCTAssertFalse(next.isEnabled)
+        field.typeText("pythag")
+        XCTAssertTrue(count.waitForExistence(timeout: 10), "Zähler fehlt")
+        XCTAssertTrue(waitForLabel("Treffer 2 von 3", of: count), "Gezählt wird über alle Seiten; aktuell ist die erste Fundstelle der gezeigten Seite: \(count.label)")
+        XCTAssertTrue(waitForValue("2 / 2", of: indicator), "Beim Tippen wird nicht geblättert")
+        shot("63-Suche-in-der-Notiz")
+
+        tap(next)
+        XCTAssertTrue(waitForLabel("Treffer 3 von 3", of: count))
+        tap(next)
+        XCTAssertTrue(waitForLabel("Treffer 1 von 3", of: count), "Nach der letzten Fundstelle folgt die erste")
+        XCTAssertTrue(waitForValue("1 / 2", of: indicator), "Der Wechsel blättert zur Seite des Treffers")
+        tap(previous)
+        XCTAssertTrue(waitForLabel("Treffer 3 von 3", of: count))
+        XCTAssertTrue(waitForValue("2 / 2", of: indicator))
+
+        // Kein Treffer; danach wieder das alte Suchwort, Eingabetaste zeigt die erste Fundstelle ab der gezeigten Seite.
+        tap(field)
+        field.typeText("xyz")
+        XCTAssertTrue(waitForLabel("Keine Treffer", of: count))
+        XCTAssertFalse(next.isEnabled)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "\n")
+        XCTAssertTrue(waitForLabel("Treffer 2 von 3", of: count), count.label)
+
+        // Tipp auf das Blatt: Die Suche endet, die Leiste verschwindet.
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Die Suche endet nicht mit dem Tipp auf das Blatt")
+
+        // Von der Auftragsliste aus: Der Wechsel führt zur ersten Fundstelle der Notiz.
+        tap(app.buttons["page.first"])
+        XCTAssertTrue(waitForValue("Aufträge", of: indicator))
+        openNoteSearch().typeText("alltag")
+        XCTAssertTrue(waitForLabel("1 Treffer", of: count), "Auf der Auftragsliste steht nur die Zahl der Treffer")
+        tap(next)
+        XCTAssertTrue(waitForLabel("Treffer 1 von 1", of: count))
+        XCTAssertTrue(waitForValue("2 / 2", of: indicator))
+
+        // Schließen über die Leiste; erneut öffnen: leeres Feld; Schließen über den Knopf der oberen Leiste.
+        tap(app.buttons["search.marks.close"])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "„Suche schließen“ blendet die Leiste aus")
+        XCTAssertEqual(openNoteSearch().value as? String, "In der Notiz suchen", "Nach dem Schließen ist das Suchwort weg")
+        if !app.buttons["editor.search"].waitForExistence(timeout: 2) {
+            tap(app.buttons["editor.more"])
+        }
+        tap(app.buttons["editor.search"])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Der Suchknopf schließt die offene Suche")
+    }
+
+    /// Schließt die Farbauswahl des Farbspeichers, ohne (weiter) zu wählen: Fenster auf dem iPad, Blatt auf dem iPhone.
+    ///
+    /// - Parameter swatch: ein Farbfeld der Auswahl; es muss danach verschwunden sein.
+    func closeColorChooser(_ swatch: XCUIElement) {
+        if isPhone {
+            let handle = app.navigationBars["Farbe ersetzen"].firstMatch
+            if handle.waitForExistence(timeout: 3) {
+                swipeSheetAway(handle)
+            } else {
+                swipeSheetAway(app.staticTexts["Farbe ersetzen"])
+            }
+            XCTAssertTrue(swatch.waitForNonExistence(timeout: 8), "Die Farbauswahl schließt sich nicht")
+        } else {
+            dismissWithoutChoice(swatch)
+        }
+    }
+
+    /// Farbe des einzigen Textfelds einer Seite in der Test-Ablage.
+    ///
+    /// - Parameters:
+    ///   - text: Text des Textfelds.
+    ///   - folder: Ordner der Notiz.
+    /// - Returns: gespeicherte Farbe als Hex-Text oder `nil`.
+    func storedColor(ofText text: String, in folder: URL) -> String? {
+        let elements = storedPage(0, in: folder)["elements"] as? [[String: Any]] ?? []
+        return elements.first { $0["text"] as? String == text }?["colorHex"] as? String
+    }
+
+    /// Gemeinsamer Farbspeicher (Auftrag 3.7): Tipp wählt die Farbe des Textfelds, langer Druck ersetzt eine Farbe
+    /// über die Farbauswahl, Schließen ohne Wahl ändert nichts, die Farbe eines vorhandenen Textfelds bleibt
+    /// erhalten, die Stiftleiste (iPad) zeigt denselben Farbspeicher.
+    func testPaletteColors() throws {
+        let canvas = openNewNotebook("Farben")
+        let folder = try XCTUnwrap(try noteFolders().first)
+        tap(app.buttons["editor.insert"])
+        tap(app.buttons["insert.text"])
+        typeIntoNewTextBox("alt")
+        let spot = app.buttons["element.color.4"]
+        XCTAssertTrue(spot.waitForExistence(timeout: 8), "Farben des Farbspeichers fehlen in der Leiste des Textfelds")
+        let old = spot.label
+        spot.tap()
+        XCTAssertTrue(waitUntil { spot.isSelected }, "Ein Tipp wählt die Farbe des Textfelds")
+        XCTAssertFalse(app.buttons["element.color.own"].exists, "Die Farbe steht im Farbspeicher")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8), "Tastatur bleibt stehen")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedColor(ofText: "alt", in: folder)?.uppercased() == old.uppercased() })
+
+        // Zweites Textfeld; langer Druck öffnet die Farbauswahl – erst ohne Wahl schließen.
+        tap(app.buttons["editor.insert"])
+        tap(app.buttons["insert.text"])
+        typeIntoNewTextBox("neu")
+        XCTAssertTrue(spot.waitForExistence(timeout: 8))
+        spot.press(forDuration: 1.0)
+        let yellow = app.otherElements["gelb 49"]
+        XCTAssertTrue(yellow.waitForExistence(timeout: 15), "Der lange Druck öffnet die Farbauswahl")
+        shot("64-Farbe-ersetzen")
+        closeColorChooser(yellow)
+        XCTAssertEqual(spot.label, old, "Schließen ohne Wahl ändert den Farbspeicher nicht")
+
+        // Farbe ersetzen: Der Platz trägt die neue Farbe, das gewählte Textfeld bekommt sie.
+        spot.press(forDuration: 1.0)
+        XCTAssertTrue(yellow.waitForExistence(timeout: 15))
+        yellow.tap()
+        XCTAssertTrue(waitUntil(timeout: 8) { spot.label != old }, "Die gewählte Farbe ersetzt die alte im Farbspeicher")
+        let new = spot.label
+        closeColorChooser(yellow)
+        XCTAssertTrue(waitUntil { spot.isSelected }, "Das gewählte Textfeld bekommt die neue Farbe")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8), "Tastatur bleibt stehen")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedColor(ofText: "neu", in: folder)?.uppercased() == new.uppercased() })
+        XCTAssertEqual(storedColor(ofText: "alt", in: folder)?.uppercased(), old.uppercased(), "Die Farbe des vorhandenen Textfelds bleibt erhalten")
+
+        // Das alte Textfeld zeigt seine Farbe als eigene Farbe vor dem Farbspeicher.
+        let kept = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'element.text' AND (value CONTAINS 'alt' OR label CONTAINS 'alt')")).firstMatch
+        XCTAssertTrue(kept.waitForExistence(timeout: 5), "Textfeld „alt“ fehlt")
+        kept.tap()
+        let own = app.buttons["element.color.own"]
+        XCTAssertTrue(own.waitForExistence(timeout: 8), "Die Farbe außerhalb des Farbspeichers wird gezeigt")
+        XCTAssertEqual(own.label.uppercased(), old.uppercased())
+        XCTAssertTrue(own.isSelected)
+        XCTAssertFalse(spot.isSelected)
+        shot("65-Eigene-Farbe-des-Textfelds")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+
+        // Stiftleiste (iPad): derselbe Farbspeicher; dort ersetzt der lange Druck ebenfalls.
+        guard !isPhone else {
+            return
+        }
+        tap(app.buttons["pen.1"])
+        tap(app.buttons["pen.1"])
+        let penSpot = app.buttons["color.4"]
+        XCTAssertTrue(penSpot.waitForExistence(timeout: 8), "Fenster des Stifts fehlt")
+        XCTAssertEqual(penSpot.label.uppercased(), new.uppercased(), "Stifte und Textfelder teilen den Farbspeicher")
+        let other = app.buttons["color.5"]
+        let before = other.label
+        other.press(forDuration: 1.0)
+        XCTAssertTrue(yellow.waitForExistence(timeout: 15), "Der lange Druck öffnet die Farbauswahl auch im Fenster des Stifts")
+        yellow.tap()
+        // Gelb steht schon im Farbspeicher: kein doppelter Eintrag, der Stift bekommt die vorhandene Farbe.
+        dismissWithoutChoice(yellow)
+        XCTAssertEqual(other.label, before, "Eine Farbe steht nicht doppelt im Farbspeicher")
+        XCTAssertTrue(waitUntil { penSpot.isSelected }, "Der Stift bekommt die gewählte Farbe")
+    }
+
+    /// Zuletzt gezeigte Seite (Auftrag 3.9): Beim Öffnen erscheint die Seite, die zuletzt gezeigt wurde – auch die
+    /// Auftragsliste; ohne gemerkte Seite die letzte; ein Aufruf mit Ziel geht vor; ist die Seite gelöscht, die nächstgelegene.
+    func testLastShownPage() throws {
+        let opened = try openNotebookWithThreePages("Merken")
+        let indicator = element("page.indicator")
+        let card = app.buttons["note.Merken"]
+        tap(app.buttons["page.previous"])
+        XCTAssertTrue(waitForValue("2 / 3", of: indicator))
+        leaveEditor()
+        tap(card)
+        XCTAssertTrue(indicator.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForValue("2 / 3", of: indicator), "Es erscheint die zuletzt gezeigte Seite")
+
+        // Auch die Auftragsliste wird gemerkt.
+        tap(app.buttons["page.first"])
+        XCTAssertTrue(waitForValue("Aufträge", of: indicator))
+        leaveEditor()
+        tap(card)
+        XCTAssertTrue(element("list.page").waitForExistence(timeout: 10), "Zuletzt war die Auftragsliste zu sehen")
+        tap(app.buttons["page.next"])
+        tap(app.buttons["page.next"])
+        XCTAssertTrue(waitForValue("2 / 3", of: indicator))
+        tap(app.buttons["editor.insert"])
+        tap(app.buttons["insert.text"])
+        typeIntoNewTextBox("Zielwort")
+        element("editor.canvas").coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
+        tap(app.buttons["page.next"])
+        XCTAssertTrue(waitForValue("3 / 3", of: indicator))
+        leaveEditor()
+
+        // Ein Aufruf mit Ziel geht vor: Der Suchtreffer liegt auf Seite 2, gemerkt ist Seite 3.
+        let search = app.searchFields.firstMatch
+        tap(search)
+        search.typeText("zielwort")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Zielwort'")).firstMatch.waitForExistence(timeout: 10), "Treffertext fehlt")
+        tap(card)
+        XCTAssertTrue(indicator.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForValue("2 / 3", of: indicator), "Der Suchtreffer geht der gemerkten Seite vor")
+        tap(app.buttons["search.marks.close"])
+        leaveEditor()
+
+        // Die gemerkte Seite (jetzt Seite 2) wird von außen gelöscht: Es erscheint die nächstgelegene.
+        try rewriteNote(in: opened.folder) { fields in
+            var pages = fields["pageIDs"] as? [String] ?? []
+            pages.remove(at: 1)
+            fields["pageIDs"] = pages
+            fields["modifiedAt"] = self.storageTimestamp()
+        }
+        try FileManager.default.removeItem(at: opened.folder.appendingPathComponent("Seiten/\(opened.pages[1])"))
+        let cancel = app.buttons["Abbrechen"]
+        if cancel.exists {
+            cancel.tap()
+        }
+        tap(card)
+        XCTAssertTrue(indicator.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForValue("2 / 2", of: indicator), "Gibt es die gemerkte Seite nicht mehr, erscheint die nächstgelegene")
+    }
+
+    /// Lupe in der Stiftleiste (Auftrag 3.6) und runde Stiftpalette in neuer Gestalt (Auftrag 3.4), hell und dunkel.
+    ///
+    /// Nur auf dem iPad: Stiftleiste und Lupe gibt es auf dem iPhone nicht.
+    func testToolbarLensAndRing() throws {
+        let canvas = openNewNotebook("Werkzeug")
+        guard !isPhone else {
+            XCTAssertFalse(app.buttons["editor.lens"].exists, "auf dem iPhone gibt es keine Lupe")
+            throw XCTSkip("Stiftleiste und Lupe gibt es nur auf dem iPad")
+        }
+        let lens = app.buttons["editor.lens"]
+        XCTAssertTrue(lens.waitForExistence(timeout: 8), "Die Lupe steht in der Stiftleiste")
+        XCTAssertEqual(lens.label, "Lupe")
+        let ring = app.buttons["tool.ring"]
+        XCTAssertEqual(lens.frame.midY, ring.frame.midY, accuracy: 2, "Die Lupe steht in der Reihe der Stiftleiste")
+        XCTAssertTrue(lens.frame.maxX <= ring.frame.minX + 1, "Die Lupe steht vor der Stiftpalette")
+        XCTAssertFalse(lens.isSelected)
+        tap(app.buttons["editor.more"])
+        XCTAssertTrue(app.buttons["editor.export"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "editor.lens").count, 1, "Im Menü „Mehr“ steht die Lupe nur, wenn die Leiste keinen Platz hat")
+        dismissWithoutChoice(app.buttons["editor.export"])
+        lens.tap()
+        XCTAssertTrue(element("lens.strip").waitForExistence(timeout: 8), "Die Lupenleiste erscheint")
+        XCTAssertTrue(waitUntil { lens.isSelected }, "Der Knopf ist hervorgehoben, solange die Lupe an ist")
+        shot("66-Lupe-in-der-Stiftleiste")
+        lens.tap()
+        XCTAssertTrue(element("lens.strip").waitForNonExistence(timeout: 8))
+        XCTAssertFalse(lens.isSelected)
+
+        // Stiftpalette: Einträge und Tippflächen; hell und dunkel.
+        tap(ring)
+        let assignment = app.buttons["ring.assignment"], delegation = app.buttons["ring.delegation"]
+        XCTAssertTrue(assignment.waitForExistence(timeout: 8), "Eintrag „Auftrag“ fehlt")
+        XCTAssertTrue(delegation.exists, "Eintrag „Delegation“ fehlt")
+        for identifier in ["ring.undo", "ring.redo", "ring.pen.0", "ring.color.0"] {
+            let button = app.buttons[identifier]
+            XCTAssertTrue(button.exists, "\(identifier) fehlt")
+            XCTAssertGreaterThanOrEqual(button.frame.width, 43.5, "Tippfläche von \(identifier) ist zu schmal")
+            XCTAssertGreaterThanOrEqual(button.frame.height, 43.5, "Tippfläche von \(identifier) ist zu niedrig")
+        }
+        shot("67-Stiftpalette-hell")
+        XCUIDevice.shared.appearance = .dark
+        addTeardownBlock {
+            XCUIDevice.shared.appearance = .light
+        }
+        XCTAssertTrue(assignment.waitForExistence(timeout: 8))
+        Thread.sleep(forTimeInterval: 1)
+        shot("68-Stiftpalette-dunkel")
+        XCUIDevice.shared.appearance = .light
+        tap(app.buttons["ring.color.1"])
+        XCTAssertTrue(assignment.waitForNonExistence(timeout: 8), "Die Wahl einer Farbe schließt die Palette")
+        _ = canvas
+    }
+}

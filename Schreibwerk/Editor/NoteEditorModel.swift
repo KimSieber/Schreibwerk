@@ -6,7 +6,8 @@
 //
 //  Geändert: 13.12.2026 (v0.1.1: Abgleich mit Änderungen anderer Geräte)
 //  Geändert: 15.12.2026 (v0.2.1: vor dem sofortigen Speichern wird die laufende Eingabe übernommen;
-//  v0.2.2: fehlende und veraltete Vorschaubilder werden nachgezeichnet)
+//  v0.2.2: fehlende und veraltete Vorschaubilder werden nachgezeichnet; v0.2.3: Auftragsliste als
+//  erste Seite des Notizbuchs, zuletzt gezeigte Seite je Gerät, Suche in der Notiz)
 //
 //  Zweck: Zustand und Aktionen einer geöffneten Notiz – lädt Notiz und
 //  Seiten, hält die gezeigte Seite mit Handschrift, speichert Änderungen
@@ -98,7 +99,16 @@ final class NoteEditorModel {
     var errorMessage: String?
     /// Änderung der ganzen Notiz durch ein anderes Gerät, die der Nutzer noch nicht beantwortet hat.
     private(set) var externalNotice: ExternalNotice?
-    /// Hervorgehobene Fundstellen, wenn die Notiz aus der Suche geöffnet wurde.
+    /// Listenseite der Auftragsliste, die anstelle einer Seite gezeigt wird (ab 0), oder `nil`.
+    ///
+    /// Die Auftragsliste steht in Notizbüchern vor der ersten Seite. Sie wird erzeugt, nicht
+    /// gespeichert; die zuletzt gezeigte Seite bleibt darunter geladen.
+    private(set) var listPage: Int?
+    /// Zeilen der Auftragsliste je Listenseite; immer mindestens eine Seite.
+    private(set) var listPages: [[AssignmentBookRow]] = [[.hint]]
+    /// Zählt Änderungen am Inhalt der Auftragsliste; Ansicht und Miniatur zeichnen dann neu.
+    private(set) var listVersion = 0
+    /// Hervorgehobene Fundstellen: aus der Suche der Bibliothek oder der Suche in dieser Notiz.
     let search: SearchHighlight
     /// Aufträge der Notiz: die der gezeigten Seite, ihre Änderung und die Listen.
     let assignments: AssignmentBoard
@@ -127,6 +137,8 @@ final class NoteEditorModel {
     private var isPageDirty = false
     /// Seit dem Öffnen wurde etwas geändert.
     private var hasChanges = false
+    /// Laufender Neuaufbau der Auftragsliste nach einer Änderung an Aufträgen.
+    private var listTask: Task<Void, Never>?
     /// Laufende verzögerte Speicherung.
     private var saveTask: Task<Void, Never>?
     /// Die Beschreibung der gezeigten Seite wartet auf das Schreiben.
@@ -170,6 +182,12 @@ final class NoteEditorModel {
     /// Übernimmt Eingaben, die die Oberfläche noch nicht gemeldet hat – den Text, der gerade in ein
     /// Textfeld getippt wird. Die Ansicht des Editors setzt den Aufruf; er läuft vor jedem sofortigen Speichern.
     var commitPendingInput: () -> Void = {}
+    /// Laufendes Zählen der Fundstellen der Suche in der Notiz.
+    private var searchTask: Task<Void, Never>?
+    /// Laufendes Erkennen der Seiten, denen Text oder Wortlage fehlt (Vorbereitung der Suche in der Notiz).
+    private var prepareTask: Task<Void, Never>?
+    /// `true`, wenn die Seiten für die laufende Suche schon vorbereitet werden oder wurden.
+    private var isSearchPrepared = false
     /// Laufendes Neuzeichnen des Vorschaubilds einer nicht gezeigten Seite, deren Aufträge geändert wurden.
     private var previewTask: Task<Void, Never>?
     /// Beobachter der Dateien der Notiz.
@@ -230,7 +248,16 @@ final class NoteEditorModel {
 
     /// Schlüssel, unter dem die zuletzt gezeigte Seite gemerkt wird.
     private var lastPageKey: String {
-        "editor.lastPage." + noteID.uuidString
+        PageMemory.key(for: noteID)
+    }
+
+    /// Merkt sich in den Einstellungen des Geräts, was gerade gezeigt wird: die Auftragsliste oder die Seite mit ihrer Position.
+    private func remember() {
+        if listPage != nil {
+            defaults.set(RememberedPage.list.text, forKey: lastPageKey)
+        } else if let pageID = currentPageID {
+            defaults.set(RememberedPage.page(id: pageID, index: pageIndex).text, forKey: lastPageKey)
+        }
     }
 
     /// Inhalt der gezeigten Seite für Vorschau, Texterkennung und Export.
@@ -271,6 +298,10 @@ final class NoteEditorModel {
     // MARK: - Öffnen und Schließen
 
     /// Lädt die Notiz und zeigt die zuletzt gezeigte Seite.
+    ///
+    /// Verarbeitung: Ein Ziel des Aufrufs (Suchtreffer, Eintrag einer Auftragsliste) geht vor.
+    /// Sonst erscheint, was dieses Gerät zuletzt gezeigt hat; gibt es die Seite nicht mehr, die
+    /// nächstgelegene; ohne Merker die letzte Seite (Regel: `PageMemory.start`).
     func open() async {
         guard !isLoaded else {
             return
@@ -289,13 +320,25 @@ final class NoteEditorModel {
         }
         note = loaded.note
         pageIDs = loaded.existing
-        let remembered = initialPageID ?? defaults.string(forKey: lastPageKey).flatMap { UUID(uuidString: $0) }
-        pageIndex = remembered.flatMap { pageIDs.firstIndex(of: $0) } ?? 0
+        let remembered = defaults.string(forKey: lastPageKey).flatMap(RememberedPage.init(text:))
+        switch PageMemory.start(remembered: remembered, target: initialPageID, pages: pageIDs, hasList: hasList) {
+        case .list:
+            pageIndex = 0
+            listPage = 0
+        case .page(let index):
+            pageIndex = index
+        }
         await loadCurrentPage()
+        await reloadList()
         knownStamps = (try? await service.perform { $0.noteStamps(id) }) ?? [:]
         isLoaded = true
         if let initialAssignmentID {
             assignments.requestHighlight(initialAssignmentID)
+        }
+        if search.isActive {
+            // Aus der Suche der Bibliothek geöffnet: Fundstellen über alle Seiten zählen, damit Zähler und Wechsel stimmen.
+            await countMatches()
+            prepareSearch()
         }
         startWatching()
     }
@@ -366,7 +409,7 @@ final class NoteEditorModel {
         basePage = content.page
         pageUnlistedSince = nil
         wroteWhilePageMissing = false
-        defaults.set(pageID.uuidString, forKey: lastPageKey)
+        remember()
         assignments.adopt(pageID: pageID, items: content.assignments)
         contentVersion += 1
         layoutTask?.cancel()
@@ -384,6 +427,8 @@ final class NoteEditorModel {
     func close() async {
         stopWatching()
         layoutTask?.cancel()
+        searchTask?.cancel()
+        prepareTask?.cancel()
         if isSuspended, externalNotice == nil {
             deletionGrace = .zero
             await syncAfterRunningPass()
@@ -561,33 +606,163 @@ final class NoteEditorModel {
 
     // MARK: - Seiten
 
-    /// Zeigt eine andere Seite; die bisherige wird vorher gespeichert.
+    /// Zeigt eine andere Seite; die bisherige wird vorher gespeichert. Die Auftragsliste weicht der Seite.
     ///
     /// - Parameter index: Position der Seite.
     func goToPage(_ index: Int) async {
-        guard pageIDs.indices.contains(index), index != pageIndex else {
+        guard pageIDs.indices.contains(index) else {
+            return
+        }
+        guard index != pageIndex else {
+            if listPage != nil {
+                listPage = nil
+                remember()
+            }
             return
         }
         await flush()
         pageIndex = index
+        listPage = nil
         await loadCurrentPage()
+    }
+
+    // MARK: - Auftragsliste des Notizbuchs und Blättern
+
+    /// `true` für Notizbücher: Vor ihrer ersten Seite steht die erzeugte Auftragsliste.
+    var hasList: Bool {
+        note?.kind == .notebook
+    }
+
+    /// `true`, solange die Auftragsliste anstelle einer Seite gezeigt wird.
+    var isListShown: Bool {
+        listPage != nil
+    }
+
+    /// Papier der Auftragsliste: das Papier des Notizbuchs.
+    var listPaper: PaperSettings {
+        note?.defaultPaper ?? .standard
+    }
+
+    /// Lage der Zeilen der Auftragsliste auf ihrem Papier.
+    var listLayout: AssignmentBookLayout {
+        AssignmentBookLayout(style: listPaper.style, pageSize: listPaper.format.size)
+    }
+
+    /// Liest die Aufträge der Notiz und baut die Listenseiten neu.
+    ///
+    /// Geschieht beim Öffnen, beim Aufschlagen der Liste und nach jeder eigenen Änderung an
+    /// Aufträgen oder Seiten. Lose Notizen haben keine Auftragsliste.
+    func reloadList() async {
+        guard hasList, let note else {
+            return
+        }
+        let entries = await assignments.entries(of: note)
+        let pages = AssignmentBook.pages(entries, rowsPerPage: listLayout.rowsPerPage)
+        if pages != listPages {
+            listPages = pages
+            listVersion += 1
+        }
+        if let shown = listPage, shown >= pages.count {
+            listPage = pages.count - 1
+        }
+    }
+
+    /// Wartet, bis die Auftragsliste nach einer Änderung neu gebaut ist.
+    func waitForList() async {
+        await listTask?.value
+    }
+
+    /// Schlägt die Auftragsliste auf; die gezeigte Seite wird vorher gespeichert.
+    ///
+    /// - Parameter page: Listenseite ab 0; Werte außerhalb zeigen die erste bzw. letzte.
+    func showList(page: Int = 0) async {
+        guard hasList, isLoaded else {
+            return
+        }
+        await flush()
+        await reloadList()
+        listPage = min(max(page, 0), listPages.count - 1)
+        remember()
+    }
+
+    /// `true`, wenn es vor dem Gezeigten noch etwas gibt: eine Seite, eine Listenseite oder die Auftragsliste.
+    var canGoBack: Bool {
+        if let shown = listPage {
+            return shown > 0
+        }
+        return pageIndex > 0 || hasList
+    }
+
+    /// `true`, wenn nach dem Gezeigten noch etwas folgt.
+    var canGoForward: Bool {
+        listPage != nil ? pageCount > 0 : pageIndex < pageCount - 1
+    }
+
+    /// Blättert eine Seite zurück; vor der ersten Seite eines Notizbuchs steht die Auftragsliste.
+    func goBack() async {
+        if let shown = listPage {
+            listPage = max(shown - 1, 0)
+        } else if pageIndex > 0 {
+            await goToPage(pageIndex - 1)
+        } else {
+            await showList(page: .max)
+        }
+    }
+
+    /// Blättert eine Seite vor; nach der letzten Listenseite folgt Seite 1.
+    func goForward() async {
+        if let shown = listPage {
+            if shown < listPages.count - 1 {
+                listPage = shown + 1
+            } else {
+                await goToPage(0)
+            }
+        } else {
+            await goToPage(pageIndex + 1)
+        }
+    }
+
+    /// Zeigt den Anfang: im Notizbuch die Auftragsliste, sonst die erste Seite.
+    func goToFirst() async {
+        if hasList {
+            await showList()
+        } else {
+            await goToPage(0)
+        }
+    }
+
+    /// Zeigt die letzte Seite.
+    func goToLast() async {
+        await goToPage(pageCount - 1)
+    }
+
+    /// `true`, wenn der Anfang schon gezeigt wird.
+    var isAtFirst: Bool {
+        hasList ? listPage == 0 : pageIndex == 0
+    }
+
+    /// `true`, wenn die letzte Seite schon gezeigt wird.
+    var isAtLast: Bool {
+        listPage == nil && pageIndex >= pageCount - 1
     }
 
     /// Fügt hinter einer Seite eine neue Seite ein und zeigt sie.
     ///
     /// Die neue Seite bekommt das Papier der Seite, hinter der sie eingefügt wird, sofern diese
     /// keine PDF-Seite ist – auch dann, wenn gerade eine andere Seite gezeigt wird (Kontextmenü
-    /// der Seitenübersicht).
+    /// der Seitenübersicht). Aus der Auftragsliste heraus entsteht die neue Seite als erste
+    /// Seite, mit dem Papier des Notizbuchs.
     ///
     /// - Parameter pageID: Seite, hinter der eingefügt wird; `nil` = die gezeigte Seite.
     func addPage(after pageID: UUID? = nil) async {
         await flush()
         let id = noteID
         let time = now()
-        let current = pageID ?? currentPageID
+        let isFromList = pageID == nil && listPage != nil
+        let current = isFromList ? nil : pageID ?? currentPageID
         let state = await run { store -> NoteState in
             let note = try store.loadNote(id)
-            let position = current.flatMap { note.pageIDs.firstIndex(of: $0) }.map { $0 + 1 }
+            let position = isFromList ? 0 : current.flatMap { note.pageIDs.firstIndex(of: $0) }.map { $0 + 1 }
             let reference = try? current.map { try store.loadPage(noteID: id, pageID: $0) }
             let paper = reference?.background == nil ? reference?.paper : nil
             let result = try store.addPage(to: id, at: position, paper: paper, now: time)
@@ -633,6 +808,7 @@ final class NoteEditorModel {
             pageIndex = min(position, max(pageIDs.count - 1, 0))
             await loadCurrentPage()
         }
+        await reloadList()
     }
 
     /// Verschiebt eine Seite um eine Position nach vorn oder hinten.
@@ -676,6 +852,8 @@ final class NoteEditorModel {
         if let shown, let index = pageIDs.firstIndex(of: shown) {
             pageIndex = index
         }
+        remember()
+        await reloadList()
     }
 
     /// Übernimmt das Ergebnis einer Aktion, die eine Seite anlegt, und zeigt die neue Seite.
@@ -688,8 +866,10 @@ final class NoteEditorModel {
         adopt(state.note, existing: state.existing)
         if let created = state.created, let index = pageIDs.firstIndex(of: created) {
             pageIndex = index
+            listPage = nil
             await loadCurrentPage()
         }
+        await reloadList()
     }
 
     /// Ändert das Papier der gezeigten Seite.
@@ -741,6 +921,149 @@ final class NoteEditorModel {
         applyPage(changed, refreshesCanvas: false)
     }
 
+    // MARK: - Suche in der Notiz
+
+    /// Öffnet die Suche in der Notiz und bereitet im Hintergrund die Seiten vor, deren Text noch nicht erkannt ist.
+    func openSearch() {
+        search.open()
+        prepareSearch()
+    }
+
+    /// Beendet die Suche; die Markierungen sind fort.
+    func closeSearch() {
+        searchTask?.cancel()
+        prepareTask?.cancel()
+        isSearchPrepared = false
+        search.clear()
+    }
+
+    /// Übernimmt den Text des Suchfelds und zählt nach kurzer Pause die Fundstellen der Notiz.
+    ///
+    /// - Parameters:
+    ///   - text: Text des Suchfelds.
+    ///   - delay: Pause, in der weitere Eingaben die Suche noch einmal aufschieben.
+    func setSearchText(_ text: String, delay: Duration = .milliseconds(300)) {
+        guard search.setQuery(text) else {
+            return
+        }
+        searchTask?.cancel()
+        searchTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else {
+                return
+            }
+            await self?.countMatches()
+        }
+    }
+
+    /// Wartet, bis die laufende Suche gezählt und die Vorbereitung der Seiten beendet ist.
+    func waitForSearch() async {
+        await prepareTask?.value
+        await searchTask?.value
+        await layoutTask?.value
+    }
+
+    /// Zählt die Fundstellen je Seite und markiert die der gezeigten Seite.
+    ///
+    /// Es gilt die Regel der Bibliothek: Alle Suchwörter müssen auf den Seiten der Notiz vorkommen.
+    /// Kam der Suchtext aus der Bibliothek, ist die Notiz schon Treffer (dort zählt auch der Titel).
+    func countMatches() async {
+        guard search.isActive, let current = note else {
+            return
+        }
+        await flush()
+        let terms = search.terms
+        let requiresAll = search.scope == .note
+        let pages = pageIDs
+        let result = try? await service.perform { store -> (isHit: Bool, matches: [PageMatches]) in
+            var counted = current
+            counted.pageIDs = pages
+            let isHit = !requiresAll || store.pagesContainAll(terms, in: counted)
+            return (isHit, isHit ? store.searchCounts(for: terms, in: counted, requiresAll: false) : [])
+        }
+        guard let result, search.terms == terms else {
+            return
+        }
+        search.setMatches(result.matches, isHit: result.isHit)
+        await refreshSearchMarks()
+    }
+
+    /// Erkennt im Hintergrund den Text der Seiten, denen er oder die Lage der Wörter fehlt, und zählt danach neu.
+    private func prepareSearch() {
+        guard !isSearchPrepared, let current = note else {
+            return
+        }
+        isSearchPrepared = true
+        let service = service
+        let pages = pageIDs
+        prepareTask = Task { [weak self] in
+            await self?.flush()
+            var counted = current
+            counted.pageIDs = pages
+            let stale = counted
+            var changed = await SearchIndexer.indexMissingPages(of: stale, service: service) > 0
+            let pending = (try? await service.perform { $0.pagesNeedingLayout(of: stale) }) ?? []
+            for pageID in pending {
+                if Task.isCancelled {
+                    return
+                }
+                if await SearchIndexer.indexPage(pageID, noteID: stale.id, service: service) {
+                    changed = true
+                }
+            }
+            if changed, !Task.isCancelled {
+                await self?.countMatches()
+            }
+        }
+    }
+
+    /// Wechselt zur nächsten oder vorigen Fundstelle der Notiz; liegt sie auf einer anderen Seite, wird dorthin geblättert.
+    ///
+    /// Nach der letzten Fundstelle folgt die erste und umgekehrt.
+    ///
+    /// - Parameter offset: `1` = weiter, `-1` = zurück.
+    func stepSearch(by offset: Int) async {
+        guard search.isActive, let pageID = currentPageID else {
+            return
+        }
+        search.endEditing()
+        guard !search.pageMatches.isEmpty else {
+            // Noch nicht gezählt: innerhalb der gezeigten Seite wechseln.
+            offset >= 0 ? search.next() : search.previous()
+            return
+        }
+        // Die Auftragsliste steht vor der ersten Seite: Von ihr aus geht es zur ersten bzw. letzten Fundstelle der Notiz.
+        let origin = isListShown ? UUID() : pageID
+        guard let stop = SearchWalk.step(from: origin, index: search.currentIndex, by: offset, in: search.pageMatches) else {
+            return
+        }
+        await showMatch(stop)
+    }
+
+    /// Zeigt die erste Fundstelle ab der gezeigten Seite (Eingabetaste im Suchfeld).
+    func showFirstMatch() async {
+        await searchTask?.value
+        search.endEditing()
+        guard search.isActive, let pageID = currentPageID, let stop = SearchWalk.first(from: pageID, in: search.pageMatches) else {
+            return
+        }
+        if stop.pageID != pageID || isListShown {
+            await showMatch(stop)
+        }
+    }
+
+    /// Macht eine Fundstelle zur aktuellen und blättert, wenn nötig, auf ihre Seite.
+    ///
+    /// - Parameter stop: Seite und Position der Fundstelle.
+    private func showMatch(_ stop: SearchWalk.Stop) async {
+        search.aim(at: stop)
+        if stop.pageID == currentPageID, !isListShown {
+            search.select(stop.index)
+        } else if let index = pageIDs.firstIndex(of: stop.pageID) {
+            await goToPage(index)
+        }
+    }
+
     // MARK: - Fundstellen der Suche
 
     /// Bestimmt die Fundstellen der gezeigten Seite, wenn die Notiz aus der Suche geöffnet wurde.
@@ -755,10 +1078,15 @@ final class NoteEditorModel {
         guard search.isActive, let pageID = currentPageID, let shown = page else {
             return
         }
+        guard search.allowsMarks else {
+            // Nicht alle Suchwörter stehen in der Notiz: kein Treffer, also auch keine Markierung.
+            search.setInput(layoutMarks: [], elementRanges: [:], pageID: pageID)
+            return
+        }
         let id = noteID
         let terms = search.terms
         let stored = (try? await service.perform { $0.loadRecognizedLayout(noteID: id, pageID: pageID) }) ?? nil
-        guard search.isActive, currentPageID == pageID else {
+        guard search.terms == terms, currentPageID == pageID else {
             return
         }
         let layout = stored.flatMap { $0.matches(drawing: diskDrawingData) ? $0 : nil }
@@ -774,7 +1102,9 @@ final class NoteEditorModel {
         let signMarks = NoteSearch.marks(
             for: terms, in: signs, placements: AssignmentLayout.placements(for: signs, pageSize: shown.size)
         )
-        search.setInput(layoutMarks: (layout.map { NoteSearch.marks(for: terms, in: $0) } ?? []) + signMarks, elementRanges: ranges)
+        search.setInput(
+            layoutMarks: (layout.map { NoteSearch.marks(for: terms, in: $0) } ?? []) + signMarks, elementRanges: ranges, pageID: pageID
+        )
         if layout == nil, layoutRequestedFor != pageID {
             layoutRequestedFor = pageID
             let service = service
@@ -1407,14 +1737,25 @@ final class NoteEditorModel {
 
     /// Schreibt die ganze Notiz als PDF-Datei.
     ///
+    /// - Parameter includesList: `true` stellt im Notizbuch die Auftragsliste als erste Blätter voran.
     /// - Returns: Adresse der Datei im temporären Ordner oder `nil` bei einem Fehler.
-    func exportPDF() async -> URL? {
+    func exportPDF(includesList: Bool = false) async -> URL? {
         await flush()
         guard let inputs = await renderInputs(for: pageIDs) else {
             return nil
         }
+        var leading: [PDFExporter.LeadingSheet] = []
+        if includesList, hasList {
+            await reloadList()
+            let layout = listLayout, style = listPaper.style, pages = listPages
+            leading = pages.enumerated().map { index, rows in
+                PDFExporter.LeadingSheet(size: layout.pageSize) { context in
+                    AssignmentBookPainter.draw(rows, layout: layout, style: style, pageNumber: index + 1, pageCount: pages.count, in: context)
+                }
+            }
+        }
         do {
-            return try PDFExporter.write(inputs, title: note?.title ?? "")
+            return try PDFExporter.write(inputs, leading: leading, title: note?.title ?? "")
         } catch {
             errorMessage = ErrorText.message(for: error)
             return nil
@@ -1461,6 +1802,13 @@ final class NoteEditorModel {
     /// - Parameter pageID: Kennung der Seite.
     private func assignmentsChanged(on pageID: UUID) {
         hasChanges = true
+        if hasList {
+            let previous = listTask
+            listTask = Task { [weak self] in
+                await previous?.value
+                await self?.reloadList()
+            }
+        }
         guard pageID != currentPageID else {
             isPageDirty = true
             if search.isActive {
@@ -1498,7 +1846,7 @@ final class NoteEditorModel {
     ///
     /// - Parameter entry: Eintrag einer Liste.
     func showAssignment(_ entry: AssignmentEntry) async {
-        if let index = pageIDs.firstIndex(of: entry.pageID), index != pageIndex {
+        if let index = pageIDs.firstIndex(of: entry.pageID) {
             await goToPage(index)
         }
         assignments.requestHighlight(entry.assignment.id)
