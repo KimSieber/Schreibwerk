@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Konfliktkopien der Flächen – Kacheln strichweise, Elemente je Element)
+//  Geändert: 15.12.2026 (v0.2.5: Konfliktkopien der Knoten einer Mindmap)
 //
 //  Zweck: Erkennt Konfliktkopien, die ein Cloud-Anbieter beim Abgleich
 //  anlegt, und führt sie mit der eigentlichen Datei zusammen.
@@ -241,6 +242,39 @@ public struct ConflictResolver: Sendable {
                 merge: BoardElement.merged
             )
         }
+        try resolveMindNodes(boardID, &report)
+    }
+
+    /// Löst die Konfliktkopien der Knoten einer Mindmap auf.
+    ///
+    /// Verarbeitung: Knoten je Datei nach jüngerem Stand; die Handschrift eines
+    /// Knotens strichweise. Der erkannte Text ist aus der Handschrift abgeleitet:
+    /// Kopien davon werden gelöscht, und nach einer Zusammenführung der
+    /// Handschrift entsteht er neu.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - report: Zähler, der fortgeschrieben wird.
+    /// - Throws: Fehler des Dateisystems.
+    func resolveMindNodes(_ boardID: UUID, _ report: inout Report) throws {
+        let directory = store.paths.mindNodes(boardID)
+        let names = try store.files.entryNames(in: directory)
+        let ids = Set(names.compactMap { UUID(uuidString: String($0.prefix(36))) })
+        for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+            try resolveDescription(
+                MindNode.self, expected: id.uuidString + StoragePaths.nodeSuffix, in: directory, &report,
+                merge: MindNode.merged
+            )
+            let text = id.uuidString + StoragePaths.nodeTextSuffix
+            let inkChanged = try mergeDrawingCopies(in: directory, names: names, file: id.uuidString + StoragePaths.nodeInkSuffix, &report)
+            for copyName in ConflictNaming.conflictCopies(of: text, in: names) {
+                try store.files.remove(directory.appendingPathComponent(copyName))
+                report.resolved += 1
+            }
+            if inkChanged {
+                try store.files.remove(directory.appendingPathComponent(text))
+            }
+        }
     }
 
     /// Löst Konfliktkopien im Ordner einer Kachel auf.
@@ -273,15 +307,18 @@ public struct ConflictResolver: Sendable {
     /// Führt die Konfliktkopien einer Zeichnungsdatei strichweise mit ihr zusammen.
     ///
     /// - Parameters:
-    ///   - directory: Ordner der Seite oder Kachel.
+    ///   - directory: Ordner der Seite, der Kachel oder der Knoten.
     ///   - names: Namen der Einträge des Ordners.
+    ///   - file: Name der Zeichnungsdatei.
     ///   - report: Zähler, der fortgeschrieben wird.
     /// - Returns: `true`, wenn die Zeichnung dabei geändert wurde.
     /// - Throws: Fehler des Dateisystems.
-    func mergeDrawingCopies(in directory: URL, names: [String], _ report: inout Report) throws -> Bool {
-        let drawing = directory.appendingPathComponent(StoragePaths.drawingFile)
+    func mergeDrawingCopies(
+        in directory: URL, names: [String], file: String = StoragePaths.drawingFile, _ report: inout Report
+    ) throws -> Bool {
+        let drawing = directory.appendingPathComponent(file)
         var drawingChanged = false
-        for copyName in ConflictNaming.conflictCopies(of: StoragePaths.drawingFile, in: names) {
+        for copyName in ConflictNaming.conflictCopies(of: file, in: names) {
             let copy = directory.appendingPathComponent(copyName)
             guard let other = try? store.files.read(copy) else {
                 report.unresolved += 1

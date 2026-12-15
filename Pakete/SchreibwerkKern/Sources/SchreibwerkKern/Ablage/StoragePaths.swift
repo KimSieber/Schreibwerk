@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Flächen – Whiteboards – als zusätzlicher Ordner)
+//  Geändert: 15.12.2026 (v0.2.5: Knoten der Mindmap)
 //
 //  Zweck: Aufbau der Ablage – alle Ordner- und Dateinamen an einer Stelle.
 //
@@ -69,6 +70,14 @@ public struct StoragePaths: Sendable {
     public static let tileFile = "kachel.json"
     /// Ordner mit den Textfeldern und Bildern einer Fläche, eine Datei je Element.
     public static let elementsDirectory = "Elemente"
+    /// Name des Ordners mit den Knoten einer Mindmap.
+    public static let nodesDirectory = "Knoten"
+    /// Endung der Datei eines Knotens.
+    public static let nodeSuffix = ".json"
+    /// Endung der Handschrift eines Knotens.
+    public static let nodeInkSuffix = ".data"
+    /// Endung des erkannten Texts zur Handschrift eines Knotens.
+    public static let nodeTextSuffix = ".txt"
 
     /// Wurzelordner der Ablage.
     public let root: URL
@@ -244,6 +253,25 @@ public struct StoragePaths: Sendable {
     /// - Returns: Pfad der Datei.
     public func boardElement(_ elementID: UUID, _ boardID: UUID) -> URL {
         boardElements(boardID).appendingPathComponent(elementID.uuidString + ".json", isDirectory: false)
+    }
+
+    /// Ordner mit den Knoten einer Mindmap.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Pfad des Ordners.
+    public func mindNodes(_ boardID: UUID) -> URL {
+        board(boardID).appendingPathComponent(Self.nodesDirectory, isDirectory: true)
+    }
+
+    /// Datei eines Knotens: seine Beschreibung, seine Handschrift oder deren erkannter Text.
+    ///
+    /// - Parameters:
+    ///   - nodeID: Kennung des Knotens.
+    ///   - suffix: Endung, z. B. `StoragePaths.nodeSuffix`.
+    ///   - boardID: Kennung der Fläche.
+    /// - Returns: Pfad der Datei.
+    public func mindNode(_ nodeID: UUID, _ suffix: String, _ boardID: UUID) -> URL {
+        mindNodes(boardID).appendingPathComponent(nodeID.uuidString + suffix, isDirectory: false)
     }
 
     /// Ordner mit den Anhängen einer Fläche.

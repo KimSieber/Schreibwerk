@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 15.12.2026 (v0.2.5: Mindmap – Knoten zählen zum belegten Bereich, zu Vorschau, Export und Fundstellen)
 //
 //  Zweck: Zustand eines geöffneten Whiteboards – Beschreibung, Verzeichnis
 //  der Kacheln, geladene Kacheln, Textfelder und Bilder, Ausschnitt,
@@ -94,6 +95,8 @@ final class BoardModel {
     private(set) var startVersion = 0
     /// `true`, solange exportiert wird.
     private(set) var isExporting = false
+    /// Zustand der Knoten, wenn die Fläche eine Mindmap ist.
+    private(set) var mind: MindModel?
 
     /// Geladene Kacheln.
     @ObservationIgnored private(set) var tiles: [TileID: TileState] = [:]
@@ -159,9 +162,13 @@ final class BoardModel {
         board?.defaultPaper.style ?? .blank
     }
 
-    /// Belegter Bereich: alle Striche, Textfelder und Bilder; `nil` auf einer leeren Fläche.
+    /// Belegter Bereich: alle Striche, Textfelder und Bilder, in einer Mindmap dazu die Knoten; `nil` auf einer leeren Fläche.
     var occupied: CGRect? {
-        index.occupied(elements: elements.map(\.element.frame))
+        let drawn = index.occupied(elements: elements.map(\.element.frame))
+        guard let nodes = mind?.bounds else {
+            return drawn
+        }
+        return drawn.map { $0.union(nodes) } ?? nodes
     }
 
     /// Kleinste Zoomstufe, bis zu der sich die Fläche verkleinern lässt.
@@ -201,6 +208,10 @@ final class BoardModel {
         let images: [String: Data]
         /// Fundstellen der Suche.
         let marks: [SearchMark]
+        /// Knoten einer Mindmap; `nil` auf einem Whiteboard.
+        let mind: MindModel.Loaded?
+        /// `true`, wenn schon ein Vorschaubild abgelegt ist.
+        let hasPreview: Bool
     }
 
     /// Liest Beschreibung, Verzeichnis der Kacheln, Elemente und Fundstellen. Die Zeichnungen der Kacheln folgen mit dem Ausschnitt.
@@ -222,7 +233,9 @@ final class BoardModel {
             }
             return Opened(
                 board: board, index: try store.loadBoardIndex(id), elements: elements, images: images,
-                marks: store.boardMarks(for: terms, boardID: id)
+                marks: store.boardMarks(for: terms, boardID: id),
+                mind: board.kind == .mindmap ? MindModel.read(store, boardID: id, terms: terms) : nil,
+                hasPreview: ((try? store.loadBoardPreview(id)) ?? nil) != nil
             )
         }
         guard let opened else {
@@ -233,7 +246,12 @@ final class BoardModel {
         elements = opened.elements
         images = opened.images.compactMapValues { UIImage(data: $0) }
         elementsVersion += 1
-        marks = opened.marks
+        if let loaded = opened.mind {
+            mind = makeMind(board: opened.board, loaded: loaded)
+            // Eine Mindmap ist nie leer: Sie bekommt ihr Vorschaubild auch dann, wenn sie nur angesehen wurde.
+            hasChanges = !opened.hasPreview
+        }
+        marks = NoteSearch.ordered(opened.marks + (mind?.searchMarks() ?? []))
         marksVersion += 1
         if let first = marks.first {
             startCamera = BoardCamera(center: CGPoint(x: first.frame.x + first.frame.width / 2, y: first.frame.y + first.frame.height / 2), zoom: 1)
@@ -261,9 +279,49 @@ final class BoardModel {
         _ = await run { store in try store.removeUnusedBoardAttachments(id) }
     }
 
+    /// Legt den Zustand der Knoten einer Mindmap an und verbindet ihn mit der Fläche.
+    ///
+    /// - Parameters:
+    ///   - board: Beschreibung der Mindmap.
+    ///   - loaded: Knoten, Handschrift und erkannter Text aus der Ablage.
+    /// - Returns: Zustand der Knoten.
+    private func makeMind(board: NoteMetadata, loaded: MindModel.Loaded) -> MindModel {
+        let mind = MindModel(board: board, loaded: loaded, service: service, now: now)
+        mind.onChange = { [weak self] in
+            self?.scheduleSave()
+        }
+        mind.onError = { [weak self] message in
+            self?.errorMessage = message
+        }
+        mind.onTopicChange = { [weak self] old, new in
+            self?.topicChanged(from: old, to: new)
+        }
+        return mind
+    }
+
+    /// Der Text des Themas einer Mindmap hat sich geändert: Trug die Mindmap bisher denselben Titel, folgt er dem Thema.
+    ///
+    /// - Parameters:
+    ///   - old: bisheriger Text des Themas.
+    ///   - new: neuer Text des Themas.
+    func topicChanged(from old: String, to new: String) {
+        guard let board, board.title == old, !new.isEmpty, new != old else {
+            return
+        }
+        let id = boardID
+        let time = now()
+        Task {
+            if let changed = await run({ store in try store.updateNote(id, now: time) { $0.title = new } }) {
+                self.board = changed
+                onBoardChange(changed)
+            }
+        }
+    }
+
     /// Speichert sofort, was noch nicht gespeichert ist.
     func flush() async {
         commitPendingInput()
+        await mind?.flush()
         saveTimer?.cancel()
         saveTimer = nil
         await save()
@@ -678,7 +736,9 @@ final class BoardModel {
         guard let pieces else {
             return nil
         }
-        return BoardRenderInput(style: background, occupied: occupied, tiles: pieces, elements: elements.map(\.element), images: images)
+        return BoardRenderInput(
+            style: background, occupied: occupied, tiles: pieces, elements: elements.map(\.element), images: images, mind: mind?.renderInput
+        )
     }
 
     /// Schreibt das Vorschaubild für die Bibliothek: den belegten Bereich; eine leere Fläche hat keines.

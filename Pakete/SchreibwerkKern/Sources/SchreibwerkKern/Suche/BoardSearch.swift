@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 15.12.2026 (v0.2.5: Texte der Knoten einer Mindmap)
 //
 //  Zweck: Suche in Flächen (Whiteboards) – durchsuchbare Texte aus den
 //  Kacheln (erkannte Handschrift) und den Textfeldern, Fundstelle für die
@@ -38,11 +39,12 @@ public extension LibraryStore {
     /// Durchsuchbare Texte einer Fläche.
     ///
     /// - Parameter boardID: Kennung der Fläche.
-    /// - Returns: erkannte Handschrift je Kachel (zeilenweise über die Fläche), danach die Texte der Textfelder; ohne leere Texte.
+    /// - Returns: erkannte Handschrift je Kachel (zeilenweise über die Fläche), danach die Texte der Textfelder und
+    ///   – bei einer Mindmap – die Texte und die erkannte Handschrift der Knoten; ohne leere Texte.
     func boardSearchTexts(_ boardID: UUID) -> [String] {
         let tiles = ((try? boardTileIDs(boardID)) ?? []).map { ((try? loadTileText(boardID: boardID, tile: $0)) ?? nil) ?? "" }
         let typed = ((try? loadBoardElements(boardID)) ?? []).map { $0.element.text ?? "" }
-        return (tiles + typed).filter { !$0.isEmpty }
+        return (tiles + typed).filter { !$0.isEmpty } + mindSearchTexts(boardID)
     }
 
     /// Fundstellen der Suchwörter auf einer Fläche.

@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.1: Umrechnung der erkannten Zeilen in
 //  Seitenkoordinaten als eigene Funktion)
 //  Geändert: 15.12.2026 (v0.2.4: Handschrift der Whiteboards je Kachel)
+//  Geändert: 15.12.2026 (v0.2.5: Handschrift der Knoten einer Mindmap)
 //
 //  Zweck: Texterkennung für die Handschriftsuche.
 //  - `TextRecognizer`: erkennt Text in einem Bild mit der Texterkennung
@@ -197,6 +198,47 @@ enum SearchIndexer {
                     return false
                 }
                 try store.saveTileText(recognition.text, layout: recognition.layout, boardID: boardID, tile: tile)
+                return true
+            }
+            if saved == true {
+                indexed += 1
+            }
+        }
+        return indexed
+    }
+
+    /// Erkennt die Handschrift aller Knoten einer Mindmap, für die noch kein Text abgelegt ist.
+    ///
+    /// Hat der Editor die Handschrift inzwischen geändert, wird nichts
+    /// geschrieben; sie wird beim nächsten Durchlauf neu erkannt.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: Anzahl der Knoten, deren Text neu abgelegt wurde.
+    @discardableResult
+    static func indexMissingNodes(of boardID: UUID, service: LibraryService) async -> Int {
+        let pending = (try? await service.perform { store -> [(node: UUID, drawing: Data)] in
+            try store.mindNodesNeedingText(boardID).compactMap { node in
+                guard let drawing = try? store.loadMindInk(nodeID: node, boardID: boardID) else {
+                    return nil
+                }
+                return (node, drawing)
+            }
+        }) ?? []
+        var indexed = 0
+        for item in pending {
+            if Task.isCancelled {
+                break
+            }
+            let text = await tileRecognition(drawing: item.drawing).text
+            let node = item.node
+            let recognized = item.drawing
+            let saved: Bool? = try? await service.perform { store in
+                guard try store.loadMindInk(nodeID: node, boardID: boardID) == recognized else {
+                    return false
+                }
+                try store.saveMindInkText(text, nodeID: node, boardID: boardID)
                 return true
             }
             if saved == true {

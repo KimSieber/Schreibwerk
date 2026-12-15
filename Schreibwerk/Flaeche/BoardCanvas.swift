@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 15.12.2026 (v0.2.5: Knotenebene der Mindmap)
 //
 //  Zweck: Bindet die Zeichenfläche eines Whiteboards (`BoardCanvasView`)
 //  in SwiftUI ein: übergibt Hintergrund, Elemente, Fundstellen, Werkzeug
@@ -109,6 +110,16 @@ struct BoardCanvas: UIViewRepresentable {
             }
         }
         view.apply(toolbox.state, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
+        if let mind = model.mind {
+            if view.mindView == nil {
+                view.attachMind(mind)
+                coordinator.connect(mind, to: view)
+            }
+            if coordinator.shownMind != mind.version {
+                coordinator.shownMind = mind.version
+                view.mindView?.refresh()
+            }
+        }
     }
 
     /// Vermittelt Ereignisse der Zeichenfläche an Modell und Stiftleiste.
@@ -127,6 +138,8 @@ struct BoardCanvas: UIViewRepresentable {
         var shownStart = 0
         /// Wunsch an den Ausschnitt, den die Fläche zuletzt erfüllt hat.
         var shownRequest = 0
+        /// Stand der Knoten einer Mindmap, den die Fläche zeigt.
+        var shownMind = -1
 
         /// Legt den Vermittler an.
         ///
@@ -187,6 +200,22 @@ struct BoardCanvas: UIViewRepresentable {
             }
             model.commitPendingInput = { [weak view] in
                 view?.elementsView.commitTyping()
+            }
+        }
+
+        /// Verbindet die Knoten einer Mindmap mit der Rückgängig-Folge der Fläche.
+        ///
+        /// - Parameters:
+        ///   - mind: Zustand der Knoten.
+        ///   - view: Zeichenfläche.
+        func connect(_ mind: MindModel, to view: BoardCanvasView) {
+            let proxy = proxy
+            mind.record = { [weak view] step in
+                view?.recordMindStep(step)
+                proxy.refresh()
+            }
+            mind.replaceLast = { [weak view] id, step in
+                view?.replaceLastMindStep(id, with: step) ?? false
             }
         }
 
@@ -255,9 +284,13 @@ struct BoardCanvas: UIViewRepresentable {
             proxy.selectedElement = element
         }
 
-        /// Ein Tipp auf die Fläche entfernt die Fundstellen der Suche.
+        /// Ein Tipp auf die Fläche entfernt die Fundstellen der Suche; neben den Knoten einer Mindmap hebt er deren Auswahl auf.
         func boardCanvasDidTap(_ view: BoardCanvasView) {
             model.clearMarks()
+            if let sheet = view.mindView, !sheet.lastTouchHit {
+                sheet.model?.select(nil)
+                sheet.refresh()
+            }
         }
 
         /// Ein langer Druck öffnet die Stiftpalette an dieser Stelle.

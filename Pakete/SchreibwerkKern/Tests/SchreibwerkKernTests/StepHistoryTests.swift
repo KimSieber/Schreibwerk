@@ -53,4 +53,19 @@ struct StepHistoryTests {
         #expect(!other.canUndo && !other.canRedo && other.allSteps.isEmpty)
         #expect(other != history)
     }
+
+    @Test("Der jüngste Schritt lässt sich ersetzen oder herausnehmen; Zurückgenommenes bleibt")
+    func replaceLast() {
+        var history = StepHistory<String>()
+        let nothing = history.replaceLast("x")
+        #expect(!nothing && !history.canUndo)
+        history.record("a")
+        history.record("b")
+        history.record("c")
+        _ = history.undo()
+        let replaced = history.replaceLast("b2")
+        #expect(replaced && history.undoSteps == ["a", "b2"] && history.redoSteps == ["c"])
+        let dropped = history.replaceLast(nil)
+        #expect(dropped && history.undoSteps == ["a"] && history.redoSteps == ["c"])
+    }
 }

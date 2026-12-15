@@ -550,6 +550,12 @@
           "kennung": "note.add.whiteboard"
         },
         {
+          "name": "Neue Mindmap",
+          "wirkung": "öffnet das Blatt „Neue Mindmap“",
+          "test": "SchreibwerkUITests.testMindmap",
+          "kennung": "note.add.mindmap"
+        },
+        {
           "name": "Schließen ohne Auswahl",
           "wirkung": "nichts geschieht",
           "test": "SchreibwerkUITests.testDialogNoteForm",
@@ -1330,8 +1336,26 @@
       "id": "flaeche.menue.mehr",
       "art": "Menü",
       "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
-      "ausloeser": "Leiste des Whiteboards › „Hintergrund und Export“",
+      "ausloeser": "Leiste des Whiteboards › „Hintergrund und Export“; in einer Mindmap „Anordnung, Hintergrund und Export“ mit drei weiteren Einträgen",
       "bedienelemente": [
+        {
+          "name": "Neu anordnen",
+          "wirkung": "nur Mindmap: ordnet alle Knoten selbsttätig an; von Hand gesetzte Lagen verfallen, das Thema bleibt an seinem Ort",
+          "test": "SchreibwerkUITests.testMindmap",
+          "kennung": "mind.rearrange"
+        },
+        {
+          "name": "Ast neu anordnen",
+          "wirkung": "nur Mindmap: ordnet den Ast des gewählten Knotens selbsttätig an; ohne gewählten Knoten und am Thema ausgegraut",
+          "test": "SchreibwerkUITests.testMindmap",
+          "kennung": "mind.rearrangeBranch"
+        },
+        {
+          "name": "Als Text kopieren",
+          "wirkung": "nur Mindmap: legt die Mindmap als gegliederten Text in die Zwischenablage und zeigt den Hinweis dazu",
+          "test": "SchreibwerkUITests.testMindmap",
+          "kennung": "mind.copy"
+        },
         {
           "name": "Hintergrund",
           "wirkung": "ändert den Hintergrund der Fläche: blank, Punkte oder Karos",
@@ -1420,7 +1444,7 @@
       "id": "flaeche.hinweis",
       "art": "Hinweis",
       "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
-      "ausloeser": "Export eines leeren Whiteboards, oder ein Zugriff des Whiteboards auf die Ablage schlägt fehl",
+      "ausloeser": "Export eines leeren Whiteboards, „Als Text kopieren“ einer Mindmap, oder ein Zugriff der Fläche auf die Ablage schlägt fehl",
       "bedienelemente": [
         {
           "name": "OK",
@@ -1471,6 +1495,90 @@
           "wirkung": "schließt die Palette",
           "test": "SchreibwerkUITests.testDialogBoard",
           "kennung": "ring.pen.0"
+        }
+      ]
+    },
+    {
+      "id": "mindmap.popover.farbe",
+      "art": "Popover",
+      "datei": "Schreibwerk/Mindmap/MindBar.swift",
+      "ausloeser": "Leiste am gewählten Knoten › „Farbe“",
+      "bedienelemente": [
+        {
+          "name": "Kennfarben",
+          "wirkung": "gibt dem Knoten die Farbe; seine Unterpunkte übernehmen sie; die Farbwahl schließt sich",
+          "test": "SchreibwerkUITests.testDialogMindmap",
+          "kennung": "swatch.#E24B4A"
+        },
+        {
+          "name": "Farbe zurücksetzen",
+          "wirkung": "der Knoten übernimmt wieder die Farbe seines Asts; ohne eigene Farbe ausgegraut",
+          "test": "SchreibwerkUITests.testDialogMindmap",
+          "kennung": "mind.color.reset"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "die Farbe bleibt",
+          "test": "SchreibwerkUITests.testDialogMindmap",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "mindmap.blatt.handschrift",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "Leiste am gewählten Knoten › „Handschrift“ (nur iPad); das Blatt lässt sich nicht wegwischen, damit Geschriebenes nicht versehentlich verloren geht",
+      "bedienelemente": [
+        {
+          "name": "Schreibfläche",
+          "wirkung": "nimmt die Handschrift des Knotens auf, mit Stift oder Finger",
+          "test": "SchreibwerkUITests.testDialogMindmap",
+          "kennung": "mind.ink.canvas"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt das Schreibfeld; die Handschrift des Knotens bleibt, wie sie war",
+          "test": "SchreibwerkUITests.testDialogMindmap",
+          "kennung": "mind.ink.cancel"
+        },
+        {
+          "name": "Rückgängig",
+          "wirkung": "nimmt den zuletzt geschriebenen Strich zurück; ohne Striche ausgegraut",
+          "test": "SchreibwerkUITests.testDialogMindmap",
+          "kennung": "mind.ink.undo"
+        },
+        {
+          "name": "Leeren",
+          "wirkung": "entfernt alle Striche; ohne Striche ausgegraut",
+          "test": "SchreibwerkUITests.testDialogMindmap",
+          "kennung": "mind.ink.clear"
+        },
+        {
+          "name": "Fertig",
+          "wirkung": "übernimmt die Handschrift in den Knoten (ein Schritt für „Rückgängig“); ohne Striche verliert der Knoten seine Handschrift",
+          "test": "SchreibwerkUITests.testDialogMindmap",
+          "kennung": "mind.ink.done"
+        }
+      ]
+    },
+    {
+      "id": "mindmap.rueckfrage.loeschen",
+      "art": "Hinweis",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "Leiste am gewählten Knoten › „Löschen“ oder Löschtaste, wenn der Knoten Unterpunkte hat",
+      "bedienelemente": [
+        {
+          "name": "Löschen",
+          "wirkung": "löscht den Knoten samt Unterpunkten (ein Schritt für „Rückgängig“)",
+          "test": "SchreibwerkUITests.testDialogMindmap",
+          "kennung": "Löschen"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "nichts wird gelöscht",
+          "test": "SchreibwerkUITests.testDialogMindmap",
+          "kennung": "Abbrechen"
         }
       ]
     }

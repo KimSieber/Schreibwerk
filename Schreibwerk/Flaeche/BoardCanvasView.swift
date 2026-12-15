@@ -3,6 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 15.12.2026 (v0.2.5: Knotenebene der Mindmap über der Handschrift; eine
+//  Rückgängig-Folge für Handschrift und Knoten)
 //
 //  Zweck: Zeichenfläche eines Whiteboards – eine Fläche ohne Seitengrenzen.
 //  Verbindet die PencilKit-Fläche (Schreiben, Radieren, Lasso, Lineal,
@@ -266,7 +268,23 @@ final class BoardPatternView: UIView {
     }
 }
 
-/// Zeichenfläche eines Whiteboards.
+/// Schritt der Rückgängig-Folge einer Fläche: Handschrift oder – in einer Mindmap – Knoten.
+enum BoardStep {
+    /// Hinzugekommene und weggefallene Striche.
+    case ink(InkStep)
+    /// Änderung an den Knoten einer Mindmap.
+    case mind(MindStep)
+
+    /// Kacheln, auf die sich der Schritt bezieht.
+    var tiles: Set<TileID> {
+        if case .ink(let step) = self {
+            return step.tiles
+        }
+        return []
+    }
+}
+
+/// Zeichenfläche eines Whiteboards oder einer Mindmap.
 final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate, PageElementsViewDelegate,
     CanvasSurface {
     /// Höhe, die Stiftleiste und obere Leiste am oberen Rand bedecken.
@@ -294,13 +312,15 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     let elementsView = PageElementsView(frame: .zero)
     /// Fundstellen der Suche.
     let marksView = SearchMarksView(frame: .zero)
+    /// Knotenebene einer Mindmap; `nil` auf dem Whiteboard.
+    private(set) var mindView: MindSheetView?
     /// Empfänger der Ereignisse.
     weak var delegate: BoardCanvasViewDelegate?
 
     /// Hintergrund der Fläche.
     private(set) var paperStyle = PaperStyle.blank
     /// Schrittfolge für „Rückgängig“ und „Wiederherstellen“.
-    private(set) var history = StepHistory<InkStep>()
+    private(set) var history = StepHistory<BoardStep>()
     /// Striche, die die Fläche zeigt, in den Koordinaten der PencilKit-Fläche.
     private(set) var knownStrokes: [PKStroke] = []
     /// Merkmale dieser Striche.
@@ -420,10 +440,87 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
 
     // MARK: - Bedienungshilfen und Zurück-Geste
 
-    /// Elemente für Bedienungshilfen: die Zeichenfläche und die Textfelder und Bilder.
+    /// Elemente für Bedienungshilfen: die Zeichenfläche, die Textfelder und Bilder und die Knoten einer Mindmap.
     override var accessibilityElements: [Any]? {
-        get { [canvas] + elementsView.accessibleViews }
+        get { [canvas] + elementsView.accessibleViews + (mindView?.accessibleViews ?? []) }
         set {}
+    }
+
+    // MARK: - Mindmap
+
+    /// Legt die Knotenebene einer Mindmap über die Handschrift.
+    ///
+    /// Verarbeitung: Die Ebene folgt Zoom und Ausschnitt wie Textfelder und
+    /// Fundstellen. Berührungen auf Knoten erkennt ein eigener Erkenner auf
+    /// der PencilKit-Fläche, der allen anderen Gesten vorgeht – auf einem
+    /// Knoten wird weder gezeichnet noch die Fläche verschoben.
+    ///
+    /// - Parameter model: Zustand der Knoten.
+    func attachMind(_ model: MindModel) {
+        guard mindView == nil else {
+            return
+        }
+        let sheet = MindSheetView(frame: .zero)
+        sheet.bounds = elementsView.bounds
+        sheet.reveal = { [weak self] frame in
+            self?.reveal(frame, animated: self?.window != nil)
+        }
+        canvas.addSubview(sheet)
+        mindView = sheet
+        let recognizer = MindTouchRecognizer(sheet: sheet)
+        recognizer.zoom = { [weak self] in
+            self?.canvas.zoomScale ?? 1
+        }
+        recognizer.isForeign = { [weak self] touch in
+            self?.belongsToElement(touch.view) ?? false
+        }
+        canvas.addGestureRecognizer(recognizer)
+        orderSheets()
+        updateLayout()
+        refreshContentScale()
+        sheet.attach(model)
+    }
+
+    /// Prüft, ob eine Berührung einem Textfeld oder Bild gehört, das gerade bedienbar ist.
+    ///
+    /// - Parameter view: Ansicht, die die Berührung getroffen hat.
+    /// - Returns: `true` für ein Element im Bearbeitungsmodus; die Ebene der Elemente selbst zählt nicht.
+    func belongsToElement(_ view: UIView?) -> Bool {
+        guard elementsView.isEditingEnabled, let view, view !== elementsView else {
+            return false
+        }
+        return view.isDescendant(of: elementsView)
+    }
+
+    /// Ordnet die Ebenen über der Handschrift: Knoten, darüber – im Bearbeitungsmodus – Textfelder und Bilder, zuoberst die Fundstellen.
+    private func orderSheets() {
+        if let mindView {
+            canvas.bringSubviewToFront(mindView)
+            if elementsView.isEditingEnabled {
+                canvas.bringSubviewToFront(elementsView)
+            }
+        }
+        canvas.bringSubviewToFront(marksView)
+    }
+
+    /// Merkt eine Änderung an den Knoten als Schritt der Rückgängig-Folge.
+    ///
+    /// - Parameter step: Schritt.
+    func recordMindStep(_ step: MindStep) {
+        history.record(.mind(step))
+    }
+
+    /// Ersetzt den jüngsten Schritt der Folge oder nimmt ihn heraus – nur, wenn er noch der Schritt der Mindmap mit dieser Kennung ist.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung des Schritts, der ersetzt werden soll.
+    ///   - step: Schritt, der an seine Stelle tritt; `nil` nimmt ihn heraus.
+    /// - Returns: `true`, wenn der Schritt ersetzt oder herausgenommen wurde.
+    func replaceLastMindStep(_ id: UUID, with step: MindStep?) -> Bool {
+        guard case .mind(let last)? = history.undoSteps.last, last.id == id else {
+            return false
+        }
+        return history.replaceLast(step.map(BoardStep.mind))
     }
 
     /// Gibt die Zurück-Geste der Navigation wieder frei, wenn die Fläche das Fenster verlässt.
@@ -582,6 +679,9 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         } else {
             showAll(nil, animated: false)
         }
+        if let frame = mindView?.editingFrame {
+            reveal(frame.insetBy(dx: -24, dy: -24), animated: false)
+        }
     }
 
     /// Legt Inhaltsgröße und die Lage der Elemente und Fundstellen zur aktuellen Zoomstufe fest.
@@ -591,7 +691,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         if canvas.contentSize.width != side {
             canvas.contentSize = CGSize(width: side, height: side)
         }
-        for sheet in [elementsView, marksView] {
+        for sheet in [elementsView, marksView, mindView].compactMap({ $0 }) as [UIView] {
             sheet.transform = CGAffineTransform(scaleX: zoom, y: zoom)
             sheet.center = CGPoint(x: side / 2, y: side / 2)
         }
@@ -606,7 +706,9 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     /// Zeichnet Textfelder und Bilder in der zur Zoomstufe passenden Auflösung.
     private func refreshContentScale() {
         let screenScale = window?.screen.scale ?? traitCollection.displayScale
-        elementsView.setContentScale(min(max(screenScale, 1) * max(canvas.zoomScale, 0.25), Self.maximumContentScale))
+        let scale = min(max(screenScale, 1) * max(canvas.zoomScale, 0.25), Self.maximumContentScale)
+        elementsView.setContentScale(scale)
+        mindView?.setContentScale(scale)
     }
 
     /// Meldet den geänderten Ausschnitt.
@@ -675,7 +777,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         } else {
             canvas.insertSubview(elementsView, at: 0)
         }
-        canvas.bringSubviewToFront(marksView)
+        orderSheets()
     }
 
     // MARK: - Textfelder und Bilder
@@ -693,7 +795,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     private func enableElementEditing() {
         elementsView.isEditingEnabled = true
         canvas.bringSubviewToFront(elementsView)
-        canvas.bringSubviewToFront(marksView)
+        orderSheets()
     }
 
     /// Rahmen der gegebenen Größe um die Mitte des freien Teils der Ansicht.
@@ -1022,6 +1124,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     /// Prüft, ob eine Berührung an einem Ort ein langer Druck werden kann: mit Stift oder Radierer, nicht auf einem Textfeld oder Bild.
     ///
     /// Beim Ansehen (iPhone) gibt es keinen langen Druck: Er öffnet die Stiftpalette, und Aufträge kennt die Fläche nicht.
+    /// Auf einem Knoten der Mindmap gibt es ihn ebenfalls nicht.
     ///
     /// - Parameter point: Ort in der PencilKit-Fläche.
     /// - Returns: `true`, wenn dort ein langer Druck möglich ist.
@@ -1030,6 +1133,9 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             return false
         }
         let onBoard = boardPoint(for: point)
+        guard mindView?.model?.node(at: onBoard) == nil else {
+            return false
+        }
         return !elementsView.elements.contains { $0.frame.cgRect.contains(onBoard) }
     }
 
@@ -1107,7 +1213,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         guard !step.isEmpty else {
             return nil
         }
-        history.record(step)
+        history.record(.ink(step))
         delegate?.boardCanvas(self, didChangeStrokesIn: step.tiles)
         return step
     }
@@ -1150,18 +1256,28 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
 
     /// Nimmt den letzten Schritt zurück.
     func undo() {
-        guard let step = history.undo() else {
-            return
+        switch history.undo() {
+        case .ink(let step):
+            change(taking: step.added, placing: step.removed, tiles: step.tiles)
+        case .mind(let step):
+            mindView?.model?.apply(step, isUndo: true)
+            mindView?.refresh()
+        case nil:
+            break
         }
-        change(taking: step.added, placing: step.removed, tiles: step.tiles)
     }
 
     /// Stellt den zuletzt zurückgenommenen Schritt wieder her.
     func redo() {
-        guard let step = history.redo() else {
-            return
+        switch history.redo() {
+        case .ink(let step):
+            change(taking: step.removed, placing: step.added, tiles: step.tiles)
+        case .mind(let step):
+            mindView?.model?.apply(step, isUndo: false)
+            mindView?.refresh()
+        case nil:
+            break
         }
-        change(taking: step.removed, placing: step.added, tiles: step.tiles)
     }
 
     /// Wendet einen Schritt der Rückgängig-Folge an und meldet die betroffenen Kacheln.

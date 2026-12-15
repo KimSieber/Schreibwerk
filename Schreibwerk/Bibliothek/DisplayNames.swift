@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboards – Bereich, Hintergründe,
 //  Zeichen und Name der Dokumentart)
+//  Geändert: 15.12.2026 (v0.2.5: Mindmap)
 //
 //  Zweck: Anzeigenamen und Symbole für Werte aus Kern und
 //  Erscheinungsbild (Kennfarben, Lineaturen, Formate, Sortierungen,
@@ -76,6 +77,7 @@ nonisolated extension NoteKind {
         case .notebook: return "book.closed"
         case .looseNote: return "doc.text"
         case .whiteboard: return "scribble.variable"
+        case .mindmap: return "point.3.connected.trianglepath.dotted"
         }
     }
 
@@ -85,6 +87,7 @@ nonisolated extension NoteKind {
         case .notebook: return String(localized: "Notizbuch")
         case .looseNote: return String(localized: "Notiz")
         case .whiteboard: return String(localized: "Whiteboard")
+        case .mindmap: return String(localized: "Mindmap")
         }
     }
 }
@@ -121,6 +124,7 @@ nonisolated extension LibrarySection {
         case .notebooks: return "books.vertical"
         case .looseNotes: return "doc.text"
         case .whiteboards: return "scribble.variable"
+        case .mindmaps: return "point.3.connected.trianglepath.dotted"
         case .folder: return "folder"
         case .trash: return "trash"
         }
@@ -136,6 +140,7 @@ nonisolated extension LibrarySection {
         case .notebooks: return String(localized: "Notizbücher")
         case .looseNotes: return String(localized: "Lose Notizen")
         case .whiteboards: return String(localized: "Whiteboards")
+        case .mindmaps: return String(localized: "Mindmaps")
         case .folder(let id): return snapshot.folder(id)?.name ?? String(localized: "Ordner")
         case .trash: return String(localized: "Papierkorb")
         }
@@ -148,6 +153,7 @@ nonisolated extension LibrarySection {
         case .notebooks: return "section.notebooks"
         case .looseNotes: return "section.looseNotes"
         case .whiteboards: return "section.whiteboards"
+        case .mindmaps: return "section.mindmaps"
         case .folder: return "section.folder"
         case .trash: return "section.trash"
         }

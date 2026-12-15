@@ -8,6 +8,7 @@
 //  Vorschaubilder loser Notizen werden nachgezeichnet; v0.2.3: Merker der
 //  zuletzt gezeigten Seite gelöschter Notizen werden aufgeräumt)
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboards – anlegen, suchen, Weg zum Öffnen, Erkennung je Kachel)
+//  Geändert: 15.12.2026 (v0.2.5: Mindmap anlegen, Handschrift ihrer Knoten erkennen)
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
 //  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle
@@ -235,6 +236,7 @@ final class LibraryModel {
                 }
                 if note.kind.isBoard {
                     recognized += await SearchIndexer.indexMissingTiles(of: note.id, service: service)
+                    recognized += await SearchIndexer.indexMissingNodes(of: note.id, service: service)
                 } else {
                     recognized += await SearchIndexer.indexMissingPages(of: note, service: service)
                 }
@@ -280,6 +282,11 @@ final class LibraryModel {
         let finalTitle = resolvedTitle(title, kind: kind)
         let time = now()
         let note = await run { store in
+            if kind == .mindmap {
+                return try store.createMindmap(
+                    title: finalTitle, coverColorHex: coverColorHex, background: paper.style.boardStyle, folderID: folderID, now: time
+                )
+            }
             if kind.isBoard {
                 return try store.createBoard(
                     kind: kind, title: finalTitle, coverColorHex: coverColorHex, background: paper.style.boardStyle, folderID: folderID, now: time

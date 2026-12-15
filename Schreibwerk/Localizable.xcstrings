@@ -31,6 +31,16 @@
         }
       }
     },
+    "(Handschrift)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(handwriting)"
+          }
+        }
+      }
+    },
     "A4 hoch": {
       "localizations": {
         "en": {
@@ -131,6 +141,16 @@
         }
       }
     },
+    "Als Text kopieren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy as Text"
+          }
+        }
+      }
+    },
     "Anderen Ordner wählen …": {
       "localizations": {
         "en": {
@@ -147,6 +167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create"
+          }
+        }
+      }
+    },
+    "Anordnung, Hintergrund und Export": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrangement, Background, and Export"
           }
         }
       }
@@ -177,6 +207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kind"
+          }
+        }
+      }
+    },
+    "Ast neu anordnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rearrange Branch"
           }
         }
       }
@@ -237,6 +277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tasks are created in the note: press and hold on the page, then choose “Task” or “Delegation”."
+          }
+        }
+      }
+    },
+    "Ausklappen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand"
           }
         }
       }
@@ -521,6 +571,16 @@
         }
       }
     },
+    "Die Mindmap liegt als gegliederter Text in der Zwischenablage.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mind map is on the clipboard as outlined text."
+          }
+        }
+      }
+    },
     "Die Notizen des Ordners bleiben erhalten.": {
       "localizations": {
         "en": {
@@ -701,6 +761,16 @@
         }
       }
     },
+    "Einklappen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse"
+          }
+        }
+      }
+    },
     "Einstellungen": {
       "localizations": {
         "en": {
@@ -827,6 +897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Replace Color"
+          }
+        }
+      }
+    },
+    "Farbe zurücksetzen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Color"
           }
         }
       }
@@ -987,6 +1067,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Green"
+          }
+        }
+      }
+    },
+    "Handschrift": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handwriting"
           }
         }
       }
@@ -1161,6 +1251,16 @@
         }
       }
     },
+    "Leeren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
     "Lege fest, was Doppeltippen und Drücken am Apple Pencil beim Schreiben tun.": {
       "localizations": {
         "en": {
@@ -1301,6 +1401,36 @@
         }
       }
     },
+    "Mindmap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mind Map"
+          }
+        }
+      }
+    },
+    "Mindmap bearbeiten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Mind Map"
+          }
+        }
+      }
+    },
+    "Mindmaps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mind Maps"
+          }
+        }
+      }
+    },
     "Mit dem Finger zeichnen": {
       "localizations": {
         "en": {
@@ -1371,12 +1501,42 @@
         }
       }
     },
+    "Nachbarpunkt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sibling Topic"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Name"
+          }
+        }
+      }
+    },
+    "Neu anordnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rearrange"
+          }
+        }
+      }
+    },
+    "Neue Mindmap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Mind Map"
           }
         }
       }
@@ -1427,6 +1587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Folder"
+          }
+        }
+      }
+    },
+    "Neuer Punkt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Topic"
           }
         }
       }
@@ -1767,6 +1937,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Empty the trash?"
+          }
+        }
+      }
+    },
+    "Punkt mit Unterpunkten löschen?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete topic with subtopics?"
           }
         }
       }
@@ -2201,6 +2381,16 @@
         }
       }
     },
+    "Text bearbeiten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Text"
+          }
+        }
+      }
+    },
     "Textfeld": {
       "localizations": {
         "en": {
@@ -2257,6 +2447,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Teal"
+          }
+        }
+      }
+    },
+    "Unterpunkt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtopic"
+          }
+        }
+      }
+    },
+    "Unterpunkte, die mit gelöscht werden: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtopics that will be deleted too: %@"
           }
         }
       }
@@ -2477,6 +2687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switch Between Pen and Eraser"
+          }
+        }
+      }
+    },
+    "eingeklappt, %@ verborgen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "collapsed, %@ hidden"
           }
         }
       }

@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.3)
+//  Geändert: 15.12.2026 (v0.2.5: Fundstelle in einem Knoten der Mindmap)
 //
 //  Zweck: Lage der erkannten Wörter einer Seite und die Fundstellen
 //  einer Suche auf der Seite.
@@ -141,6 +142,8 @@ public struct SearchMark: Equatable, Sendable {
         case element(UUID)
         /// In Notiz, Empfänger oder Erledigungsvermerk eines Auftrags; markiert wird das Zeichen.
         case assignment(UUID)
+        /// In Text oder erkannter Handschrift eines Knotens der Mindmap; markiert wird der Knoten.
+        case node(UUID)
     }
 
     /// Rahmen in Seitenkoordinaten.

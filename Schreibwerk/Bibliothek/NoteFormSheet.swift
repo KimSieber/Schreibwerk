@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboard – Farbe und Hintergrund statt
 //  Einband und Papier)
+//  Geändert: 15.12.2026 (v0.2.5: Mindmap anlegen und bearbeiten)
 //
 //  Zweck: Blatt zum Anlegen und Bearbeiten einer Notiz – Titel,
 //  Einbandfarbe (nur Notizbuch), Papier (Lineatur und Format) und Ordner.
@@ -101,10 +102,12 @@ struct NoteFormSheet: View {
     private var heading: String {
         switch (isEditing, kind) {
         case (true, .whiteboard): return String(localized: "Whiteboard bearbeiten")
+        case (true, .mindmap): return String(localized: "Mindmap bearbeiten")
         case (true, _): return String(localized: "Notiz bearbeiten")
         case (false, .notebook): return String(localized: "Neues Notizbuch")
         case (false, .looseNote): return String(localized: "Neue Notiz")
         case (false, .whiteboard): return String(localized: "Neues Whiteboard")
+        case (false, .mindmap): return String(localized: "Neue Mindmap")
         }
     }
 

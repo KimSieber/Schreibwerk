@@ -3,12 +3,13 @@
 //  SchreibwerkKernTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 15.12.2026 (v0.2.5: Mindmap in der Ablage der Gegenprobe)
 //
 //  Zweck: Beleg, wie eine ältere Version eine Ablage mit den Dokumentarten
 //  von 0.3 behandelt (Auftrag 0.3, Abschnitt 1, Dateiformat). Die Tests
 //  sind die beiden Enden der Gegenprobe:
-//  1. `writeStorage` legt eine Ablage mit Notizbuch, Ordner und Whiteboard
-//     an (samt einer Konfliktkopie in der Fläche).
+//  1. `writeStorage` legt eine Ablage mit Notizbuch, Ordner, Whiteboard und
+//     Mindmap an (samt je einer Konfliktkopie in den Flächen).
 //  2. Der Kern der Marke `v0.2` arbeitet mit dieser Ablage
 //     (`Werkzeuge/Pruefung/Altversion/AltablageTests.swift`).
 //  3. `readStorageAfterwards` liest sie mit dem aktuellen Kern wieder.
@@ -38,6 +39,10 @@ struct BoardCompatTests {
         static let element = UUID(uuidString: "44444444-4444-4444-8444-444444444444")!
         /// Beschriebene Kachel.
         static let tile = TileID(x: -1, y: 0)
+        /// Mindmap; ihr Thema trägt dieselbe Kennung.
+        static let mindmap = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
+        /// Knoten der Mindmap mit Handschrift.
+        static let node = UUID(uuidString: "66666666-6666-4666-8666-666666666666")!
     }
 
     /// Ordner aus der Umgebungsvariable der Gegenprobe oder `nil`.
@@ -75,6 +80,24 @@ struct BoardCompatTests {
         try store.saveBoardPreview(Data("vorschau".utf8), boardID: board.id)
         // Konfliktkopie des Cloud-Anbieters in der Fläche: Eine ältere Version darf sie nicht anfassen.
         try store.files.write(Data("kopie".utf8), to: store.paths.tile(board.id, Fixture.tile).appendingPathComponent("zeichnung 2.data"))
+
+        // Mindmap: Fläche mit Knoten, Handschrift eines Knotens und der Konfliktkopie eines Knotens.
+        let map = NoteMetadata(
+            id: Fixture.mindmap, kind: .mindmap, title: "Plan", coverColorHex: "#7F77DD", folderID: Fixture.folder,
+            createdAt: T.at(6), modifiedAt: T.at(6), defaultPaper: PaperSettings(style: .blank, format: .a4Portrait)
+        )
+        try store.saveNote(map)
+        try store.saveMindNode(MindNode(id: Fixture.mindmap, parentID: nil, text: "Plan", modifiedAt: T.at(6)), boardID: map.id)
+        var node = MindNode(id: Fixture.node, parentID: Fixture.mindmap, order: 1, text: "Erster Punkt", colorHex: "#378ADD", modifiedAt: T.at(6))
+        node.inkSize = MindVector(x: 120, y: 40)
+        try store.saveMindNode(node, boardID: map.id)
+        try store.saveMindInk(Data("knotenschrift".utf8), nodeID: node.id, boardID: map.id)
+        try store.saveMindInkText("Schrift", nodeID: node.id, boardID: map.id)
+        node.text = "Erster Punkt, geändert"
+        node.modifiedAt = T.at(8)
+        try store.files.write(
+            try StorageCoding.encode(node), to: store.paths.mindNodes(map.id).appendingPathComponent(node.id.uuidString + " 2.json")
+        )
     }
 
     /// Liest die Ablage der Gegenprobe und prüft, dass das Whiteboard unversehrt ist.
@@ -102,11 +125,24 @@ struct BoardCompatTests {
         let copy = store.paths.tile(board.id, Fixture.tile).appendingPathComponent("zeichnung 2.data")
         #expect(try store.files.readIfPresent(copy) == Data("kopie".utf8), "die Konfliktkopie liegt noch da")
 
+        // Mindmap: Knoten, Handschrift und Konfliktkopie sind unversehrt.
+        let map = try #require(library.notes.first { $0.id == Fixture.mindmap })
+        #expect(map.kind == .mindmap && map.title == "Plan" && !map.isTrashed)
+        #expect(LibrarySnapshot(notes: library.notes, folders: library.folders).notes(in: .mindmaps).map(\.id) == [Fixture.mindmap])
+        let before = store.loadMindTree(map, now: T.at(100))
+        #expect(before.nodes.count == 2 && before.repairedIDs.isEmpty && before.root.text == "Plan")
+        #expect(before.node(Fixture.node)?.text == "Erster Punkt" && before.node(Fixture.node)?.colorHex == "#378ADD")
+        #expect(try store.loadMindInk(nodeID: Fixture.node, boardID: map.id) == Data("knotenschrift".utf8))
+        #expect(store.loadMindInkText(nodeID: Fixture.node, boardID: map.id) == "Schrift")
+        #expect(try store.files.entryNames(in: store.paths.mindNodes(map.id)).count == 5, "die Konfliktkopie des Knotens liegt noch da")
+
         // Die aktuelle Version führt die Kopie zusammen; nichts geht verloren.
         let resolver = ConflictResolver(store: store) { primary, other in primary + Data("+".utf8) + other }
         let report = try resolver.resolveAll(now: T.at(101))
-        #expect(report.resolved == 1 && report.unresolved == 0)
+        #expect(report.resolved == 2 && report.unresolved == 0)
         #expect(try store.loadTileDrawing(boardID: board.id, tile: Fixture.tile) == Data("kachel+kopie".utf8))
+        #expect(store.loadMindTree(map, now: T.at(102)).node(Fixture.node)?.text == "Erster Punkt, geändert", "je Knoten gilt der jüngere Stand")
+        #expect(try store.loadMindInk(nodeID: Fixture.node, boardID: map.id) == Data("knotenschrift".utf8))
     }
 
     @Test("Ablage mit Whiteboard anlegen (erster Schritt der Gegenprobe)")

@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 15.12.2026 (v0.2.5: jüngsten Schritt ersetzen oder herausnehmen)
 //
 //  Zweck: Rückgängig-Folge einer Fläche. Eine Fläche lädt und entlädt
 //  Kacheln, während geschrieben wird; die Folge führt deshalb eigene
@@ -74,6 +75,23 @@ public struct StepHistory<Step> {
         }
         undoSteps.append(step)
         return step
+    }
+
+    /// Ersetzt den jüngsten Schritt, der sich zurücknehmen lässt, oder nimmt ihn aus der Folge –
+    /// für eine Änderung, die mit der vorigen zusammen ein Schritt sein soll oder sie aufhebt.
+    ///
+    /// - Parameter step: Schritt, der an die Stelle des jüngsten tritt; `nil` nimmt den jüngsten heraus.
+    /// - Returns: `true`, wenn es einen jüngsten Schritt gab.
+    @discardableResult
+    public mutating func replaceLast(_ step: Step?) -> Bool {
+        guard !undoSteps.isEmpty else {
+            return false
+        }
+        undoSteps.removeLast()
+        if let step {
+            undoSteps.append(step)
+        }
+        return true
     }
 
     /// Verwirft alle Schritte.

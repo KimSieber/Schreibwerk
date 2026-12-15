@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Dokumentart Whiteboard)
+//  Geändert: 15.12.2026 (v0.2.5: Dokumentart Mindmap)
 //
 //  Zweck: Beschreibung einer Notiz (`notiz.json`): Art (Notizbuch oder
 //  lose Notiz), Titel, Einbandfarbe, Ordner, Zeitpunkte, Papierkorb und
@@ -31,10 +32,12 @@ public enum NoteKind: String, Codable, CaseIterable, Sendable {
     case looseNote
     /// Whiteboard: eine Fläche ohne Seitengrenzen (seit 0.3). Liegt in der Ablage unter `Flaechen/`, nicht unter `Notizen/`.
     case whiteboard
+    /// Mindmap: eine Fläche mit Knoten und Verbindungen (seit 0.3). Liegt wie das Whiteboard unter `Flaechen/`.
+    case mindmap
 
     /// `true` für Dokumentarten mit einer Fläche statt Seiten.
     public var isBoard: Bool {
-        self == .whiteboard
+        self == .whiteboard || self == .mindmap
     }
 }
 

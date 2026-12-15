@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 15.12.2026 (v0.2.5: Knoten und Verbindungen einer Mindmap über der Handschrift)
 //
 //  Zweck: Zeichnet den belegten Bereich eines Whiteboards – als
 //  Vorschaubild für die Bibliothek und als PDF auf einem Blatt in
@@ -40,6 +41,8 @@ struct BoardRenderInput {
     let elements: [PageElement]
     /// Geladene Bilder der Bildelemente nach Dateiname.
     let images: [String: UIImage]
+    /// Knoten und Verbindungen einer Mindmap; `nil` auf einem Whiteboard.
+    var mind: MindRenderInput?
 }
 
 /// Zeichnet Flächen.
@@ -124,6 +127,9 @@ enum BoardRenderer {
                 }
                 ink?.draw(in: piece)
             }
+        }
+        if let mind = input.mind {
+            MindPainter.draw(mind)
         }
         UIGraphicsPopContext()
         context.restoreGState()

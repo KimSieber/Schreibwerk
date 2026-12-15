@@ -3,6 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 15.12.2026 (v0.2.5: Mindmap – Leiste am gewählten Knoten, Schreibfeld, Rückfrage vor dem
+//  Löschen, „Neu anordnen“, „Als Text kopieren“)
 //
 //  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
 //  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
@@ -233,6 +235,9 @@ struct BoardEditorView: View {
                 if proxy.selectedElement != nil {
                     ElementBar(proxy: proxy, toolbox: toolbox)
                 }
+                if let mind = model.mind, mind.selectedID != nil {
+                    MindBar(mind: mind, canWrite: !isReadOnly)
+                }
                 BoardBar(
                     zoom: model.camera.zoom, isMinimapShown: isMinimapShown, isDisabled: !model.isLoaded,
                     goHome: { navigator.go(.home) },
@@ -266,7 +271,31 @@ struct BoardEditorView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 Task { await model.flush() }
+            } else {
+                Task { await model.mind?.reload() }
             }
+        }
+        // Dialog: mindmap.blatt.handschrift
+        .sheet(isPresented: inkPadBinding) {
+            if let mind = model.mind, let id = mind.inkPadID {
+                MindInkPad(drawing: mind.inks[id], tool: MindInkCanvas.tool(for: toolbox.state)) { drawing in
+                    if let drawing {
+                        mind.setInk(drawing, of: id)
+                    }
+                    mind.inkPadID = nil
+                }
+            }
+        }
+        // Dialog: mindmap.rueckfrage.loeschen
+        .alert("Punkt mit Unterpunkten löschen?", isPresented: deletionBinding) {
+            Button("Löschen", role: .destructive) {
+                model.mind?.confirmDelete()
+            }
+            Button("Abbrechen", role: .cancel) {
+                model.mind?.deletionID = nil
+            }
+        } message: {
+            Text("Unterpunkte, die mit gelöscht werden: \(String(hiddenByDeletion))")
         }
         // Dialog: flaeche.blatt.teilen
         .sheet(item: $exportedFile) { file in
@@ -295,6 +324,47 @@ struct BoardEditorView: View {
                 }
             }
         )
+    }
+
+    /// Bindung, die das Schreibfeld für die Handschrift eines Knotens zeigt.
+    private var inkPadBinding: Binding<Bool> {
+        Binding(
+            get: { model.mind?.inkPadID != nil },
+            set: { isShown in
+                if !isShown {
+                    model.mind?.inkPadID = nil
+                }
+            }
+        )
+    }
+
+    /// Bindung, die die Rückfrage vor dem Löschen eines Knotens mit Unterpunkten zeigt.
+    private var deletionBinding: Binding<Bool> {
+        Binding(
+            get: { model.mind?.deletionID != nil },
+            set: { isShown in
+                if !isShown {
+                    model.mind?.deletionID = nil
+                }
+            }
+        )
+    }
+
+    /// Zahl der Unterpunkte, die mit dem Knoten gelöscht würden, für den gerade gefragt wird.
+    private var hiddenByDeletion: Int {
+        guard let mind = model.mind, let id = mind.deletionID else {
+            return 0
+        }
+        return mind.tree.descendantCount(of: id)
+    }
+
+    /// Legt die Mindmap als gegliederten Text in die Zwischenablage und sagt es.
+    private func copyOutline() {
+        guard let mind = model.mind else {
+            return
+        }
+        UIPasteboard.general.string = mind.outline
+        model.errorMessage = String(localized: "Die Mindmap liegt als gegliederter Text in der Zwischenablage.")
     }
 
     /// Einfügen von Bildern in dieses Whiteboard.
@@ -399,6 +469,28 @@ struct BoardEditorView: View {
                 }
                 .pickerStyle(.menu)
                 Divider()
+                if let mind = model.mind {
+                    Button {
+                        mind.rearrangeAll()
+                    } label: {
+                        Label("Neu anordnen", systemImage: "wand.and.stars")
+                    }
+                    .accessibilityIdentifier("mind.rearrange")
+                    Button {
+                        mind.rearrangeBranch()
+                    } label: {
+                        Label("Ast neu anordnen", systemImage: "arrow.triangle.branch")
+                    }
+                    .disabled(mind.selectedID == nil || mind.isTopicSelected)
+                    .accessibilityIdentifier("mind.rearrangeBranch")
+                    Button {
+                        copyOutline()
+                    } label: {
+                        Label("Als Text kopieren", systemImage: "list.bullet.indent")
+                    }
+                    .accessibilityIdentifier("mind.copy")
+                    Divider()
+                }
                 Button {
                     export()
                 } label: {
@@ -407,7 +499,10 @@ struct BoardEditorView: View {
                 .disabled(model.isExporting)
                 .accessibilityIdentifier("editor.export")
             } label: {
-                Label("Hintergrund und Export", systemImage: "ellipsis.circle")
+                Label(
+                    model.mind == nil ? LocalizedStringKey("Hintergrund und Export") : LocalizedStringKey("Anordnung, Hintergrund und Export"),
+                    systemImage: "ellipsis.circle"
+                )
             }
             .disabled(!model.isLoaded)
             .accessibilityIdentifier("editor.more")
