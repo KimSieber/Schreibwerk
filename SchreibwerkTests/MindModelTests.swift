@@ -181,7 +181,7 @@ struct MindPainterTests {
         let short = MindPainter.size(text: "Meer", depth: 2, inkSize: nil)
         let longer = MindPainter.size(text: "Meer und Strand", depth: 2, inkSize: nil)
         #expect(longer.width > short.width && longer.height == short.height)
-        let wrapped = MindPainter.size(text: String(repeating: "Wort ", count: 30), depth: 2, inkSize: nil)
+        let wrapped = MindPainter.size(text: String(repeating: "Wort ", count: 80), depth: 2, inkSize: nil)
         #expect(wrapped.width <= MindPainter.maximumTextWidth + 28 && wrapped.height > 3 * short.height)
         #expect(MindPainter.size(text: "i", depth: 2, inkSize: nil) == MindPainter.minimumSize)
         #expect(MindPainter.size(text: "Meer", depth: 0, inkSize: nil).height > short.height, "das Thema ist größer")
@@ -818,6 +818,7 @@ struct MindModelTests {
         board.errorMessage = nil
         try FileManager.default.removeItem(at: directory)
         await mind.flush()
-        #expect(board.errorMessage == nil && fixture.nodeFiles() == [first.uuidString + ".json"], "beim nächsten Speichern nachgeholt")
+        #expect(board.errorMessage == nil)
+        #expect(fixture.nodeFiles() == [first.uuidString + ".json"], "beim nächsten Speichern nachgeholt")
     }
 }

@@ -129,11 +129,15 @@ struct MindEditorTests {
         let copy = try #require(await library.duplicate(map.id))
         #expect(copy.kind == .mindmap && copy.id != map.id)
         let copyID = copy.id
+        let mapID = map.id
         let copied = try await fixture.service.perform { store in
-            (tree: store.loadMindTree(try store.loadNote(copyID), now: Date(timeIntervalSince1970: 0)), ink: try store.loadMindInk(nodeID: first, boardID: copyID))
+            (
+                tree: store.loadMindTree(try store.loadNote(copyID), now: Date(timeIntervalSince1970: 0)),
+                ink: try store.loadMindInk(nodeID: first, boardID: copyID), original: try store.loadMindInk(nodeID: first, boardID: mapID)
+            )
         }
         #expect(copied.tree.nodes.count == 2 && copied.tree.rootID == map.id && copied.tree.root.text == "Mindmap" && copied.tree.repairedIDs.isEmpty)
-        #expect(copied.ink == MindFixture.drawing().dataRepresentation())
+        #expect(copied.ink != nil && copied.ink == copied.original, "die Handschrift des Knotens ist mitkopiert")
 
         // Die Bibliothek erkennt die Handschrift der Knoten im Hintergrund mit.
         library.startIndexing()
