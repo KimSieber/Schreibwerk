@@ -12,7 +12,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | Marke | Inhalt | Auftrag | Stand |
 |---|---|---|---|
 | `v0.2.1` | Prüfung der Testabdeckung: Abdeckung je Datei und je Funktion, Dialogverzeichnis | 2 | fertig, markiert |
-| `v0.2.2` | Fehler: Seite löschen in der Übersicht, Papier der Miniaturen, Vorschauen auf dem iPhone | 3.1–3.3 | in Arbeit |
+| `v0.2.2` | Fehler: Seite löschen in der Übersicht, Papier der Miniaturen, Vorschauen auf dem iPhone | 3.1–3.3 | fertig, markiert |
 | `v0.2.3` | Kleine Erweiterungen: Stiftpalette, Auftragsliste als erste Seite, Lupe in der Stiftleiste, Farben der Textfelder, Suche in der Notiz, zuletzt gezeigte Seite | 3.4–3.9 | offen |
 | `v0.2.4` | Whiteboard | 4 | offen |
 | `v0.2.5` | Mindmap | 5 | offen |
@@ -163,7 +163,12 @@ Unverändert. `vorschau.jpg` behält Namen, Ort und Bedeutung; neu ist nur, wann
 - **Oberfläche:** `testOverviewActsOnChosenPage` (gezeigt wird Seite 3, bedient wird Seite 1: Rückfrage, Markierung, Löschen, danach die übrigen Einträge des Kontextmenüs), `testMissingPreviewsAreDrawn` (Notizbuch mit drei Seiten, das Vorschaubild der mittleren fehlt und entsteht beim Öffnen neu, die anderen bleiben unberührt).
 - **Fehler, den die neuen Tests aufgedeckt haben:** Auf dem iPad steht die Seitenübersicht beim Öffnen einer Notiz sofort; das Nachzeichnen wurde ausgelöst, bevor die Notiz geladen war, und geschah dann nicht. Der Auslöser hängt jetzt an Seitenfolge und Bereitschaft der Notiz (`PageOverview.PreviewTrigger`).
 
-PRUEFSTAND_022
+Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 Pro, iOS 27.2):
+
+- 309 Einzeltests (124 Kern, 12 Erscheinungsbild, 173 App) auf beiden Simulatoren bestanden.
+- 27 Oberflächentests: auf dem iPad alle bestanden; auf dem iPhone 23 bestanden, 4 übersprungen (Werkzeuge der Stiftleiste, Schreiben, Drehen, Lupe – sie brauchen Stift oder Stiftleiste).
+- Zeilenabdeckung 98,8 % (iPad), 96,0 % (iPhone); keine Datei unter 90 %. 1854 Funktionen geprüft, 4 ohne Aufruf, alle 4 als begründete Ausnahme (unverändert).
+- Dialogverzeichnis in Ordnung (39 Dialoge, 153 Bedienelemente, 3 Ausnahmen); Dokumentationsprüfung 0 Lücken (1248 Funktionen); Textprüfung 226 von 226; Archiv (Release) und Bau ohne Warnung.
 
 ## Entscheidungen zur Bestätigung
 
