@@ -1,10 +1,10 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.2 (14.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.3 (16.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
-Schreibwerk ist eine Notiz-App für das iPad mit Apple Pencil, nutzbar auch auf dem iPhone. Sie bietet Notizbücher und lose Notizen mit Handschrift, Text, Bildern und PDF-Seiten, geordnet in einer Bibliothek mit Ordnern. Die Daten gehören dem Nutzer: Sie liegen in einem offenen Format in einem Ordner seiner Wahl.
+Schreibwerk ist eine Notiz-App für das iPad mit Apple Pencil, nutzbar auch auf dem iPhone. Sie bietet Notizbücher und lose Notizen mit Handschrift, Text, Bildern und PDF-Seiten, dazu Whiteboards, Mindmaps und einen Bereich zum Zeichnenlernen, geordnet in einer Bibliothek mit Ordnern. Die Daten gehören dem Nutzer: Sie liegen in einem offenen Format in einem Ordner seiner Wahl.
 
 Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktionalität, Bedienbarkeit. Komfort und Unterstützung des Nutzers gehen vor; ein Weg wird nicht gewählt, nur weil er einfacher umzusetzen ist.
 
@@ -33,13 +33,22 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 - Optionale Sperre mit Face ID, Touch ID oder Gerätecode
 - Hinweis zum Cloud-Anbieter bei der Ordnerwahl; Kontakt, Webseite und Copyright in „Über Schreibwerk“; neues App-Symbol
 
-### 2.3 Spätere Versionen (eingeplant)
+### 2.3 Version 0.3 – Testbefunde, Whiteboard, Mindmap und Zeichnen lernen
 
-Stand der Planung: 15.12.2026.
+- Prüfung verschärft: Abdeckung je Datei und je Funktion, Verzeichnis aller Dialoge mit Oberflächentest je Bedienelement
+- Fehler aus dem Test von 0.2 behoben: Seite löschen in der Seitenübersicht, Papier der Miniaturen, Vorschaubilder entstehen auf jedem Gerät selbst
+- Kleine Erweiterungen: runde Stiftpalette in neuer Gestalt, Auftragsliste als erste Seite des Notizbuchs (auf Wunsch im PDF), Lupe in der Stiftleiste, Farbspeicher auch für Textfelder, Suche in der geöffneten Notiz mit Zähler, zuletzt gezeigte Seite je Notiz
+- Whiteboard: Fläche ohne Seitengrenzen mit allen Stiften, Textfeldern und Bildern; verschieben, zoomen, kleine Übersicht, Hintergrund blank, Punkte oder Karos; Suche, Vorschaubild, Export des belegten Bereichs als PDF
+- Mindmap: Knoten mit Text oder Handschrift, selbsttätig angeordnet und geschwungen verbunden; Unter- und Nachbarpunkte, Farben, Umhängen, Ein- und Ausklappen, freies Schreiben daneben; Suche und Export wie beim Whiteboard
+- Zeichnen lernen: 94 eigene Vorlagen in sechs Gruppen zum Nachzeichnen – Schritt für Schritt, Durchpausen, Frei üben; Übungsstand je Vorlage; dieselben Vorlagen als Symbole zum Einfügen in Notizen, Whiteboards und Mindmaps
+- iPhone: Whiteboards ansehen und mit Textfeldern und Bildern ergänzen, Mindmaps mit Textknoten vollständig bedienen, Zeichnen lernen mit dem Finger
+
+### 2.4 Spätere Versionen (eingeplant)
+
+Stand der Planung: 16.12.2026.
 
 | Version | Inhalt |
 |---|---|
-| 0.3 | Befunde aus dem Test von 0.2, Whiteboard (Fläche ohne Seitengrenzen), Mindmap, Zeichnen lernen (Bildvokabular zum Nachzeichnen und Üben) |
 | 0.4 | Abgleich zwischen Geräten: Übernahme fremder Änderungen in die geöffnete Notiz auf echten Geräten |
 | später | Zeichenblatt mit Ebenen, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
 
@@ -62,7 +71,7 @@ Die Architektur (Abschnitt 4) ist so geschnitten, dass diese Bereiche als weiter
 | Schicht | Ort | Aufgabe | Abhängigkeiten |
 |---|---|---|---|
 | Erscheinungsbild | `Pakete/WerkDesign` | Farben, Abstände, Rundungen, Bewegungen, Bausteine der „…werk“-Apps | SwiftUI |
-| Kern | `Pakete/SchreibwerkKern` | Datenmodell, Dateiformat, Ablage im Ordner, Konflikte und Abgleich, Suche mit Fundstellen, Aufträge, Geometrie (Papiermuster, Formenerkennung, Rechenwerk der Lupe) | Foundation, CoreGraphics |
+| Kern | `Pakete/SchreibwerkKern` | Datenmodell, Dateiformat, Ablage im Ordner, Konflikte und Abgleich, Suche mit Fundstellen, Aufträge, Geometrie (Papiermuster, Formenerkennung, Rechenwerk der Lupe), Fläche des Whiteboards (Kacheln, Ausschnitt, Übersicht, Muster), Mindmap (Baum, Anordnung, Verbindungen), Vorlagen zum Zeichnen (Katalog, Prüfung, Geometrie, Übungsstand) | Foundation, CoreGraphics |
 | App | `Schreibwerk/` | Ansichten, Ansichtsmodelle, Anbindung an PencilKit, PDFKit, Vision, Fotos | Kern, Erscheinungsbild, Systemframeworks |
 
 Der Kern kennt keine Oberfläche und keine Apple-Frameworks außer Foundation und CoreGraphics. Dadurch ist er vollständig automatisch prüfbar und später für eine Mac-Version unverändert nutzbar. Zeichnungen behandelt der Kern als undurchsichtige Daten; nur die App weiß, dass es PencilKit-Zeichnungen sind.
@@ -88,8 +97,10 @@ Folgen für das Format:
 
 - **Neues kommt als weitere Datei hinzu.** Seit 0.2 liegen neben der Seite die Rahmen der erkannten Wörter (`rahmen.json`) und bei der Seite je Auftrag eine Datei (`Auftraege/<UUID>.json`). Die Formatversion bleibt 1: Eine ältere App übergeht diese Dateien und lässt sie unberührt.
 - **Geschrieben wird nur über den bekannten Stand.** Der Editor merkt sich Änderungszeit und Größe der gelesenen Dateien; hat ein anderes Gerät inzwischen geschrieben, wird zusammengeführt statt überschrieben.
+- **Neue Dokumentarten liegen in eigenen Ordnern (seit 0.3).** Whiteboards und Mindmaps stehen unter `Flaechen/<UUID>/`: die Beschreibung (`flaeche.json`), die Handschrift in Kacheln von 1024 Punkt (`Kacheln/<x>_<y>/`), Textfelder und Bilder je Element eine Datei (`Elemente/`), Anhänge, Vorschaubild; bei der Mindmap dazu je Knoten eine Datei samt Handschrift und erkanntem Text (`Knoten/`). Der Übungsstand von „Zeichnen lernen“ liegt je Vorlage als eine Datei unter `Zeichnen/`. Nichts Vorhandenes hat Aufbau oder Bedeutung geändert.
+- **Ältere Versionen beschädigen nichts.** Eine Gegenprobe in jedem Prüflauf lässt den Kern der Version 0.2 eine Ablage mit Whiteboard, Mindmap und Übungsstand öffnen, ändern und aufräumen: Er übergeht die neuen Ordner und lässt jede Datei darin unberührt. Die Formatversion bleibt deshalb 1.
 
-Das Format im Einzelnen beschreibt die Entwicklungsdokumentation der Version, die es einführt (0.0.2; Ergänzungen in 0.2).
+Das Format im Einzelnen beschreibt die Entwicklungsdokumentation der Version, die es einführt (0.0.2; Ergänzungen in 0.2 und 0.3).
 
 ### 4.5 Stifteingabe
 
@@ -115,32 +126,50 @@ Es ist immer eine Seite geöffnet; geblättert wird über die Leiste am unteren 
 
 Die Lupenleiste schreibt in dieselbe Zeichnung: Ihr Streifen besteht aus eigenen PencilKit-Flächen, die einen Ausschnitt der Seite vergrößert zeigen. Jede Änderung dort wird ein Schritt der Rückgängig-Folge des Blatts; es gibt nur diese eine Folge.
 
-### 4.6 iPhone
+### 4.6 Whiteboard, Mindmap und Zeichnen lernen
 
-Dieselbe App mit angepasster Oberfläche. Ohne Stift entfällt das Schreiben und mit ihm Stiftleiste und Lupenleiste; Bibliothek, Suche mit Fundstellen, Ansehen, Seiten, Papier, Textfelder, Bilder, PDF-Seiten, Aufträge, Sperre und Export bleiben nutzbar. Die Bibliothek erscheint als Folge von Ansichten statt in Spalten.
+Whiteboard und Mindmap teilen sich eine Fläche ohne Seitengrenzen. Ihr Aufbau:
 
-### 4.7 Texte
+| Baustein | Aufgabe |
+|---|---|
+| `BoardModel` | Zustand der geöffneten Fläche: Ausschnitt, geladene Kacheln, Elemente, Speichern, Zusammenführen, eigene Rückgängig-Folge |
+| `BoardCanvasView`, `BoardCanvas` | PencilKit-Fläche in festen Koordinaten; geladen wird, was im Ausschnitt und knapp daneben liegt |
+| `BoardEditorView`, `BoardRenderer` | Ansicht mit Leisten und kleiner Übersicht; Vorschaubild und PDF des belegten Bereichs |
+| `MindModel`, `MindSheetView`, `MindBar`, `MindPainter` | Mindmap: Knoten, Auswahl und Bearbeitung, Leiste am Knoten, Zeichnen von Knoten und Verbindungen |
+| `SketchModel`, `SketchBrowserView`, `SketchPracticeView` | Zeichnen lernen: Vorlagen und Übungsstand, Übersicht nach Gruppen, Üben in drei Arten |
+
+Die Regeln liegen im Kern: Kacheln und Zuordnung der Striche (`BoardGrid`, `BoardTiling`), Ausschnitt (`BoardCamera`), Baum und Anordnung der Mindmap, Katalog und Geometrie der Vorlagen. Ein Strich wird an einer Kachelgrenze nicht zerschnitten; er gehört zur Kachel seines ersten Punkts. Die Mindmap ordnet ihre Knoten selbst an, von Hand verschobene Äste behalten ihren Platz. Die Vorlagen zum Zeichnen sind für dieses Projekt neu gezeichnet, bestehen aus Grundformen und liegen als Daten in der App; als Symbol eingefügt werden sie zu echten Strichen des gewählten Stifts und sind ein Schritt der Rückgängig-Folge.
+
+Der Abgleich der geöffneten Notiz (`NoteWatcher`, `NoteSync`) ist in 0.3 unverändert und wird von den neuen Dokumentarten nicht benutzt: Sie beobachten ihren Ordner nicht laufend, führen aber beim Speichern, beim Nachladen und über Konfliktkopien zusammen.
+
+### 4.7 iPhone
+
+Dieselbe App mit angepasster Oberfläche. Ohne Stift entfällt das Schreiben und mit ihm Stiftleiste und Lupenleiste; Bibliothek, Suche mit Fundstellen, Ansehen, Seiten, Papier, Textfelder, Bilder, PDF-Seiten, Aufträge, Sperre und Export bleiben nutzbar. Whiteboards lassen sich ansehen und mit Textfeldern und Bildern ergänzen, Mindmaps mit Textknoten vollständig bedienen; in „Zeichnen lernen“ wird mit dem Finger geübt, Symbole lassen sich einfügen. Die Bibliothek erscheint als Folge von Ansichten statt in Spalten.
+
+### 4.8 Texte
 
 Quellsprache der Oberfläche ist Deutsch; die englischen Texte stehen in `Werkzeuge/Texte/texte_en.json`, aus der der String-Katalog erzeugt wird. Ein Test stellt sicher, dass kein Text ohne Übersetzung bleibt.
 
-### 4.8 Suche
+### 4.9 Suche
 
 Die Suche der Bibliothek durchsucht Titel, Textfelder, den Text von PDF-Seiten und die erkannte Handschrift. Die Handschrift erkennt Vision auf dem Gerät, im Hintergrund und nur für Seiten ohne abgelegten Text; das Ergebnis liegt als Textdatei bei der Seite und steht damit allen Geräten zur Verfügung. Vergleich und Fundstellen (ohne Groß-/Kleinschreibung und Akzente, alle Suchwörter müssen vorkommen) liegen im Kern.
 
-Zu jedem erkannten Wort legt die Erkennung seinen Rahmen auf der Seite ab (`rahmen.json`). Öffnet man eine Notiz aus der Suche, sind die Fundstellen auf der Seite hervorgehoben; eine Leiste blättert von Fundstelle zu Fundstelle, auch über Seiten hinweg.
+Zu jedem erkannten Wort legt die Erkennung seinen Rahmen auf der Seite ab (`rahmen.json`). Öffnet man eine Notiz aus der Suche, sind die Fundstellen auf der Seite hervorgehoben; eine Leiste blättert von Fundstelle zu Fundstelle, auch über Seiten hinweg. Seit 0.3 lässt sich auch in der geöffneten Notiz suchen; Whiteboards und Mindmaps findet die Bibliothek über Titel, erkannte Handschrift, Textfelder und den Text der Knoten und öffnet sie an der Fundstelle.
 
-### 4.9 Bedienungshilfen
+### 4.10 Bedienungshilfen
 
 Bedienelemente tragen Beschriftungen für VoiceOver. Textfelder, Bilder, Zeichen der Aufträge und den Rahmen der Lupe nennt die Seitenansicht selbst, weil die PencilKit-Fläche ihre Unteransichten nicht weitergibt.
 
-### 4.10 Sperre
+### 4.11 Sperre
 
 Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Geräts (Face ID, Touch ID oder Code); Schreibwerk kennt und speichert kein eigenes Kennwort. Sie schützt vor dem Blick in die App, nicht die Dateien in der Ablage – die bleiben im offenen Format lesbar.
 
 ## 5. Qualität
 
 - Jede Datei trägt einen Kopf mit Zweck, Abgrenzung und Abhängigkeiten; jede Funktion ist beschrieben.
-- Automatische Tests decken jede Funktion ab; Ziel sind mindestens 90 % der Codezeilen. Kernlogik entsteht testgetrieben; Ansichten werden über Oberflächentests geprüft, die zugleich Bildschirmfotos liefern.
+- Automatische Tests decken jede Funktion ab; verlangt sind mindestens 90 % der Codezeilen insgesamt und in jeder einzelnen Datei, und jede Funktion muss in einem Test laufen (Ausnahmen einzeln mit Begründung). Kernlogik entsteht testgetrieben; Ansichten werden über Oberflächentests geprüft, die zugleich Bildschirmfotos liefern.
+- Ein Verzeichnis führt jeden Dialog mit allen Bedienelementen und dem Oberflächentest, der sie belegt; ein Werkzeug vergleicht es mit dem Quelltext.
+- Eine Gegenprobe mit dem Kern der Version 0.2 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt.
 - Jede Version hat eine Entwicklungsdokumentation mit den Änderungen.
 - `Werkzeuge/Doku/doku_pruefen.py` prüft Dateiköpfe und Funktionsbeschreibungen, `Werkzeuge/Texte/texte_pruefen.py` die Vollständigkeit der Übersetzungen.
 - Geprüft wird auf iPad- und iPhone-Simulator. Das Schreibgefühl mit dem Apple Pencil (Druck, Neigung, Gesten am Stift) und der Abgleich über einen Cloud-Ordner lassen sich nur auf echten Geräten beurteilen und sind Teil des manuellen Tests.
@@ -163,13 +192,25 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 | 0.1.5 | Auftragsliste: Aufträge und Delegationen |
 | 0.1.6 | Lupenleiste |
 | 0.2 | Gesamtprüfung und Abschluss der Dokumentation |
+| 0.2.1 | Prüfung der Testabdeckung: je Datei und je Funktion, Dialogverzeichnis |
+| 0.2.2 | Fehler aus dem Test von 0.2: Seite löschen in der Übersicht, Papier der Miniaturen, Vorschaubilder |
+| 0.2.3 | Kleine Erweiterungen: Stiftpalette, Auftragsliste als erste Seite, Lupe in der Stiftleiste, Farben der Textfelder, Suche in der Notiz, zuletzt gezeigte Seite |
+| 0.2.4 | Whiteboard |
+| 0.2.5 | Mindmap |
+| 0.2.6 | Zeichnen lernen |
+| 0.3 | Gesamtprüfung und Abschluss der Dokumentation |
 
-## 7. Bekannte Grenzen der Version 0.2
+## 7. Bekannte Grenzen der Version 0.3
 
-- Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen. Das gilt besonders für die Lupenleiste (Weiterschreiben im Feld, Handballen, Tempo bei vollen Seiten) und für den langen Druck mit dem Stift.
-- Im Test auf echten Geräten (15.12.2026) kam eine Änderung vom anderen Gerät in der geöffneten Notiz nicht an, weder auf vorhandenen noch auf neuen Seiten. Die Übernahme gilt damit als nicht funktionsfähig; Analyse und Behebung sind für Version 0.4 eingeplant.
-- Der Abgleich über einen Cloud-Ordner hängt vom Anbieter ab; geprüft sind das Zusammenführen von Konfliktkopien und die Übernahme von Änderungen in die geöffnete Notiz, nicht das Verhalten einzelner Anbieter.
+- Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen. Das gilt besonders für die Lupenleiste (Weiterschreiben im Feld, Handballen, Tempo bei vollen Seiten), für den langen Druck mit dem Stift, für das Schreiben auf Whiteboard und Mindmap und für das Üben in „Zeichnen lernen“.
+- **Der Abgleich zwischen Geräten ist weiter nicht funktionsfähig.** Im Test von 0.2 auf echten Geräten (15.12.2026) kam eine Änderung vom anderen Gerät in der geöffneten Notiz nicht an, weder auf vorhandenen noch auf neuen Seiten. Version 0.3 hat daran nichts geändert; Analyse und Behebung sind für Version 0.4 eingeplant. Für die neuen Dokumentarten – Whiteboard, Mindmap, Übungsstand – ist der Abgleich zwischen echten Geräten ungeprüft.
+- Whiteboard und Mindmap beobachten ihren Ordner nicht laufend. Änderungen anderer Geräte erscheinen beim Nachladen, beim nächsten Speichern (dann wird zusammengeführt), wenn die App wieder nach vorn kommt (Mindmap) und nach dem erneuten Öffnen.
+- Der Abgleich über einen Cloud-Ordner hängt vom Anbieter ab; geprüft ist das Zusammenführen von Konfliktkopien im Simulator, nicht das Verhalten einzelner Anbieter.
 - In der Handschrift wird das ganze erkannte Wort hervorgehoben, nicht der Teil, der zum Suchwort passt. Seiten aus älteren Ablagen werden dafür im Hintergrund nacherkannt.
-- Die Lupenleiste gibt es nur auf dem iPad. Im Streifen sind Textfelder, Bilder und Aufträge zu sehen, aber nicht zu bedienen; das Lineal wirkt nur auf dem Blatt.
+- Die Lupenleiste gibt es nur auf dem iPad und nur auf dem Blatt. Im Streifen sind Textfelder, Bilder und Aufträge zu sehen, aber nicht zu bedienen; das Lineal wirkt nur auf dem Blatt. Aufträge gibt es auf Whiteboard und Mindmap nicht.
+- Die Leistung des Whiteboards ist mit einer erzeugten Fläche im Simulator gemessen, nicht mit echter Handschrift auf echten Geräten. Sehr große Flächen werden im PDF verkleinert.
+- Die selbsttätige Anordnung der Mindmap berücksichtigt freie Handschrift, Textfelder, Bilder und von Hand verschobene Äste nicht; Knoten können darüber zu liegen kommen.
+- Zeichnen lernen bewertet nicht; „Geübt“ setzt der Nutzer selbst. Symbole werden in fester Größe eingefügt. Die Güte der Vorlagen ist am Übersichtsbogen und im Simulator geprüft, nicht mit dem Apple Pencil.
+- Die zuletzt gezeigte Seite, der zuletzt gezeigte Ausschnitt und der Farbspeicher gelten je Gerät.
 - Die Sperre schützt den Blick in die App, nicht die Dateien in der Ablage.
-- Die Prüfliste für echte Geräte steht am Ende der Entwicklungsdokumentation 0.2.
+- Alle Grenzen im Einzelnen und die Prüfliste für echte Geräte stehen am Ende der Entwicklungsdokumentation 0.3.

@@ -20,7 +20,15 @@ Notizen und Notizbücher für iPad und iPhone – handschriftlich mit dem Apple 
 
 ## Stand
 
-Version 0.1: Bibliothek mit Notizbüchern, losen Notizen, Ordnern und Papierkorb; Seiteneditor mit acht Stiftarten, Radierer, Lasso, Lineal und Formenerkennung; Textfelder, Bilder und PDF-Seiten; Suche über Handschrift und Text; Export als PDF. Auf dem iPhone alles außer der Stifteingabe.
+Version 0.3 (im Simulator auf iPad und iPhone geprüft):
+
+- **Notizen und Bibliothek:** Notizbücher mit Einband, lose Notizen, Ordner und Papierkorb; Seiteneditor mit acht Stiftarten, Radierer, Lasso, Lineal und Formenerkennung; Textfelder, Bilder und PDF-Seiten; Suche über Handschrift und Text mit Fundstellen auf der Seite; Export als PDF.
+- **Aufträge und Lupe:** Aufträge und Delegationen als Zeichen am Seitenrand, Auftragsliste als erste Seite des Notizbuchs; Lupenleiste zum Schreiben in Vergrößerung (iPad); optionale Sperre über die Anmeldung des Geräts.
+- **Whiteboard:** Fläche ohne Seitenrand zum Schreiben, mit Textfeldern, Bildern, kleiner Übersicht und Export als PDF.
+- **Mindmap:** Knoten mit Text oder Handschrift, selbsttätige Anordnung, freie Handschrift daneben, Export als PDF und als Text.
+- **Zeichnen lernen:** eigene Vorlagen aus Grundformen zum Nachzeichnen – Schritt für Schritt, Durchpausen, Frei üben; dieselben Vorlagen als Symbole in Notiz, Whiteboard und Mindmap.
+
+Auf dem iPhone alles außer der Stifteingabe. Bekannte Grenze: Der Abgleich einer geöffneten Notiz zwischen zwei Geräten über einen Cloud-Ordner funktioniert auf echten Geräten noch nicht zuverlässig; die Behebung ist für Version 0.4 geplant.
 
 ## Bauen und Prüfen
 

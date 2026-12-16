@@ -1,9 +1,9 @@
 # Schreibwerk v0.3 – Entwicklungsdokumentation
 
-Stand: 16.12.2026. Version 0.3 „Testbefunde, Whiteboard, Mindmap und Zeichnen lernen“ entsteht in Zwischenschritten; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Die letzte Marke ist der Abnahmestand.
+Stand: 16.12.2026. Version 0.3 „Testbefunde, Whiteboard, Mindmap und Zeichnen lernen“ ist in Zwischenschritten entstanden; jeder Schritt wurde auf iPad- und iPhone-Simulator geprüft und markiert.
 
-**Fertig und markiert:** siehe Tabelle „Zwischenschritte“, Spalte „Stand“.
-**Noch offen:** alle Schritte ohne Marke.
+**Fertig und markiert:** alle Schritte des Auftrags – `v0.2.1` bis `v0.2.6` und der Abschluss `v0.3` (Version 0.3, Build 9). Abnahmestand ist die Marke `v0.3`.
+**Noch offen:** nichts aus dem Auftrag. Es stehen aus: das Hochladen zu TestFlight, die Prüfung auf echten Geräten (Prüfliste am Ende) und die Durchsicht der „Entscheidungen zur Bestätigung“. Der Abgleich zwischen Geräten ist auf echten Geräten weiter nicht funktionsfähig (SW-8, geplant für 0.4) und gilt auch für Whiteboard, Mindmap und Übungsstand als ungeprüft.
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
@@ -17,7 +17,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.2.4` | Whiteboard | 4 | fertig, markiert |
 | `v0.2.5` | Mindmap | 5 | fertig, markiert |
 | `v0.2.6` | Zeichnen lernen | 6 | fertig, markiert |
-| `v0.3` | Abschluss: Versionsnummer, Gesamtprüfung, Dokumentation | 7 | offen |
+| `v0.3` | Abschluss: Versionsnummer, Gesamtprüfung, Dokumentation | 7 | fertig, markiert |
 
 ## Schritt 0.2.1 – Prüfung der Testabdeckung
 
@@ -476,6 +476,20 @@ Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 
 - **Fehler, die die Tests aufgedeckt haben:** Auf dem iPhone fehlten „Rückgängig“ und „Wiederholen“ in Notiz und Whiteboard – ein eingefügtes Symbol ließ sich dort nicht wieder wegnehmen; die Leiste zeigt beide jetzt immer. In der Mindmap lag ein eingefügtes Symbol verdeckt unter dem Knoten in der Mitte; es rückt jetzt an die nächste freie Stelle neben die Knoten (`SketchGeometry.freePlace`). Auf dem iPhone verdeckte das Suchfeld am unteren Rand die Karten der Gruppen; die Oberflächentests rollen die Karte jetzt in den sichtbaren Bereich.
 - Dialogverzeichnis in Ordnung (54 Dialoge, 211 Bedienelemente, 5 Ausnahmen); Dokumentationsprüfung 0 Lücken (2181 Funktionen); Textprüfung 311 von 311; Gegenprobe zum Dateiformat gegen Version 0.2 bestanden; Archiv (Release) und Bau ohne Warnung.
 
+## Schritt 0.3 – Abschluss
+
+- **Versionsnummer:** `MARKETING_VERSION` 0.3, Build 9 (beide Konfigurationen).
+- **Dokumente:** Gesamtkonzept auf Stand 0.3 fortgeschrieben (Umfang, Architektur, Dateiformat mit den neuen Ordnern, Versionstabelle, bekannte Grenzen), ebenso `CLAUDE.md` und der Abschnitt „Stand“ der Liesmich-Datei.
+- **Abgleich zwischen Geräten:** In 0.3 nicht angefasst – `NoteWatcher`, `NoteSync`, `syncFromStorage` und der Leseweg in `FileAccess` sind gegenüber 0.2 unverändert. Die Behebung des Befunds aus dem Test von 0.2 ist für Version 0.4 eingeplant (SW-8). Bis dahin ist der Abgleich auf echten Geräten nicht funktionsfähig und gilt auch für die neuen Dokumentarten als ungeprüft.
+- **Dateiformat:** Formatversion weiter 1. Neu sind nur zusätzliche Ordner und Dateien (Whiteboard, Mindmap, Übungsstand); die Gegenprobe gegen Version 0.2 läuft in jedem Prüflauf.
+- **Nicht Teil von 0.3** (Auftrag): Analyse und Behebung des Abgleichs, Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Wochentage, Tagesseiten, Monats- und Wochenansicht, Ziele, Webseite, Datenschutzerklärung und App-Store-Eintrag.
+
+### Tests
+
+Prüfstand der Version (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 Pro, iOS 27.2):
+
+PRUEFSTAND_03
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Alternative.
@@ -611,6 +625,8 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 | 17 | Wie nimmt man auf dem iPhone ein eingefügtes Symbol wieder weg? | „Rückgängig“ und „Wiederholen“ stehen auf dem iPhone jetzt auch in Notiz und Whiteboard in der Leiste | Symbole auf dem iPhone nur einfügen, nicht zurücknehmen können – ohne Radierer und Lasso bliebe ein versehentlich eingefügtes Symbol bis zum iPad stehen |
 
 ## Bekannte Grenzen
+
+- **Abgleich zwischen Geräten:** Die Übernahme von Änderungen eines anderen Geräts in die geöffnete Notiz funktioniert auf echten Geräten nicht (Befund aus dem Test von 0.2, SW-8). Version 0.3 ändert daran nichts; die Tests im Simulator belegen dieses Verhalten nicht. Whiteboard, Mindmap und Übungsstand nutzen den vorhandenen Mechanismus der Ablage (Konfliktkopien zusammenführen) und sind zwischen echten Geräten ungeprüft.
 
 - Die Abdeckungsprüfung sieht, ob eine Funktion lief, nicht, ob ihr Ergebnis geprüft wurde. Für Dialoge schließt das Dialogverzeichnis diese Lücke nur so weit, wie die Wirkung im Test geprüft wird; das Werkzeug kann das nicht selbst beurteilen.
 - Das Dialogverzeichnis erkennt Dialoge an den Aufrufen im Quelltext. Ein Dialog, der auf einem anderen Weg entsteht (eigene Ansicht über allem), wird nur gefunden, wenn sein Name unter `eigeneDialoge` steht.
