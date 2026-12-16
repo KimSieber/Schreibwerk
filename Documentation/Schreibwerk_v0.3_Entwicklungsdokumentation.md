@@ -18,7 +18,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.2.5` | Mindmap | 5 | fertig, markiert |
 | `v0.2.6` | Zeichnen lernen | 6 | fertig, markiert |
 | `v0.3` | Abschluss: Versionsnummer, Gesamtprüfung, Dokumentation | 7 | fertig, markiert |
-| `v0.3.1` | Nachtrag: Textfelder und Farbauswahl auf kleineren iPads (Befund aus einem Testlauf auf dem iPad Air 11") | – | NACHTRAG_STAND |
+| `v0.3.1` | Nachtrag: Textfelder und Farbauswahl auf kleineren iPads (Befund aus einem Testlauf auf dem iPad Air 11") | – | fertig, markiert |
 
 ## Schritt 0.2.1 – Prüfung der Testabdeckung
 
@@ -509,7 +509,12 @@ Die Build-Nummer steigt auf 10, damit sich der Stand vom markierten Build 9 unte
 
 Neu: `staggeredFrames` (Kern), `insertStaggered` und `elementsStaggered` (App), `endTyping` im Test des Editors. Gegenprobe: `testPaletteColors` auf einem Simulator „iPad Air 11"“ mit Bildschirmtastatur und auf dem iPad Pro 13" bestanden. Der Fall mit angeschlossener Tastatur (deckungsgleiche Textfelder) ist über die Einzeltests belegt, nicht über einen eigenen Oberflächentest.
 
-NACHTRAG_PRUEFSTAND
+Prüfstand des Nachtrags (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 Pro, iOS 27.2):
+
+- 502 Einzeltests (216 Kern, 14 Erscheinungsbild, 272 App) auf beiden Simulatoren bestanden.
+- 41 Oberflächentests: auf dem iPad alle bestanden; auf dem iPhone 36 bestanden, 5 übersprungen.
+- Zeilenabdeckung 98,8 % (iPad), 97,2 % (iPhone); keine Datei unter 90 %. 3156 Funktionen in 114 Dateien geprüft, 8 ohne Aufruf, alle 8 als begründete Ausnahme.
+- Dialogverzeichnis in Ordnung (54 Dialoge, 211 Bedienelemente, 5 Ausnahmen); Dokumentationsprüfung 0 Lücken (2186 Funktionen); Textprüfung 311 von 311; Vorlagenprüfung 94 Vorlagen ohne Beanstandung; Gegenprobe zum Dateiformat gegen Version 0.2 bestanden; Archiv (Release) und Bau ohne Warnung.
 
 ## Entscheidungen zur Bestätigung
 
