@@ -488,7 +488,11 @@ Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 
 
 Prüfstand der Version (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 Pro, iOS 27.2):
 
-PRUEFSTAND_03
+- 499 Einzeltests (215 Kern, 14 Erscheinungsbild, 270 App) auf beiden Simulatoren bestanden.
+- 41 Oberflächentests: auf dem iPad alle bestanden; auf dem iPhone 36 bestanden, 5 übersprungen (Werkzeuge der Stiftleiste, Schreiben, Drehen, Lupe, Lupe in der Stiftleiste).
+- Zeilenabdeckung 98,8 % (iPad), 97,2 % (iPhone); keine Datei unter 90 %. 3153 Funktionen in 114 Dateien geprüft, 8 ohne Aufruf, alle 8 als begründete Ausnahme.
+- Dialogverzeichnis in Ordnung (54 Dialoge, 211 Bedienelemente, 5 Ausnahmen); Dokumentationsprüfung 0 Lücken (2181 Funktionen); Textprüfung 311 von 311; Vorlagenprüfung 94 Vorlagen ohne Beanstandung; Gegenprobe zum Dateiformat gegen Version 0.2 bestanden; Archiv (Release) und Bau ohne Warnung.
+- Ein erster Abschlusslauf scheiterte auf dem iPhone an einem Oberflächentest (`testDialogSettings`): Die Dateiauswahl des Systems hatte den Tipp auf „Mehr“ übergangen, „Abbrechen“ erschien nicht. Die Testhilfe wiederholt den Tipp jetzt (`cancelFilePicker`); die App blieb unverändert, der zweite Lauf bestand vollständig.
 
 ## Entscheidungen zur Bestätigung
 
