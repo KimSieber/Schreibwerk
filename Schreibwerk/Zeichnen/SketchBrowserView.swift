@@ -88,6 +88,8 @@ struct SketchGrid: View {
 
 /// Übersicht des Bereichs „Zeichnen lernen“.
 struct SketchBrowserView: View {
+    /// Breitenklasse: schmal auf dem iPhone und in geteilter Ansicht.
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Bibliothek; nimmt Notizen auf, die aus einer Übung entstehen.
     let library: LibraryModel
 
@@ -155,6 +157,8 @@ struct SketchBrowserView: View {
     /// - Returns: Karte über die ganze Breite.
     private func groupCard(_ group: SketchGroup) -> some View {
         let templates = sketches.catalog.templates(in: group)
+        // In schmaler Darstellung (iPhone) zwei Bilder statt drei, damit der Titel nicht in Silben zerfällt.
+        let shown = horizontalSizeClass == .compact ? 2 : 3
         return HStack(spacing: WerkSpacing.xLarge) {
             VStack(alignment: .leading, spacing: WerkSpacing.xSmall) {
                 Text(verbatim: group.title)
@@ -165,7 +169,7 @@ struct SketchBrowserView: View {
             }
             Spacer(minLength: WerkSpacing.regular)
             HStack(spacing: WerkSpacing.regular) {
-                ForEach(templates.prefix(3)) { template in
+                ForEach(templates.prefix(shown)) { template in
                     SketchFigure(template: template, lineWidth: 1.5)
                         .frame(width: 52, height: 52)
                 }

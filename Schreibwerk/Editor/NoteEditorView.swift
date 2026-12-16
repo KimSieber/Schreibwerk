@@ -10,7 +10,8 @@
 //  Leiste oder Raster statt als Blatt); 14.12.2026 (v0.1.5: Fenster
 //  für Aufträge; v0.1.6: Lupenleiste unter dem Blatt); 15.12.2026
 //  (v0.2.1: laufende Eingabe wird vor dem Speichern übernommen; Bild aus
-//  der Bildauswahl über eine benannte Funktion; v0.2.6: Symbol einfügen)
+//  der Bildauswahl über eine benannte Funktion; v0.2.6: Symbol einfügen;
+//  „Rückgängig“ und „Wiederholen“ auch auf dem iPhone)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
@@ -561,23 +562,22 @@ struct NoteEditorView: View {
     /// In schmaler Darstellung (iPhone, geteilte Ansicht) stehen „Suchen“ und „Aufträge“ im Menü „Mehr“;
     /// „Lupe“ steht dort, wenn die Stiftleiste keinen Platz für den Knopf hat.
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
-        if !isReadOnly {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    proxy.undo()
-                } label: {
-                    Label("Rückgängig", systemImage: "arrow.uturn.backward")
-                }
-                .disabled(!proxy.canUndo || isSheetCovered)
-                .accessibilityIdentifier("editor.undo")
-                Button {
-                    proxy.redo()
-                } label: {
-                    Label("Wiederholen", systemImage: "arrow.uturn.forward")
-                }
-                .disabled(!proxy.canRedo || isSheetCovered)
-                .accessibilityIdentifier("editor.redo")
+        // Auch auf dem iPhone: Ein eingefügtes Symbol lässt sich dort nur über „Rückgängig“ wieder wegnehmen.
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                proxy.undo()
+            } label: {
+                Label("Rückgängig", systemImage: "arrow.uturn.backward")
             }
+            .disabled(!proxy.canUndo || isSheetCovered)
+            .accessibilityIdentifier("editor.undo")
+            Button {
+                proxy.redo()
+            } label: {
+                Label("Wiederholen", systemImage: "arrow.uturn.forward")
+            }
+            .disabled(!proxy.canRedo || isSheetCovered)
+            .accessibilityIdentifier("editor.redo")
         }
         ToolbarItem(placement: .topBarTrailing) {
             // Dialog: editor.menue.einfuegen

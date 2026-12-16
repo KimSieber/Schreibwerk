@@ -5,7 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap – Leiste am gewählten Knoten, Schreibfeld, Rückfrage vor dem
 //  Löschen, „Neu anordnen“, „Als Text kopieren“)
-//  Geändert: 15.12.2026 (v0.2.6: Einfügen › Symbol)
+//  Geändert: 15.12.2026 (v0.2.6: Einfügen › Symbol; „Rückgängig“ und „Wiederholen“ auch auf dem iPhone)
 //
 //  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
 //  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
@@ -427,24 +427,22 @@ struct BoardEditorView: View {
 
     /// Leiste oben: Rückgängig, Wiederherstellen, Einfügen und Mehr.
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
-        // Auf dem iPhone gibt es nichts Gezeichnetes zurückzunehmen – wohl aber die Änderungen an den Knoten einer Mindmap.
-        if !isReadOnly || model.mind != nil {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    proxy.undo()
-                } label: {
-                    Label("Rückgängig", systemImage: "arrow.uturn.backward")
-                }
-                .disabled(!proxy.canUndo)
-                .accessibilityIdentifier("editor.undo")
-                Button {
-                    proxy.redo()
-                } label: {
-                    Label("Wiederholen", systemImage: "arrow.uturn.forward")
-                }
-                .disabled(!proxy.canRedo)
-                .accessibilityIdentifier("editor.redo")
+        // Auch auf dem iPhone: Knoten einer Mindmap und eingefügte Symbole lassen sich dort nur so zurücknehmen.
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                proxy.undo()
+            } label: {
+                Label("Rückgängig", systemImage: "arrow.uturn.backward")
             }
+            .disabled(!proxy.canUndo)
+            .accessibilityIdentifier("editor.undo")
+            Button {
+                proxy.redo()
+            } label: {
+                Label("Wiederholen", systemImage: "arrow.uturn.forward")
+            }
+            .disabled(!proxy.canRedo)
+            .accessibilityIdentifier("editor.redo")
         }
         ToolbarItem(placement: .topBarTrailing) {
             // Dialog: flaeche.menue.einfuegen

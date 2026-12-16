@@ -31,14 +31,37 @@ extension SchreibwerkUITests {
     ///   - group: Kennung der Gruppe, z. B. „objects“.
     ///   - template: Kennung der Vorlage, z. B. „haus“.
     func openSketch(group: String, template: String) {
-        tap(app.buttons["sketch.group." + group])
-        let tile = app.buttons["sketch.template." + template]
-        XCTAssertTrue(tile.waitForExistence(timeout: 8), "Die Vorlage \(template) fehlt im Raster")
-        if !tile.isHittable {
-            app.swipeUp()
+        let card = app.buttons["sketch.group." + group]
+        XCTAssertTrue(card.waitForExistence(timeout: 8), "Die Gruppe \(group) fehlt")
+        // Auf dem iPhone liegt das Suchfeld über dem unteren Rand; die Karte muss darüber stehen.
+        for _ in 0..<5 where card.frame.maxY > app.frame.height * 0.8 {
+            scrollUpGently()
         }
-        tap(tile)
+        card.tap()
+        let tile = app.buttons["sketch.template." + template]
+        scrollUntilShown(tile)
+        XCTAssertTrue(tile.exists, "Die Vorlage \(template) fehlt im Raster")
+        tile.tap()
         XCTAssertTrue(element("sketch.steps").waitForExistence(timeout: 8), "Die Übung öffnet sich nicht")
+    }
+
+    /// Schiebt den Inhalt ein Stück nach oben (ein Viertel der Bildschirmhöhe).
+    func scrollUpGently() {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        from.press(forDuration: 0.05, thenDragTo: to)
+    }
+
+    /// Schiebt den Inhalt nach oben, bis eine Kachel da und frei antippbar ist.
+    ///
+    /// Die Raster bauen ihre Kacheln erst, wenn sie in Sicht kommen.
+    ///
+    /// - Parameter tile: gesuchte Kachel.
+    func scrollUntilShown(_ tile: XCUIElement) {
+        _ = tile.waitForExistence(timeout: 3)
+        for _ in 0..<14 where !tile.exists || !tile.isHittable || tile.frame.maxY > app.frame.height * 0.85 {
+            scrollUpGently()
+        }
     }
 
     /// Text eines beschrifteten Elements der Übung.
@@ -67,8 +90,10 @@ extension SchreibwerkUITests {
     func insertSymbol(_ template: String) {
         tap(app.buttons["editor.insert"])
         tap(app.buttons["insert.symbol"])
+        XCTAssertTrue(app.buttons["sketch.pick.cancel"].waitForExistence(timeout: 8), "Die Auswahl der Symbole öffnet sich nicht")
         let tile = app.buttons["sketch.pick." + template]
-        XCTAssertTrue(tile.waitForExistence(timeout: 8), "Die Auswahl der Symbole öffnet sich nicht")
+        scrollUntilShown(tile)
+        XCTAssertTrue(tile.exists, "Das Symbol \(template) fehlt in der Auswahl")
         tile.tap()
         XCTAssertTrue(app.buttons["sketch.pick.cancel"].waitForNonExistence(timeout: 8), "Nach der Wahl schließt sich die Auswahl")
     }
@@ -210,6 +235,12 @@ extension SchreibwerkUITests {
 
         // Die abgelegte Zeichnung steht als lose Notiz in der Bibliothek.
         sketchBack(to: "Zeichnen lernen")
+        // Auf dem iPhone verdeckt die laufende Suche die Leiste mit dem Zurück-Knopf: erst die Suche schließen.
+        let closeSearch = app.buttons["Schließen"]
+        if closeSearch.waitForExistence(timeout: 2), closeSearch.isHittable {
+            closeSearch.tap()
+            XCTAssertTrue(objects.waitForExistence(timeout: 8), "Ohne Suche stehen wieder die Gruppen da")
+        }
         showSidebar()
         tap(element("section.looseNotes"))
         XCTAssertTrue(app.buttons["note.Haus"].waitForExistence(timeout: 10), "Die lose Notiz mit der Zeichnung fehlt")

@@ -153,13 +153,15 @@ struct SketchTests {
         let stored = try PKDrawing(data: data)
         let page = PaperSettings.standard.format.size
         #expect(stored.strokes.count == 2 && CGRect(origin: .zero, size: page).contains(stored.bounds))
-        #expect(abs(stored.bounds.midX - page.width / 2) < 6 && stored.bounds.maxY < page.height / 2 + 60)
+        // Die Striche reichen im Zeichenfeld (300) von 20 bis 220: Ihre Mitte liegt 30 Punkt links der Mitte des Felds.
+        #expect(abs(stored.bounds.midX - (page.width / 2 - 30)) < 6 && stored.bounds.maxY < page.height / 2 + 60)
 
         // Der zweite Versuch bekommt einen eigenen Titel.
         let second = try #require(await sketches.adopt(drawing, side: 300, template: house, into: library))
         #expect(second.title != note.title && second.title.hasPrefix(house.name.localized))
 
-        #expect(SketchModel.placement(on: CGSize(width: 595, height: 842), side: 300) == CGRect(x: 147.5, y: 101.04, width: 300, height: 300))
+        let placed = SketchModel.placement(on: CGSize(width: 595, height: 842), side: 300)
+        #expect(placed.minX == 147.5 && abs(placed.minY - 101.04) < 0.001 && placed.size == CGSize(width: 300, height: 300))
         #expect(SketchModel.placement(on: CGSize(width: 420, height: 595), side: 900).width == 336)
         #expect(SketchModel.placement(on: CGSize(width: 200, height: 200), side: 0).width == 1)
         await library.waitForIndexing()

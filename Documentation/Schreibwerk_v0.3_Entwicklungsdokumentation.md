@@ -459,7 +459,7 @@ Neuer Bereich der Bibliothek (Auftrag 6, SW-15): einfache Symbole, Figuren, Rahm
 
 ### iPhone
 
-Stöbern, Schritt für Schritt ansehen, Durchpausen und Frei üben mit dem Finger, „Geübt“, Ablegen als Notiz; Symbole einfügen in Notizen, Whiteboards und Mindmaps.
+Stöbern, Schritt für Schritt ansehen, Durchpausen und Frei üben mit dem Finger, „Geübt“, Ablegen als Notiz; Symbole einfügen in Notizen, Whiteboards und Mindmaps. Weil es auf dem iPhone weder Radierer noch Lasso gibt, stehen „Rückgängig“ und „Wiederholen“ dort jetzt auch in Notiz und Whiteboard in der Leiste – sonst ließe sich ein eingefügtes Symbol nicht wieder wegnehmen. Die Karten der Gruppen zeigen in schmaler Darstellung zwei statt drei Bilder, damit der Titel nicht in Silben zerfällt.
 
 ### Prüfung gegen 0.2
 
@@ -601,6 +601,7 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 | 14 | Wie wird das Symbol ein einziger Schritt für „Rückgängig“? | Alle Striche kommen in einer Änderung der Zeichnung hinzu | Strich für Strich einfügen – „Rückgängig“ nähme nur den letzten Strich |
 | 15 | Wie kommt der Bereich in die Seitenleiste? | Als eigener Bereich der Bibliothek (`LibrarySection.sketching`) ohne Notizen | Eigene Auswahl neben der Liste – zwei Auswahlen in einer Seitenleiste, die sich gegenseitig aufheben müssten |
 | 16 | Wo steht die Meldung nach dem Ablegen als Notiz? | Als Zeile unter dem Zeichenfeld | Als Hinweisfenster – es unterbräche die Übung für eine Mitteilung, die keine Antwort braucht |
+| 17 | Wie nimmt man auf dem iPhone ein eingefügtes Symbol wieder weg? | „Rückgängig“ und „Wiederholen“ stehen auf dem iPhone jetzt auch in Notiz und Whiteboard in der Leiste | Symbole auf dem iPhone nur einfügen, nicht zurücknehmen können – ohne Radierer und Lasso bliebe ein versehentlich eingefügtes Symbol bis zum iPad stehen |
 
 ## Bekannte Grenzen
 
