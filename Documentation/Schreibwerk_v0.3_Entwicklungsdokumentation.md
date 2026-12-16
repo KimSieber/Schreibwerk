@@ -1,6 +1,6 @@
 # Schreibwerk v0.3 – Entwicklungsdokumentation
 
-Stand: 15.12.2026. Version 0.3 „Testbefunde, Whiteboard, Mindmap und Zeichnen lernen“ entsteht in Zwischenschritten; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Die letzte Marke ist der Abnahmestand.
+Stand: 16.12.2026. Version 0.3 „Testbefunde, Whiteboard, Mindmap und Zeichnen lernen“ entsteht in Zwischenschritten; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Die letzte Marke ist der Abnahmestand.
 
 **Fertig und markiert:** siehe Tabelle „Zwischenschritte“, Spalte „Stand“.
 **Noch offen:** alle Schritte ohne Marke.
@@ -15,7 +15,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.2.2` | Fehler: Seite löschen in der Übersicht, Papier der Miniaturen, Vorschauen auf dem iPhone | 3.1–3.3 | fertig, markiert |
 | `v0.2.3` | Kleine Erweiterungen: Stiftpalette, Auftragsliste als erste Seite, Lupe in der Stiftleiste, Farben der Textfelder, Suche in der Notiz, zuletzt gezeigte Seite | 3.4–3.9 | fertig, markiert |
 | `v0.2.4` | Whiteboard | 4 | fertig, markiert |
-| `v0.2.5` | Mindmap | 5 | offen |
+| `v0.2.5` | Mindmap | 5 | fertig, markiert |
 | `v0.2.6` | Zeichnen lernen | 6 | offen |
 | `v0.3` | Abschluss: Versionsnummer, Gesamtprüfung, Dokumentation | 7 | offen |
 
@@ -404,7 +404,14 @@ Die Gegenprobe (`altversion_pruefen.sh`) enthält jetzt auch eine Mindmap mit zw
 
 ### Tests
 
-PRUEFSTAND_025
+Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 Pro, iOS 27.2):
+
+- 467 Einzeltests (195 Kern, 14 Erscheinungsbild, 258 App) auf beiden Simulatoren bestanden.
+- 36 Oberflächentests: auf dem iPad alle bestanden; auf dem iPhone 31 bestanden, 5 übersprungen (wie in 0.2.3). Neu: `testMindmap` (Ablauf von der Bibliothek bis zum Export) und `testDialogMindmap` (jedes Bedienelement der Leiste am Knoten, der Farbwahl und des Menüs).
+- Zeilenabdeckung 98,7 % (iPad), 96,6 % (iPhone); keine Datei unter 90 %. 2917 Funktionen geprüft, 8 ohne Aufruf, alle 8 als begründete Ausnahme (unverändert gegenüber 0.2.4).
+- **Fehler, die die Tests aufgedeckt haben:** Auf dem iPhone fehlten „Rückgängig“ und „Wiederherstellen“ in der Mindmap, obwohl sich Knoten dort ändern und löschen lassen – die Leiste zeigt sie jetzt. Auf dem iPad nahm der Tipp, der die Farbwahl schließt, zugleich die Auswahl des Knotens weg; die Fläche übergeht diesen Tipp jetzt (`MindModel.isClosingColorChoice`).
+- Ein erster Prüflauf scheiterte auf dem iPhone an einem Test, der mit der Mindmap nichts zu tun hat: Die Dateiauswahl des Systems hatte den Tipp auf den Speicherort übergangen (`testDialogPickers`). Die Testhilfe wiederholt den Tipp jetzt, wenn der Ordner nicht aufgeht; der zweite Lauf bestand vollständig.
+- Dialogverzeichnis in Ordnung (50 Dialoge, 197 Bedienelemente, 5 Ausnahmen); Dokumentationsprüfung 0 Lücken (2044 Funktionen); Textprüfung 278 von 278; Gegenprobe zum Dateiformat gegen Version 0.2 bestanden; Archiv (Release) und Bau ohne Warnung.
 
 ## Entscheidungen zur Bestätigung
 
