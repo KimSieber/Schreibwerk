@@ -3,6 +3,8 @@
 //  SchreibwerkUITests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.1)
+//  Geändert: 16.12.2026 (v0.2.5) – Dateiauswahl: Tipp auf den Speicherort
+//  wird wiederholt, wenn die Auswahl des Systems ihn übergangen hat.
 //
 //  Zweck: Hilfen für die Oberflächentests der Dialoge – Schließen ohne
 //  Auswahl, Wegwischen eines Blatts, Auswahlfelder, Schieberegler und der
@@ -281,6 +283,14 @@ extension SchreibwerkUITests {
     func tapLocalFile(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         showLocalFilesInPicker(file: file, line: line)
         let entry = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ OR label BEGINSWITH %@", name, name)).firstMatch
+        if !entry.waitForExistence(timeout: 6) {
+            // Die Auswahl des Systems übergeht den Tipp auf den Speicherort gelegentlich, solange sie noch einblendet.
+            let named = NSPredicate(format: "identifier BEGINSWITH 'DOC.sidebar.item.Auf meinem' OR label BEGINSWITH 'Auf meinem'")
+            let location = app.cells.matching(named).firstMatch
+            if location.exists, location.isHittable {
+                location.tap()
+            }
+        }
         XCTAssertTrue(entry.waitForExistence(timeout: 15), "„\(name)“ fehlt in der Dateiauswahl", file: file, line: line)
         entry.tap()
     }
