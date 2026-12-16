@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 16.12.2026 (v0.3.1) – `PageFrame.staggered(past:)`.
 //
 //  Zweck: Beschreibung einer Seite (`seite.json`): Papier, Größe,
 //  optionaler PDF-Hintergrund und die Elemente auf der Seite (Textfelder,
@@ -85,6 +86,29 @@ public struct PageFrame: Codable, Equatable, Hashable, Sendable {
     /// Rahmen für CoreGraphics.
     public var cgRect: CGRect {
         CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// Rahmen, der nicht deckungsgleich auf einem vorhandenen liegt.
+    ///
+    /// Verarbeitung: Liegt die linke obere Ecke auf der eines vorhandenen
+    /// Rahmens (bis auf einen Punkt), rückt der Rahmen um `step` nach rechts
+    /// unten – so oft, bis die Ecke frei ist oder `tries` erreicht ist. So
+    /// verdeckt ein neu eingefügtes Element kein vorhandenes vollständig.
+    ///
+    /// - Parameters:
+    ///   - others: Rahmen der vorhandenen Elemente.
+    ///   - step: Versatz je Schritt in Punkt.
+    ///   - tries: Höchstzahl der Schritte.
+    /// - Returns: versetzter Rahmen gleicher Größe.
+    public func staggered(past others: [PageFrame], step: Double = 28, tries: Int = 12) -> PageFrame {
+        var result = self
+        var count = 0
+        while count < tries, others.contains(where: { abs($0.x - result.x) < 1 && abs($0.y - result.y) < 1 }) {
+            result.x += step
+            result.y += step
+            count += 1
+        }
+        return result
     }
 
     /// Rahmen, der vollständig innerhalb der Seite liegt.

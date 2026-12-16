@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.5: Knotenebene der Mindmap über der Handschrift; eine
 //  Rückgängig-Folge für Handschrift und Knoten)
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ als Striche einfügen)
+//  Geändert: 16.12.2026 (v0.3.1: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen)
 //
 //  Zweck: Zeichenfläche eines Whiteboards – eine Fläche ohne Seitengrenzen.
 //  Verbindet die PencilKit-Fläche (Schreiben, Radieren, Lasso, Lineal,
@@ -814,7 +815,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     /// Fügt in der Mitte des sichtbaren Ausschnitts ein leeres Textfeld ein und beginnt die Eingabe.
     func insertText() {
         enableElementEditing()
-        let element = PageElement.text(frame: centeredFrame(of: PageElementsView.newTextSize), text: "")
+        let wanted = centeredFrame(of: PageElementsView.newTextSize).staggered(past: elementsView.elements.map(\.frame))
+        let element = PageElement.text(frame: elementsView.limited(wanted.cgRect), text: "")
         elementsView.add(element, image: nil, editing: false)
         for attempt in 1...2 {
             DispatchQueue.main.asyncAfter(deadline: .now() + PageCanvasView.editingDelay * Double(attempt)) { [weak self] in
@@ -835,7 +837,9 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         enableElementEditing()
         let longest = max(image.size.width, image.size.height, 1)
         let scale = min(PageElementsView.newImageSide / longest, 1)
-        let frame = centeredFrame(of: CGSize(width: image.size.width * scale, height: image.size.height * scale))
+        let wanted = centeredFrame(of: CGSize(width: image.size.width * scale, height: image.size.height * scale))
+            .staggered(past: elementsView.elements.map(\.frame))
+        let frame = elementsView.limited(wanted.cgRect)
         elementsView.add(.image(frame: frame, attachment: attachment), image: image, editing: false)
     }
 

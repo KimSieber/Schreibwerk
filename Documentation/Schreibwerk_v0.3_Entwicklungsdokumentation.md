@@ -2,7 +2,7 @@
 
 Stand: 16.12.2026. Version 0.3 „Testbefunde, Whiteboard, Mindmap und Zeichnen lernen“ ist in Zwischenschritten entstanden; jeder Schritt wurde auf iPad- und iPhone-Simulator geprüft und markiert.
 
-**Fertig und markiert:** alle Schritte des Auftrags – `v0.2.1` bis `v0.2.6` und der Abschluss `v0.3` (Version 0.3, Build 9). Abnahmestand ist die Marke `v0.3`.
+**Fertig und markiert:** alle Schritte des Auftrags – `v0.2.1` bis `v0.2.6` und der Abschluss `v0.3` (Version 0.3, Build 9) und der Nachtrag `v0.3.1` (Version 0.3, Build 10). Abnahmestand ist die Marke `v0.3.1`.
 **Noch offen:** nichts aus dem Auftrag. Es stehen aus: das Hochladen zu TestFlight, die Prüfung auf echten Geräten (Prüfliste am Ende) und die Durchsicht der „Entscheidungen zur Bestätigung“. Der Abgleich zwischen Geräten ist auf echten Geräten weiter nicht funktionsfähig (SW-8, geplant für 0.4) und gilt auch für Whiteboard, Mindmap und Übungsstand als ungeprüft.
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
@@ -18,6 +18,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.2.5` | Mindmap | 5 | fertig, markiert |
 | `v0.2.6` | Zeichnen lernen | 6 | fertig, markiert |
 | `v0.3` | Abschluss: Versionsnummer, Gesamtprüfung, Dokumentation | 7 | fertig, markiert |
+| `v0.3.1` | Nachtrag: Textfelder und Farbauswahl auf kleineren iPads (Befund aus einem Testlauf auf dem iPad Air 11") | – | NACHTRAG_STAND |
 
 ## Schritt 0.2.1 – Prüfung der Testabdeckung
 
@@ -494,6 +495,22 @@ Prüfstand der Version (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 P
 - Dialogverzeichnis in Ordnung (54 Dialoge, 211 Bedienelemente, 5 Ausnahmen); Dokumentationsprüfung 0 Lücken (2181 Funktionen); Textprüfung 311 von 311; Vorlagenprüfung 94 Vorlagen ohne Beanstandung; Gegenprobe zum Dateiformat gegen Version 0.2 bestanden; Archiv (Release) und Bau ohne Warnung.
 - Ein erster Abschlusslauf scheiterte auf dem iPhone an einem Oberflächentest (`testDialogSettings`): Die Dateiauswahl des Systems hatte den Tipp auf „Mehr“ übergangen, „Abbrechen“ erschien nicht. Die Testhilfe wiederholt den Tipp jetzt (`cancelFilePicker`); die App blieb unverändert, der zweite Lauf bestand vollständig.
 
+## Nachtrag 0.3.1 – Textfelder und Farbauswahl auf kleineren iPads
+
+Nach der Marke `v0.3` scheiterte ein Testlauf in Xcode auf dem Simulator „iPad Air 11"“ an `testPaletteColors` („Die Farbe außerhalb des Farbspeichers wird gezeigt“). Die Prüfläufe der Version laufen auf dem iPad Pro 13" und dem iPhone; dort trat der Fehler nicht auf. Die Untersuchung ergab zwei Schwächen der App und eine des Tests:
+
+- **Zweites Textfeld deckungsgleich auf dem ersten:** Ein neues Textfeld oder Bild entsteht in der Mitte des sichtbaren Ausschnitts. Hat sich der Ausschnitt seit dem letzten Einfügen nicht bewegt (angeschlossene Tastatur, großes Blatt), lag das neue Element genau auf dem vorigen und verdeckte es; ein Tipp traf immer das obere. Jetzt rückt ein neues Element um 28 Punkt nach rechts unten, solange seine Ecke auf der eines vorhandenen liegt (`PageFrame.staggered(past:)` im Kern; genutzt in Notiz und Whiteboard).
+- **Farbauswahl unter der Bildschirmtastatur:** Auf dem 11-Zoll-iPad im Querformat öffnete sich die Farbauswahl des Farbspeichers (langer Druck auf eine Farbe in der Leiste des Textfelds) unter der Bildschirmtastatur und ließ sich nicht bedienen. Der lange Druck beendet jetzt die Eingabe und blendet die Tastatur aus; das Textfeld bleibt gewählt und bekommt die neue Farbe (`CanvasProxy.endTyping`).
+- **Test:** Auf kleineren iPads steht das Blatt nach der Eingabe noch verschoben; der Tipp des Tests auf das erste Textfeld rollte es nur in den Ausschnitt. Der Test tippt in diesem Fall ein zweites Mal.
+
+Die Build-Nummer steigt auf 10, damit sich der Stand vom markierten Build 9 unterscheiden lässt; die Version bleibt 0.3.
+
+### Tests
+
+Neu: `staggeredFrames` (Kern), `insertStaggered` und `elementsStaggered` (App), `endTyping` im Test des Editors. Gegenprobe: `testPaletteColors` auf einem Simulator „iPad Air 11"“ mit Bildschirmtastatur und auf dem iPad Pro 13" bestanden. Der Fall mit angeschlossener Tastatur (deckungsgleiche Textfelder) ist über die Einzeltests belegt, nicht über einen eigenen Oberflächentest.
+
+NACHTRAG_PRUEFSTAND
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Alternative.
@@ -628,6 +645,14 @@ Was der Auftrag offenließ. Je Punkt der gewählte Weg und die verworfene Altern
 | 16 | Wo steht die Meldung nach dem Ablegen als Notiz? | Als Zeile unter dem Zeichenfeld | Als Hinweisfenster – es unterbräche die Übung für eine Mitteilung, die keine Antwort braucht |
 | 17 | Wie nimmt man auf dem iPhone ein eingefügtes Symbol wieder weg? | „Rückgängig“ und „Wiederholen“ stehen auf dem iPhone jetzt auch in Notiz und Whiteboard in der Leiste | Symbole auf dem iPhone nur einfügen, nicht zurücknehmen können – ohne Radierer und Lasso bliebe ein versehentlich eingefügtes Symbol bis zum iPad stehen |
 
+### Nachtrag 0.3.1
+
+| Nr. | Frage | Gewählt | Verworfen |
+|---|---|---|---|
+| N1 | Wohin kommt ein neues Textfeld oder Bild, wenn an der Stelle schon eines liegt? | 28 Punkt nach rechts unten versetzt, bis die Ecke frei ist – beide bleiben sichtbar und einzeln antippbar | An derselben Stelle lassen – das vorige Element wäre verdeckt und nur nach Wegschieben des neuen erreichbar |
+| N2 | Was geschieht mit der Tastatur, wenn die Farbauswahl am Textfeld aufgeht? | Die Eingabe endet, die Tastatur verschwindet, das Textfeld bleibt gewählt | Tastatur stehen lassen – auf 11-Zoll-iPads verdeckt sie die Farbauswahl; die Auswahl als Blatt über allem zeigen – auf großen iPads unnötig schwer |
+| N3 | Wie heißt der Stand nach der Korrektur? | Marke `v0.3.1`, Version 0.3, Build 10; die Marke `v0.3` bleibt unverändert stehen | Die übertragene Marke `v0.3` versetzen – eine veröffentlichte Marke würde nachträglich etwas anderes bedeuten |
+
 ## Bekannte Grenzen
 
 - **Abgleich zwischen Geräten:** Die Übernahme von Änderungen eines anderen Geräts in die geöffnete Notiz funktioniert auf echten Geräten nicht (Befund aus dem Test von 0.2, SW-8). Version 0.3 ändert daran nichts; die Tests im Simulator belegen dieses Verhalten nicht. Whiteboard, Mindmap und Übungsstand nutzen den vorhandenen Mechanismus der Ablage (Konfliktkopien zusammenführen) und sind zwischen echten Geräten ungeprüft.
@@ -736,3 +761,9 @@ Was der Simulator nicht belegen kann. Je Punkt: was zu tun ist und was zu erwart
 - Symbol einfügen in Notiz, Whiteboard und Mindmap: Tinte des gewählten Stifts (auch Marker und Füller), danach radieren, mit dem Lasso verschieben, umfärben; „Rückgängig“ nimmt das ganze Symbol.
 - Zwei Geräte über einen Cloud-Ordner: dieselbe Vorlage auf beiden als geübt markieren – nach dem Abgleich zählt jede Markierung einmal, keine Konfliktkopie bleibt liegen.
 - Englische Oberfläche des Bereichs am Bildschirm.
+
+### Nachtrag 0.3.1
+
+- iPad mit 11 Zoll, Querformat, Bildschirmtastatur: Textfeld einfügen, tippen, lange auf eine Farbe der Leiste drücken – die Tastatur verschwindet, die Farbauswahl ist ganz zu sehen und bedienbar; nach dem Schließen ist das Textfeld noch gewählt.
+- Mit angeschlossener Tastatur zwei Textfelder nacheinander einfügen, ohne das Blatt zu bewegen – das zweite liegt leicht versetzt, beide lassen sich einzeln antippen. Ebenso auf dem Whiteboard und mit Bildern.
+- Die Prüfläufe laufen nur auf dem iPad Pro 13" und dem iPhone; andere iPad-Größen (11 Zoll, iPad mini) einmal von Hand durchgehen: Leisten, Fenster und Dialoge bei eingeblendeter Tastatur.

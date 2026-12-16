@@ -3,6 +3,7 @@
 //  SchreibwerkUITests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.3)
+//  Geändert: 16.12.2026 (v0.3.1: Farbspeicher-Test auch auf kleineren iPads)
 //
 //  Zweck: Oberflächentests der kleinen Erweiterungen aus Schritt 0.2.3 –
 //  Auftragsliste als erste Seite des Notizbuchs (Blättern, Einträge,
@@ -391,6 +392,11 @@ extension SchreibwerkUITests {
         // Unten links antippen: Die Mitte des Textfelds kann unter der schwebenden Stiftleiste liegen.
         kept.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.88)).tap()
         let own = app.buttons["element.color.own"]
+        if !own.waitForExistence(timeout: 4) {
+            // Auf kleineren iPads steht das Blatt nach der Eingabe noch verschoben, das alte Textfeld liegt
+            // außerhalb des Ausschnitts: Der erste Tipp rollt es nur herein, erst der zweite trifft es.
+            kept.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.88)).tap()
+        }
         XCTAssertTrue(own.waitForExistence(timeout: 8), "Die Farbe außerhalb des Farbspeichers wird gezeigt")
         XCTAssertEqual(own.label.uppercased(), old.uppercased())
         XCTAssertTrue(own.isSelected)

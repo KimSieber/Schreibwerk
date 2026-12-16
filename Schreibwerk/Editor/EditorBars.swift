@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.3: Knöpfe zur ersten und zur letzten Seite,
 //  Auftragsliste des Notizbuchs vor der ersten Seite; Textfelder nutzen
 //  den ganzen Farbspeicher der Stifte, ein langer Druck ersetzt eine Farbe)
+//  Geändert: 16.12.2026 (v0.3.1: Farbauswahl am Textfeld beendet die Eingabe)
 //
 //  Zweck: Leisten am unteren Rand des Editors.
 //  - `PageBar`: zur ersten Seite (im Notizbuch die Auftragsliste), vorige
@@ -233,7 +234,11 @@ struct ElementBar: View {
                     ColorSpot(
                         hex: hex, size: 24, isSelected: hex.uppercased() == selected?.uppercased(), identifier: "element.color.\(index)",
                         choose: { proxy.updateSelectedElement { $0.colorHex = hex } },
-                        replace: { replacedSlot = PaletteSlot(index: index) }
+                        replace: {
+                            // Die Tastatur würde die Farbauswahl auf kleineren iPads verdecken.
+                            proxy.endTyping()
+                            replacedSlot = PaletteSlot(index: index)
+                        }
                     )
                 }
             }

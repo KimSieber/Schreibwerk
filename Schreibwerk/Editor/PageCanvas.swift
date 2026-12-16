@@ -8,6 +8,7 @@
 //  Geändert: 15.12.2026 (v0.2.1: laufende Eingabe melden; beim Wechsel der Seite endet sie;
 //  v0.2.4: Der Zugang gilt für Blatt und Fläche – `CanvasSurface`)
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ einfügen)
+//  Geändert: 16.12.2026 (v0.3.1: Eingabe beenden, Auswahl behalten – `endTyping`)
 //
 //  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
 //  - `CanvasSurface`: was Stiftleiste, Stiftpalette und Leisten von einer
@@ -197,6 +198,14 @@ final class CanvasProxy {
     /// Gibt den Text, der gerade in ein Textfeld getippt wird, an das Modell weiter; die Eingabe läuft weiter.
     func commitTyping() {
         surface?.elementsView.commitTyping()
+    }
+
+    /// Beendet die Eingabe im gewählten Textfeld und blendet die Tastatur aus; die Auswahl bleibt.
+    ///
+    /// Grund: Ein Fenster, das an der Leiste des Textfelds hängt (Farbauswahl), läge auf kleineren
+    /// iPads sonst unter der Bildschirmtastatur.
+    func endTyping() {
+        surface?.elementsView.endEditing(true)
     }
 
     /// Beendet Eingabe und Auswahl eines Textfelds oder Bilds und schließt die runde Stiftpalette.

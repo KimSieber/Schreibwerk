@@ -6,6 +6,7 @@
 //  Geändert: 13.12.2026 (v0.1.1: Übernahme fremder Striche in Schreibpausen)
 //  Geändert: 14.12.2026 (v0.1.6: Rahmen der Lupe, Striche aus dem Schreibstreifen)
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ als Striche einfügen)
+//  Geändert: 16.12.2026 (v0.3.1: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -653,6 +654,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         let size = PageElementsView.newTextSize
         let center = visibleCenter
         let frame = PageFrame(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+            .staggered(past: elementsView.elements.map(\.frame))
             .clamped(to: PageSize(pageSize))
         let element = PageElement.text(frame: frame, text: "")
         elementsView.add(element, image: nil, editing: false)
@@ -678,6 +680,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let center = visibleCenter
         let frame = PageFrame(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+            .staggered(past: elementsView.elements.map(\.frame))
             .clamped(to: PageSize(pageSize))
         elementsView.add(.image(frame: frame, attachment: attachment), image: image, editing: false)
     }

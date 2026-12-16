@@ -93,6 +93,20 @@ struct ModelTests {
             == PageFrame(x: 10, y: 10, width: 30, height: 30))
     }
 
+    @Test("Rahmen: Ein neuer Rahmen rückt von der Ecke vorhandener Rahmen ab")
+    func staggeredFrames() {
+        let wanted = PageFrame(x: 100, y: 200, width: 260, height: 48)
+        #expect(wanted.staggered(past: []) == wanted)
+        #expect(wanted.staggered(past: [PageFrame(x: 300, y: 200, width: 10, height: 10)]) == wanted)
+        let first = PageFrame(x: 100.4, y: 199.7, width: 80, height: 80)
+        #expect(wanted.staggered(past: [first]) == PageFrame(x: 128, y: 228, width: 260, height: 48))
+        let second = PageFrame(x: 128, y: 228, width: 260, height: 48)
+        #expect(wanted.staggered(past: [second, first], step: 10) == PageFrame(x: 110, y: 210, width: 260, height: 48))
+        #expect(wanted.staggered(past: [first, second]) == PageFrame(x: 156, y: 256, width: 260, height: 48))
+        let row = (0..<20).map { PageFrame(x: 100 + Double($0) * 28, y: 200 + Double($0) * 28, width: 5, height: 5) }
+        #expect(wanted.staggered(past: row, tries: 3) == PageFrame(x: 184, y: 284, width: 260, height: 48))
+    }
+
     @Test("Kennzeichnung der Ablage")
     func marker() throws {
         let marker = StorageMarker(createdAt: T.at(5))

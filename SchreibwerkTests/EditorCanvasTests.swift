@@ -442,6 +442,29 @@ struct PageCanvasViewTests {
         #expect(phases.isEmpty)
     }
 
+    @Test("Ein zweites Textfeld und ein Bild liegen nicht deckungsgleich auf dem ersten")
+    func insertStaggered() {
+        let (view, recorder, window) = makeCanvas()
+        defer { window.isHidden = true }
+        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .blank, background: nil, drawing: PKDrawing())
+        view.insertText()
+        view.elementsView.updateSelected { $0.text = "eins" }
+        view.elementsView.commitTyping()
+        view.insertText()
+        view.elementsView.updateSelected { $0.text = "zwei" }
+        view.elementsView.commitTyping()
+        #expect(recorder.elements.count == 2)
+        let first = recorder.elements.first?.frame ?? PageFrame(x: 0, y: 0, width: 0, height: 0)
+        let second = recorder.elements.last?.frame ?? first
+        #expect(abs(second.x - first.x - 28) < 0.5)
+        #expect(abs(second.y - first.y - 28) < 0.5)
+        let size = PageElementsView.newTextSize
+        view.insertImage(Support.picture(size: size).image, attachment: "gleich.jpg")
+        let third = recorder.elements.last?.frame ?? first
+        #expect(recorder.elements.count == 3)
+        #expect(abs(third.x - first.x - 56) < 0.5)
+    }
+
     @Test("Textfeld und Bild über die Zeichenfläche einfügen")
     func insertElements() {
         let (view, recorder, window) = makeCanvas()
@@ -760,6 +783,13 @@ struct CanvasCoordinatorTests {
         proxy.updateSelectedElement { $0.text = "Notiz am Rand" }
         try await Task.sleep(for: .milliseconds(300))
         #expect(fixture.model.page?.elements.first?.text == "Notiz am Rand")
+        let typed = proxy.selectedElement?.id
+        if let typed {
+            view.elementsView.beginEditing(typed)
+        }
+        proxy.endTyping()
+        #expect(typed.map { view.elementsView.isEditing($0) } == false)
+        #expect(proxy.selectedElement?.id == typed)
         proxy.insertImage(Support.picture().image, attachment: "b.jpg")
         #expect(view.elementsView.elements.count == 2)
         proxy.deleteSelectedElement()
@@ -774,6 +804,7 @@ struct CanvasCoordinatorTests {
         detached.undo()
         detached.redo()
         detached.insertText()
+        detached.endTyping()
         #expect(!detached.canUndo && !detached.canRedo)
         window.isHidden = true
     }

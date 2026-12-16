@@ -466,6 +466,27 @@ struct BoardCanvasTests {
         return pixel[3]
     }
 
+    @Test("Ein zweites Textfeld und ein Bild liegen auf der Fläche nicht deckungsgleich auf dem ersten")
+    func elementsStaggered() {
+        let (view, recorder, window) = BoardSupport.canvas()
+        defer { window.isHidden = true }
+        view.insertText()
+        view.elementsView.updateSelected { $0.text = "eins" }
+        view.elementsView.commitTyping()
+        view.insertText()
+        view.elementsView.updateSelected { $0.text = "zwei" }
+        view.elementsView.commitTyping()
+        #expect(recorder.elements.count == 2)
+        let first = recorder.elements.first?.frame ?? PageFrame(x: 0, y: 0, width: 0, height: 0)
+        let second = recorder.elements.last?.frame ?? first
+        #expect(abs(second.x - first.x - 28) < 0.5)
+        #expect(abs(second.y - first.y - 28) < 0.5)
+        view.insertImage(Support.picture(size: PageElementsView.newTextSize).image, attachment: "gleich.jpg")
+        let third = recorder.elements.last?.frame ?? first
+        #expect(recorder.elements.count == 3)
+        #expect(abs(third.x - first.x - 56) < 0.5)
+    }
+
     @Test("Textfelder und Bilder entstehen in der Mitte des freien Ausschnitts, an beliebiger Stelle der Fläche")
     func elements() {
         let (view, recorder, window) = BoardSupport.canvas()

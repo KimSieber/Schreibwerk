@@ -199,6 +199,7 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 | 0.2.5 | Mindmap |
 | 0.2.6 | Zeichnen lernen |
 | 0.3 | Gesamtprüfung und Abschluss der Dokumentation |
+| 0.3.1 | Nachtrag: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen; die Farbauswahl am Textfeld blendet die Tastatur aus (Build 10) |
 
 ## 7. Bekannte Grenzen der Version 0.3
 
