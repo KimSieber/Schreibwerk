@@ -16,7 +16,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.2.3` | Kleine Erweiterungen: Stiftpalette, Auftragsliste als erste Seite, Lupe in der Stiftleiste, Farben der Textfelder, Suche in der Notiz, zuletzt gezeigte Seite | 3.4–3.9 | fertig, markiert |
 | `v0.2.4` | Whiteboard | 4 | fertig, markiert |
 | `v0.2.5` | Mindmap | 5 | fertig, markiert |
-| `v0.2.6` | Zeichnen lernen | 6 | offen |
+| `v0.2.6` | Zeichnen lernen | 6 | fertig, markiert |
 | `v0.3` | Abschluss: Versionsnummer, Gesamtprüfung, Dokumentation | 7 | offen |
 
 ## Schritt 0.2.1 – Prüfung der Testabdeckung
@@ -467,7 +467,14 @@ Die Gegenprobe (`BoardCompatTests`) enthält jetzt auch einen Übungsstand samt 
 
 ### Tests
 
-PRUEFSTAND_026
+Prüfstand des Schritts (Prüflauf in einem Schritt, iPad Pro 13" und iPhone 18 Pro, iOS 27.2):
+
+- 499 Einzeltests (215 Kern, 14 Erscheinungsbild, 270 App) auf beiden Simulatoren bestanden.
+- 41 Oberflächentests: auf dem iPad alle bestanden; auf dem iPhone 36 bestanden, 5 übersprungen (wie in 0.2.3). Neu: `testSketching` (Ablauf von der Seitenleiste über die drei Arten des Übens bis „Geübt“ und „In eine Notiz übernehmen“), `testDialogSketch` (jedes Bedienelement des Bereichs und der Symbolauswahl) sowie `testSketchSymbolInNote`, `testSketchSymbolOnBoard` und `testSketchSymbolInMindmap` (Symbol einfügen als Striche, ein Schritt „Rückgängig“).
+- Zeilenabdeckung 98,8 % (iPad), 97,2 % (iPhone); keine Datei unter 90 %. 3153 Funktionen in 114 Dateien geprüft, 8 ohne Aufruf, alle 8 als begründete Ausnahme (unverändert gegenüber 0.2.4).
+- Vorlagenprüfung: 94 Vorlagen mit 258 Strichen in 6 Gruppen, 0 Beanstandungen.
+- **Fehler, die die Tests aufgedeckt haben:** Auf dem iPhone fehlten „Rückgängig“ und „Wiederholen“ in Notiz und Whiteboard – ein eingefügtes Symbol ließ sich dort nicht wieder wegnehmen; die Leiste zeigt beide jetzt immer. In der Mindmap lag ein eingefügtes Symbol verdeckt unter dem Knoten in der Mitte; es rückt jetzt an die nächste freie Stelle neben die Knoten (`SketchGeometry.freePlace`). Auf dem iPhone verdeckte das Suchfeld am unteren Rand die Karten der Gruppen; die Oberflächentests rollen die Karte jetzt in den sichtbaren Bereich.
+- Dialogverzeichnis in Ordnung (54 Dialoge, 211 Bedienelemente, 5 Ausnahmen); Dokumentationsprüfung 0 Lücken (2181 Funktionen); Textprüfung 311 von 311; Gegenprobe zum Dateiformat gegen Version 0.2 bestanden; Archiv (Release) und Bau ohne Warnung.
 
 ## Entscheidungen zur Bestätigung
 
