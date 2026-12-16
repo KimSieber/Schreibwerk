@@ -444,7 +444,7 @@ Neuer Bereich der Bibliothek (Auftrag 6, SW-15): einfache Symbole, Figuren, Rahm
 
 ### Symbole
 
-- **„Einfügen“ › „Symbol“** in Notizen, Whiteboards und Mindmaps öffnet die Auswahl aller Vorlagen nach Gruppen, mit Suchfeld. Die gewählte Vorlage kommt als echte Striche in Art, Farbe und Stärke des gewählten Stifts in die Mitte des sichtbaren Ausschnitts (160 Punkt Seitenlänge) und lässt sich danach wie Handschrift radieren, mit dem Lasso verschieben und umfärben.
+- **„Einfügen“ › „Symbol“** in Notizen, Whiteboards und Mindmaps öffnet die Auswahl aller Vorlagen nach Gruppen, mit Suchfeld. Die gewählte Vorlage kommt als echte Striche in Art, Farbe und Stärke des gewählten Stifts in die Mitte des sichtbaren Ausschnitts (160 Punkt Seitenlänge; in einer Mindmap rückt sie neben die Knoten, die sie sonst verdecken würden – zuerst darunter, sonst darüber oder daneben, `SketchGeometry.freePlace`) und lässt sich danach wie Handschrift radieren, mit dem Lasso verschieben und umfärben.
 - **Ein Schritt der Rückgängig-Folge:** „Rückgängig“ nimmt das ganze Symbol zurück – auf dem Blatt über die Rückgängig-Verwaltung der Zeichenfläche, auf der Fläche über die Schrittfolge des Whiteboards.
 
 ### Ablage

@@ -228,4 +228,46 @@ public enum SketchGeometry {
         }
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
+
+    /// Sucht für ein Symbol einen Platz, an dem es nichts überdeckt.
+    ///
+    /// Verarbeitung: Liegt der gewünschte Rahmen frei, bleibt er. Sonst
+    /// wird ringsum in Schritten von Rahmengröße plus Abstand gesucht –
+    /// zuerst darunter, dann darüber, rechts und links, danach in den
+    /// Ecken –, erst nah, dann weiter weg.
+    ///
+    /// - Parameters:
+    ///   - rect: gewünschter Rahmen.
+    ///   - obstacles: Rahmen, die frei bleiben sollen (z. B. die Knoten einer Mindmap).
+    ///   - gap: Abstand zu den Hindernissen.
+    ///   - rings: Zahl der Ringe, die abgesucht werden.
+    /// - Returns: freier Rahmen gleicher Größe; der gewünschte, wenn sich in der Nähe kein freier findet.
+    public static func freePlace(for rect: CGRect, avoiding obstacles: [CGRect], gap: CGFloat = 16, rings: Int = 6) -> CGRect {
+        let blocked = obstacles.filter { !$0.isNull && !$0.isEmpty }.map { $0.insetBy(dx: -gap, dy: -gap) }
+        var candidates = [rect]
+        let directions: [(CGFloat, CGFloat)] = [(0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, 1), (1, -1), (-1, -1)]
+        for ring in 0..<max(rings, 0) {
+            let dx = (rect.width + gap) * CGFloat(ring + 1), dy = (rect.height + gap) * CGFloat(ring + 1)
+            for direction in directions {
+                candidates.append(rect.offsetBy(dx: direction.0 * dx, dy: direction.1 * dy))
+            }
+        }
+        for candidate in candidates where !isBlocked(candidate, by: blocked) {
+            return candidate
+        }
+        return rect
+    }
+
+    /// Prüft, ob ein Rahmen eines der Hindernisse berührt.
+    ///
+    /// - Parameters:
+    ///   - rect: geprüfter Rahmen.
+    ///   - obstacles: Hindernisse.
+    /// - Returns: `true`, wenn sich der Rahmen mit einem Hindernis überschneidet.
+    private static func isBlocked(_ rect: CGRect, by obstacles: [CGRect]) -> Bool {
+        for obstacle in obstacles where obstacle.intersects(rect) {
+            return true
+        }
+        return false
+    }
 }

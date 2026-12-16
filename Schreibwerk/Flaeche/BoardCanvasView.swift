@@ -842,14 +842,17 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     /// Fügt in der Mitte des sichtbaren Ausschnitts eine Vorlage als echte Striche ein.
     ///
     /// Verarbeitung: Die Striche kommen wie vom Nutzer gezeichnet hinzu und
-    /// werden ein Schritt der Rückgängig-Folge der Fläche.
+    /// werden ein Schritt der Rückgängig-Folge der Fläche. In einer Mindmap
+    /// rückt das Symbol neben die Knoten, die es sonst verdecken würden.
     ///
     /// - Parameters:
     ///   - template: Vorlage aus „Zeichnen lernen“.
     ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
     func insertSketch(_ template: SketchTemplate, pen: PenPreset) {
-        let frame = centeredFrame(of: CGSize(width: SketchInk.symbolSide, height: SketchInk.symbolSide))
-        let strokes = SketchInk.strokes(of: template, in: frame.cgRect, pen: pen)
+        let centered = centeredFrame(of: CGSize(width: SketchInk.symbolSide, height: SketchInk.symbolSide)).cgRect
+        let nodes = mindView?.model.map { Array($0.layout.frames.values) } ?? []
+        let frame = elementsView.limited(SketchGeometry.freePlace(for: centered, avoiding: nodes)).cgRect
+        let strokes = SketchInk.strokes(of: template, in: frame, pen: pen)
         guard !strokes.isEmpty else {
             return
         }

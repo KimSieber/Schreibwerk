@@ -299,6 +299,22 @@ struct SketchTests {
         #expect(view.history.undoSteps.isEmpty)
     }
 
+    @Test("Symbol in der Mindmap: Es rückt neben die Knoten, statt unter dem Thema zu verschwinden")
+    func insertBesideNodes() async throws {
+        let stage = try await MindStage()
+        defer { stage.window.isHidden = true }
+        let view = stage.view
+        let topic = try #require(stage.mind.frame(of: stage.root))
+        #expect(topic.contains(view.camera.center), "das Thema steht in der Mitte des Ausschnitts")
+        view.insertSketch(try template("haus"), pen: ToolboxState.standard().selectedPen)
+        let bounds = BoardInk.toBoard(view.canvas.drawing.strokes).reduce(CGRect.null) { $0.union($1.renderBounds) }
+        #expect(!bounds.isNull && !bounds.intersects(topic), "das Symbol liegt nicht auf dem Thema")
+        #expect(bounds.minY > topic.maxY && abs(bounds.midX - topic.midX) < SketchInk.symbolSide / 2, "es steht darunter")
+        #expect(view.canUndo)
+        view.undo()
+        #expect(view.canvas.drawing.strokes.isEmpty)
+    }
+
     @Test("Zeichenfeld: Die Zeichnung folgt dem Feld und das Feld der Zeichnung; die Zahl der Striche wird genannt")
     func pad() throws {
         var stored = PKDrawing()

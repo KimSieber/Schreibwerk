@@ -320,4 +320,28 @@ struct SketchTemplateTests {
         #expect(SketchGeometry.bounds(of: template) == CGRect(x: 20, y: 30, width: 60, height: 60))
         #expect(SketchGeometry.bounds(of: SketchTemplate(id: "leer", group: .shapes, name: SketchText(de: "a", en: "b"), strokes: [])) == nil)
     }
+
+    @Test("Freier Platz für ein Symbol: der gewünschte, sonst darunter, darüber, daneben – nie auf einem Hindernis")
+    func freePlace() {
+        let wanted = CGRect(x: -80, y: -80, width: 160, height: 160)
+        #expect(SketchGeometry.freePlace(for: wanted, avoiding: []) == wanted)
+        #expect(SketchGeometry.freePlace(for: wanted, avoiding: [CGRect(x: 400, y: 0, width: 50, height: 50), .null, .zero]) == wanted)
+
+        // Ein Knoten in der Mitte: Das Symbol rückt darunter.
+        let node = CGRect(x: -60, y: -20, width: 120, height: 40)
+        let below = SketchGeometry.freePlace(for: wanted, avoiding: [node])
+        #expect(below == wanted.offsetBy(dx: 0, dy: 176) && !below.intersects(node.insetBy(dx: -16, dy: -16)))
+
+        // Darunter steht schon etwas: Es rückt darüber, dann nach rechts.
+        let lower = CGRect(x: -60, y: 120, width: 120, height: 40)
+        #expect(SketchGeometry.freePlace(for: wanted, avoiding: [node, lower]) == wanted.offsetBy(dx: 0, dy: -176))
+        let upper = CGRect(x: -60, y: -200, width: 120, height: 40)
+        #expect(SketchGeometry.freePlace(for: wanted, avoiding: [node, lower, upper]) == wanted.offsetBy(dx: 176, dy: 0))
+
+        // Alles belegt: Der gewünschte Rahmen bleibt.
+        let everything = CGRect(x: -5000, y: -5000, width: 10000, height: 10000)
+        #expect(SketchGeometry.freePlace(for: wanted, avoiding: [everything]) == wanted)
+        #expect(SketchGeometry.freePlace(for: wanted, avoiding: [node], rings: 0) == wanted)
+        #expect(SketchGeometry.freePlace(for: wanted, avoiding: [node], gap: 0) == wanted.offsetBy(dx: 0, dy: 160))
+    }
 }
