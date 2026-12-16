@@ -5,6 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.1)
 //  Geändert: 16.12.2026 (v0.2.5) – Dateiauswahl: Tipp auf den Speicherort
 //  wird wiederholt, wenn die Auswahl des Systems ihn übergangen hat.
+//  Geändert: 16.12.2026 (v0.3) – ebenso der Tipp auf „Mehr“ beim Abbrechen.
 //
 //  Zweck: Hilfen für die Oberflächentests der Dialoge – Schließen ohne
 //  Auswahl, Wegwischen eines Blatts, Auswahlfelder, Schieberegler und der
@@ -223,8 +224,13 @@ extension SchreibwerkUITests {
         let cancel = app.buttons["Abbrechen"].firstMatch
         let more = app.buttons["TopOverflowBarButtonItem"].firstMatch
         XCTAssertTrue(waitUntil(timeout: 8) { cancel.exists || more.exists }, "Die Leiste der Dateiauswahl fehlt", file: file, line: line)
-        if !cancel.exists, more.exists {
+        // Die Auswahl des Systems übergeht den Tipp auf „Mehr“ gelegentlich, solange sie noch einblendet;
+        // dann wird er wiederholt.
+        var attempts = 0
+        while !cancel.exists, more.exists, attempts < 3 {
             more.tap()
+            attempts += 1
+            _ = cancel.waitForExistence(timeout: 4)
         }
         XCTAssertTrue(cancel.waitForExistence(timeout: 8), "„Abbrechen“ der Dateiauswahl fehlt", file: file, line: line)
         cancel.tap()
