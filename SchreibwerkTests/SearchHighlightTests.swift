@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.3)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft das Hervorheben von Suchtreffern – Lage der erkannten
 //  Wörter (Bild und PDF), Ablegen und Nacherkennen, Fundstellen im Modell
@@ -172,7 +173,7 @@ struct SearchHighlightTests {
         #expect(secondPass == 0)
 
         try fixture.store.files.remove(fixture.store.paths.pageItem(StoragePaths.layoutFile, note.id, pdfPage))
-        #expect(fixture.store.pagesNeedingRecognition(of: note) == [pdfPage])
+        #expect(try fixture.store.pagesNeedingRecognition(of: note) == [pdfPage])
         let thirdPass = await SearchIndexer.indexMissingPages(of: note, service: service)
         #expect(thirdPass == 1)
         #expect(fixture.store.loadRecognizedLayout(noteID: note.id, pageID: pdfPage) == layout)

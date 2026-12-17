@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft den Zustand eines geöffneten Whiteboards und das Zeichnen
 //  des belegten Bereichs – Öffnen und Schließen, Kacheln laden, entladen
@@ -65,7 +66,7 @@ final class BoardSurfaceFake {
             }
         }
         model.mergeTile = { [weak self, weak model] tile, _, written in
-            guard let self, let model else {
+            guard let self, let model, model.commitIncoming(tile) else {
                 return
             }
             strokes[tile] = written
@@ -567,10 +568,11 @@ struct BoardModelTests {
         try FileManager.default.removeItem(at: fixture.paths.board(id))
         model.updateElements([])
         await model.flush()
-        #expect(model.errorMessage != nil)
+        // Der Ordner der Fläche ist fort (woanders gelöscht), hier wurde gerade geändert: Die Fläche bleibt erhalten.
+        #expect(model.errorMessage?.contains("bleibt") == true)
         model.errorMessage = nil
         await model.setBackground(.squared)
-        #expect(model.errorMessage != nil)
+        #expect(model.errorMessage == nil && model.background == .squared)
         try await Support.remove(fixture.root)
     }
 

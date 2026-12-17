@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft die Mindmap oberhalb der Knotenebene: Leiste am gewählten
 //  Knoten, Farbwahl, Schreibfeld für die Handschrift, die Ansicht der
@@ -132,7 +133,7 @@ struct MindEditorTests {
         let mapID = map.id
         let copied = try await fixture.service.perform { store in
             (
-                tree: store.loadMindTree(try store.loadNote(copyID), now: Date(timeIntervalSince1970: 0)),
+                tree: try store.loadMindTree(try store.loadNote(copyID), now: Date(timeIntervalSince1970: 0)),
                 ink: try store.loadMindInk(nodeID: first, boardID: copyID), original: try store.loadMindInk(nodeID: first, boardID: mapID)
             )
         }

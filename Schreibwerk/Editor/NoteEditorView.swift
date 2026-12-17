@@ -9,8 +9,8 @@
 //  Papierkorb legt; v0.1.3: Trefferleiste; v0.1.4: Seitenübersicht als
 //  Leiste oder Raster statt als Blatt); 14.12.2026 (v0.1.5: Fenster
 //  für Aufträge; v0.1.6: Lupenleiste unter dem Blatt); 15.12.2026
-//  (v0.2.1: laufende Eingabe vor dem Speichern übernommen, Bildauswahl
-//  über benannte Funktion; v0.2.6: Symbol einfügen, Rückgängig am iPhone)
+//  (v0.2.1: laufende Eingabe übernommen, Bildauswahl benannt; v0.2.6:
+//  Symbol einfügen, Rückgängig am iPhone); 17.12.2026 (v0.3.2: „Wird geladen …“)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
@@ -241,6 +241,11 @@ struct NoteEditorView: View {
             }
         }
         .ignoresSafeArea(.container, edges: isLensPanelVisible ? .bottom : [])
+        .overlay {
+            if model.isWaitingForStorage {
+                LoadingCover()
+            }
+        }
     }
 
     /// Zeichenfläche mit Leisten, Blättern und Meldungen, daneben oder darüber die Seitenübersicht.

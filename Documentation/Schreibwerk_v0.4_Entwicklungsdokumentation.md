@@ -1,0 +1,196 @@
+# Schreibwerk v0.4 – Entwicklungsdokumentation
+
+Stand: 17.12.2026. Version 0.4 „Abgleich zwischen Geräten, Testbefunde und Wünsche aus dem Test von 0.3“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.4_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert.
+
+**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend.
+**In Arbeit:** die weiteren Schritte in der Reihenfolge des Auftrags.
+**Noch offen:** ob der neue Leseweg auf echten Geräten hinter einem Dateianbieter das Erwartete tut. Das kann kein Simulator zeigen; es klärt der Testabend mit Build 11, ausgewertet werden die Abgleichprotokolle (Schritt `0.3.7`).
+
+Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
+
+## Zwischenschritte
+
+| Marke | Inhalt | Stand |
+|---|---|---|
+| `v0.3.2` | Leseweg mit Auffrischen und drei Zuständen, „Wird geladen …“ statt leerer Inhalte, kein Schreiben bei unvollständigem Stand, laufender Abgleich der Bibliothek, des Whiteboards und der Mindmap, Abgleichprotokoll, Abgleichprüfung, Nachbildung eines Dateianbieters | fertig, Build 11 |
+| `v0.3.3` | Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29) | offen |
+| `v0.3.4` | Auswahl mit Größenänderung, Symbol per Tipp platzieren (SW-38, SW-39) | offen |
+| `v0.3.5` | Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37) | offen |
+| `v0.3.6` | Eigene Vorlagen aus einem Ordner (SW-35) | offen |
+| `v0.3.7` | Abgleich fertigstellen nach Auswertung der Protokolle (SW-8, SW-34) | wartet auf den Testabend |
+| `v0.4` | Abschluss | offen |
+
+## Schritt 0.3.2 – Leseweg, Abgleichprotokoll und Abgleichprüfung
+
+### Ausgangslage
+
+Im Test von 0.3 kam auf echten Geräten nichts an, was ein anderes Gerät geschrieben hatte: Ein auf dem iPhone angelegtes Notizbuch erschien auf dem iPad auch nach einem Neustart nicht, obwohl es beim Anbieter lag; erst die erneute Wahl desselben Ordners zeigte es. Der Quelltext bis 0.3 las Ordner mit `FileManager.contentsOfDirectory` und fragte vor jedem Lesen mit `fileExists`, ob es eine Datei gibt. Hinter einem Dateianbieter beschreibt beides nur, was das Gerät schon kennt: Ein Ordner, den das System seit dem letzten Abruf nicht neu aufgezählt hat, nennt neue Einträge nicht, und eine Datei, die es gibt, die aber noch nicht geladen ist, „existiert nicht“. Aus „weiß ich noch nicht“ wurde so „gibt es nicht“ – leere Bibliothek, leere Seite, und im schlimmsten Fall ein Schreiben über einen Stand, den das Gerät nie gesehen hatte.
+
+Schritt 0.3.2 ändert den Leseweg grundsätzlich und macht ihn messbar. Ob er auf echten Geräten wirkt, zeigt der Testabend; der Schritt liefert dafür das Werkzeug (Abgleichprotokoll, Abgleichprüfung) und alle Wege, die das System anbietet, einzeln schaltbar.
+
+### Was das System anbietet (Grundlage)
+
+Vor der Umsetzung ist die Dokumentation von Apple zu Dateianbietern, koordiniertem Zugriff und Platzhaltern durchgesehen worden. Ergebnis:
+
+- Es gibt **keine dokumentierte Schnittstelle**, mit der eine App den Dateianbieter eines Dritten zwingt, einen Ordner neu aufzuzählen. Die Dateien-App verwendet dafür Mittel, die Apps nicht offenstehen.
+- Dokumentierte Hebel, die ein Auffrischen auslösen oder begünstigen können: ein **koordinierter Lesezugriff** (`NSFileCoordinator`) auf den Ordner; ein angemeldeter **Beobachter** (`NSFilePresenter`) auf dem Ordner, dessen erneutes Anmelden nach der Rückkehr in den Vordergrund den Hinweis wiederholt; **ausdrückliches Anfordern** (`startDownloadingUbiquitousItem`) für Ordner und Platzhalter; die Abfrage der **Werte zugesagter Einträge** (`promisedItemResourceValues`); das **erneute Auflösen des Lesezeichens** und ein neu begonnener Zugriff auf den gewählten Ordner – das ist, was die „erneute Ordnerwahl“ im Test bewirkt hat.
+- Platzhalter („dataless files“) erkennt man am Dateisystem (`SF_DATALESS`); ihr Inhalt wird beim koordinierten Lesen geladen.
+- In den Entwicklerforen von Apple sind zwei Anfragen zu genau diesem Verhalten (Ordner eines fremden Anbieters zeigt neue Einträge erst nach Besuch in der Dateien-App) ohne Lösung geblieben.
+
+Daraus folgt der Aufbau: jeder Hebel eine Stufe, die Stufen bauen aufeinander auf, und die Abgleichprüfung misst auf dem echten Gerät, ab welcher Stufe eine Probe des anderen Geräts zu sehen ist.
+
+### Leseweg
+
+Der Dateizugriff des Kerns (`FileAccess`) arbeitet über eine Schnittstelle zum Dateisystem (`FileBackend`). Die echte Umsetzung ist `DiskBackend`, die Nachbildung eines Anbieters für Tests `ProviderDouble`.
+
+**Stufen des Auffrischens** (`RefreshLevel`), in den Einstellungen wählbar; jede schließt die niedrigeren ein:
+
+| Stufe | Bedeutung |
+|---|---|
+| 0 | wie bisher: ohne Koordination lesen (nur zum Vergleich und für die Abgleichprüfung) |
+| 1 | koordinierter Lesezugriff auf den Ordner, darin auflisten mit Ressourcenwerten |
+| 2 | zusätzlich ein angemeldeter Beobachter auf dem Ordner |
+| 3 | zusätzlich ausdrückliches Anfordern für Ordner und Platzhalter |
+| 4 | zusätzlich Lesezeichen neu auflösen, Zugriff neu beginnen, Werte zugesagter Einträge abfragen |
+
+**Drei Zustände statt zwei.** Ein Eintrag ist *vorhanden*, *fehlt* oder ist *noch nicht geladen*. „Fehlt“ heißt: Der Ordner darüber ist aufgefrischt und nennt den Eintrag nicht. Alles andere – Platzhalter, ein Ordner, der sich nicht auffrischen ließ, eine überschrittene Frist – ist „noch nicht geladen“ und wird als Fehler `StorageError.notLoaded` gemeldet. Die Abfrage `exists` vor dem Lesen ist aus dem Leseweg entfernt; sie dient nur noch als Vorauswahl dort, wo anschließend genau geprüft wird.
+
+**Fristen.** Das Auffrischen eines Ordners wartet höchstens 5 Sekunden, das Laden einer Datei höchstens 20 Sekunden; danach gilt „noch nicht geladen“. Alle Zugriffe laufen wie bisher außerhalb des Hauptfadens (`LibraryService`); die Oberfläche wartet nie auf die Ablage.
+
+**Wann aufgefrischt wird.** Der Auftrag verlangt das Auffrischen „auf jeder Ebene vor dem Auflisten“. Wörtlich umgesetzt – jeder Unterordner bei jedem Zugriff – war das messbar zu teuer (siehe „Messungen“): Ein Whiteboard mit 400 Kacheln öffnete in 6,5 statt unter 2 Sekunden, und der laufende Vergleich hätte das Gerät dauernd beschäftigt. Der Auftrag verlangt zugleich, dass das Auffrischen „weder die Oberfläche bremsen noch den Akku merklich belasten“ darf. Umgesetzt ist deshalb:
+
+- **Auflisten ist immer streng:** Wer einen Ordner auflistet, bekommt ihn aufgefrischt, samt der Ordner darüber bis zur Wurzel der Ablage (je Ordner höchstens alle 2 Sekunden).
+- **Einzelne Datei bei Bedarf:** Was am Gerät liegt, gilt als vorhanden und wird gelesen. Liegt es nicht da, wird der Ordner aufgefrischt, bevor „fehlt“ gesagt wird. Wo es auf den jüngsten Stand ankommt – vor geschütztem Schreiben, beim Prüfen, ob ein Dokument gelöscht wurde –, wird ausdrücklich streng gefragt.
+- **Im Blick immer:** Beim Vergleich der Stände eines geöffneten Dokuments werden der Ordner des Dokuments, seine Unterordner und alles, was gerade gezeigt wird (die gezeigte Seite, die geladenen Kacheln), bei jedem Durchgang aufgefrischt.
+- **Der Rest reihum:** Die übrigen Unterordner (andere Seiten, nicht geladene Kacheln, in der Bibliothek die Ordner der einzelnen Dokumente) kommen reihum an die Reihe – 8 je Durchgang, jeder höchstens alle 30 Sekunden; dazwischen zählt, was das Gerät sieht.
+- **Viele kleine Dateien in einem Zug:** Die Angaben zu den Kacheln einer Fläche (`kachel.json`) liest das Verzeichnis gemeinsam – die Koordination wird für alle Dateien einmal vorbereitet (`FileBackend.readAll`, `FileAccess.readAll`). Je Datei bleibt es bei den drei Zuständen.
+- **`prepare` frischt zuerst die Wurzel auf**, bevor die Kennung gelesen oder angelegt wird; eine veraltete Wurzel führt nicht mehr zu einer zweiten Kennung oder zu doppelt angelegten Ordnern.
+
+### Nichts Leeres zeigen, nichts Unvollständiges überschreiben
+
+- **Notiz:** Nennt die Beschreibung Seiten, von denen auf dem Gerät noch keine angekommen ist, zeigt der Editor „Wird geladen …“ und versucht es selbsttätig erneut. Bisher wurden solche Seiten als fehlend aus der Notiz genommen und die Notiz geschrieben. Jetzt wird in diesem Zustand nichts ersetzt und nichts geschrieben.
+- **Seite und Seitenübersicht:** Eine Seite, deren Dateien noch nicht geladen sind, erscheint als „wird geladen“, nicht als leeres Blatt; die Miniatur zeigt eine Fortschrittsanzeige und versucht es bis zu 20-mal im Abstand von 3 Sekunden erneut. Ein Vorschaubild wird nur für Seiten neu gezeichnet, deren Inhalt vollständig vorliegt.
+- **Whiteboard und Mindmap:** Solange Kacheln, Elemente oder Knoten nicht geladen sind, liegt „Wird geladen …“ über der Fläche; das Vorschaubild wird in diesem Zustand nicht neu geschrieben. Eine Mindmap, deren Knoten noch nicht geladen sind, bekommt kein neues Thema (bisher entstand eines und wurde geschrieben).
+- **Übungsstand (Zeichnen lernen):** Solange der Stand einer Vorlage nicht geladen ist, sind „Geübt“ und „Zurücksetzen“ gesperrt.
+- **Bibliothek:** Ein Dokument, dessen Ordner da ist, dessen Beschreibung aber noch fehlt, erscheint als Karte „Wird geladen …“. Bleibt es 60 Sekunden dabei, zählt es zu den Einträgen, die sich nicht lesen lassen; deren Zahl steht in einem Hinweis über dem Raster. Lässt sich die Bibliothek nicht vollständig lesen, bleibt der zuletzt bekannte Stand stehen, ein Hinweis sagt es – es erscheint keine Fehlermeldung und keine leere Bibliothek.
+- **Geschütztes Schreiben:** Bevor über einen bekannten Stand geschrieben wird, wird der Ordner aufgefrischt und der Stand verglichen; weicht er ab, wird zusammengeführt statt überschrieben.
+
+### Bibliothek gleicht laufend ab
+
+Die Bibliothek wird neu gelesen: beim Start, bei der Rückkehr in den Vordergrund, beim Ziehen nach unten, nach dem Schließen eines Dokuments und, solange sie zu sehen ist, alle 15 Sekunden. Der Durchgang in Abständen liest nicht die ganze Bibliothek, sondern vergleicht Stände (Änderungszeit und Größe der Beschreibungen); nur bei einer Abweichung wird neu gelesen. Auf der Wurzel und auf `Notizen/`, `Ordner/` und `Flaechen/` sind Beobachter angemeldet (`FolderHints`); meldet einer eine Änderung, folgt der Vergleich nach einer Sekunde. Im Hintergrund ruhen Beobachter und Durchgang; bei der Rückkehr werden die Beobachter neu angemeldet.
+
+Ziel des Auftrags: eine Änderung erscheint in der Bibliothek binnen 30 Sekunden, im geöffneten Dokument binnen 10 Sekunden – gerechnet ab dem Zeitpunkt, an dem der Anbieter sie auf das Gerät gebracht hat. Den Transport selbst kann die App nicht beschleunigen.
+
+### Geöffnete Notiz
+
+Der Abgleich der geöffneten Notiz (`NoteSync`, `NoteWatcher`) vergleicht jetzt aufgefrischte Stände: der Ordner der Notiz, `Seiten/` und die gezeigte Seite bei jedem Durchgang, die übrigen Seiten reihum. Die Regeln des Zusammenführens sind unverändert (Handschrift strichweise, Elemente je Element, fremde Striche erst in einer Schreibpause).
+
+### Whiteboard und Mindmap gleichen wie die Notiz ab
+
+Bisher führten Whiteboard und Mindmap nur beim Speichern, beim Nachladen und über Konfliktkopien zusammen. Jetzt beobachten sie ihren Ordner wie die Notiz und vergleichen zusätzlich alle 4 Sekunden die Stände:
+
+- Geänderte und neue Kacheln, Elemente und Knoten eines anderen Geräts werden übernommen; fremde Striche erscheinen erst in einer Schreibpause, fremde Änderungen an Elementen erst, wenn keines gewählt ist.
+- Eigene, noch nicht gespeicherte Änderungen gehen nie verloren: Sie werden mit dem fremden Stand zusammengeführt (Striche strichweise, Elemente und Knoten je Stück nach jüngerem Stand).
+- **Woanders gelöscht oder in den Papierkorb gelegt:** Ohne eigene ungespeicherte Änderungen meldet das Dokument es und schließt sich; es wird nichts geschrieben. Mit eigenen Änderungen bleibt das Dokument erhalten: Beschreibung, geladene Kacheln, Elemente und Knoten werden neu geschrieben, eine Meldung sagt es. Vor jedem Speichern wird geprüft, ob es das Dokument noch gibt, damit ein Speichern ein gelöschtes Dokument nicht in Bruchstücken wieder anlegt.
+
+### Abgleichprotokoll
+
+Unter `Protokoll/<Gerätekennung>/` der Ablage liegt je Tag eine Datei (`JJJJ-MM-TT.log`). Jede Zeile ist ein JSON-Objekt; die erste nennt Gerät, System, Version und Build. Festgehalten werden: jedes Auffrischen eines Ordners (Stufe, Einträge vorher und nachher, Dauer, Ergebnis), das Lesen von Dateien, die nicht sofort vorlagen, jede Entscheidung des Abgleichs (übernommen, zusammengeführt, verworfen, gelöscht gemeldet), Schreiben und Suchen der Proben samt Ergebnis und – für den Befund zur leeren Miniatur auf dem iPhone (SW-27) – je Miniatur, woher ihr Bild stammt (Datei, neu gezeichnet, Platzhalter, noch nicht geladen) und wie groß es ist. Das Protokoll enthält Dateinamen der Ablage, aber keine Inhalte. Ein Auffrischen, das für denselben Ordner denselben Stand ergibt wie das vorige, wird nur einmal je Minute festgehalten – so zeigt das Protokoll, dass aufgefrischt wurde und nichts Neues kam, ohne zu wachsen; geschrieben wird gesammelt alle 10 Sekunden und beim Wechsel in den Hintergrund. Die Gerätekennung besteht aus dem Gerätetyp und acht zufälligen, je Installation gemerkten Zeichen; sie enthält keinen Gerätenamen.
+
+Der Schalter „Abgleichprotokoll“ in den Einstellungen ist im Auslieferungszustand aus. Die Abgleichprüfung schaltet das Protokoll für 24 Stunden ein. Protokolle, die älter als 14 Tage sind, löscht das Gerät, das sie geschrieben hat.
+
+### Abgleichprüfung
+
+Einstellungen → „Abgleichprüfung“:
+
+- **„Probe schreiben“** legt unter `Protokoll/Proben/` einen neuen Ordner mit einer Datei, darin einen tiefen Unterordner mit einer Datei und ändert die Zählerdatei des Geräts. Das sind die vier Fälle des Befunds: neuer Ordner, Datei im neuen Ordner, Datei im tiefen Unterordner, geänderte Datei.
+- **„Proben suchen“** geht die Stufen 0 bis 4 nacheinander durch und zeigt je anderem Gerät und je Fall, ab welcher Stufe dessen jüngste Probe zu sehen war – oder „nicht gesehen“.
+- Liegt die Ablage im Dokumentenordner der App, sagt die Seite, dass an der Prüfung kein Anbieter beteiligt ist.
+- Darunter lässt sich die Stufe wählen, mit der das Gerät im Betrieb auffrischt.
+
+Die Seite steht im Dialogverzeichnis (fünf Bedienelemente unter „Einstellungen“) und ist durch `testDialogSyncProbe` belegt.
+
+### Nachbildung eines Dateianbieters
+
+`ProviderDouble` (Kern) bildet nach, was im Test beobachtet wurde: Ein zweites Gerät schreibt „beim Anbieter“; die lokale Kopie erfährt davon erst durch ein Auffrischen, und zwar je nach Einstellung ab einer bestimmten Stufe, gar nicht oder erst nach Ablauf der Frist. Dateien können als Platzhalter ankommen. Zu jedem Fall des Befunds zeigt ein Test zuerst den Fehler des alten Lesewegs (Stufe 0) und dann das Verhalten mit Auffrischen: neues Notizbuch in der Bibliothek, neue und geänderte Seite in der geöffneten Notiz, neue Kachel, neuer Knoten, Übungsstand. Dazu: kein Schreiben bei unvollständigem Stand, geschütztes Schreiben gegen einen veralteten lokalen Stand, `prepare` bei veralteter Wurzel, leere Fläche gegen noch nicht geladene Fläche, Mindmap ohne geladene Knoten.
+
+Die Nachbildung belegt die Logik der App, nicht das Verhalten eines echten Anbieters.
+
+### Messungen
+
+Gemessen im Simulator und auf dem Mac, lokale Ablage:
+
+| Messung | Ergebnis |
+|---|---|
+| Whiteboard mit 400 Kacheln öffnen, jeder Unterordner bei jedem Zugriff aufgefrischt | 6,5 s (Grenze des Tests: 2 s) |
+| dasselbe mit „bei Bedarf, im Blick, reihum“ | unter 2 s, der Test der Leistung besteht |
+| Auffrischen eines Ordners (koordinierter Lesezugriff, lokal) | 5 bis 12 ms |
+| Blick auf einen einzelnen Eintrag statt Auflisten des Ordners darüber | 1 ms statt 20 ms je gelesener Datei |
+| 400 Dateien `kachel.json` einzeln koordiniert lesen (Mac) | 0,45 s |
+| dieselben 400 Dateien in einem vorbereiteten Zug | 0,09 s |
+| Whiteboard mit 400 Kacheln öffnen, iPhone-Simulator ohne weitere Last: einzeln / in einem Zug | 1,85 s / 1,33 s |
+
+Echte Ablage auf dem Mac (5 Dokumente, 121 Dateien): Bibliothek lesen 26 ms, Stände vergleichen 22 ms.
+
+### Zwischenprüfung auf dem Mac
+
+Geprüft wurde gegen den echten Ablageordner beim Anbieter, nach einer Sicherung außerhalb des Anbieters, mit `Werkzeuge/Pruefung/echtablage_pruefen.sh`: Der Kern läuft mit dem echten Dateizugriff und der höchsten Stufe gegen den Ordner, liest die Ablage vollständig (5 Dokumente, nichts unlesbar, nichts „noch nicht geladen“), erkennt eine von außen angelegte Probenotiz am Vergleich der Stände (5 ms), erkennt eine geänderte und eine neue Seite der Probe (4 ms), unterscheidet nach dem Löschen „fehlt“ von „noch nicht geladen“ und hinterlässt jede vorhandene Datei unverändert; die Probe ist am Ende gelöscht. Ergebnis: **bestanden**; der Vergleich mit der Sicherung zeigt keine Abweichung.
+
+**Was das belegt und was nicht:** Belegt sind Lesen, Erkennen und Übernehmen am echten Ordner mit echten Daten. Auf dem Mac ist der Ordner dieses Anbieters ein gewöhnlicher Ordner, den das Programm des Anbieters füllt – kein Dateianbieter des Systems mit Platzhaltern. Der Fall des Befunds (das Gerät kennt den Ordner, das System zählt ihn nicht neu auf) tritt dort nicht auf; ihn klärt allein der Testabend. **Abweichung vom Auftrag:** Die iPad-App selbst lief nicht auf dem Mac. Sie müsste dort den Ordner über die Dateiauswahl des Systems wählen; das verlangt Bedienung von Hand. Geprüft wurde stattdessen der Kern, der denselben Dateizugriff enthält. Der Punkt steht in der Prüfliste für echte Geräte.
+
+### Dateiformat
+
+Neu ist allein der Ordner `Protokoll/` in der Wurzel der Ablage (Tagesdateien je Gerät, darunter `Proben/`). Die Formatversion bleibt 1. Die Gegenprobe `Werkzeuge/Pruefung/altversion_pruefen.sh` läuft jetzt mit den Marken `v0.2` und `v0.3`: Beide Versionen nehmen eine Ablage mit Protokoll, Proben und der Konfliktkopie einer Tagesdatei an, zeigen davon nichts in der Bibliothek und ändern bei allem, was sie mit der Ablage tun können, keine dieser Dateien. Beim Umzug der Ablage in einen anderen Ordner zieht das Protokoll nicht mit; es gehört zum Ordner, nicht zur Bibliothek.
+
+### Version und Build
+
+Der Testbuild trägt die Version 0.3.2 und die Build-Nummer 11, damit er in TestFlight und in den Protokollen von Build 9 und 10 (beide Version 0.3) zu unterscheiden ist.
+
+### Tests
+
+@@TESTS@@
+
+## Entscheidungen zur Bestätigung
+
+Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ oder wo vom Wortlaut abgewichen wurde, steht hier der gewählte Weg und die verworfene Alternative. Maßstab ist die Entscheidungsregel: Stabilität, Funktionalität, Bedienbarkeit.
+
+### Schritt 0.3.2
+
+1. **Auffrischen bei Bedarf, im Blick und reihum** statt jedes Unterordners bei jedem Zugriff. *Verworfen:* die wörtliche Umsetzung („auf jeder Ebene vor dem Auflisten“ für jeden Lesezugriff). Sie bremste die Oberfläche messbar und hätte das Gerät dauernd beschäftigt – beides schließt der Auftrag selbst aus. Auflisten bleibt streng; nur der Blick auf einzelne Dateien und tiefe, gerade nicht gezeigte Ordner ist entlastet.
+2. **Ausgangswert ist Stufe 4** (alle Wege zusammen). Der Auftrag nennt „Stufe 3 (alle Wege zusammen)“; umgesetzt sind vier Stufen, weil das erneute Auflösen des Lesezeichens – das, was im Test nachweislich half – ein eigener Hebel ist. Gemeint und gewählt ist in beiden Fällen die höchste Stufe. *Verworfen:* Stufe 3 als Ausgangswert und der vierte Hebel nur in der Prüfung.
+3. **„Noch nicht geladen“ ist ein Fehler** (`StorageError.notLoaded`), kein dritter Rückgabewert an jeder Stelle. So kann keine Stelle den Zustand übersehen und als „leer“ behandeln. *Verworfen:* ein Zustand als Rückgabewert, den jeder Aufrufer auswerten müsste.
+4. **Eine Notiz, die Seiten nennt, von denen keine da ist, gilt als noch nicht geladen** – sie bleibt bei „Wird geladen …“, nichts wird ersetzt oder geschrieben. *Verworfen:* das bisherige Verhalten (fehlende Seiten aus der Notiz nehmen und eine leere Seite anlegen); es war der Weg, auf dem ein Gerät einen fremden Stand hätte überschreiben können. Folge: Eine Notiz, deren Seitenordner wirklich alle verloren sind, öffnet sich nicht mehr von selbst mit einer leeren Seite (siehe „Bekannte Grenzen“).
+5. **Ordner eines Dokuments ohne Beschreibung:** Karte „Wird geladen …“, nach 60 Sekunden „lässt sich nicht lesen“. *Verworfen:* sofort als unlesbar zählen (falscher Alarm bei jedem langsamen Transport) oder für immer warten (ein wirklich beschädigter Eintrag fiele nie auf).
+6. **Bibliothek vergleicht alle 15 Sekunden Stände** und liest nur bei Abweichung neu. *Verworfen:* alle 30 Sekunden (verfehlt das Ziel des Auftrags, sobald ein Durchgang knapp nach einer Änderung lag) und das vollständige Neulesen in jedem Durchgang (unnötige Last).
+7. **Whiteboard und Mindmap vergleichen alle 4 Sekunden**, zusätzlich zum Beobachter. Der Beobachter allein ist hinter einem Anbieter nicht verlässlich – das ist der Befund. *Verworfen:* nur beobachten.
+8. **Woanders gelöschtes Whiteboard, hier gerade geändert: Es bleibt erhalten.** Ungespeicherte Arbeit geht nie verloren. *Verworfen:* das Löschen gewinnen lassen. Folge: Kacheln, die auf diesem Gerät nicht geladen waren, sind dann verloren (siehe „Bekannte Grenzen“).
+9. **Fremde Änderungen an Elementen warten, solange ein Element gewählt ist** – wie fremde Striche auf die Schreibpause warten. *Verworfen:* sofort übernehmen; das Element spränge unter dem Finger weg.
+10. **Speichern auf Whiteboard und Mindmap ist während „Wird geladen …“ nicht gesperrt.** Jedes einzelne Speichern ist geschützt (auffrischen, vergleichen, zusammenführen); gesperrt ist nur, was den unvollständigen Stand festschreiben würde (Vorschaubild, neues Thema). *Verworfen:* alles sperren – dann ginge Geschriebenes verloren, wenn die App beendet wird, bevor der Rest geladen ist.
+11. **Protokoll: JSON je Zeile mit deutschen Schlüsseln, unverändertes Auffrischen je Ordner nur einmal je Minute, Gerätekennung ohne Gerätenamen.** *Verworfen:* freier Text (nicht auswertbar), jede Wiederholung festhalten (das Protokoll wüchse beim laufenden Vergleich um Tausende gleicher Zeilen je Stunde) und der Gerätename als Kennung (persönlicher Bezug in einer Datei, die beim Anbieter liegt).
+12. **Proben liegen unter `Protokoll/Proben/`**, nicht in der Bibliothek. So entsteht durch die Prüfung kein Dokument, das der Nutzer aufräumen müsste. *Verworfen:* Probenotizen in der Bibliothek.
+13. **Version 0.3.2 für den Testbuild** statt weiter 0.3 mit höherer Build-Nummer. *Verworfen:* 0.3 (Build 11) – in TestFlight und in den Protokollen schlechter zu unterscheiden.
+14. **Zwischenprüfung auf dem Mac mit dem Kern statt mit der iPad-App** (siehe oben). *Verworfen:* die Prüfung auslassen.
+15. **Angaben der Kacheln in einem Zug lesen.** Im ersten vollständigen Prüflauf lag das Öffnen des großen Whiteboards auf dem iPhone-Simulator unter Last über der Grenze von 2 Sekunden; die Messung zeigte, dass die Zeit in 400 einzeln koordinierten Lesezugriffen steckt. Eine gemeinsam vorbereitete Koordination ist fünfmal schneller und hinter einem Dateianbieter – wo jede Koordination ein Gespräch mit dessen Dienst ist – erst recht ein Gewinn. *Verworfen:* die Grenze des Tests anheben (er misst, was der Nutzer beim Öffnen spürt) und die Stände erst nach dem Öffnen lesen (zwischen Lesen und Ständen könnte eine fremde Änderung unbemerkt bleiben).
+16. **Oberflächentest „Hinweis der Bibliothek“ über einen schreibgeschützten Ordner.** Bisher löschte der Test die Notiz von außen und löste dann „Duplizieren“ aus. Seit die Bibliothek fremde Löschungen selbst bemerkt, verschwindet die Karte vorher. Der Fehler entsteht jetzt, indem der Ordner der Notizen kurz schreibgeschützt wird; dass die gelöschte Notiz von selbst verschwindet, prüft derselbe Test anschließend. *Verworfen:* den Abgleich der Bibliothek im Test ausschalten – dann liefe der Test nicht mehr gegen die App, wie sie ist.
+17. **Verworfenen Lesestand sofort neu lesen.** Der Abgleich der geöffneten Notiz verwirft, was er gelesen hat, wenn währenddessen selbst geschrieben wurde. Bisher holte erst die nächste Prüfung das nach. Seit der Leseweg Fristen kennt, dauert das Lesen etwas länger, und der Fall trat im Prüflauf unter Last auf (eine fremde Änderung blieb liegen). Jetzt liest derselbe Durchgang neu, höchstens dreimal. *Verworfen:* den Test warten lassen, bis die nächste Prüfung kommt – die Verzögerung träfe auch den Nutzer.
+
+## Bekannte Grenzen
+
+- **Der Abgleich ist auf echten Geräten ungeprüft.** Alles in Schritt 0.3.2 ist im Simulator, gegen die Nachbildung und auf dem Mac geprüft; ob die Hebel hinter einem echten Dateianbieter wirken, zeigt der Testabend.
+- **Den Transport bestimmt der Anbieter.** Die Zielzeiten (10 und 30 Sekunden) gelten ab dem Zeitpunkt, an dem die Änderung auf dem Gerät angekommen ist.
+- **Notiz ohne einen einzigen Seitenordner:** bleibt bei „Wird geladen …“ (Entscheidung 4). Abhilfe: die Notiz in den Papierkorb legen oder die Seitenordner wiederherstellen.
+- **Woanders gelöschtes und hier weiter geändertes Whiteboard:** Erhalten bleibt, was auf diesem Gerät geladen war (Entscheidung 8).
+- **Tiefe Ordner, die gerade nicht gezeigt werden,** werden reihum aufgefrischt; eine Änderung dort (andere Seite, entfernte Kachel) kann bis zu 30 Sekunden länger brauchen. Beim Blättern oder Verschieben des Ausschnitts wird der Ordner sofort aufgefrischt.
+- **Umzug der Ablage:** Das Abgleichprotokoll zieht nicht mit um.
+
+## Prüfliste für echte Geräte
+
+Zusätzlich zur Prüfliste aus der Entwicklungsdokumentation 0.3:
+
+- Testabend mit Build 11 nach Abschnitt 4 des Auftrags (Proben schreiben und suchen auf beiden Geräten, Dateien-App und App des Anbieters bleiben geschlossen).
+- Neues Notizbuch vom anderen Gerät erscheint in der Bibliothek ohne Neustart und ohne erneute Ordnerwahl.
+- Geänderte und neue Seite in der geöffneten Notiz; neue Kachel im geöffneten Whiteboard; neuer Knoten in der geöffneten Mindmap; Übungsstand.
+- „Wird geladen …“ erscheint statt einer leeren Seite oder Fläche und verschwindet von selbst.
+- Dokument auf dem anderen Gerät löschen, während es hier offen ist – ohne und mit eigener Änderung.
+- Akku und Flüssigkeit: Bibliothek zehn Minuten offen lassen; Schreiben auf einem großen Whiteboard während des laufenden Abgleichs.
+- iPad-App auf dem Mac gegen den Ordner beim Anbieter (in der Zwischenprüfung durch den Kern ersetzt).

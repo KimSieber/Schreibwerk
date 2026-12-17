@@ -3,6 +3,7 @@
 //  SchreibwerkKernTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.2)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft, wann das Vorschaubild einer Seite fehlt oder veraltet ist
 //  (Regel und Abfrage an der Ablage) und dass ein geschriebenes
@@ -74,8 +75,8 @@ struct PreviewStateTests {
         try temp.store.saveDrawing(Data([7]), noteID: note.id, pageID: third.id)
         try touch(Date().addingTimeInterval(60), temp.store.paths.pageItem(StoragePaths.drawingFile, note.id, third.id))
         #expect(temp.store.pagesNeedingPreview(of: note) == [ids[1], ids[2]])
-        #expect(temp.store.needsPreview(noteID: note.id, pageID: ids[0]) == false)
-        #expect(temp.store.needsPreview(noteID: note.id, pageID: UUID()) == false, "eine Seite, die es nicht gibt, braucht keine Vorschau")
+        #expect(try temp.store.needsPreview(noteID: note.id, pageID: ids[0]) == false)
+        #expect(try temp.store.needsPreview(noteID: note.id, pageID: UUID()) == false, "eine Seite, die es nicht gibt, braucht keine Vorschau")
     }
 
     @Test("Geschriebene Vorschau ist nie älter als die Seite, auch wenn deren Uhr vorgeht")
@@ -86,9 +87,9 @@ struct PreviewStateTests {
         // Ein anderes Gerät mit vorgehender Uhr hat die Seite geschrieben.
         let ahead = Date().addingTimeInterval(3600)
         try touch(ahead, temp.store.paths.pageItem(StoragePaths.pageFile, note.id, pageID))
-        #expect(temp.store.needsPreview(noteID: note.id, pageID: pageID))
+        #expect(try temp.store.needsPreview(noteID: note.id, pageID: pageID))
         try temp.store.savePreview(Data([1]), noteID: note.id, pageID: pageID)
-        #expect(!temp.store.needsPreview(noteID: note.id, pageID: pageID), "sonst zeichnete jedes Gerät die Vorschau immer wieder neu")
+        #expect(try !temp.store.needsPreview(noteID: note.id, pageID: pageID), "sonst zeichnete jedes Gerät die Vorschau immer wieder neu")
         let written = try #require(temp.store.files.modificationDate(temp.store.paths.pageItem(StoragePaths.previewFile, note.id, pageID)))
         #expect(abs(written.timeIntervalSince(ahead)) < 1)
 

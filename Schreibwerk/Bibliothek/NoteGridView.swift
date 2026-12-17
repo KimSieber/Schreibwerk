@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: „Neues Whiteboard“; Aufträge nur bei Notizen)
 //  Geändert: 15.12.2026 (v0.2.5: „Neue Mindmap“)
+//  Geändert: 17.12.2026 (v0.3.2: Platzhalter für Einträge, die noch geladen werden; „Wird geladen …“ statt leerer Bibliothek)
 //
 //  Zweck: Raster der Notizen des gewählten Bereichs mit Suche,
 //  Sortierung, Anlegen und den Aktionen je Notiz (bearbeiten, in Ordner
@@ -59,12 +60,22 @@ struct NoteGridView: View {
                     }
                     .accessibilityIdentifier("note." + note.title)
                 }
+                ForEach(model.visiblePending) { _ in
+                    PendingCard()
+                }
             }
             .padding(WerkSpacing.xxLarge)
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            LibraryNotices(model: model)
+        }
         .overlay {
-            if notes.isEmpty {
-                emptyState
+            if notes.isEmpty, model.visiblePending.isEmpty {
+                if model.isIncomplete, model.searchText.isEmpty {
+                    LoadingCover()
+                } else {
+                    emptyState
+                }
             }
         }
         .werkBackground()

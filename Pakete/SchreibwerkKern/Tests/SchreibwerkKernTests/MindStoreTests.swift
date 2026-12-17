@@ -3,6 +3,7 @@
 //  SchreibwerkKernTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft die Ablage der Mindmap: Platz in der Bibliothek, eine
 //  Datei je Knoten, Handschrift und erkannter Text eines Knotens,
@@ -57,10 +58,10 @@ struct MindStoreTests {
         #expect(snapshot.notes(in: .whiteboards).map(\.id) == [board.id])
         #expect(snapshot.notes(in: .all).count == 2)
 
-        let tree = store.loadMindTree(map, now: T.at(2))
+        let tree = try store.loadMindTree(map, now: T.at(2))
         #expect(tree.rootID == map.id && tree.root.text == "Urlaub" && tree.nodes.count == 1 && tree.repairedIDs.isEmpty)
         #expect(try store.loadMindNodes(board.id).isEmpty, "ein Whiteboard hat keine Knoten")
-        #expect(store.loadMindTree(board, now: T.at(2)).root.text == "Tafel")
+        #expect(try store.loadMindTree(board, now: T.at(2)).root.text == "Tafel")
     }
 
     @Test("Eine Datei je Knoten: schreiben, lesen, löschen; Unlesbares bleibt außen vor und wird nicht angefasst")
@@ -69,7 +70,7 @@ struct MindStoreTests {
         let store = storage.store
         try store.prepare(now: T.at(0))
         let map = try store.createMindmap(title: "Thema", coverColorHex: "#333333", now: T.at(1))
-        var tree = store.loadMindTree(map, now: T.at(1))
+        var tree = try store.loadMindTree(map, now: T.at(1))
         let outcome1 = tree.addChild(of: map.id, id: MindSupport.id(1), text: "A", palette: ["#AA0000"], now: T.at(2))
         let first = try #require(outcome1)
         try store.saveMindChange(first, boardID: map.id)
@@ -77,7 +78,7 @@ struct MindStoreTests {
         let second = try #require(outcome2)
         try store.saveMindChange(second, boardID: map.id)
         #expect(names(store, map.id).count == 3)
-        #expect(store.loadMindTree(map, now: T.at(4)) == tree)
+        #expect(try store.loadMindTree(map, now: T.at(4)) == tree)
 
         // Unlesbare Datei, falscher Name, fremde Datei.
         let directory = store.paths.mindNodes(map.id)
@@ -100,7 +101,7 @@ struct MindStoreTests {
         // Rückgängig: Die Knoten stehen wieder in der Ablage.
         let restored = tree.apply(removed.reversed, now: T.at(6))
         try store.saveMindChange(restored, boardID: map.id)
-        #expect(store.loadMindTree(map, now: T.at(7)) == tree)
+        #expect(try store.loadMindTree(map, now: T.at(7)) == tree)
         #expect(tree.node(MindSupport.id(2))?.parentID == MindSupport.id(1))
     }
 
@@ -149,7 +150,7 @@ struct MindStoreTests {
         for node in [lost, child, ringA, ringB] {
             try store.saveMindNode(node, boardID: map.id)
         }
-        var tree = store.loadMindTree(map, now: T.at(3))
+        var tree = try store.loadMindTree(map, now: T.at(3))
         #expect(tree.nodes.count == 5)
         #expect(tree.node(lost.id)?.parentID == map.id && tree.node(child.id)?.parentID == lost.id)
         #expect(tree.node(ringA.id)?.parentID == map.id && tree.node(ringB.id)?.parentID == ringA.id)
@@ -164,7 +165,7 @@ struct MindStoreTests {
 
         // Fehlt die Datei des Themas, entsteht es mit dem Titel neu.
         try store.removeMindNode(map.id, boardID: map.id)
-        let again = store.loadMindTree(map, now: T.at(5))
+        let again = try store.loadMindTree(map, now: T.at(5))
         #expect(again.rootID == map.id && again.root.text == "Thema" && again.nodes.count == 5)
         #expect(again.repairedIDs.contains(map.id))
     }
@@ -175,7 +176,7 @@ struct MindStoreTests {
         let store = storage.store
         try store.prepare(now: T.at(0))
         let map = try store.createMindmap(title: "Urlaub", coverColorHex: "#333333", now: T.at(1))
-        var tree = store.loadMindTree(map, now: T.at(1))
+        var tree = try store.loadMindTree(map, now: T.at(1))
         let outcome5 = tree.addChild(of: map.id, id: MindSupport.id(1), text: "Strand", palette: ["#AA0000"], now: T.at(2))
         let added = try #require(outcome5)
         try store.saveMindChange(added, boardID: map.id)
@@ -183,7 +184,7 @@ struct MindStoreTests {
 
         let copy = try store.duplicateNote(map.id, title: "Urlaub 2", now: T.at(5))
         #expect(copy.id != map.id && copy.kind == .mindmap)
-        let copied = store.loadMindTree(copy, now: T.at(6))
+        let copied = try store.loadMindTree(copy, now: T.at(6))
         #expect(copied.rootID == map.id, "das Thema ist der Knoten ohne Elternknoten, nicht der mit der Kennung der Fläche")
         #expect(copied.root.text == "Urlaub" && copied.repairedIDs.isEmpty && copied.nodes.count == 2)
         #expect(copied.node(MindSupport.id(1))?.colorHex == "#AA0000")
@@ -191,7 +192,7 @@ struct MindStoreTests {
 
         try store.deleteNote(map.id)
         #expect(!FileManager.default.fileExists(atPath: store.paths.board(map.id).path))
-        #expect(store.loadMindTree(copy, now: T.at(7)).nodes.count == 2)
+        #expect(try store.loadMindTree(copy, now: T.at(7)).nodes.count == 2)
     }
 
     @Test("Konfliktkopien: je Knoten der jüngere Stand, Handschrift strichweise, erkannter Text entsteht neu")
@@ -239,7 +240,7 @@ struct MindStoreTests {
         #expect(report.unresolved == 1, "die Handschrift, die sich nicht zusammenführen lässt, bleibt liegen")
         #expect(report.resolved == 6)
 
-        let tree = store.loadMindTree(map, now: T.at(21))
+        let tree = try store.loadMindTree(map, now: T.at(21))
         #expect(tree.node(one)?.text == "neu" && tree.node(two)?.text == "bleibt" && tree.node(three)?.text == "nur als Kopie")
         #expect(tree.node(three)?.parentID == one && tree.repairedIDs.isEmpty)
         #expect(try store.loadMindInk(nodeID: one, boardID: map.id) == Data("a\nb\nc".utf8), "strichweise zusammengeführt")

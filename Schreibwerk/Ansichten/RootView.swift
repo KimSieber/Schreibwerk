@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 12.12.2026 (v0.0.3: Bibliothek statt leerem Zustand);
 //  13.12.2026 (v0.1.2: Abdeckung bei eingeschalteter App-Sperre)
+//  Geändert: 17.12.2026 (v0.3.2: Hinweise des Systems ruhen im Hintergrund; Abgleich beim Zurückkehren)
 //
 //  Zweck: Startansicht der App. Zeigt je nach Abschnitt des Starts den
 //  Ladezustand, die Bibliothek oder den Hinweis, dass der gewählte
@@ -17,6 +18,7 @@
 //  StorageUnavailableView, LockCover.
 //
 
+import SchreibwerkKern
 import SwiftUI
 import WerkDesign
 
@@ -50,8 +52,21 @@ struct RootView: View {
             await app.start()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, let library = app.library {
+            guard let library = app.library else {
+                return
+            }
+            switch phase {
+            case .active:
+                // Die Beobachter der Ordner wieder anmelden: Das wiederholt den Hinweis an den Dateianbieter.
+                FolderHints.shared.resume()
+                library.startWatching()
                 Task { await library.reload() }
+            case .background:
+                library.stopWatching()
+                FolderHints.shared.suspend()
+                library.service.store.files.log?.flush()
+            default:
+                break
             }
         }
     }

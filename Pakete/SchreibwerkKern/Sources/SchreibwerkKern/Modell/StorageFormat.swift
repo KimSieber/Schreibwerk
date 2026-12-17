@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 17.12.2026 (v0.3.2: Fehler „noch nicht geladen“, Ordner `Protokoll/`)
 //
 //  Zweck: Version des Dateiformats, die Kennzeichnungsdatei der Ablage,
 //  die gemeinsame JSON-Kodierung aller Beschreibungen und die Fehler der
@@ -51,6 +52,20 @@ public enum StorageError: Error, Equatable, Sendable {
     case newerFormat(Int)
     /// Ein Wert ist für die Aktion unzulässig. Wert: Beschreibung.
     case invalid(String)
+    /// Eine Datei oder ein Ordner ist noch nicht geladen: Platzhalter des Dateianbieters, Ordner nicht
+    /// aufgefrischt oder Auffrischen nicht möglich. Kein Fehler der Daten; später erneut versuchen. Wert: Name.
+    case notLoaded(String)
+
+    /// `true`, wenn der Fehler „noch nicht geladen“ bedeutet.
+    ///
+    /// - Parameter error: beliebiger Fehler.
+    /// - Returns: `true` für `StorageError.notLoaded`.
+    public static func isNotLoaded(_ error: Error) -> Bool {
+        if case StorageError.notLoaded = error {
+            return true
+        }
+        return false
+    }
 }
 
 /// Gemeinsame JSON-Kodierung aller Beschreibungen.

@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.2)
+//  Geändert: 17.12.2026 (v0.3.2: unterscheidet fehlendes von noch nicht geladenem Vorschaubild)
 //
 //  Zweck: Sagt, wann das Vorschaubild einer Seite neu gezeichnet werden
 //  muss, und schreibt Vorschaubilder so, dass diese Regel auf jedem Gerät
@@ -76,15 +77,35 @@ extension LibraryStore {
     ///   - noteID: Kennung der Notiz.
     ///   - pageID: Kennung der Seite.
     /// - Returns: `true`, wenn die Seite vorhanden ist und neu gezeichnet werden muss.
-    public func needsPreview(noteID: UUID, pageID: UUID) -> Bool {
-        PreviewState.needsPreview(files.stamps(under: paths.page(noteID, pageID)))
+    /// - Throws: `StorageError.notLoaded`, wenn die Seite noch nicht geladen ist – dann wird nichts gezeichnet.
+    public func needsPreview(noteID: UUID, pageID: UUID) throws -> Bool {
+        let entries = try files.listing(of: paths.page(noteID, pageID)) ?? []
+        guard !entries.contains(where: \.isPlaceholder) else {
+            throw StorageError.notLoaded(pageID.uuidString)
+        }
+        return PreviewState.needsPreview(try files.stamps(under: paths.page(noteID, pageID)))
+    }
+
+    /// Vorauswahl ohne Auffrischen: ob das Vorschaubild einer Seite nach dem Stand am Gerät fehlt oder veraltet ist.
+    ///
+    /// - Parameters:
+    ///   - noteID: Kennung der Notiz.
+    ///   - pageID: Kennung der Seite.
+    /// - Returns: `true`, wenn die Seite am Gerät liegt und ihr Vorschaubild dort fehlt oder älter ist.
+    func mayNeedPreview(noteID: UUID, pageID: UUID) -> Bool {
+        PreviewState.needsPreview(files.localStamps(under: paths.page(noteID, pageID)))
     }
 
     /// Seiten einer Notiz, deren Vorschaubild fehlt oder veraltet ist.
     ///
+    /// Verarbeitung: Vorausgewählt wird nach dem Stand am Gerät, ohne jeden
+    /// Seitenordner aufzufrischen; nur für die so gefundenen Seiten wird der
+    /// Ordner aufgefrischt und genau geprüft. So kostet die Frage bei vielen
+    /// Seiten wenig, und gezeichnet wird trotzdem nur auf gesichertem Stand.
+    ///
     /// - Parameter note: Notiz.
-    /// - Returns: Kennungen in der Reihenfolge der Seiten.
+    /// - Returns: Kennungen in der Reihenfolge der Seiten; noch nicht geladene Seiten sind nicht darunter.
     public func pagesNeedingPreview(of note: NoteMetadata) -> [UUID] {
-        note.pageIDs.filter { needsPreview(noteID: note.id, pageID: $0) }
+        note.pageIDs.filter { mayNeedPreview(noteID: note.id, pageID: $0) && ((try? needsPreview(noteID: note.id, pageID: $0)) ?? false) }
     }
 }

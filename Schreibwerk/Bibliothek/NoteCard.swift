@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.2: Vorschau zeigt ohne Bild das Papier der
 //  Seite, nicht das der Notiz)
 //  Geändert: 15.12.2026 (v0.2.4: Karte des Whiteboards)
+//  Geändert: 17.12.2026 (v0.3.2: Miniatur unterscheidet „fehlt“ von „noch nicht geladen“)
 //
 //  Zweck: Karte einer Notiz im Raster – Notizbücher als farbiger Einband
 //  mit Titel, lose Notizen als Blatt mit der Vorschau ihrer ersten Seite;
@@ -185,8 +186,10 @@ struct PagePreview: View {
     @State private var image: UIImage?
     /// Papier und Größe der Seite selbst; dieselbe Quelle wie das Blatt im Editor.
     @State private var sheet: Sheet?
+    /// `true`, solange das Vorschaubild auf diesem Gerät noch nicht geladen ist.
+    @State private var isPending = false
 
-    /// Papier der Seite, darüber das Vorschaubild, sobald es geladen ist.
+    /// Papier der Seite, darüber das Vorschaubild, sobald es geladen ist; solange es noch nicht geladen ist, eine Fortschrittsanzeige.
     var body: some View {
         PaperView(style: sheet?.style ?? paper.style, pageSize: sheet?.size ?? paper.format.size)
             .overlay {
@@ -194,14 +197,33 @@ struct PagePreview: View {
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
+                } else if isPending {
+                    ProgressView()
+                        .accessibilityLabel(Text("Wird geladen …"))
                 }
             }
             .clipped()
             .task(id: PreviewKey(pageID: pageID, stamp: stamp)) {
-                image = await PagePreview.load(noteID: noteID, pageID: pageID, service: service)
-                sheet = await PagePreview.loadSheet(noteID: noteID, pageID: pageID, service: service)
+                var attempt = 0
+                repeat {
+                    let loaded = await PagePreview.read(noteID: noteID, pageID: pageID, service: service)
+                    if loaded.image != nil || !loaded.isPending {
+                        image = loaded.image
+                    }
+                    isPending = loaded.isPending
+                    sheet = await PagePreview.loadSheet(noteID: noteID, pageID: pageID, service: service)
+                    attempt += 1
+                    if isPending {
+                        try? await Task.sleep(for: PagePreview.retryInterval)
+                    }
+                } while isPending && !Task.isCancelled && attempt < PagePreview.retryLimit
             }
     }
+
+    /// Abstand, in dem ein noch nicht geladenes Vorschaubild erneut versucht wird.
+    static var retryInterval: Duration = .seconds(3)
+    /// Höchstzahl der Versuche je Stand der Notiz.
+    static let retryLimit = 20
 
     /// Papier einer Seite, wie es ohne Vorschaubild gezeigt wird.
     struct Sheet: Equatable, Sendable {
@@ -227,11 +249,51 @@ struct PagePreview: View {
     ///   - service: Zugriff auf die Ablage.
     /// - Returns: Bild oder `nil`, wenn keine Vorschau vorliegt.
     static func load(noteID: UUID, pageID: UUID?, service: LibraryService) async -> UIImage? {
+        await read(noteID: noteID, pageID: pageID, service: service).image
+    }
+
+    /// Lädt das Vorschaubild einer Seite und unterscheidet „keines vorhanden“ von „noch nicht geladen“.
+    ///
+    /// Das Abgleichprotokoll hält fest, woher das Bild der Miniatur stammt und wie groß es ist.
+    ///
+    /// - Parameters:
+    ///   - noteID: Notiz.
+    ///   - pageID: Seite oder `nil`.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: Bild, wenn eines vorliegt, und ob es noch nicht geladen ist.
+    static func read(noteID: UUID, pageID: UUID?, service: LibraryService) async -> (image: UIImage?, isPending: Bool) {
         guard let pageID else {
-            return nil
+            return (nil, false)
         }
-        let data = try? await service.perform { try $0.loadPreview(noteID: noteID, pageID: pageID) }
-        return data.flatMap { UIImage(data: $0) }
+        let url = service.store.paths.pageItem(StoragePaths.previewFile, noteID, pageID)
+        let log = service.store.files.log
+        do {
+            let data = try await service.perform { try $0.loadPreview(noteID: noteID, pageID: pageID) }
+            let image = data.flatMap { UIImage(data: $0) }
+            if let log, log.isEnabled {
+                log.preview(image == nil ? "Platzhalter" : "Datei", at: url, detail: describe(image, bytes: data?.count))
+            }
+            return (image, false)
+        } catch {
+            let isPending = StorageError.isNotLoaded(error)
+            if let log, log.isEnabled {
+                log.preview(isPending ? "noch nicht geladen" : "Platzhalter", at: url, detail: error.localizedDescription)
+            }
+            return (nil, isPending)
+        }
+    }
+
+    /// Größe eines Vorschaubilds für das Abgleichprotokoll.
+    ///
+    /// - Parameters:
+    ///   - image: Bild oder `nil`.
+    ///   - bytes: Größe der Datei in Byte oder `nil`, wenn es keine gibt.
+    /// - Returns: Bildpunkte, Maßstab und Dateigröße als Text.
+    static func describe(_ image: UIImage?, bytes: Int?) -> String {
+        guard let image, let bytes else {
+            return bytes.map { "\($0) Byte, nicht lesbar" } ?? "kein Vorschaubild"
+        }
+        return "\(Int(image.size.width * image.scale))×\(Int(image.size.height * image.scale)) Bildpunkte, Maßstab \(Int(image.scale)), \(bytes) Byte"
     }
 
     /// Lädt Papier und Größe einer Seite aus ihrer Beschreibung.
@@ -246,5 +308,52 @@ struct PagePreview: View {
             return nil
         }
         return Sheet(style: page.background == nil ? page.paper.style : .blank, size: page.size.cgSize)
+    }
+}
+
+/// Karte für eine Notiz oder Fläche, deren Beschreibung auf diesem Gerät noch nicht geladen ist.
+struct PendingCard: View {
+    /// Platzhalter in der Größe eines Einbands mit Fortschrittsanzeige.
+    var body: some View {
+        VStack(spacing: WerkSpacing.regular) {
+            RoundedRectangle(cornerRadius: WerkCornerRadius.medium, style: .continuous)
+                .fill(Color.secondary.opacity(0.15))
+                .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .overlay {
+                    ProgressView()
+                }
+            Text("Wird geladen …")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("note.pending")
+    }
+}
+
+/// Hinweise über dem Raster: Bibliothek nicht vollständig geladen, Einträge, die sich nicht lesen lassen.
+struct LibraryNotices: View {
+    /// Modell der Bibliothek.
+    let model: LibraryModel
+
+    /// Zeilen mit den Hinweisen; ohne Anlass leer.
+    var body: some View {
+        VStack(alignment: .leading, spacing: WerkSpacing.xSmall) {
+            if model.isIncomplete {
+                Label("Die Bibliothek ist noch nicht vollständig geladen. Angezeigt wird der zuletzt bekannte Stand.", systemImage: "arrow.triangle.2.circlepath")
+                    .accessibilityIdentifier("library.incomplete")
+            }
+            if model.unreadableCount > 0 {
+                Label("Einträge, die sich nicht lesen lassen: \(String(model.unreadableCount))", systemImage: "exclamationmark.triangle")
+                    .accessibilityIdentifier("library.unreadable")
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, model.isIncomplete || model.unreadableCount > 0 ? WerkSpacing.xxLarge : 0)
+        .padding(.vertical, model.isIncomplete || model.unreadableCount > 0 ? WerkSpacing.regular : 0)
+        .background(.bar.opacity(model.isIncomplete || model.unreadableCount > 0 ? 1 : 0))
     }
 }

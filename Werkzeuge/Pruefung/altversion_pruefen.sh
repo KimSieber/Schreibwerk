@@ -4,16 +4,18 @@
 #  Schreibwerk
 #
 #  Zweck: Gegenprobe zum Dateiformat – belegt, wie eine ältere Version
-#  eine Ablage mit den Dokumentarten der aktuellen Version behandelt.
-#  1. Der aktuelle Kern legt eine Ablage mit Notizbuch, Ordner und
-#     Whiteboard an (`BoardCompatTests.writeStorage`).
+#  eine Ablage mit den Dokumentarten und zusätzlichen Dateien der
+#  aktuellen Version behandelt.
+#  1. Der aktuelle Kern legt eine Ablage mit Notizbuch, Ordner,
+#     Whiteboard, Mindmap, Übungsstand und Abgleichprotokoll samt Proben
+#     an (`BoardCompatTests.writeStorage`).
 #  2. Der Kern der älteren Marke arbeitet mit dieser Ablage
 #     (`Altversion/AltablageTests.swift`, in einen eigenen Arbeitsbaum der
-#     Marke kopiert): Er nimmt sie an, übergeht die Fläche und ändert
-#     keine ihrer Dateien.
+#     Marke kopiert): Er nimmt sie an, übergeht, was er nicht kennt –
+#     `v0.2` die Flächen, `v0.2` und `v0.3` den Ordner `Protokoll/` –,
+#     und ändert keine dieser Dateien.
 #  3. Der aktuelle Kern liest die Ablage wieder
-#     (`BoardCompatTests.readStorageAfterwards`): Das Whiteboard ist
-#     unversehrt.
+#     (`BoardCompatTests.readStorageAfterwards`): Alles ist unversehrt.
 #  Besteht die Gegenprobe, bleibt die Formatversion unverändert.
 #
 #  Die Tests laufen mit `swift test` auf dem Mac, ohne Simulator.
@@ -53,11 +55,12 @@ run() {
 }
 
 export SCHREIBWERK_ALTABLAGE="$WORK/ablage"
+export SCHREIBWERK_ALTMARKE="$TAG"
 
 run "Ablage mit der aktuellen Version anlegen" \
     swift test --package-path "$ROOT/Pakete/SchreibwerkKern" --scratch-path "$WORK/neu" --filter BoardCompatTests
-if [ ! -d "$SCHREIBWERK_ALTABLAGE/Flaechen" ]; then
-    echo "Gegenprobe ($TAG): FEHLGESCHLAGEN – die Ablage enthält keine Fläche"
+if [ ! -d "$SCHREIBWERK_ALTABLAGE/Flaechen" ] || [ ! -d "$SCHREIBWERK_ALTABLAGE/Protokoll" ]; then
+    echo "Gegenprobe ($TAG): FEHLGESCHLAGEN – die Ablage enthält keine Fläche oder kein Abgleichprotokoll"
     exit 1
 fi
 
@@ -78,5 +81,5 @@ run "Ablage mit der aktuellen Version wieder lesen" \
     swift test --package-path "$ROOT/Pakete/SchreibwerkKern" --scratch-path "$WORK/neu" --filter BoardCompatTests
 
 STATUS=0
-echo "Gegenprobe ($TAG): bestanden – die ältere Version übergeht die neuen Dokumentarten und ändert keine ihrer Dateien."
+echo "Gegenprobe ($TAG): bestanden – die ältere Version übergeht, was sie nicht kennt, und ändert keine dieser Dateien."
 exit $STATUS

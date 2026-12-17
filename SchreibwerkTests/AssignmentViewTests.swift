@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.5)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft die Aufträge in der App – Zustand (anlegen, ändern,
 //  erledigen, entfernen, Listen, Empfänger), Eingaben des Fensters,
@@ -874,7 +875,7 @@ struct AssignmentEditorTests {
         await model.syncFromStorage()
         #expect(model.assignments.items.map(\.id) == [mine.id])
         let prefix = "Seiten/\(pageID.uuidString)/Auftraege/"
-        let stamps = fixture.store.noteStamps(fixture.note.id)
+        let stamps = try fixture.store.noteStamps(fixture.note.id)
         #expect(NoteEditorModel.assignmentStamps(stamps, of: pageID).keys.allSatisfy { $0.hasPrefix(prefix) })
         #expect(NoteEditorModel.assignmentStamps(stamps, of: pageID).count == 1)
         #expect(NoteEditorModel.assignmentStamps(stamps, of: UUID()).isEmpty)

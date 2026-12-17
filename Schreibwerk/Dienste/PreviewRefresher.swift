@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.2)
+//  Geändert: 17.12.2026 (v0.3.2: schreibt kein Vorschaubild aus unvollständigem Stand; Herkunft im Protokoll)
 //
 //  Zweck: Zeichnet Vorschaubilder von Seiten aus der Ablage – für alle
 //  Seiten, deren Vorschaubild fehlt oder älter ist als die Seite. Damit
@@ -62,9 +63,17 @@ enum PreviewRefresher {
             var pages: [StoredPage] = []
             var attachments: [String: Data] = [:]
             for pageID in ids {
+                try store.refreshPage(noteID: noteID, pageID: pageID)
                 let page = try store.loadPage(noteID: noteID, pageID: pageID)
                 for name in page.referencedAttachments where attachments[name] == nil {
-                    attachments[name] = try? store.loadAttachment(name, noteID: noteID)
+                    do {
+                        attachments[name] = try store.loadAttachment(name, noteID: noteID)
+                    } catch where StorageError.isNotLoaded(error) {
+                        // Ein Bild, das noch nicht geladen ist, darf im Vorschaubild nicht einfach fehlen.
+                        throw error
+                    } catch {
+                        continue
+                    }
                 }
                 pages.append(StoredPage(
                     page: page, drawing: try store.loadDrawing(noteID: noteID, pageID: pageID),
@@ -131,6 +140,10 @@ enum PreviewRefresher {
             }
             if saved == true {
                 written += 1
+                if let log = service.store.files.log, log.isEnabled {
+                    let url = service.store.paths.pageItem(StoragePaths.previewFile, noteID, pageID)
+                    log.preview("neu gezeichnet", at: url, detail: PagePreview.describe(UIImage(data: data), bytes: data.count))
+                }
             }
             await Task.yield()
         }

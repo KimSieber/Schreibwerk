@@ -41,6 +41,16 @@
         }
       }
     },
+    "%@, Probe %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, probe %@"
+          }
+        }
+      }
+    },
     "%@-fach": {
       "localizations": {
         "en": {
@@ -107,6 +117,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cancel"
+          }
+        }
+      }
+    },
+    "Abgleich": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        }
+      }
+    },
+    "Abgleichprotokoll": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync log"
+          }
+        }
+      }
+    },
+    "Abgleichprüfung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync check"
           }
         }
       }
@@ -307,6 +347,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neither Face ID or Touch ID nor a passcode is set up on this device. Set one up in the device settings to be able to lock Schreibwerk."
+          }
+        }
+      }
+    },
+    "Auffrischen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh"
           }
         }
       }
@@ -551,12 +601,42 @@
         }
       }
     },
+    "Das Protokoll hält fest, wann welche Datei aufgefrischt und gelesen wurde. Es liegt im gewählten Ordner unter „Protokoll“ und enthält Dateinamen der Ablage, aber keine Inhalte. Protokolle, die älter als 14 Tage sind, löscht dieses Gerät.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The log records when which file was refreshed and read. It is stored in the chosen folder under “Protokoll” and contains file names of the storage, but no contents. This device deletes logs older than 14 days."
+          }
+        }
+      }
+    },
     "Das lässt sich nicht rückgängig machen.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "This cannot be undone."
+          }
+        }
+      }
+    },
+    "Datei im neuen Ordner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File in the new folder"
+          }
+        }
+      }
+    },
+    "Datei im tiefen Unterordner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File in the deep subfolder"
           }
         }
       }
@@ -601,6 +681,16 @@
         }
       }
     },
+    "Der Inhalt ist auf diesem Gerät noch nicht angekommen. Es wird selbsttätig erneut versucht.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The content has not arrived on this device yet. It will be tried again automatically."
+          }
+        }
+      }
+    },
     "Der Ordner ist eingerichtet.": {
       "localizations": {
         "en": {
@@ -641,12 +731,42 @@
         }
       }
     },
+    "Die Ablage liegt im Dokumentenordner der App. An dieser Prüfung ist kein Cloud-Anbieter beteiligt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The storage is in the app’s documents folder. No cloud provider is involved in this check."
+          }
+        }
+      }
+    },
+    "Die Bibliothek ist noch nicht vollständig geladen. Angezeigt wird der zuletzt bekannte Stand.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library has not finished loading. The last known state is shown."
+          }
+        }
+      }
+    },
     "Die Datei lässt sich nicht lesen.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The file can’t be read."
+          }
+        }
+      }
+    },
+    "Die Daten sind auf diesem Gerät noch nicht geladen. Bitte versuche es gleich noch einmal.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The data has not been loaded on this device yet. Please try again in a moment."
           }
         }
       }
@@ -761,6 +881,36 @@
         }
       }
     },
+    "Dieses Dokument wurde auf einem anderen Gerät gelöscht.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This document was deleted on another device."
+          }
+        }
+      }
+    },
+    "Dieses Dokument wurde auf einem anderen Gerät gelöscht. Weil du es gerade geändert hast, bleibt es erhalten.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This document was deleted on another device. Because you have just changed it, it is kept."
+          }
+        }
+      }
+    },
+    "Dieses Dokument wurde auf einem anderen Gerät in den Papierkorb gelegt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This document was moved to the trash on another device."
+          }
+        }
+      }
+    },
     "Dieses Whiteboard ist leer. Es gibt nichts zu exportieren.": {
       "localizations": {
         "en": {
@@ -871,6 +1021,16 @@
         }
       }
     },
+    "Einträge, die sich nicht lesen lassen: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entries that cannot be read: %@"
+          }
+        }
+      }
+    },
     "Empfänger": {
       "localizations": {
         "en": {
@@ -907,6 +1067,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlock"
+          }
+        }
+      }
+    },
+    "Ergebnis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result"
           }
         }
       }
@@ -1171,6 +1341,16 @@
         }
       }
     },
+    "Geänderte Datei": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed file"
+          }
+        }
+      }
+    },
     "Geübt": {
       "localizations": {
         "en": {
@@ -1271,6 +1451,16 @@
         }
       }
     },
+    "Im Betrieb": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In operation"
+          }
+        }
+      }
+    },
     "In Ordner bewegen": {
       "localizations": {
         "en": {
@@ -1361,6 +1551,16 @@
         }
       }
     },
+    "Keine Probe eines anderen Geräts gesehen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No probe from another device seen"
+          }
+        }
+      }
+    },
     "Keine Treffer": {
       "localizations": {
         "en": {
@@ -1447,6 +1647,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use the plus button to create a notebook or a loose note."
+          }
+        }
+      }
+    },
+    "Legt fest, wie dieses Gerät Ordner auffrischt, bevor es sie liest. Ausgangswert ist Stufe 4.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sets how this device refreshes folders before reading them. The default is level 4."
           }
         }
       }
@@ -2141,6 +2351,36 @@
         }
       }
     },
+    "Probe %@ geschrieben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probe %@ written"
+          }
+        }
+      }
+    },
+    "Probe schreiben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write probe"
+          }
+        }
+      }
+    },
+    "Proben suchen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search for probes"
+          }
+        }
+      }
+    },
     "Punkt mit Unterpunkten löschen?": {
       "localizations": {
         "en": {
@@ -2287,6 +2527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Slate"
+          }
+        }
+      }
+    },
+    "Schreibe auf einem Gerät eine Probe und suche sie auf dem anderen. Die Suche geht die Stufen des Auffrischens nacheinander durch und nennt, ab welcher die Probe zu sehen war. Die Prüfung schaltet das Abgleichprotokoll für 24 Stunden ein.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write a probe on one device and search for it on the other. The search goes through the refresh levels one after the other and reports from which level the probe was visible. The check turns the sync log on for 24 hours."
           }
         }
       }
@@ -2601,6 +2851,46 @@
         }
       }
     },
+    "Stufe 1: koordiniert lesen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level 1: coordinated reading"
+          }
+        }
+      }
+    },
+    "Stufe 2: zusätzlich beobachten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level 2: also observe"
+          }
+        }
+      }
+    },
+    "Stufe 3: zusätzlich anfordern": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level 3: also request"
+          }
+        }
+      }
+    },
+    "Stufe 4: alle Wege": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level 4: all ways"
+          }
+        }
+      }
+    },
     "Stärke": {
       "localizations": {
         "en": {
@@ -2851,6 +3141,16 @@
         }
       }
     },
+    "Wie bisher (ohne Auffrischen)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As before (no refresh)"
+          }
+        }
+      }
+    },
     "Wieder in der App speichern": {
       "localizations": {
         "en": {
@@ -2887,6 +3187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Redo"
+          }
+        }
+      }
+    },
+    "Wird geladen …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading …"
           }
         }
       }
@@ -3011,12 +3321,42 @@
         }
       }
     },
+    "ab Stufe %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from level %@"
+          }
+        }
+      }
+    },
     "eingeklappt, %@ verborgen": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "collapsed, %@ hidden"
+          }
+        }
+      }
+    },
+    "nicht gesehen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not seen"
+          }
+        }
+      }
+    },
+    "ohne Auffrischen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "without refresh"
           }
         }
       }

@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 13.12.2026 (v0.1.2: Hinweis zu Cloud-Anbietern, App-Sperre)
+//  Geändert: 17.12.2026 (v0.3.2: Abschnitt „Abgleich“ mit Protokoll und Abgleichprüfung)
 //
 //  Zweck: Einstellungen – zeigt, wo die Notizen liegen, lässt einen
 //  eigenen Ordner wählen (auch bei einem Cloud-Anbieter der Dateien-App)
@@ -94,7 +95,7 @@ struct SettingsView: View {
     /// Zustand der Stiftleiste (Belegung der Gesten am Apple Pencil).
     @State private var toolbox = ToolboxStore()
 
-    /// Formular mit Ablage, Sperre, Apple Pencil und „Über Schreibwerk“.
+    /// Formular mit Ablage, Sperre, Apple Pencil, Abgleich und „Über Schreibwerk“.
     var body: some View {
         NavigationStack {
             Form {
@@ -160,6 +161,9 @@ struct SettingsView: View {
                         Text("Lege fest, was Doppeltippen und Drücken am Apple Pencil beim Schreiben tun.")
                     }
                     .werkCardRowBackground()
+                }
+                if let sync = app.sync {
+                    SyncSettingsSection(sync: sync)
                 }
                 Section {
                     NavigationLink {

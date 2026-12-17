@@ -3,14 +3,17 @@
 //  Schreibwerk – Prüfwerkzeug, gehört zu keinem Ziel des Projekts
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 17.12.2026 (v0.3.2: auch für die Marke v0.3; Abgleichprotokoll und Proben bleiben unberührt)
 //
 //  Zweck: Mittlerer Schritt der Gegenprobe zum Dateiformat. Die Datei wird
 //  von `Werkzeuge/Pruefung/altversion_pruefen.sh` in die Tests des Kerns
-//  einer älteren Marke (`v0.2`) kopiert und dort ausgeführt – sie benutzt
-//  deshalb nur, was es in 0.2 schon gab. Geprüft wird, dass die ältere
-//  Version eine Ablage mit Whiteboard annimmt (Formatversion 1), die
-//  Fläche übergeht und bei allem, was sie mit der Ablage tun kann, keine
-//  Datei der Fläche ändert.
+//  einer älteren Marke (`v0.2`, `v0.3`) kopiert und dort ausgeführt – sie
+//  benutzt deshalb nur, was es in 0.2 schon gab. Geprüft wird, dass die
+//  ältere Version die Ablage annimmt (Formatversion 1) und bei allem, was
+//  sie mit der Ablage tun kann, keine Datei ändert, die sie nicht kennt:
+//  für 0.2 die Flächen, für 0.2 und 0.3 den Ordner `Protokoll/`
+//  (Abgleichprotokoll und Proben, seit 0.3.2). Die Marke nennt die
+//  Umgebungsvariable `SCHREIBWERK_ALTMARKE`.
 //
 //  Abhängigkeiten: Testing, Foundation, SchreibwerkKern (Stand 0.2).
 //
@@ -19,7 +22,7 @@ import Foundation
 import Testing
 @testable import SchreibwerkKern
 
-@Suite("Gegenprobe: ältere Version mit einer Ablage von 0.3")
+@Suite("Gegenprobe: ältere Version mit einer Ablage der aktuellen Version")
 struct AltablageTests {
     /// Inhalt aller Dateien unter einem Ordner, nach Pfad.
     ///
@@ -37,16 +40,21 @@ struct AltablageTests {
         return result
     }
 
-    @Test("Die ältere Version nimmt die Ablage an, übergeht das Whiteboard und ändert keine seiner Dateien")
+    @Test("Die ältere Version nimmt die Ablage an, übergeht, was sie nicht kennt, und ändert keine dieser Dateien")
     func olderVersionLeavesBoardsAlone() throws {
         guard let path = ProcessInfo.processInfo.environment["SCHREIBWERK_ALTABLAGE"] else {
             Issue.record("SCHREIBWERK_ALTABLAGE ist nicht gesetzt – die Gegenprobe läuft über altversion_pruefen.sh")
             return
         }
         let root = URL(fileURLWithPath: path, isDirectory: true)
+        // Version 0.2 kennt keine Flächen; ab 0.3 gehören sie zur Bibliothek.
+        let knowsBoards = (ProcessInfo.processInfo.environment["SCHREIBWERK_ALTMARKE"] ?? "v0.2") != "v0.2"
         let boards = root.appendingPathComponent("Flaechen", isDirectory: true)
+        let logs = root.appendingPathComponent("Protokoll", isDirectory: true)
         let before = snapshot(of: boards)
+        let logged = snapshot(of: logs)
         #expect(before.count >= 7, "die Ablage enthält ein Whiteboard mit Kachel, Element, Anhang, Vorschau und Konfliktkopie")
+        #expect(logged.count == 5, "die Ablage enthält Tagesdatei, Konfliktkopie und Proben des Abgleichprotokolls")
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let store = LibraryStore(root: root)
 
@@ -56,14 +64,15 @@ struct AltablageTests {
 
         // Bibliothek: Das Whiteboard erscheint nicht – auch nicht als unlesbarer Eintrag.
         let library = try store.loadLibrary()
-        #expect(library.notes.map(\.title) == ["Heft"])
+        #expect(library.notes.map(\.title).sorted() == (knowsBoards ? ["Heft", "Plan", "Tafel"] : ["Heft"]))
         #expect(library.folders.map(\.name) == ["Projekte"])
         #expect(library.unreadable.isEmpty)
 
         // Konfliktkopien: Die Kopie in der Fläche bleibt liegen.
-        let resolver = ConflictResolver(store: store) { primary, other in primary + other }
+        let resolver = ConflictResolver(store: store) { primary, other in primary + Data("+".utf8) + other }
         let report = try resolver.resolveAll(now: now)
-        #expect(report.resolved == 0 && report.unresolved == 0)
+        #expect(report.resolved == (knowsBoards ? 3 : 0) && report.unresolved == 0)
+        #expect(snapshot(of: logs) == logged, "die Konfliktkopie im Protokoll bleibt liegen")
 
         // Alles, was die ältere Version mit der Bibliothek tun kann.
         let note = try #require(library.notes.first)
@@ -82,14 +91,21 @@ struct AltablageTests {
         #expect(try store.loadLibrary().folders.isEmpty)
         #expect(try store.loadLibrary().unreadable.isEmpty)
 
-        #expect(snapshot(of: boards) == before, "keine Datei der Fläche wurde geändert, gelöscht oder ergänzt")
+        if !knowsBoards {
+            #expect(snapshot(of: boards) == before, "keine Datei der Fläche wurde geändert, gelöscht oder ergänzt")
+        }
+        #expect(snapshot(of: logs) == logged, "keine Datei des Abgleichprotokolls wurde geändert, gelöscht oder ergänzt")
 
         // Umzug der Ablage: Die ältere Version nimmt die Flächen nicht mit (bekannte Grenze); die Quelle bleibt vollständig.
         let target = FileManager.default.temporaryDirectory.appendingPathComponent("Altablage-Ziel-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: target) }
         _ = try store.copyLibrary(to: LibraryStore(root: target), now: now)
-        #expect(!FileManager.default.fileExists(atPath: target.appendingPathComponent("Flaechen").path))
-        #expect(snapshot(of: boards) == before)
+        #expect(FileManager.default.fileExists(atPath: target.appendingPathComponent("Flaechen").path) == knowsBoards)
+        #expect(!FileManager.default.fileExists(atPath: target.appendingPathComponent("Protokoll").path), "das Protokoll zieht nicht mit um")
+        if !knowsBoards {
+            #expect(snapshot(of: boards) == before)
+        }
+        #expect(snapshot(of: logs) == logged)
 
         try Data().write(to: root.appendingPathComponent("altversion-fertig"))
     }

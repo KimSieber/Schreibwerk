@@ -1,0 +1,549 @@
+//
+//  DiskBackend.swift
+//  SchreibwerkKern
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 17.12.2026 (v0.3.2)
+//
+//  Zweck: Zugriff auf das Dateisystem des Geräts über die Dateikoordination
+//  des Systems, mit den Stufen des Auffrischens für Ordner bei einem
+//  Dateianbieter:
+//  1. koordinierter Lesezugriff auf den Ordner, darin Auflisten über die
+//     Adresse mit Ressourcenwerten;
+//  2. zusätzlich ein angemeldeter Beobachter auf dem Ordner (`FolderHints`)
+//     – laut Apple der Hinweis an den Anbieter, dass die App den Ordner
+//     zeigt;
+//  3. zusätzlich ausdrückliches Anfordern für Ordner und Platzhalter;
+//  4. zusätzlich den Zugriff auf den gewählten Ordner neu beginnen und die
+//     Werte zugesagter Einträge abfragen.
+//  Koordinierte Lesezugriffe haben eine Frist: Antwortet der Anbieter nicht
+//  (kein Netz, abgemeldet), endet der Zugriff mit „noch nicht geladen“.
+//
+//  Abgrenzung: Regeln des Lesewegs → FileAccess; Nachbildung für Tests →
+//  ProviderDouble.
+//
+//  Abhängigkeiten: Foundation.
+//
+
+import Foundation
+
+/// Zugriff auf das Dateisystem des Geräts.
+public struct DiskBackend: FileBackend {
+    /// Angemeldete Beobachter der Ordner (Stufe 2).
+    public let hints: FolderHints
+    /// Beginnt den Zugriff auf den gewählten Ordner neu (Stufe 4); `nil`, wenn es keinen gewählten Ordner gibt.
+    private let reopen: (@Sendable () -> Void)?
+
+    /// Legt den Zugriff an.
+    ///
+    /// - Parameters:
+    ///   - hints: angemeldete Beobachter der Ordner.
+    ///   - reopen: beginnt den Zugriff auf den gewählten Ordner neu.
+    public init(hints: FolderHints = .shared, reopen: (@Sendable () -> Void)? = nil) {
+        self.hints = hints
+        self.reopen = reopen
+    }
+
+    /// Ressourcenwerte, die beim Auflisten mit angefordert werden.
+    static let listedKeys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey, .fileSizeKey]
+
+    /// Ergebnis eines Zugriffs mit Frist.
+    enum Timed<T: Sendable>: Sendable {
+        /// Der Zugriff ist in der Frist beendet.
+        case finished(Result<T, Error>)
+        /// Die Frist ist abgelaufen.
+        case timedOut
+    }
+
+    /// Ablage für das Ergebnis eines Zugriffs, der auf einem anderen Thread läuft.
+    private final class Box<T: Sendable>: @unchecked Sendable {
+        /// Sperre für das Ergebnis.
+        private let lock = NSLock()
+        /// Ergebnis, sobald es vorliegt.
+        private var value: Result<T, Error>?
+
+        /// Legt das Ergebnis ab.
+        ///
+        /// - Parameter result: Ergebnis des Zugriffs.
+        func set(_ result: Result<T, Error>) {
+            lock.withLock { value = result }
+        }
+
+        /// Liest das Ergebnis.
+        ///
+        /// - Returns: Ergebnis oder `nil`, solange keines vorliegt.
+        func get() -> Result<T, Error>? {
+            lock.withLock { value }
+        }
+    }
+
+    /// Hülle, die den Koordinator an einen anderen Thread reicht.
+    private struct Carrier: @unchecked Sendable {
+        /// Koordinator des Zugriffs.
+        let coordinator: NSFileCoordinator
+    }
+
+    /// Führt einen koordinierten Lesezugriff mit Frist aus.
+    ///
+    /// Verarbeitung: Der Zugriff läuft auf einem eigenen Thread. Läuft die
+    /// Frist ab, wird er abgebrochen; sein Ergebnis zählt dann nicht mehr.
+    ///
+    /// - Parameters:
+    ///   - url: Datei oder Ordner.
+    ///   - presenter: Beobachter, in dessen Namen gelesen wird, oder `nil`.
+    ///   - deadline: Frist in Sekunden.
+    ///   - body: Zugriff auf die vom System freigegebene Adresse.
+    /// - Returns: Ergebnis des Zugriffs oder der Ablauf der Frist.
+    static func coordinatedRead<T: Sendable>(
+        _ url: URL, presenter: NSFilePresenter? = nil, deadline: TimeInterval, _ body: @escaping @Sendable (URL) throws -> T
+    ) -> Timed<T> {
+        let carrier = Carrier(coordinator: NSFileCoordinator(filePresenter: presenter))
+        let box = Box<T>()
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            var coordinationError: NSError?
+            carrier.coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { granted in
+                box.set(Result { try body(granted) })
+            }
+            if box.get() == nil {
+                box.set(.failure(coordinationError ?? StorageError.unreadable(url.lastPathComponent)))
+            }
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + deadline) == .success, let result = box.get() else {
+            carrier.coordinator.cancel()
+            return .timedOut
+        }
+        return .finished(result)
+    }
+
+    /// Führt einen koordinierten Schreibzugriff aus.
+    ///
+    /// - Parameters:
+    ///   - url: Datei oder Ordner.
+    ///   - options: Art des Schreibens.
+    ///   - body: Zugriff auf die vom System freigegebene Adresse.
+    /// - Throws: Fehler der Koordination oder des Zugriffs.
+    static func coordinatedWrite(_ url: URL, options: NSFileCoordinator.WritingOptions, _ body: (URL) throws -> Void) throws {
+        var outcome: Result<Void, Error>?
+        var coordinationError: NSError?
+        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: options, error: &coordinationError) { granted in
+            outcome = Result { try body(granted) }
+        }
+        guard let outcome else {
+            throw coordinationError ?? StorageError.unreadable(url.lastPathComponent)
+        }
+        try outcome.get()
+    }
+
+    /// `true`, wenn der Fehler bedeutet, dass die Datei oder der Ordner nicht da ist.
+    ///
+    /// - Parameter error: Fehler des Dateisystems.
+    /// - Returns: `true` für „nicht vorhanden“.
+    static func isMissing(_ error: Error) -> Bool {
+        let cocoa = error as NSError
+        if cocoa.domain == NSCocoaErrorDomain {
+            return cocoa.code == NSFileReadNoSuchFileError || cocoa.code == NSFileNoSuchFileError
+        }
+        return cocoa.domain == NSPOSIXErrorDomain && cocoa.code == Int(ENOENT)
+    }
+
+    /// `true`, wenn der Inhalt der Datei noch nicht auf dem Gerät liegt.
+    ///
+    /// - Parameter path: Pfad der Datei.
+    /// - Returns: `true` für einen Platzhalter des Dateianbieters.
+    static func isDataless(_ path: String) -> Bool {
+        var info = stat()
+        guard lstat(path, &info) == 0 else {
+            return false
+        }
+        // SF_DATALESS: Kennzeichen des Systems für Dateien ohne lokalen Inhalt.
+        return info.st_flags & 0x4000_0000 != 0
+    }
+
+    /// Listet die Einträge eines Ordners, wie das Gerät sie gerade sieht – ohne Auffrischen.
+    ///
+    /// - Parameter directory: Ordner.
+    /// - Returns: Einträge nach Namen sortiert, ohne versteckte; `nil`, wenn der Ordner am Gerät fehlt.
+    public func entries(in directory: URL) -> [FileEntry]? {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else {
+            return nil
+        }
+        return names.filter { !$0.hasPrefix(".") }.sorted().compactMap { entry(directory.appendingPathComponent($0)) }
+    }
+
+    /// Beschreibt eine Datei oder einen Ordner, wie das Gerät sie gerade sieht – ohne Auffrischen.
+    ///
+    /// - Parameter url: Datei oder Ordner.
+    /// - Returns: Eintrag oder `nil`, wenn am Gerät nichts liegt.
+    public func entry(_ url: URL) -> FileEntry? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+            return nil
+        }
+        let isDirectory = attributes[.type] as? FileAttributeType == .typeDirectory
+        return FileEntry(
+            name: url.lastPathComponent, isDirectory: isDirectory, stamp: isDirectory ? nil : FileAccess.stamp(from: attributes),
+            isPlaceholder: !isDirectory && Self.isDataless(url.path)
+        )
+    }
+
+    /// Fordert das Auffrischen eines Ordners an.
+    ///
+    /// - Parameters:
+    ///   - directory: Ordner.
+    ///   - level: Stufe des Auffrischens.
+    ///   - deadline: Frist in Sekunden.
+    /// - Returns: `.done`, wenn der Ordner danach als aktuell gelten darf; `.pending`, wenn das Auffrischen ausblieb oder die Frist überschritt.
+    public func refresh(_ directory: URL, level: RefreshLevel, deadline: TimeInterval) -> RefreshOutcome {
+        guard level >= .coordinated else {
+            return .done
+        }
+        if level >= .reopened {
+            reopen?()
+        }
+        let presenter = level >= .presented ? hints.present(directory) : nil
+        let requests = level >= .requested
+        let promised = level >= .reopened
+        let outcome = Self.coordinatedRead(directory, presenter: presenter, deadline: deadline) { granted -> Bool in
+            let manager = FileManager.default
+            if requests {
+                try? manager.startDownloadingUbiquitousItem(at: granted)
+            }
+            let listed = try manager.contentsOfDirectory(at: granted, includingPropertiesForKeys: Self.listedKeys, options: [])
+            for item in listed {
+                if requests, Self.isDataless(item.path) {
+                    try? manager.startDownloadingUbiquitousItem(at: item)
+                }
+                if promised {
+                    _ = try? (item as NSURL).promisedItemResourceValues(forKeys: Self.listedKeys)
+                }
+            }
+            return true
+        }
+        switch outcome {
+        case .timedOut:
+            return .pending("Frist überschritten")
+        case .finished(.failure(let error)) where !Self.isMissing(error):
+            return .pending(String(describing: error))
+        case .finished:
+            return .done
+        }
+    }
+
+    /// Liest eine Datei koordiniert; ein Platzhalter wird dabei geladen.
+    ///
+    /// - Parameters:
+    ///   - url: Datei.
+    ///   - deadline: Frist in Sekunden.
+    /// - Returns: Inhalt der Datei.
+    /// - Throws: `StorageError.notFound`, wenn die Datei fehlt; `StorageError.notLoaded`, wenn sie innerhalb der Frist nicht geladen ist; sonst Fehler des Dateisystems.
+    public func read(_ url: URL, deadline: TimeInterval) throws -> Data {
+        switch Self.coordinatedRead(url, deadline: deadline, { try Data(contentsOf: $0) }) {
+        case .timedOut:
+            throw StorageError.notLoaded(url.lastPathComponent)
+        case .finished(.success(let data)):
+            return data
+        case .finished(.failure(let error)):
+            if Self.isMissing(error) {
+                throw StorageError.notFound(url.lastPathComponent)
+            }
+            if Self.isDataless(url.path) {
+                throw StorageError.notLoaded(url.lastPathComponent)
+            }
+            throw error
+        }
+    }
+
+    /// Liest mehrere Dateien koordiniert in einem Zug.
+    ///
+    /// Verarbeitung: Die Koordination wird für alle Dateien gemeinsam
+    /// vorbereitet; danach kostet der Zugriff auf die einzelne Datei kaum
+    /// noch etwas. Bei vielen kleinen Dateien (Angaben zu den Kacheln einer
+    /// Fläche) ist das um ein Mehrfaches schneller als einzelne Zugriffe.
+    /// Läuft die Frist ab, gilt keine der Dateien als geladen.
+    ///
+    /// - Parameters:
+    ///   - urls: Dateien.
+    ///   - deadline: Frist in Sekunden für den ganzen Zug.
+    /// - Returns: je Datei der Inhalt oder der Fehler wie bei `read(_:deadline:)`, in der Reihenfolge der Dateien.
+    public func readAll(_ urls: [URL], deadline: TimeInterval) -> [Result<Data, Error>] {
+        let carrier = Carrier(coordinator: NSFileCoordinator(filePresenter: nil))
+        let box = Box<[Result<Data, Error>]>()
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            var preparationError: NSError?
+            carrier.coordinator.prepare(
+                forReadingItemsAt: urls, options: [], writingItemsAt: [], options: [], error: &preparationError
+            ) { finish in
+                var results: [Result<Data, Error>] = []
+                for url in urls {
+                    results.append(Self.readPrepared(url, with: carrier.coordinator))
+                }
+                box.set(.success(results))
+                finish()
+            }
+            if box.get() == nil {
+                box.set(.failure(preparationError ?? StorageError.unreadable("")))
+            }
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + deadline) == .success, let outcome = box.get() else {
+            carrier.coordinator.cancel()
+            return Array(repeating: .failure(StorageError.notLoaded("")), count: urls.count)
+        }
+        switch outcome {
+        case .success(let results):
+            return results
+        case .failure(let error):
+            return Array(repeating: .failure(error), count: urls.count)
+        }
+    }
+
+    /// Liest eine Datei innerhalb einer vorbereiteten Koordination.
+    ///
+    /// - Parameters:
+    ///   - url: Datei.
+    ///   - coordinator: Koordinator, der den Zug vorbereitet hat.
+    /// - Returns: Inhalt oder der Fehler wie bei `read(_:deadline:)`.
+    private static func readPrepared(_ url: URL, with coordinator: NSFileCoordinator) -> Result<Data, Error> {
+        var coordinationError: NSError?
+        var result: Result<Data, Error>?
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { granted in
+            result = Result { try Data(contentsOf: granted) }
+        }
+        switch result ?? .failure(coordinationError ?? StorageError.unreadable(url.lastPathComponent)) {
+        case .success(let data):
+            return .success(data)
+        case .failure(let error):
+            if isMissing(error) {
+                return .failure(StorageError.notFound(url.lastPathComponent))
+            }
+            if isDataless(url.path) {
+                return .failure(StorageError.notLoaded(url.lastPathComponent))
+            }
+            return .failure(error)
+        }
+    }
+
+    /// Schreibt eine Datei koordiniert und in einem Zug.
+    ///
+    /// - Parameters:
+    ///   - data: Inhalt.
+    ///   - url: Datei.
+    /// - Throws: Fehler des Dateisystems.
+    public func write(_ data: Data, to url: URL) throws {
+        try Self.coordinatedWrite(url, options: .forReplacing) { granted in
+            try data.write(to: granted, options: .atomic)
+        }
+    }
+
+    /// Legt einen Ordner samt fehlender Elternordner an.
+    ///
+    /// - Parameter url: Ordner.
+    /// - Throws: Fehler des Dateisystems.
+    public func createDirectory(_ url: URL) throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    /// Löscht eine Datei oder einen Ordner samt Inhalt.
+    ///
+    /// - Parameter url: Datei oder Ordner.
+    /// - Throws: Fehler des Dateisystems.
+    public func remove(_ url: URL) throws {
+        try Self.coordinatedWrite(url, options: .forDeleting) { granted in
+            try FileManager.default.removeItem(at: granted)
+        }
+    }
+
+    /// Kopiert eine Datei oder einen Ordner samt Inhalt.
+    ///
+    /// - Parameters:
+    ///   - source: Quelle.
+    ///   - destination: Ziel; darf noch nicht vorhanden sein.
+    /// - Throws: Fehler des Dateisystems.
+    public func copy(from source: URL, to destination: URL) throws {
+        let result = Self.coordinatedRead(source, deadline: 120) { granted in
+            try FileManager.default.copyItem(at: granted, to: destination)
+            return true
+        }
+        guard case .finished(let outcome) = result else {
+            throw StorageError.notLoaded(source.lastPathComponent)
+        }
+        _ = try outcome.get()
+    }
+
+    /// Setzt den Änderungszeitpunkt einer Datei.
+    ///
+    /// - Parameters:
+    ///   - date: neuer Zeitpunkt.
+    ///   - url: Datei.
+    /// - Throws: Fehler des Dateisystems.
+    public func setModificationDate(_ date: Date, of url: URL) throws {
+        try Self.coordinatedWrite(url, options: .contentIndependentMetadataOnly) { granted in
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: granted.path)
+        }
+    }
+}
+
+/// Angemeldete Beobachter für Ordner der Ablage (Stufe 2 des Auffrischens).
+///
+/// Ein Beobachter auf einem Ordner sagt dem System, dass die App diesen
+/// Ordner zeigt; ein Dateianbieter bekommt das gemeldet und kann seinen
+/// Stand auffrischen. Gehalten werden höchstens `limit` Beobachter; der am
+/// längsten nicht gebrauchte geht zuerst. Im Hintergrund werden alle
+/// abgemeldet (Vorgabe des Systems), im Vordergrund wieder angemeldet –
+/// das wiederholt den Hinweis an den Anbieter.
+public final class FolderHints: @unchecked Sendable {
+    /// Gemeinsame Beobachter der App.
+    public static let shared = FolderHints()
+
+    /// Beobachter eines Ordners.
+    final class Presenter: NSObject, NSFilePresenter, @unchecked Sendable {
+        let presentedItemURL: URL?
+        let presentedItemOperationQueue: OperationQueue
+        /// Meldet eine Änderung im Ordner.
+        private let onChange: @Sendable (URL) -> Void
+
+        /// Legt den Beobachter an.
+        ///
+        /// - Parameters:
+        ///   - directory: beobachteter Ordner.
+        ///   - queue: Warteschlange für die Meldungen des Systems.
+        ///   - onChange: wird bei einer Änderung im Ordner aufgerufen.
+        init(directory: URL, queue: OperationQueue, onChange: @escaping @Sendable (URL) -> Void) {
+            presentedItemURL = directory
+            presentedItemOperationQueue = queue
+            self.onChange = onChange
+            super.init()
+        }
+
+        /// Der Ordner selbst hat sich geändert.
+        func presentedItemDidChange() {
+            presentedItemURL.map(onChange)
+        }
+
+        /// Ein Eintrag des Ordners hat sich geändert.
+        ///
+        /// - Parameter url: geänderter Eintrag.
+        func presentedSubitemDidChange(at url: URL) {
+            presentedItemURL.map(onChange)
+        }
+
+        /// Ein Eintrag ist im Ordner erschienen.
+        ///
+        /// - Parameter url: neuer Eintrag.
+        func presentedSubitemDidAppear(at url: URL) {
+            presentedItemURL.map(onChange)
+        }
+    }
+
+    /// Höchstzahl gleichzeitig angemeldeter Beobachter.
+    public let limit: Int
+    /// Sperre für die Liste.
+    private let lock = NSLock()
+    /// Beobachter nach Pfad des Ordners.
+    private var presenters: [String: Presenter] = [:]
+    /// Pfade in der Reihenfolge des letzten Gebrauchs (ältester zuerst).
+    private var order: [String] = []
+    /// `true`, solange die Beobachter abgemeldet sind (App im Hintergrund).
+    private var isSuspended = false
+    /// Empfänger der Meldungen über Änderungen.
+    private var listeners: [UUID: @Sendable (URL) -> Void] = [:]
+    /// Warteschlange für die Meldungen des Systems.
+    private let queue: OperationQueue
+
+    /// Legt die Liste der Beobachter an.
+    ///
+    /// - Parameter limit: Höchstzahl gleichzeitig angemeldeter Beobachter.
+    public init(limit: Int = 48) {
+        self.limit = limit
+        queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = .utility
+    }
+
+    deinit {
+        presenters.values.forEach(NSFileCoordinator.removeFilePresenter)
+    }
+
+    /// Zahl der gehaltenen Beobachter.
+    public var count: Int {
+        lock.withLock { presenters.count }
+    }
+
+    /// Meldet einen Empfänger für Änderungen an.
+    ///
+    /// - Parameter listener: wird mit dem Ordner aufgerufen, in dem sich etwas geändert hat.
+    /// - Returns: Kennung zum Abmelden.
+    @discardableResult
+    public func addListener(_ listener: @escaping @Sendable (URL) -> Void) -> UUID {
+        let id = UUID()
+        lock.withLock { listeners[id] = listener }
+        return id
+    }
+
+    /// Meldet einen Empfänger ab.
+    ///
+    /// - Parameter id: Kennung aus `addListener`.
+    public func removeListener(_ id: UUID) {
+        lock.withLock { listeners[id] = nil }
+    }
+
+    /// Gibt eine Änderung an alle Empfänger weiter.
+    ///
+    /// - Parameter directory: Ordner, in dem sich etwas geändert hat.
+    public func report(_ directory: URL) {
+        let current = lock.withLock { Array(listeners.values) }
+        current.forEach { $0(directory) }
+    }
+
+    /// Meldet einen Beobachter für den Ordner an oder nennt den vorhandenen.
+    ///
+    /// - Parameter directory: Ordner.
+    /// - Returns: Beobachter des Ordners; `nil`, solange die App im Hintergrund ist.
+    func present(_ directory: URL) -> NSFilePresenter? {
+        let path = directory.standardizedFileURL.path
+        var added: Presenter?
+        var removed: Presenter?
+        let result: Presenter? = lock.withLock {
+            guard !isSuspended else {
+                return nil
+            }
+            order.removeAll { $0 == path }
+            order.append(path)
+            if let known = presenters[path] {
+                return known
+            }
+            let created = Presenter(directory: directory, queue: queue) { [weak self] in self?.report($0) }
+            presenters[path] = created
+            added = created
+            if order.count > limit {
+                removed = presenters.removeValue(forKey: order.removeFirst())
+            }
+            return created
+        }
+        removed.map(NSFileCoordinator.removeFilePresenter)
+        added.map(NSFileCoordinator.addFilePresenter)
+        return result
+    }
+
+    /// Meldet alle Beobachter ab (App geht in den Hintergrund).
+    public func suspend() {
+        let current: [Presenter] = lock.withLock {
+            isSuspended = true
+            return Array(presenters.values)
+        }
+        current.forEach(NSFileCoordinator.removeFilePresenter)
+    }
+
+    /// Meldet alle Beobachter wieder an (App kommt nach vorn); das wiederholt den Hinweis an den Anbieter.
+    public func resume() {
+        let current: [Presenter] = lock.withLock {
+            guard isSuspended else {
+                return []
+            }
+            isSuspended = false
+            return Array(presenters.values)
+        }
+        current.forEach(NSFileCoordinator.addFilePresenter)
+    }
+}

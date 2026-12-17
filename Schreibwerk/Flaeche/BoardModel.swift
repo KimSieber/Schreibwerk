@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap – Knoten zählen zum belegten Bereich, zu Vorschau, Export und Fundstellen)
+//  Geändert: 17.12.2026 (v0.3.2: laufender Abgleich mit anderen Geräten, „noch nicht geladen“, woanders gelöscht)
 //
 //  Zweck: Zustand eines geöffneten Whiteboards – Beschreibung, Verzeichnis
 //  der Kacheln, geladene Kacheln, Textfelder und Bilder, Ausschnitt,
@@ -20,8 +21,12 @@
 //  geschrieben, den das Modell kennt. Hat ein anderes Gerät die Datei
 //  inzwischen geändert – oder wurde in eine Kachel geschrieben, bevor sie
 //  geladen war –, werden die Stände strichweise zusammengeführt
-//  (`DrawingMerger`). Einen Beobachter des Ordners wie bei Notizen gibt es
-//  hier nicht (Abgleich zwischen Geräten: Version 0.4).
+//  (`DrawingMerger`).
+//
+//  Abgleich (seit 0.3.2): Solange die Fläche sichtbar ist, prüft das Modell
+//  in Abständen die Stände der Ablage und übernimmt, was ein anderes Gerät
+//  geändert hat – Kacheln strichweise, Elemente und Knoten je Stück. Was
+//  noch nicht geladen ist, gilt nicht als leer.
 //
 //  Abgrenzung: Zeichenfläche → BoardCanvasView; Rechenregeln (Kacheln,
 //  Ausschnitt, belegter Bereich) → SchreibwerkKern; Bild und PDF →
@@ -112,6 +117,32 @@ final class BoardModel {
     @ObservationIgnored private(set) var hasChanges = false
     /// `true`, wenn die Beschreibung (belegter Bereich, Änderungszeit) noch zu schreiben ist.
     @ObservationIgnored private var isDescriptionDirty = false
+    /// `true`, solange Inhalt der Fläche auf diesem Gerät noch nicht geladen ist: Die Ansicht zeigt „Wird geladen …“ und nimmt keine Eingabe an.
+    private(set) var isWaitingForStorage = false
+    /// `true`, wenn die Fläche auf einem anderen Gerät gelöscht wurde; hier wird dann nichts mehr geschrieben.
+    private(set) var isGone = false
+    /// Kacheln im Ausschnitt, deren Zeichnung noch nicht geladen ist.
+    @ObservationIgnored private var pendingTiles: Set<TileID> = []
+    /// Stand eines anderen Geräts je Kachel, der in der nächsten Schreibpause auf die Fläche kommt.
+    @ObservationIgnored private var incoming: [TileID: (strokes: [PKStroke], stamp: FileStamp?)] = [:]
+    /// Stände der Dateien der Fläche beim letzten Abgleich.
+    @ObservationIgnored private var knownStamps: [String: FileStamp]?
+    /// Beobachter des Ordners der Fläche.
+    @ObservationIgnored private var watcher: NoteWatcher?
+    /// Prüfung in Abständen.
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+    /// Geplanter erneuter Versuch nach „noch nicht geladen“.
+    @ObservationIgnored private var retryTask: Task<Void, Never>?
+    /// `true`, solange ein Abgleich läuft.
+    @ObservationIgnored private var isSyncing = false
+    /// `true`, nachdem die Fläche geschlossen wurde.
+    @ObservationIgnored private var isClosed = false
+    /// Meldet, ob gerade ein Textfeld oder Bild gewählt ist; dann warten fremde Änderungen an den Elementen.
+    @ObservationIgnored var isElementSelected: () -> Bool = { false }
+    /// Abstand der Prüfung, ob ein anderes Gerät die Fläche geändert hat.
+    static var pollInterval: Duration = .seconds(4)
+    /// Abstand, in dem nach „noch nicht geladen“ erneut versucht wird.
+    static var retryInterval: Duration = .seconds(2)
     /// Wartendes Speichern.
     @ObservationIgnored private var saveTimer: Task<Void, Never>?
     /// Laufendes Speichern; das nächste reiht sich dahinter ein.
@@ -188,8 +219,94 @@ final class BoardModel {
     private func run<T: Sendable>(_ work: @Sendable (LibraryStore) throws -> T) async -> T? {
         do {
             return try await service.perform(work)
+        } catch where StorageError.isNotLoaded(error) {
+            // Kein Fehler: Der Stand der Ablage ist auf diesem Gerät noch nicht geladen. Es wird erneut versucht.
+            if !isLoaded {
+                isWaitingForStorage = true
+            }
+            scheduleRetry()
+            return nil
         } catch {
             errorMessage = ErrorText.message(for: error)
+            return nil
+        }
+    }
+
+    /// Plant einen erneuten Versuch, nachdem ein Zugriff am noch nicht geladenen Stand der Ablage scheiterte.
+    private func scheduleRetry() {
+        guard retryTask == nil, !isClosed else {
+            return
+        }
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.retryInterval)
+            guard !Task.isCancelled, let model = self else {
+                return
+            }
+            model.retryTask = nil
+            await model.retryPending()
+        }
+    }
+
+    /// Versucht erneut, was am noch nicht geladenen Stand der Ablage scheiterte: Öffnen, Kacheln laden, Speichern.
+    func retryPending() async {
+        guard !isClosed else {
+            return
+        }
+        guard isLoaded else {
+            await open()
+            return
+        }
+        pendingTiles = []
+        updateTiles()
+        if loading.isEmpty {
+            updateWaiting()
+        }
+        await mind?.retrySave()
+        if !dirtyTiles.isEmpty || !dirtyElements.isEmpty || !removedElements.isEmpty || isDescriptionDirty {
+            await save()
+        }
+    }
+
+    /// Wartet einen geplanten erneuten Versuch ab (für Tests).
+    func waitForRetry() async {
+        await retryTask?.value
+    }
+
+    /// Setzt die Anzeige „Wird geladen …“ nach dem, was noch fehlt.
+    private func updateWaiting() {
+        let waiting = isLoaded && !pendingTiles.isEmpty
+        if waiting != isWaitingForStorage {
+            isWaitingForStorage = waiting
+        }
+    }
+
+    /// Hält einen Vorgang des Abgleichs im Abgleichprotokoll fest.
+    ///
+    /// - Parameters:
+    ///   - result: „übernommen“, „zusammengeführt“, „verworfen“ oder „eigener Stand geschrieben“.
+    ///   - file: Pfad der Datei relativ zum Ordner der Fläche.
+    ///   - detail: weitere Angabe.
+    private func logDecision(_ result: String, file: String, detail: String? = nil) {
+        guard let log = service.store.files.log, log.isEnabled else {
+            return
+        }
+        log.decision(result, at: service.store.paths.board(boardID).appendingPathComponent(file), detail: detail)
+    }
+
+    /// Liest ein Bild der Fläche und unterscheidet „noch nicht geladen“ von „nicht lesbar“.
+    ///
+    /// - Parameters:
+    ///   - name: Dateiname im Anhangsordner.
+    ///   - store: Ablage.
+    ///   - boardID: Kennung der Fläche.
+    /// - Returns: Bilddaten oder `nil`, wenn die Datei fehlt oder nicht lesbar ist.
+    /// - Throws: `StorageError.notLoaded`, wenn die Datei noch nicht geladen ist.
+    nonisolated private static func attachment(_ name: String, _ store: LibraryStore, _ boardID: UUID) throws -> Data? {
+        do {
+            return try store.loadBoardAttachment(name, boardID: boardID)
+        } catch where StorageError.isNotLoaded(error) {
+            throw error
+        } catch {
             return nil
         }
     }
@@ -210,8 +327,10 @@ final class BoardModel {
         let marks: [SearchMark]
         /// Knoten einer Mindmap; `nil` auf einem Whiteboard.
         let mind: MindModel.Loaded?
-        /// `true`, wenn schon ein Vorschaubild abgelegt ist.
-        let hasPreview: Bool
+        /// `true`, wenn sicher kein Vorschaubild abgelegt ist (nicht nur keines geladen).
+        let isPreviewMissing: Bool
+        /// Stände der Dateien der Fläche.
+        let stamps: [String: FileStamp]?
     }
 
     /// Liest Beschreibung, Verzeichnis der Kacheln, Elemente und Fundstellen. Die Zeichnungen der Kacheln folgen mit dem Ausschnitt.
@@ -229,18 +348,20 @@ final class BoardModel {
             let elements = try store.loadBoardElements(id)
             var images: [String: Data] = [:]
             for name in elements.compactMap(\.element.attachment) {
-                images[name] = try? store.loadBoardAttachment(name, boardID: id)
+                images[name] = try Self.attachment(name, store, id)
             }
             return Opened(
                 board: board, index: try store.loadBoardIndex(id), elements: elements, images: images,
                 marks: store.boardMarks(for: terms, boardID: id),
-                mind: board.kind == .mindmap ? MindModel.read(store, boardID: id, terms: terms) : nil,
-                hasPreview: ((try? store.loadBoardPreview(id)) ?? nil) != nil
+                mind: board.kind == .mindmap ? try MindModel.read(store, boardID: id, terms: terms) : nil,
+                isPreviewMissing: store.isBoardPreviewMissing(id),
+                stamps: try? store.boardStamps(id)
             )
         }
-        guard let opened else {
+        guard let opened, !isLoaded else {
             return
         }
+        knownStamps = opened.stamps
         board = opened.board
         index = opened.index
         elements = opened.elements
@@ -248,8 +369,9 @@ final class BoardModel {
         elementsVersion += 1
         if let loaded = opened.mind {
             mind = makeMind(board: opened.board, loaded: loaded)
-            // Eine Mindmap ist nie leer: Sie bekommt ihr Vorschaubild auch dann, wenn sie nur angesehen wurde.
-            hasChanges = !opened.hasPreview
+            // Eine Mindmap ist nie leer: Sie bekommt ihr Vorschaubild auch dann, wenn sie nur angesehen wurde –
+            // aber nur, wenn es sicher fehlt. Ein noch nicht geladenes Vorschaubild ist kein Anlass zu schreiben.
+            hasChanges = opened.isPreviewMissing
         }
         marks = NoteSearch.ordered(opened.marks + (mind?.searchMarks() ?? []))
         marksVersion += 1
@@ -260,17 +382,23 @@ final class BoardModel {
         }
         startVersion += 1
         isLoaded = true
+        isWaitingForStorage = false
         updateTiles()
     }
 
     /// Speichert alles, schreibt das Vorschaubild, räumt unbenutzte Bilder ab und merkt den Ausschnitt.
     func close() async {
+        isClosed = true
+        stopWatching()
+        retryTask?.cancel()
+        retryTask = nil
         guard isLoaded else {
             return
         }
         await flush()
         defaults.set(camera.text, forKey: cameraKey)
-        guard hasChanges else {
+        // Nichts schreiben, was auf einem unvollständigen Stand beruht oder eine woanders gelöschte Fläche in Teilen wieder anlegt.
+        guard hasChanges, !isGone, !isWaitingForStorage else {
             return
         }
         hasChanges = false
@@ -292,6 +420,15 @@ final class BoardModel {
         }
         mind.onError = { [weak self] message in
             self?.errorMessage = message
+        }
+        mind.onRetryNeeded = { [weak self] in
+            self?.scheduleRetry()
+        }
+        mind.onAdopt = { [weak self] in
+            self?.mindAdopted()
+        }
+        mind.canSave = { [weak self] in
+            await self?.ensurePresent() ?? false
         }
         mind.onTopicChange = { [weak self] old, new in
             self?.topicChanged(from: old, to: new)
@@ -354,6 +491,10 @@ final class BoardModel {
 
     /// Schreibt, was sich geändert hat.
     private func performSave() async {
+        let isDirty = !dirtyTiles.isEmpty || !dirtyElements.isEmpty || !removedElements.isEmpty || isDescriptionDirty
+        guard isDirty, await ensurePresent() else {
+            return
+        }
         for tile in dirtyTiles.sorted() {
             dirtyTiles.remove(tile)
             if await !saveTile(tile) {
@@ -393,7 +534,7 @@ final class BoardModel {
         guard isLoaded, viewSize.width > 0, viewSize.height > 0 else {
             return
         }
-        let missing = wantedTiles.filter { tiles[$0] == nil && !loading.contains($0) }
+        let missing = wantedTiles.filter { tiles[$0] == nil && !loading.contains($0) && !pendingTiles.contains($0) }
         if !missing.isEmpty {
             load(missing)
         }
@@ -431,6 +572,8 @@ final class BoardModel {
         let data: Data?
         /// Stand der Datei.
         let stamp: FileStamp?
+        /// `true`, wenn die Zeichnung auf diesem Gerät noch nicht geladen ist.
+        var isPending = false
     }
 
     /// Liest Kacheln im Hintergrund und gibt ihre Striche an die Zeichenfläche.
@@ -441,12 +584,31 @@ final class BoardModel {
         let id = boardID
         Task { [weak self, service] in
             let loaded = (try? await service.perform { store in
-                wanted.map { tile in
-                    LoadedTile(tile: tile, data: (try? store.loadTileDrawing(boardID: id, tile: tile)) ?? nil, stamp: store.tileStamp(boardID: id, tile: tile))
-                }
+                wanted.map { tile in Self.read(tile, store, id) }
             }) ?? []
-            let decoded = await Self.decode(loaded)
-            self?.adopt(decoded, requested: wanted)
+            let decoded = await Self.decode(loaded.filter { !$0.isPending })
+            self?.adopt(decoded, requested: wanted, pending: Set(loaded.filter(\.isPending).map(\.tile)))
+        }
+    }
+
+    /// Liest die Zeichnung einer Kachel und hält fest, wenn sie auf diesem Gerät noch nicht geladen ist.
+    ///
+    /// - Parameters:
+    ///   - tile: Kachel.
+    ///   - store: Ablage.
+    ///   - boardID: Kennung der Fläche.
+    ///   - refreshing: `true` frischt den Ordner der Kachel vorher auf; `false` für das Vorschaubild über alle Kacheln.
+    /// - Returns: gelesene Kachel; eine nicht lesbare Zeichnung gilt wie bisher als leer, eine noch nicht geladene nicht.
+    nonisolated private static func read(_ tile: TileID, _ store: LibraryStore, _ boardID: UUID, refreshing: Bool = true) -> LoadedTile {
+        do {
+            // Eine Kachel, die auf die Fläche kommt, ist „im Blick“: Ihr Ordner wird vorher aufgefrischt.
+            if refreshing {
+                try store.refreshTile(boardID: boardID, tile: tile)
+            }
+            let data = try store.loadTileDrawing(boardID: boardID, tile: tile)
+            return LoadedTile(tile: tile, data: data, stamp: store.tileStamp(boardID: boardID, tile: tile))
+        } catch {
+            return LoadedTile(tile: tile, data: nil, stamp: store.tileStamp(boardID: boardID, tile: tile), isPending: StorageError.isNotLoaded(error))
         }
     }
 
@@ -465,8 +627,14 @@ final class BoardModel {
     /// - Parameters:
     ///   - decoded: gelesene Kacheln mit ihren Strichen.
     ///   - requested: alle Kacheln, die gelesen werden sollten.
-    private func adopt(_ decoded: [(tile: TileID, strokes: [PKStroke], stamp: FileStamp?)], requested: [TileID]) {
+    ///   - pending: Kacheln, deren Zeichnung noch nicht geladen ist; sie bleiben ungeladen und werden erneut versucht.
+    private func adopt(_ decoded: [(tile: TileID, strokes: [PKStroke], stamp: FileStamp?)], requested: [TileID], pending: Set<TileID>) {
         loading.subtract(requested)
+        pendingTiles = pendingTiles.subtracting(requested).union(pending)
+        updateWaiting()
+        if !pending.isEmpty {
+            scheduleRetry()
+        }
         batchTiles {
             adoptTiles(decoded)
         }
@@ -703,6 +871,280 @@ final class BoardModel {
         }
     }
 
+    // MARK: - Abgleich mit anderen Geräten
+
+    /// Was der Abgleich aus der Ablage liest.
+    nonisolated private struct Remote: Sendable {
+        /// Beschreibung der Fläche; `nil`, wenn sie in der Ablage fehlt.
+        var board: NoteMetadata?
+        /// Verzeichnis der Kacheln.
+        var index = BoardIndex()
+        /// Textfelder und Bilder.
+        var elements: [BoardElement] = []
+        /// Daten der Bilder, die hier noch nicht vorliegen.
+        var images: [String: Data] = [:]
+        /// Geladene Kacheln, deren Datei sich geändert hat.
+        var tiles: [LoadedTile] = []
+        /// Knoten einer Mindmap.
+        var mind: MindModel.Loaded?
+        /// Stände der Dateien nach dem Lesen.
+        var stamps: [String: FileStamp] = [:]
+    }
+
+    /// Beginnt, den Ordner der Fläche zu beobachten und zusätzlich in Abständen zu prüfen – wie bei der Notiz.
+    func startWatching() {
+        guard isLoaded, watcher == nil, !isGone, !isClosed else {
+            return
+        }
+        let created = NoteWatcher(directory: service.store.paths.board(boardID)) { [weak self] in
+            Task { await self?.syncFromStorage() }
+        }
+        created.start()
+        watcher = created
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.pollInterval)
+                guard !Task.isCancelled, let model = self else {
+                    return
+                }
+                await model.syncFromStorage()
+            }
+        }
+    }
+
+    /// Beendet Beobachtung und Prüfung in Abständen (beim Schließen und im Hintergrund).
+    func stopWatching() {
+        watcher?.stop()
+        watcher = nil
+        pollTask?.cancel()
+        pollTask = nil
+    }
+
+    /// Übernimmt, was ein anderes Gerät an der Fläche geändert hat, ohne dass sie neu geöffnet wird.
+    ///
+    /// Verarbeitung:
+    /// 1. Die Ordner der Fläche werden aufgefrischt und die Stände ihrer Dateien verglichen; gelesen
+    ///    wird nur, wenn sich etwas geändert hat. Lässt sich nicht auffrischen, bleibt alles stehen.
+    /// 2. Konfliktkopien des Anbieters werden zusammengeführt.
+    /// 3. Geladene Kacheln mit fremdem Stand kommen in der nächsten Schreibpause auf die Fläche,
+    ///    strichweise zusammengeführt mit dem, was hier inzwischen geschrieben wurde. Kacheln mit
+    ///    eigenen ungespeicherten Änderungen führt das Speichern zusammen.
+    /// 4. Elemente gelten je Element: Der eigene ungespeicherte Stand bleibt, sonst der der Ablage.
+    /// 5. Knoten einer Mindmap: je Knoten der jüngere Stand.
+    /// 6. Fehlt die Beschreibung der Fläche, wurde sie woanders gelöscht (siehe `handleRemoved`).
+    func syncFromStorage() async {
+        guard isLoaded, !isSyncing, !isGone, !isClosed else {
+            return
+        }
+        isSyncing = true
+        defer { isSyncing = false }
+        let id = boardID
+        let focus = Array(tiles.keys)
+        guard let stamps = try? await service.perform({ store in try store.boardStamps(id, focus: focus) }), stamps != knownStamps else {
+            return
+        }
+        await saving?.value
+        let shown = tiles.filter { !dirtyTiles.contains($0.key) }.map { (tile: $0.key, stamp: $0.value.stamp) }
+        let held = Set(images.keys)
+        let isMind = mind != nil
+        let read = try? await service.perform { store -> Remote in
+            var report = ConflictResolver.Report()
+            try? ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1) }.resolveBoard(id, &report)
+            var remote = Remote()
+            do {
+                remote.board = try store.loadNote(id)
+            } catch StorageError.notFound {
+                remote.stamps = stamps
+                return remote
+            }
+            remote.elements = try store.loadBoardElements(id)
+            for name in Set(remote.elements.compactMap(\.element.attachment)).subtracting(held) {
+                remote.images[name] = try Self.attachment(name, store, id)
+            }
+            remote.index = try store.loadBoardIndex(id)
+            for item in shown where store.tileStamp(boardID: id, tile: item.tile) != item.stamp {
+                let tile = Self.read(item.tile, store, id)
+                if tile.isPending {
+                    throw StorageError.notLoaded(item.tile.name)
+                }
+                remote.tiles.append(tile)
+            }
+            remote.mind = isMind ? try MindModel.read(store, boardID: id) : nil
+            remote.stamps = (try? store.boardStamps(id, focus: focus)) ?? stamps
+            return remote
+        }
+        // Ließ sich etwas nicht vollständig lesen, wird nichts übernommen; die nächste Prüfung versucht es erneut.
+        guard let read, isLoaded, !isClosed else {
+            return
+        }
+        guard let remoteBoard = read.board else {
+            await handleRemoved()
+            return
+        }
+        let decoded = await Self.decode(read.tiles)
+        adopt(read, board: remoteBoard, tiles: decoded)
+    }
+
+    /// Übernimmt den gelesenen Stand der Ablage in die geöffnete Fläche.
+    ///
+    /// - Parameters:
+    ///   - remote: gelesener Stand.
+    ///   - remoteBoard: Beschreibung der Fläche in der Ablage.
+    ///   - changed: geladene Kacheln mit fremdem Stand samt ihren Strichen.
+    private func adopt(_ remote: Remote, board remoteBoard: NoteMetadata, tiles changed: [(tile: TileID, strokes: [PKStroke], stamp: FileStamp?)]) {
+        knownStamps = remote.stamps
+        if remoteBoard != board {
+            let wasTrashed = board?.trashedAt != nil
+            board = remoteBoard
+            onBoardChange(remoteBoard)
+            logDecision("übernommen", file: StoragePaths.boardFile)
+            if remoteBoard.trashedAt != nil, !wasTrashed {
+                errorMessage = String(localized: "Dieses Dokument wurde auf einem anderen Gerät in den Papierkorb gelegt.")
+            }
+        }
+        // Verzeichnis der Kacheln: Es gilt die Ablage, für Kacheln mit eigenen ungespeicherten Änderungen der eigene Eintrag.
+        var merged = remote.index
+        for tile in dirtyTiles {
+            if let own = index.tiles[tile] {
+                merged.set(tile, own)
+            } else {
+                merged.remove(tile)
+            }
+        }
+        if merged != index {
+            index = merged
+        }
+        for item in changed where tiles[item.tile] != nil && !dirtyTiles.contains(item.tile) {
+            incoming[item.tile] = (item.strokes, item.stamp)
+            mergeTile(item.tile, tiles[item.tile]?.base ?? [], item.strokes)
+            logDecision("zusammengeführt", file: StoragePaths.tilesDirectory + "/" + item.tile.name + "/" + StoragePaths.drawingFile)
+        }
+        adoptElements(remote)
+        if let loaded = remote.mind, mind?.adopt(loaded) == true {
+            logDecision("übernommen", file: StoragePaths.nodesDirectory)
+        }
+        updateTiles()
+    }
+
+    /// Setzt den Stand eines anderen Geräts als bekannten Stand einer Kachel, unmittelbar bevor er auf die Fläche kommt.
+    ///
+    /// - Parameter tile: Kachel.
+    /// - Returns: `false`, wenn ein fremder Stand wartete, die Kachel aber nicht mehr geladen ist – dann kommt nichts auf die Fläche.
+    func commitIncoming(_ tile: TileID) -> Bool {
+        guard let arrived = incoming.removeValue(forKey: tile) else {
+            return true
+        }
+        guard tiles[tile] != nil else {
+            return false
+        }
+        tiles[tile] = TileState(base: arrived.strokes, stamp: arrived.stamp, isShown: false)
+        return true
+    }
+
+    /// Führt die Elemente der Ablage mit den gezeigten zusammen: je Element gilt der eigene ungespeicherte Stand, sonst der der Ablage.
+    ///
+    /// Solange ein Element gewählt ist (es wird getippt, verschoben oder in der Größe geändert), wartet die Übernahme bis zur nächsten Prüfung.
+    ///
+    /// - Parameter remote: gelesener Stand.
+    private func adoptElements(_ remote: Remote) {
+        var theirs: [UUID: BoardElement] = [:]
+        for element in remote.elements where theirs[element.id] == nil {
+            theirs[element.id] = element
+        }
+        var result: [BoardElement] = []
+        var changed = false
+        for element in elements {
+            if dirtyElements.contains(element.id) {
+                result.append(element)
+            } else if let stored = theirs[element.id] {
+                result.append(stored)
+                changed = changed || stored != element
+            } else {
+                changed = true
+            }
+        }
+        let held = Set(elements.map(\.id))
+        for element in remote.elements where !held.contains(element.id) && !removedElements.contains(element.id) {
+            result.append(element)
+            changed = true
+        }
+        guard changed else {
+            return
+        }
+        guard !isElementSelected() else {
+            knownStamps = nil
+            return
+        }
+        for (name, data) in remote.images {
+            images[name] = UIImage(data: data)
+        }
+        elements = result
+        elementsVersion += 1
+        logDecision("übernommen", file: StoragePaths.elementsDirectory)
+    }
+
+    /// Die Knoten der Mindmap haben den Stand eines anderen Geräts übernommen: Der belegte Bereich kann sich geändert haben.
+    private func mindAdopted() {
+        updateTiles()
+    }
+
+    /// Stellt vor dem Schreiben sicher, dass es die Fläche in der Ablage noch gibt – sonst legte das Schreiben
+    /// eine woanders gelöschte Fläche in Teilen wieder an.
+    ///
+    /// - Returns: `true`, wenn geschrieben werden darf; `false`, wenn der Stand noch nicht geladen ist (es wird erneut versucht) oder die Fläche fort ist.
+    func ensurePresent() async -> Bool {
+        guard !isGone else {
+            return false
+        }
+        let id = boardID
+        guard let isPresent = await run({ store in try store.files.isPresent(store.paths.boardFile(id)) }) else {
+            return false
+        }
+        if !isPresent {
+            await handleRemoved(isSaving: true)
+        }
+        return !isGone
+    }
+
+    /// Reagiert darauf, dass die Beschreibung der Fläche in der Ablage fehlt: Sie wurde auf einem anderen Gerät gelöscht.
+    ///
+    /// Verarbeitung: Ohne eigene ungespeicherte Änderungen gilt die Löschung – es wird nichts mehr
+    /// geschrieben, und die Ansicht meldet es und schließt. Mit eigenen Änderungen bleibt die Fläche
+    /// erhalten: Beschreibung, geladene Kacheln, Elemente und Knoten werden zurückgeschrieben.
+    ///
+    /// - Parameter isSaving: `true`, wenn gerade eigene Änderungen geschrieben werden sollen – dann bleibt die Fläche in jedem Fall erhalten.
+    private func handleRemoved(isSaving: Bool = false) async {
+        let hasOwn = isSaving || !dirtyTiles.isEmpty || !dirtyElements.isEmpty || !removedElements.isEmpty || mind?.hasPending == true
+        guard !isGone, hasOwn, let board else {
+            isGone = true
+            stopWatching()
+            saveTimer?.cancel()
+            saveTimer = nil
+            logDecision("übernommen", file: StoragePaths.boardFile, detail: "woanders gelöscht")
+            errorMessage = String(localized: "Dieses Dokument wurde auf einem anderen Gerät gelöscht.")
+            return
+        }
+        let restored: Bool? = await run { store in
+            try store.saveNote(board)
+            return true
+        }
+        guard restored != nil else {
+            return
+        }
+        knownStamps = nil
+        // Die Dateien sind fort: Geschrieben wird der eigene Stand, nicht das Ergebnis eines Vergleichs mit der leeren Ablage.
+        for tile in tiles.keys {
+            tiles[tile]?.base = []
+            tiles[tile]?.stamp = nil
+        }
+        dirtyTiles.formUnion(tiles.keys)
+        dirtyElements.formUnion(elements.map(\.id))
+        mind?.rewriteAll()
+        scheduleSave()
+        logDecision("eigener Stand geschrieben", file: StoragePaths.boardFile, detail: "woanders gelöscht, hier geändert")
+        errorMessage = String(localized: "Dieses Dokument wurde auf einem anderen Gerät gelöscht. Weil du es gerade geändert hast, bleibt es erhalten.")
+    }
+
     // MARK: - Suche
 
     /// Entfernt die Fundstellen der Suche von der Fläche.
@@ -726,12 +1168,12 @@ final class BoardModel {
         let id = boardID
         let listed = index.tiles.keys.sorted()
         let pieces = await run { store in
-            listed.compactMap { tile -> BoardRenderInput.Tile? in
-                guard let data = (try? store.loadTileDrawing(boardID: id, tile: tile)) ?? nil else {
-                    return nil
-                }
-                return BoardRenderInput.Tile(tile: tile, drawing: data)
+            let read = listed.map { Self.read($0, store, id, refreshing: false) }
+            // Eine Kachel, die noch nicht geladen ist, darf im Bild nicht einfach fehlen.
+            if let pending = read.first(where: \.isPending) {
+                throw StorageError.notLoaded(pending.tile.name)
             }
+            return read.compactMap { item in item.data.map { BoardRenderInput.Tile(tile: item.tile, drawing: $0) } }
         }
         guard let pieces else {
             return nil
@@ -744,8 +1186,12 @@ final class BoardModel {
     /// Schreibt das Vorschaubild für die Bibliothek: den belegten Bereich; eine leere Fläche hat keines.
     private func writePreview() async {
         let id = boardID
-        guard let input = await renderInput(), let data = BoardRenderer.previewData(input) else {
+        guard occupied != nil else {
             _ = await run { store in try store.removeBoardPreview(id) }
+            return
+        }
+        // Lässt sich die Fläche nicht vollständig lesen, bleibt das vorhandene Vorschaubild stehen.
+        guard let input = await renderInput(), let data = BoardRenderer.previewData(input) else {
             return
         }
         _ = await run { store in try store.saveBoardPreview(data, boardID: id) }

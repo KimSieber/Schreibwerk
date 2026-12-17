@@ -9,6 +9,7 @@
 //  zuletzt gezeigten Seite gelöschter Notizen werden aufgeräumt)
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboards – anlegen, suchen, Weg zum Öffnen, Erkennung je Kachel)
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap anlegen, Handschrift ihrer Knoten erkennen)
+//  Geändert: 17.12.2026 (v0.3.2: Bibliothek übernimmt Änderungen anderer Geräte laufend; Einträge „Wird geladen …“)
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
 //  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle
@@ -44,6 +45,26 @@ final class LibraryModel {
     var errorMessage: String?
     /// Anzahl der Einträge, die sich beim Laden nicht lesen ließen.
     private(set) var unreadableCount = 0
+    /// Notizen und Flächen, deren Beschreibung noch nicht geladen ist (Karten „Wird geladen …“).
+    private(set) var pendingEntries: [PendingEntry] = []
+    /// `true`, wenn sich die Bibliothek beim letzten Laden nicht vollständig auffrischen ließ; gezeigt wird dann der bisherige Stand.
+    private(set) var isIncomplete = false
+    /// `true`, solange die Bibliothek zu sehen ist (kein Dokument geöffnet); nur dann wird in Abständen aufgefrischt.
+    @ObservationIgnored var isVisible = true
+    /// Zeitpunkt, seit dem ein Eintrag als noch nicht geladen bekannt ist.
+    @ObservationIgnored private var pendingSince: [UUID: Date] = [:]
+    /// Stände der Beschreibungen beim letzten Laden.
+    @ObservationIgnored private var knownStamps: [String: FileStamp]?
+    /// Auffrischen in Abständen.
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    /// Geplantes Auffrischen nach einer Meldung des Systems.
+    @ObservationIgnored private var hintTask: Task<Void, Never>?
+    /// Anmeldung bei den Beobachtern der Ordner.
+    @ObservationIgnored private var hintListener: UUID?
+    /// Sekunden, nach denen ein Eintrag ohne Beschreibung nicht mehr als „wird geladen“, sondern als unlesbar gilt.
+    static let pendingPatience: TimeInterval = 60
+    /// Abstand des Auffrischens, solange die Bibliothek zu sehen ist.
+    nonisolated(unsafe) static var refreshInterval: Duration = .seconds(15)
     /// Treffer der Volltextsuche je Notiz; `nil`, solange kein Ergebnis zum Suchtext vorliegt.
     private(set) var searchHits: [UUID: SearchHit]?
     /// Zeitpunkt, zu dem zuletzt Vorschaubilder nachgezeichnet wurden; die Karten laden ihre Vorschau danach neu.
@@ -129,25 +150,125 @@ final class LibraryModel {
         isLoading = true
         defer { isLoading = false }
         let time = now()
-        let contents = await run { store -> LibraryContents in
-            try store.prepare(now: time)
-            let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1) }
-            _ = try? resolver.resolveAll(now: time)
-            return try store.loadLibrary()
-        }
-        guard let contents else {
+        let loaded: (contents: LibraryContents, stamps: [String: FileStamp]?)
+        do {
+            loaded = try await service.perform { store in
+                try store.prepare(now: time)
+                let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1) }
+                _ = try? resolver.resolveAll(now: time)
+                return (try store.loadLibrary(), try? store.libraryStamps())
+            }
+        } catch where StorageError.isNotLoaded(error) {
+            // Kein Fehler: Der Ordner ließ sich nur nicht auffrischen. Der bisherige Stand bleibt stehen.
+            isIncomplete = true
+            return
+        } catch {
+            errorMessage = ErrorText.message(for: error)
             return
         }
+        let contents = loaded.contents
+        isIncomplete = false
+        knownStamps = loaded.stamps
         snapshot = LibrarySnapshot(notes: contents.notes, folders: contents.folders)
-        unreadableCount = contents.unreadable.count
+        pendingSince = Dictionary(uniqueKeysWithValues: contents.pending.map { ($0.id, pendingSince[$0.id] ?? time) })
+        pendingEntries = contents.pending.filter { time.timeIntervalSince(pendingSince[$0.id] ?? time) < Self.pendingPatience }
+        unreadableCount = contents.unreadable.count + contents.pending.count - pendingEntries.count
         if case .folder(let id) = section, snapshot.folder(id) == nil {
             selectedSection = .all
         }
         // Nur aufräumen, wenn alles lesbar war: Eine Notiz, die sich gerade nicht lesen lässt, gibt es noch.
-        if contents.unreadable.isEmpty {
+        if contents.unreadable.isEmpty, contents.pending.isEmpty {
             cleanPageMemory()
         }
         startIndexing()
+    }
+
+    /// Einträge „Wird geladen …“, die im gewählten Bereich zu zeigen sind: nur unter „Alle“ und ohne Suche.
+    var visiblePending: [PendingEntry] {
+        section == .all && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? pendingEntries : []
+    }
+
+    /// Frischt die Bibliothek auf, wenn sich in der Ablage etwas geändert hat.
+    ///
+    /// Verarbeitung: Verglichen werden die Stände der Beschreibungen; die Ordner der Bibliothek werden
+    /// dabei aufgefrischt. Neu geladen wird nur bei einer Änderung – oder wenn der letzte Stand
+    /// unvollständig war oder Einträge noch nicht geladen sind.
+    func refreshIfChanged() async {
+        guard !isLoading else {
+            return
+        }
+        if isIncomplete || !pendingEntries.isEmpty {
+            await reload()
+            return
+        }
+        let stamps = try? await service.perform { try $0.libraryStamps() }
+        if stamps == nil {
+            isIncomplete = true
+        } else if stamps != knownStamps {
+            await reload()
+        }
+    }
+
+    /// Beginnt, die Bibliothek in Abständen aufzufrischen und auf Meldungen des Systems zu den Ordnern der Bibliothek zu hören.
+    func startWatching() {
+        guard refreshTask == nil else {
+            return
+        }
+        refreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.refreshInterval)
+                guard !Task.isCancelled, let model = self else {
+                    return
+                }
+                if model.isVisible {
+                    await model.refreshIfChanged()
+                }
+            }
+        }
+        let paths = service.store.paths
+        let watched = Set([paths.root, paths.notes, paths.folders, paths.boards].map(\.standardizedFileURL.path))
+        hintListener = FolderHints.shared.addListener { [weak self] directory in
+            guard watched.contains(directory.standardizedFileURL.path) else {
+                return
+            }
+            Task { @MainActor [weak self] in
+                self?.scheduleRefresh()
+            }
+        }
+    }
+
+    /// Plant das Auffrischen kurz nach einer Meldung des Systems; mehrere Meldungen werden gebündelt.
+    func scheduleRefresh() {
+        guard hintTask == nil, refreshTask != nil, isVisible else {
+            return
+        }
+        hintTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let model = self else {
+                return
+            }
+            model.hintTask = nil
+            if !Task.isCancelled {
+                await model.refreshIfChanged()
+            }
+        }
+    }
+
+    /// Wartet ein geplantes Auffrischen ab (für Tests).
+    func waitForRefresh() async {
+        await hintTask?.value
+    }
+
+    /// Beendet das Auffrischen in Abständen (App im Hintergrund).
+    func stopWatching() {
+        refreshTask?.cancel()
+        refreshTask = nil
+        hintTask?.cancel()
+        hintTask = nil
+        if let hintListener {
+            FolderHints.shared.removeListener(hintListener)
+        }
+        hintListener = nil
     }
 
     // MARK: - Suche

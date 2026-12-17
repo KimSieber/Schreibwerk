@@ -5,7 +5,9 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.2: Ein geschriebenes Vorschaubild ist nie
 //  älter als die Seite; v0.2.4: Flächen – Whiteboards – stehen neben den
-//  Notizen in der Bibliothek, ihr Inhalt → BoardStore)
+//  Notizen in der Bibliothek, ihr Inhalt → BoardStore); 17.12.2026 (v0.3.2:
+//  drei Zustände – „noch nicht geladen“ ist weder „fehlt“ noch „unlesbar“;
+//  `prepare` frischt zuerst die Wurzel auf)
 //
 //  Zweck: Liest und schreibt die Ablage – Ordner der Bibliothek, Notizen,
 //  Seiten, Handschrift, erkannten Text, Vorschaubilder und Anhänge.
@@ -33,6 +35,8 @@ public struct LibraryContents: Equatable, Sendable {
     public var folders: [LibraryFolder]
     /// Namen der Einträge, die sich nicht lesen ließen.
     public var unreadable: [String]
+    /// Notizen und Flächen, deren Beschreibung noch nicht geladen ist.
+    public var pending: [PendingEntry]
 
     /// Legt einen Bibliotheksinhalt an.
     ///
@@ -40,10 +44,32 @@ public struct LibraryContents: Equatable, Sendable {
     ///   - notes: Notizen.
     ///   - folders: Ordner.
     ///   - unreadable: Namen nicht lesbarer Einträge.
-    public init(notes: [NoteMetadata] = [], folders: [LibraryFolder] = [], unreadable: [String] = []) {
+    ///   - pending: Einträge, deren Beschreibung noch nicht geladen ist.
+    public init(
+        notes: [NoteMetadata] = [], folders: [LibraryFolder] = [], unreadable: [String] = [], pending: [PendingEntry] = []
+    ) {
         self.notes = notes
         self.folders = folders
         self.unreadable = unreadable
+        self.pending = pending
+    }
+}
+
+/// Eine Notiz oder Fläche, deren Ordner in der Ablage liegt, deren Beschreibung aber noch nicht geladen ist.
+public struct PendingEntry: Equatable, Hashable, Identifiable, Sendable {
+    /// Kennung der Notiz oder Fläche.
+    public let id: UUID
+    /// `true` für eine Fläche (Whiteboard, Mindmap).
+    public let isBoard: Bool
+
+    /// Legt den Eintrag an.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung.
+    ///   - isBoard: `true` für eine Fläche.
+    public init(id: UUID, isBoard: Bool) {
+        self.id = id
+        self.isBoard = isBoard
     }
 }
 
@@ -61,24 +87,31 @@ public struct LibraryStore: Sendable {
     ///   - files: Dateizugriffe.
     public init(root: URL, files: FileAccess = FileAccess()) {
         self.paths = StoragePaths(root: root)
-        self.files = files
+        self.files = files.rooted(at: root)
     }
 
     // MARK: - Ablage
 
     /// Bereitet die Ablage vor: legt fehlende Ordner und die Kennzeichnung an.
     ///
+    /// Verarbeitung: Zuerst wird die Wurzel aufgefrischt. Angelegt wird
+    /// nur, was danach sicher fehlt; lässt sich die Wurzel nicht
+    /// auffrischen, wird nichts angelegt.
+    ///
     /// - Parameter now: aktueller Zeitpunkt für eine neue Kennzeichnung.
     /// - Returns: vorhandene oder neu angelegte Kennzeichnung.
     /// - Throws: `StorageError.newerFormat`, wenn die Ablage aus einer neueren
     ///   Version stammt; `StorageError.unreadable` bei beschädigter Kennzeichnung;
+    ///   `StorageError.notLoaded`, wenn die Wurzel noch nicht geladen ist;
     ///   sonst Fehler des Dateisystems.
     @discardableResult
     public func prepare(now: Date) throws -> StorageMarker {
-        try files.createDirectory(paths.notes)
-        try files.createDirectory(paths.folders)
-        if let data = try files.readIfPresent(paths.marker) {
-            let marker = try StorageCoding.decode(StorageMarker.self, from: data, name: StoragePaths.markerName)
+        let present = Set((try files.listing(of: paths.root, maxAge: 0) ?? []).map(\.name))
+        for directory in [paths.notes, paths.folders, paths.boards] where !present.contains(directory.lastPathComponent) {
+            try files.createDirectory(directory)
+        }
+        if present.contains(StoragePaths.markerName) {
+            let marker = try StorageCoding.decode(StorageMarker.self, from: try files.read(paths.marker), name: StoragePaths.markerName)
             try StorageCoding.checkVersion(marker.formatVersion)
             return marker
         }
@@ -89,63 +122,95 @@ public struct LibraryStore: Sendable {
 
     /// Liest alle Ordner und Notizbeschreibungen.
     ///
-    /// Verarbeitung: Einträge, die sich nicht lesen lassen (beschädigt, noch
-    /// nicht vollständig abgeglichen, neueres Format), brechen das Laden
-    /// nicht ab, sondern werden mit Namen gemeldet.
+    /// Verarbeitung: Einträge, die sich nicht lesen lassen (beschädigt,
+    /// neueres Format), brechen das Laden nicht ab, sondern werden mit
+    /// Namen gemeldet. Einträge, deren Beschreibung noch nicht geladen ist
+    /// oder in einem schon vorhandenen Ordner noch fehlt, stehen unter
+    /// `pending` – es gibt sie, sie sind nur noch nicht angekommen.
     ///
-    /// - Returns: Notizen, Ordner und Namen nicht lesbarer Einträge.
-    /// - Throws: Fehler des Dateisystems beim Auflisten.
+    /// - Returns: Notizen, Ordner, nicht lesbare und noch nicht geladene Einträge.
+    /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner der Bibliothek nicht auffrischen lässt;
+    ///   sonst Fehler des Dateisystems beim Auflisten.
     public func loadLibrary() throws -> LibraryContents {
         var contents = LibraryContents()
         for name in try files.entryNames(in: paths.folders) {
             guard name.hasSuffix(".json"), let id = UUID(uuidString: String(name.dropLast(5))) else {
                 continue
             }
-            if let folder = try? loadFolder(id) {
-                contents.folders.append(folder)
-            } else {
+            do {
+                contents.folders.append(try loadFolder(id))
+            } catch {
                 contents.unreadable.append(name)
             }
         }
-        for name in try files.entryNames(in: paths.notes) {
-            guard let id = UUID(uuidString: name) else {
-                continue
-            }
-            if let note = try? loadNote(id) {
-                contents.notes.append(note)
-            } else {
-                contents.unreadable.append(name)
-            }
-        }
-        for name in try files.entryNames(in: paths.boards) {
-            guard let id = UUID(uuidString: name) else {
-                continue
-            }
-            if let board = try? loadNote(id), board.kind.isBoard {
-                contents.notes.append(board)
-            } else {
-                contents.unreadable.append(name)
+        for (directory, isBoard) in [(paths.notes, false), (paths.boards, true)] {
+            for name in try files.entryNames(in: directory) {
+                guard let id = UUID(uuidString: name) else {
+                    continue
+                }
+                do {
+                    let note = try loadNote(id)
+                    if note.kind.isBoard == isBoard {
+                        contents.notes.append(note)
+                    } else {
+                        contents.unreadable.append(name)
+                    }
+                } catch StorageError.notLoaded, StorageError.notFound {
+                    contents.pending.append(PendingEntry(id: id, isBoard: isBoard))
+                } catch {
+                    contents.unreadable.append(name)
+                }
             }
         }
         return contents
     }
 
-    /// `true`, wenn der Ordner bereits eine Schreibwerk-Ablage enthält.
+    /// Stände der Beschreibungen aller Ordner, Notizen und Flächen – eine billige Abfrage, an der die
+    /// App erkennt, ob sich in der Bibliothek etwas geändert hat.
+    ///
+    /// - Returns: Stand je Beschreibung, benannt mit dem Pfad relativ zur Ablage; ein Eintrag ohne
+    ///   Beschreibung steht mit leerem Stand darin.
+    /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner der Bibliothek nicht auffrischen lässt.
+    public func libraryStamps() throws -> [String: FileStamp] {
+        var result: [String: FileStamp] = [:]
+        for (name, stamp) in try files.stamps(under: paths.folders) {
+            result[StoragePaths.foldersDirectory + "/" + name] = stamp
+        }
+        let documents = [
+            (paths.notes, StoragePaths.notesDirectory, StoragePaths.noteFile),
+            (paths.boards, StoragePaths.boardsDirectory, StoragePaths.boardFile),
+        ]
+        var left = files.settings.rotation
+        for (directory, prefix, file) in documents {
+            for name in try files.entryNames(in: directory) where UUID(uuidString: name) != nil {
+                // Die Ordner der einzelnen Dokumente kommen reihum an die Reihe; fehlt die Beschreibung am Gerät, sofort.
+                files.rotate(directory.appendingPathComponent(name, isDirectory: true), left: &left)
+                let stamp = try files.freshStamp(directory.appendingPathComponent(name).appendingPathComponent(file))
+                result[prefix + "/" + name] = stamp ?? FileStamp(modified: .distantPast, size: 0)
+            }
+        }
+        return result
+    }
+
+    /// `true`, wenn der Ordner bereits eine Schreibwerk-Ablage enthält (soweit das Gerät ihn kennt).
     public var isInitialized: Bool {
-        files.exists(paths.marker)
+        (try? files.isPresent(paths.marker)) ?? files.exists(paths.marker)
     }
 
     /// Kopiert Ordner und Notizen in eine andere Ablage.
     ///
     /// Verarbeitung: Die Zielablage wird vorbereitet; Einträge, die dort
     /// schon vorhanden sind, bleiben unberührt. Die Quelle bleibt erhalten.
+    /// Kopiert wird nur, was vollständig geladen ist: Ist ein Eintrag der
+    /// Quelle oder ein Ordner des Ziels noch nicht geladen, bricht das
+    /// Kopieren ab, statt Unvollständiges zu übernehmen.
     ///
     /// - Parameters:
     ///   - destination: Zielablage.
     ///   - now: aktueller Zeitpunkt.
     /// - Returns: Anzahl kopierter Einträge (Ordner und Notizen).
-    /// - Throws: `StorageError`, wenn die Zielablage aus einer neueren Version stammt;
-    ///   sonst Fehler des Dateisystems.
+    /// - Throws: `StorageError`, wenn die Zielablage aus einer neueren Version stammt oder etwas
+    ///   noch nicht geladen ist; sonst Fehler des Dateisystems.
     @discardableResult
     public func copyLibrary(to destination: LibraryStore, now: Date) throws -> Int {
         try destination.prepare(now: now)
@@ -157,10 +222,14 @@ public struct LibraryStore: Sendable {
         for (sourceDirectory, targetDirectory) in pairs {
             for name in try files.entryNames(in: sourceDirectory) {
                 let target = targetDirectory.appendingPathComponent(name)
-                guard !destination.files.exists(target) else {
+                guard try !destination.files.isPresent(target) else {
                     continue
                 }
-                try files.copy(from: sourceDirectory.appendingPathComponent(name), to: target)
+                let source = sourceDirectory.appendingPathComponent(name)
+                if try files.entry(source)?.isDirectory == true {
+                    try files.ensureLoaded(source)
+                }
+                try files.copy(from: source, to: target)
                 copied += 1
             }
         }
@@ -224,7 +293,7 @@ public struct LibraryStore: Sendable {
     /// - Parameter id: Kennung einer Notiz oder Fläche.
     /// - Returns: `true` für eine Fläche.
     public func isBoard(_ id: UUID) -> Bool {
-        files.exists(paths.board(id))
+        (try? files.isPresent(paths.board(id))) ?? files.exists(paths.board(id))
     }
 
     /// Ordner eines Dokuments: der Notizordner oder der Ordner der Fläche.
@@ -305,6 +374,7 @@ public struct LibraryStore: Sendable {
             createdAt: now, modifiedAt: now, pageIDs: source.pageIDs, defaultPaper: source.defaultPaper,
             occupied: source.occupied
         )
+        try files.ensureLoaded(documentFolder(id))
         try files.copy(from: documentFolder(id), to: source.kind.isBoard ? paths.board(copy.id) : paths.note(copy.id))
         try saveNote(copy)
         return copy
@@ -358,6 +428,16 @@ public struct LibraryStore: Sendable {
         try files.write(try StorageCoding.encode(page), to: paths.pageItem(StoragePaths.pageFile, noteID, page.id))
     }
 
+    /// Frischt den Ordner einer Seite auf, bevor sie gezeigt oder gezeichnet wird.
+    ///
+    /// - Parameters:
+    ///   - noteID: Kennung der Notiz.
+    ///   - pageID: Kennung der Seite.
+    /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner nicht auffrischen lässt.
+    public func refreshPage(noteID: UUID, pageID: UUID) throws {
+        try files.refresh(paths.page(noteID, pageID))
+    }
+
     /// Seiten einer Notiz, deren Beschreibung in der Ablage vorhanden ist.
     ///
     /// Seiten, deren Ordner (noch) fehlt – etwa weil der Abgleich nicht
@@ -365,8 +445,28 @@ public struct LibraryStore: Sendable {
     ///
     /// - Parameter note: Beschreibung der Notiz.
     /// - Returns: Kennungen der vorhandenen Seiten in ihrer Reihenfolge.
-    public func existingPageIDs(of note: NoteMetadata) -> [UUID] {
-        note.pageIDs.filter { files.exists(paths.pageItem(StoragePaths.pageFile, note.id, $0)) }
+    /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner der Notiz nicht auffrischen lässt.
+    public func existingPageIDs(of note: NoteMetadata) throws -> [UUID] {
+        let listed = Set(try files.entryNames(in: paths.pages(note.id)))
+        return try note.pageIDs.filter {
+            try listed.contains($0.uuidString) && files.isPresent(paths.pageItem(StoragePaths.pageFile, note.id, $0))
+        }
+    }
+
+    /// Seiten einer Notiz für das Öffnen: wie `existingPageIDs`, aber eine Notiz, die Seiten nennt,
+    /// von denen keine da ist, gilt als noch nicht geladen.
+    ///
+    /// So wird einer Notiz, deren Seiten nur noch nicht angekommen sind, keine neue leere Seite angehängt.
+    ///
+    /// - Parameter note: Beschreibung der Notiz.
+    /// - Returns: Kennungen der vorhandenen Seiten in ihrer Reihenfolge; leer nur, wenn die Notiz keine Seite nennt.
+    /// - Throws: `StorageError.notLoaded`, wenn die Seiten noch nicht geladen sind.
+    public func loadedPageIDs(of note: NoteMetadata) throws -> [UUID] {
+        let existing = try existingPageIDs(of: note)
+        guard !existing.isEmpty || note.pageIDs.isEmpty else {
+            throw StorageError.notLoaded(StoragePaths.pagesDirectory)
+        }
+        return existing
     }
 
     /// Fügt einer Notiz eine Seite hinzu.
@@ -421,7 +521,7 @@ public struct LibraryStore: Sendable {
             throw StorageError.notFound(pageID.uuidString)
         }
         note.pageIDs.removeAll { $0 == pageID }
-        if existingPageIDs(of: note).isEmpty {
+        if try existingPageIDs(of: note).isEmpty {
             let page = PageMetadata(paper: note.defaultPaper, createdAt: now, modifiedAt: now)
             try savePage(page, noteID: noteID)
             note.pageIDs.append(page.id)
@@ -479,6 +579,7 @@ public struct LibraryStore: Sendable {
             paper: source.paper, size: source.size, background: source.background,
             elements: source.elements, createdAt: now, modifiedAt: now
         )
+        try files.ensureLoaded(paths.page(noteID, pageID))
         try files.copy(from: paths.page(noteID, pageID), to: paths.page(noteID, copy.id))
         try savePage(copy, noteID: noteID)
         try renewAssignmentIDs(noteID: noteID, pageID: copy.id, now: now)
@@ -503,7 +604,7 @@ public struct LibraryStore: Sendable {
         let known = Set(note.pageIDs)
         let orphans = try files.entryNames(in: paths.pages(noteID))
             .compactMap { UUID(uuidString: $0) }
-            .filter { !known.contains($0) && files.exists(paths.pageItem(StoragePaths.pageFile, noteID, $0)) }
+            .filter { try !known.contains($0) && files.isPresent(paths.pageItem(StoragePaths.pageFile, noteID, $0)) }
         guard !orphans.isEmpty else {
             return note
         }
@@ -597,7 +698,7 @@ public struct LibraryStore: Sendable {
     public func savePreview(_ data: Data, noteID: UUID, pageID: UUID) throws {
         let url = paths.pageItem(StoragePaths.previewFile, noteID, pageID)
         try files.write(data, to: url)
-        let stamps = files.stamps(under: paths.page(noteID, pageID))
+        let stamps = try files.stamps(under: paths.page(noteID, pageID))
         if let newest = PreviewState.newestSource(stamps), let written = stamps[StoragePaths.previewFile], written.modified < newest {
             // Eine Tausendstelsekunde Abstand: Das Dateisystem darf den Zeitpunkt beim Setzen runden.
             try files.setModificationDate(newest.addingTimeInterval(0.001), of: url)

@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap – Leiste am gewählten Knoten, Schreibfeld, Rückfrage vor dem
 //  Löschen, „Neu anordnen“, „Als Text kopieren“)
 //  Geändert: 15.12.2026 (v0.2.6: Einfügen › Symbol; „Rückgängig“ und „Wiederholen“ auch auf dem iPhone)
+//  Geändert: 17.12.2026 (v0.3.2: Abdeckung „Wird geladen …“, Prüfung in Abständen, woanders gelöscht)
 //
 //  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
 //  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
@@ -187,6 +188,8 @@ struct BoardEditorView: View {
     @State private var exportedFile: ExportedFile?
     /// Abschnitt der Szene (aktiv, im Hintergrund).
     @Environment(\.scenePhase) private var scenePhase
+    /// Schließt die Ansicht, wenn das Dokument auf einem anderen Gerät gelöscht wurde.
+    @Environment(\.dismiss) private var dismiss
 
     /// Legt die Ansicht an.
     ///
@@ -257,6 +260,9 @@ struct BoardEditorView: View {
                 // Dialog: flaeche.stiftpalette
                 PenRing(toolbox: toolbox, proxy: proxy, hasAssignments: false)
             }
+            if model.isWaitingForStorage {
+                LoadingCover()
+            }
         }
         .werkBackground()
         .navigationTitle(Text(verbatim: title))
@@ -266,6 +272,10 @@ struct BoardEditorView: View {
         }
         .task {
             await model.open()
+            model.startWatching()
+        }
+        .onChange(of: model.isLoaded) { _, _ in
+            model.startWatching()
         }
         .onDisappear {
             proxy.commitTyping()
@@ -273,9 +283,11 @@ struct BoardEditorView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
+                model.stopWatching()
                 Task { await model.flush() }
             } else {
-                Task { await model.mind?.reload() }
+                model.startWatching()
+                Task { await model.syncFromStorage() }
             }
         }
         // Dialog: mindmap.blatt.handschrift
@@ -328,6 +340,9 @@ struct BoardEditorView: View {
             set: { isShown in
                 if !isShown {
                     model.errorMessage = nil
+                    if model.isGone {
+                        dismiss()
+                    }
                 }
             }
         )

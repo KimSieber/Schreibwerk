@@ -5,9 +5,10 @@
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap in der Ablage der Gegenprobe)
 //  Geändert: 15.12.2026 (v0.2.6: Übungsstand des Bereichs „Zeichnen lernen“ in der Ablage der Gegenprobe)
+//  Geändert: 17.12.2026 (v0.3.2: Abgleichprotokoll und Proben in der Ablage der Gegenprobe; Gegenprobe auch mit der Marke v0.3)
 //
 //  Zweck: Beleg, wie eine ältere Version eine Ablage mit den Dokumentarten
-//  von 0.3 behandelt (Auftrag 0.3, Abschnitt 1, Dateiformat). Die Tests
+//  von 0.3 und den zusätzlichen Dateien von 0.4 (`Protokoll/`) behandelt (Auftrag 0.3, Abschnitt 1, Dateiformat). Die Tests
 //  sind die beiden Enden der Gegenprobe:
 //  1. `writeStorage` legt eine Ablage mit Notizbuch, Ordner, Whiteboard und
 //     Mindmap an (samt je einer Konfliktkopie in den Flächen).
@@ -47,6 +48,30 @@ struct BoardCompatTests {
     }
 
     /// Ordner aus der Umgebungsvariable der Gegenprobe oder `nil`.
+    /// Marke der älteren Version, die zwischen den beiden Schritten mit der Ablage gearbeitet hat; `nil` ohne Gegenprobe.
+    private static var olderTag: String? {
+        ProcessInfo.processInfo.environment["SCHREIBWERK_ALTMARKE"]
+    }
+
+    /// Gerät, dessen Abgleichprotokoll in der Ablage der Gegenprobe liegt.
+    static let logDevice = SyncDevice(id: "iPad-GEGEN001", model: "iPad", system: "27.2", version: "0.3.2", build: "11")
+
+    /// Inhalt aller Dateien unter einem Ordner, nach Pfad.
+    ///
+    /// - Parameter directory: Ordner.
+    /// - Returns: Dateiinhalt je Pfad relativ zum Ordner.
+    static func snapshot(of directory: URL) -> [String: Data] {
+        var result: [String: Data] = [:]
+        let base = directory.standardizedFileURL.path
+        let walker = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey])
+        while let url = walker?.nextObject() as? URL {
+            if (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+                result[String(url.standardizedFileURL.path.dropFirst(base.count))] = try? Data(contentsOf: url)
+            }
+        }
+        return result
+    }
+
     private static var sharedRoot: URL? {
         ProcessInfo.processInfo.environment["SCHREIBWERK_ALTABLAGE"].map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
@@ -106,6 +131,15 @@ struct BoardCompatTests {
             try StorageCoding.encode(SketchPractice(templateID: "haus", sessions: [T.at(7)])),
             to: store.paths.practice.appendingPathComponent("haus 2.json")
         )
+
+        // Abgleichprotokoll und Proben (seit 0.3.2): Tagesdatei eines Geräts, eine Probe und die Konfliktkopie einer Tagesdatei.
+        let log = SyncLog(root: root, device: logDevice, isEnabled: true, now: { T.at(10) })
+        log.decision("übernommen", at: store.paths.noteFile(note.id), detail: "Gegenprobe")
+        #expect(try SyncProbe(files: store.files, log: log).write(now: T.at(10)) == 1)
+        log.flush()
+        let day = log.deviceDirectory.appendingPathComponent(SyncLog.dayText(T.at(10)) + ".log")
+        try store.files.write(Data("kopie".utf8), to: log.deviceDirectory.appendingPathComponent(SyncLog.dayText(T.at(10)) + " 2.log"))
+        #expect(FileManager.default.fileExists(atPath: day.path))
     }
 
     /// Liest die Ablage der Gegenprobe und prüft, dass das Whiteboard unversehrt ist.
@@ -117,44 +151,61 @@ struct BoardCompatTests {
         #expect(try store.prepare(now: T.at(100)).formatVersion == StorageFormat.current)
         let library = try store.loadLibrary()
         #expect(library.unreadable.isEmpty)
+        // Abgleichprotokoll: Tagesdatei, Probe und Konfliktkopie liegen unverändert da; die Bibliothek zeigt davon nichts.
+        let logs = root.appendingPathComponent(SyncLog.directoryName, isDirectory: true)
+        let logged = snapshot(of: logs)
+        let dayName = "/\(logDevice.id)/\(SyncLog.dayText(T.at(10)))"
+        #expect(logged.count == 5, "Tagesdatei, Konfliktkopie, zwei Probedateien, Zählerdatei: \(logged.keys.sorted())")
+        #expect(logged[dayName + " 2.log"] == Data("kopie".utf8))
+        let events = SyncLog.read(logs.appendingPathComponent(String(dayName.dropFirst()) + ".log"))
+        #expect(events.device?.id == logDevice.id && events.events.contains { $0.kind == "probe-schreiben" })
+        let probes = logs.appendingPathComponent(SyncProbe.directoryName, isDirectory: true)
+        #expect(logged["/\(SyncProbe.directoryName)/\(logDevice.id)-1/\(SyncProbe.deepName)/\(SyncProbe.fileName)"] != nil)
+        #expect(FileManager.default.fileExists(atPath: probes.appendingPathComponent(logDevice.id + SyncProbe.counterSuffix).path))
+        // Eine ältere Version, die Flächen schon kennt (ab 0.3), hat deren Konfliktkopien selbst zusammengeführt.
+        let isMerged = olderTag.map { $0 != "v0.2" } ?? false
         let board = try #require(library.notes.first { $0.id == Fixture.board })
         #expect(board.kind == .whiteboard && board.title == "Tafel" && !board.isTrashed)
         #expect(board.defaultPaper.style == .dotted)
         #expect(board.occupied == PageFrame(x: -900, y: 100, width: 1100, height: 300))
         #expect(LibrarySnapshot(notes: library.notes, folders: library.folders).notes(in: .whiteboards).map(\.id) == [Fixture.board])
         #expect(try store.boardTileIDs(board.id) == [Fixture.tile])
-        #expect(try store.loadTileDrawing(boardID: board.id, tile: Fixture.tile) == Data("kachel".utf8))
-        #expect(store.loadTileSummary(boardID: board.id, tile: Fixture.tile)?.strokeCount == 2)
-        #expect(try store.loadTileText(boardID: board.id, tile: Fixture.tile) == "Tafelbild")
+        #expect(try store.loadTileDrawing(boardID: board.id, tile: Fixture.tile) == Data((isMerged ? "kachel+kopie" : "kachel").utf8))
+        if !isMerged {
+            // Das Zusammenführen verwirft Reichweite und erkannten Text der Kachel; beides entsteht beim nächsten Öffnen neu.
+            #expect(store.loadTileSummary(boardID: board.id, tile: Fixture.tile)?.strokeCount == 2)
+            #expect(try store.loadTileText(boardID: board.id, tile: Fixture.tile) == "Tafelbild")
+        }
         let elements = try store.loadBoardElements(board.id)
         #expect(elements.map(\.id) == [Fixture.element] && elements.first?.element.text == "Stichwort")
         #expect(try store.files.entryNames(in: store.paths.boardAttachments(board.id)).count == 1)
         #expect(try store.loadBoardPreview(board.id) == Data("vorschau".utf8))
         let copy = store.paths.tile(board.id, Fixture.tile).appendingPathComponent("zeichnung 2.data")
-        #expect(try store.files.readIfPresent(copy) == Data("kopie".utf8), "die Konfliktkopie liegt noch da")
+        #expect(try store.files.readIfPresent(copy) == (isMerged ? nil : Data("kopie".utf8)), "die Konfliktkopie liegt noch da, solange keine Version sie zusammengeführt hat")
 
         // Mindmap: Knoten, Handschrift und Konfliktkopie sind unversehrt.
         let map = try #require(library.notes.first { $0.id == Fixture.mindmap })
         #expect(map.kind == .mindmap && map.title == "Plan" && !map.isTrashed)
         #expect(LibrarySnapshot(notes: library.notes, folders: library.folders).notes(in: .mindmaps).map(\.id) == [Fixture.mindmap])
-        let before = store.loadMindTree(map, now: T.at(100))
+        let before = try store.loadMindTree(map, now: T.at(100))
         #expect(before.nodes.count == 2 && before.repairedIDs.isEmpty && before.root.text == "Plan")
-        #expect(before.node(Fixture.node)?.text == "Erster Punkt" && before.node(Fixture.node)?.colorHex == "#378ADD")
+        #expect(before.node(Fixture.node)?.text == (isMerged ? "Erster Punkt, geändert" : "Erster Punkt") && before.node(Fixture.node)?.colorHex == "#378ADD")
         #expect(try store.loadMindInk(nodeID: Fixture.node, boardID: map.id) == Data("knotenschrift".utf8))
         #expect(store.loadMindInkText(nodeID: Fixture.node, boardID: map.id) == "Schrift")
-        #expect(try store.files.entryNames(in: store.paths.mindNodes(map.id)).count == 5, "die Konfliktkopie des Knotens liegt noch da")
+        #expect(try store.files.entryNames(in: store.paths.mindNodes(map.id)).count == (isMerged ? 4 : 5), "die Konfliktkopie des Knotens liegt noch da")
 
         // Zeichnen lernen: Übungsstand und Konfliktkopie sind unversehrt.
-        #expect(try store.files.entryNames(in: store.paths.practice) == ["haus 2.json", "haus.json"])
-        #expect(store.loadPractice("haus").sessions == [T.at(9)])
+        #expect(try store.files.entryNames(in: store.paths.practice) == (isMerged ? ["haus.json"] : ["haus 2.json", "haus.json"]))
+        #expect(store.loadPractice("haus").sessions == (isMerged ? [T.at(7), T.at(9)] : [T.at(9)]))
 
         // Die aktuelle Version führt die Kopie zusammen; nichts geht verloren.
         let resolver = ConflictResolver(store: store) { primary, other in primary + Data("+".utf8) + other }
         let report = try resolver.resolveAll(now: T.at(101))
-        #expect(report.resolved == 3 && report.unresolved == 0)
+        #expect(report.resolved == (isMerged ? 0 : 3) && report.unresolved == 0)
+        #expect(snapshot(of: logs) == logged, "die Konfliktkopie im Protokoll bleibt liegen; das Protokoll ist kein Teil der Bibliothek")
         #expect(store.loadPractice("haus").sessions == [T.at(7), T.at(9)], "die Markierungen beider Geräte bleiben")
         #expect(try store.loadTileDrawing(boardID: board.id, tile: Fixture.tile) == Data("kachel+kopie".utf8))
-        #expect(store.loadMindTree(map, now: T.at(102)).node(Fixture.node)?.text == "Erster Punkt, geändert", "je Knoten gilt der jüngere Stand")
+        #expect(try store.loadMindTree(map, now: T.at(102)).node(Fixture.node)?.text == "Erster Punkt, geändert", "je Knoten gilt der jüngere Stand")
         #expect(try store.loadMindInk(nodeID: Fixture.node, boardID: map.id) == Data("knotenschrift".utf8))
     }
 

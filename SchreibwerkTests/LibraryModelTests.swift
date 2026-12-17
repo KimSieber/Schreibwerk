@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft Zustand und Aktionen der Bibliothek gegen eine echte
 //  Ablage in einem leeren Testordner.
@@ -228,7 +229,7 @@ struct LibraryModelTests {
         model.startIndexing()
         await model.waitForIndexing()
         #expect(try store.loadRecognizedText(noteID: note.id, pageID: pageID) == "")
-        #expect(store.pagesNeedingRecognition(of: note).isEmpty)
+        #expect(try store.pagesNeedingRecognition(of: note).isEmpty)
         #expect(await SearchIndexer.indexMissingPages(of: note, service: model.service) == 0)
     }
 

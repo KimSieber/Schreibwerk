@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 15.12.2026 (v0.2.5: Knotenebene der Mindmap)
+//  Geändert: 17.12.2026 (v0.3.2: übernimmt zusammengeführte Kacheln anderer Geräte in einer Schreibpause)
 //
 //  Zweck: Bindet die Zeichenfläche eines Whiteboards (`BoardCanvasView`)
 //  in SwiftUI ein: übergibt Hintergrund, Elemente, Fundstellen, Werkzeug
@@ -191,12 +192,15 @@ struct BoardCanvas: UIViewRepresentable {
             }
             model.mergeTile = { [weak view, weak model] tile, captured, merged in
                 view?.whenIdle {
-                    guard let view, let model else {
+                    guard let view, let model, model.commitIncoming(tile) else {
                         return
                     }
                     Self.adoptMerged(tile, captured: captured, merged: merged, on: view, model: model)
                     proxy.refresh()
                 }
+            }
+            model.isElementSelected = { [weak view] in
+                view?.elementsView.selectedID != nil
             }
             model.commitPendingInput = { [weak view] in
                 view?.elementsView.commitTyping()

@@ -1,0 +1,511 @@
+//
+//  SyncStateTests.swift
+//  SchreibwerkTests
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 17.12.2026 (v0.3.2)
+//
+//  Zweck: Prüft, was die App aus dem neuen Leseweg macht: „Wird geladen …“
+//  statt leerer Inhalte, kein Schreiben auf unvollständigem Stand, erneute
+//  Versuche, das Auffrischen der Bibliothek, den laufenden Abgleich von
+//  Whiteboard und Mindmap sowie Abgleichprotokoll und Abgleichprüfung.
+//  Den Dateianbieter stellt die Nachbildung aus dem Kern (`ProviderDouble`).
+//
+
+import Foundation
+import PencilKit
+import SchreibwerkKern
+import SwiftUI
+import Testing
+import UIKit
+@testable import Schreibwerk
+
+/// Eine Ablage hinter der Nachbildung eines Dateianbieters.
+@MainActor
+final class ProviderFixture {
+    /// Wurzelordner der lokalen Kopie.
+    let root = Support.emptyDirectory()
+    /// Nachbildung des Anbieters.
+    let double: ProviderDouble
+    /// Einstellungen des Lesewegs: kurze Fristen, kein Zwischenspeichern.
+    let settings = RefreshSettings(level: .coordinated, directoryDeadline: 0.2, fileDeadline: 0.2, maxAge: 0)
+    /// Abgleichprotokoll dieses Geräts.
+    let log: SyncLog
+    /// Ablage über der Nachbildung.
+    let store: LibraryStore
+    /// Zugang zur Ablage.
+    let service: LibraryService
+    /// Einstellungen des Geräts.
+    let defaults = Support.defaults()
+    /// Uhr der Modelle.
+    let clock = Clock()
+
+    /// Legt die Ablage an und richtet sie ein.
+    init() throws {
+        double = ProviderDouble(root: root)
+        log = SyncLog(root: root, device: SyncDevice(id: "iPad-TEST0001", model: "iPad", system: "27.2", version: "0.3.2", build: "11"), isEnabled: true)
+        store = LibraryStore(root: root, files: FileAccess(backend: double, settings: settings, log: log))
+        service = LibraryService(store: store)
+        try store.prepare(now: Date(timeIntervalSince1970: 1_767_225_600))
+    }
+
+    /// Ablage, wie ein anderes Gerät sie schreibt: unmittelbar in den Ordner, an der Nachbildung vorbei.
+    var other: LibraryStore {
+        LibraryStore(root: root)
+    }
+
+    /// Pfad relativ zur Wurzel.
+    ///
+    /// - Parameter url: Datei unter der Wurzel.
+    /// - Returns: Pfad ohne führenden Schrägstrich.
+    func relative(_ url: URL) -> String {
+        String(url.standardizedFileURL.path.dropFirst(root.standardizedFileURL.path.count + 1))
+    }
+
+    /// Macht aus einer vorhandenen Datei einen Platzhalter, wie ihn der Anbieter für noch nicht geladene Dateien zeigt.
+    ///
+    /// - Parameter url: Datei unter der Wurzel.
+    func makePlaceholder(_ url: URL) throws {
+        let data = try Data(contentsOf: url)
+        try FileManager.default.removeItem(at: url)
+        double.remoteWrite(data, at: relative(url), isPlaceholder: true)
+        double.deliverAll()
+    }
+
+    /// Wartet, bis eine Bedingung gilt.
+    ///
+    /// - Parameters:
+    ///   - seconds: längste Wartezeit.
+    ///   - condition: Bedingung.
+    /// - Returns: `true`, wenn die Bedingung innerhalb der Zeit eintrat.
+    @discardableResult
+    func wait(_ seconds: Double = 5, until condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while !condition() {
+            if Date() > deadline {
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return true
+    }
+}
+
+/// Zeitpunkt, den ein Test von Hand weiterstellt.
+final class ManualClock {
+    /// Aktueller Zeitpunkt.
+    var date = Date(timeIntervalSince1970: 1_767_225_600)
+
+    /// Liefert den Zeitpunkt.
+    ///
+    /// - Returns: aktueller Zeitpunkt.
+    func now() -> Date {
+        date
+    }
+}
+
+@Suite("Leseweg in der App: Bibliothek", .serialized)
+@MainActor
+struct LibrarySyncTests {
+    @Test("Ein Eintrag ohne Beschreibung erscheint als „Wird geladen …“ und gilt erst nach einer Minute als unlesbar")
+    func pendingEntries() async throws {
+        let fixture = try ProviderFixture()
+        let clock = ManualClock()
+        let model = LibraryModel(service: fixture.service, now: clock.now, defaults: fixture.defaults)
+        let note = try fixture.other.createNote(kind: .notebook, title: "Biologie", coverColorHex: "#1D9E75", now: clock.date)
+        let pendingID = UUID()
+        try FileManager.default.createDirectory(at: fixture.store.paths.note(pendingID), withIntermediateDirectories: true)
+        await model.reload()
+        #expect(model.snapshot.notes.map(\.id) == [note.id])
+        #expect(model.pendingEntries.map(\.id) == [pendingID])
+        #expect(model.visiblePending.count == 1)
+        #expect(model.unreadableCount == 0 && !model.isIncomplete && model.errorMessage == nil)
+        Support.render(NavigationStack { NoteGridView(model: model, sheet: .constant(nil)) { _ in } })
+        model.searchText = "Bio"
+        #expect(model.visiblePending.isEmpty, "bei einer Suche stehen keine Platzhalter im Raster")
+        model.searchText = ""
+        model.selectedSection = .notebooks
+        #expect(model.visiblePending.isEmpty, "die Art des Eintrags ist noch nicht bekannt")
+        model.selectedSection = .all
+
+        clock.date += 30
+        await model.refreshIfChanged()
+        #expect(model.pendingEntries.count == 1, "nach einer halben Minute wird weiter gewartet")
+        clock.date += LibraryModel.pendingPatience
+        await model.reload()
+        #expect(model.pendingEntries.isEmpty && model.unreadableCount == 1)
+
+        // Kommt die Beschreibung an, erscheint die Notiz.
+        let late = NoteMetadata(id: pendingID, kind: .looseNote, title: "Chemie", coverColorHex: "#378ADD", createdAt: clock.date, modifiedAt: clock.date)
+        try fixture.other.saveNote(late)
+        await model.reload()
+        #expect(Set(model.snapshot.notes.map(\.title)) == ["Biologie", "Chemie"])
+        #expect(model.unreadableCount == 0)
+        Support.render(NavigationStack { NoteGridView(model: model, sheet: .constant(nil)) { _ in } })
+        try await Support.remove(fixture.root)
+    }
+
+    @Test("Lässt sich die Ablage nicht auffrischen, bleibt der bekannte Stand stehen – ohne Fehlermeldung")
+    func incompleteLibrary() async throws {
+        let fixture = try ProviderFixture()
+        let model = LibraryModel(service: fixture.service, now: fixture.clock.next, defaults: fixture.defaults)
+        _ = await model.createNote(kind: .looseNote, title: "Einkauf", coverColorHex: "#378ADD", paper: .standard, folderID: nil)
+        #expect(model.snapshot.notes.count == 1)
+
+        fixture.double.refreshArrives = false
+        await model.reload()
+        #expect(model.isIncomplete && model.errorMessage == nil)
+        #expect(model.snapshot.notes.count == 1, "der zuletzt bekannte Stand bleibt sichtbar")
+        Support.render(NavigationStack { NoteGridView(model: model, sheet: .constant(nil)) { _ in } })
+        Support.render(LibraryNotices(model: model))
+
+        fixture.double.refreshArrives = true
+        await model.refreshIfChanged()
+        #expect(!model.isIncomplete)
+
+        // Ohne Änderung wird nicht neu geladen; scheitert die Prüfung, gilt der Stand als unvollständig.
+        await model.refreshIfChanged()
+        #expect(!model.isIncomplete && !model.isLoading)
+        fixture.double.refreshArrives = false
+        await model.refreshIfChanged()
+        #expect(model.isIncomplete)
+        fixture.double.refreshArrives = true
+        try await Support.remove(fixture.root)
+    }
+
+    @Test("Eine leere, noch nicht aufgefrischte Bibliothek zeigt „Wird geladen …“ statt „Noch keine Notizen“")
+    func emptyIncomplete() async throws {
+        let fixture = try ProviderFixture()
+        let model = LibraryModel(service: fixture.service, now: fixture.clock.next, defaults: fixture.defaults)
+        fixture.double.refreshArrives = false
+        await model.reload()
+        #expect(model.isIncomplete && model.snapshot.notes.isEmpty)
+        Support.render(NavigationStack { NoteGridView(model: model, sheet: .constant(nil)) { _ in } })
+        Support.render(LoadingCover())
+        Support.render(PendingCard())
+        try await Support.remove(fixture.root)
+    }
+
+    @Test("Die sichtbare Bibliothek bemerkt in Abständen und auf einen Hinweis des Systems, was ein anderes Gerät angelegt hat")
+    func watching() async throws {
+        let fixture = try ProviderFixture()
+        let model = LibraryModel(service: fixture.service, now: fixture.clock.next, defaults: fixture.defaults)
+        await model.reload()
+        LibraryModel.refreshInterval = .milliseconds(60)
+        defer { LibraryModel.refreshInterval = .seconds(15) }
+        model.startWatching()
+        model.startWatching()
+
+        // Das andere Gerät legt eine Notiz an; beim Anbieter liegt sie, lokal noch nicht.
+        let note = NoteMetadata(kind: .looseNote, title: "Vom iPhone", coverColorHex: "#378ADD", createdAt: Date(), modifiedAt: Date())
+        fixture.double.remoteWrite(try StorageCoding.encode(note), at: "Notizen/\(note.id.uuidString)/notiz.json")
+        #expect(await fixture.wait { model.snapshot.note(note.id) != nil }, "die Prüfung in Abständen frischt Notizen/ auf")
+
+        // Solange ein Dokument geöffnet ist, ruht die Prüfung.
+        model.isVisible = false
+        let second = NoteMetadata(kind: .looseNote, title: "Zweite", coverColorHex: "#378ADD", createdAt: Date(), modifiedAt: Date())
+        fixture.double.remoteWrite(try StorageCoding.encode(second), at: "Notizen/\(second.id.uuidString)/notiz.json")
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(model.snapshot.note(second.id) == nil)
+        model.scheduleRefresh()
+        await model.waitForRefresh()
+        #expect(model.snapshot.note(second.id) == nil)
+
+        // Der Hinweis des Systems zu einem Ordner der Bibliothek stößt das Auffrischen an; andere Ordner nicht.
+        model.isVisible = true
+        LibraryModel.refreshInterval = .seconds(600)
+        model.stopWatching()
+        model.startWatching()
+        FolderHints.shared.report(fixture.root.appendingPathComponent("Fremd"))
+        FolderHints.shared.report(fixture.store.paths.notes)
+        FolderHints.shared.report(fixture.store.paths.notes)
+        #expect(await fixture.wait { model.snapshot.note(second.id) != nil })
+        model.stopWatching()
+        model.scheduleRefresh()
+        await model.waitForRefresh()
+        try await Support.remove(fixture.root)
+    }
+}
+
+@Suite("Leseweg in der App: Notiz, Übungsstand und Miniaturen", .serialized)
+@MainActor
+struct DocumentLoadingTests {
+    @Test("Eine Seite, deren Handschrift noch nicht geladen ist, zeigt „Wird geladen …“; nichts wird geschrieben, dann wird nachgeholt")
+    func pagePending() async throws {
+        let fixture = try ProviderFixture()
+        let note = try fixture.store.createNote(kind: .notebook, title: "Bio", coverColorHex: "#1D9E75", now: Date(timeIntervalSince1970: 1_767_225_600))
+        let pageID = note.pageIDs[0]
+        let drawing = fixture.store.paths.pageItem(StoragePaths.drawingFile, note.id, pageID)
+        try fixture.store.saveDrawing(EditorFixture.sketch.dataRepresentation(), noteID: note.id, pageID: pageID)
+        try fixture.makePlaceholder(drawing)
+        fixture.double.downloadDelay = 5
+        NoteEditorModel.retryInterval = .milliseconds(60)
+        defer { NoteEditorModel.retryInterval = .seconds(2) }
+
+        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults)
+        await model.open()
+        #expect(model.isLoaded && model.isWaitingForStorage && !model.isPageLoaded)
+        #expect(model.errorMessage == nil)
+        // In diesem Zustand wird keine Zeichnung übernommen und nichts geschrieben.
+        model.drawingChanged(PKDrawing())
+        await model.flush()
+        await model.syncFromStorage()
+        #expect(try Data(contentsOf: drawing).isEmpty, "der Platzhalter ist unberührt")
+        Support.render(NavigationStack { NoteEditorView(noteID: note.id, library: LibraryModel(service: fixture.service), sidebar: SidebarState()) })
+
+        fixture.double.downloadDelay = 0
+        #expect(await fixture.wait { model.isPageLoaded })
+        #expect(!model.isWaitingForStorage)
+        #expect(model.drawing.strokes.count == EditorFixture.sketch.strokes.count)
+        await model.close()
+        await model.retryPending()
+        #expect(try PKDrawing(data: Data(contentsOf: drawing)).strokes.count == 1)
+        fixture.log.flush()
+        try await Support.remove(fixture.root)
+    }
+
+    @Test("Was die geöffnete Notiz von einem anderen Gerät übernimmt, steht mit der Datei im Protokoll")
+    func decisionsAreLogged() async throws {
+        let fixture = try ProviderFixture()
+        let note = try fixture.store.createNote(kind: .notebook, title: "Bio", coverColorHex: "#1D9E75", now: Date(timeIntervalSince1970: 1_767_225_600))
+        let pageID = note.pageIDs[0]
+        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults)
+        await model.open()
+        try fixture.other.saveDrawing(EditorFixture.sketch.dataRepresentation(), noteID: note.id, pageID: pageID)
+        await model.syncFromStorage()
+        #expect(model.drawing.strokes.count == EditorFixture.sketch.strokes.count)
+        await model.close()
+        fixture.log.flush()
+        let events = try FileManager.default.contentsOfDirectory(at: fixture.log.deviceDirectory, includingPropertiesForKeys: nil)
+            .flatMap { SyncLog.read($0).events }
+        let decision = try #require(events.first { $0.kind == "entscheidung" && $0.result == "übernommen" })
+        #expect(decision.path?.hasSuffix(StoragePaths.drawingFile) == true, "die Entscheidung nennt die Datei der Seite")
+        try await Support.remove(fixture.root)
+    }
+
+    @Test("Der Übungsstand zeigt „Wird geladen …“, solange er nicht gelesen werden kann, und wird dann nachgeholt")
+    func practicePending() async throws {
+        let fixture = try ProviderFixture()
+        try fixture.other.markPracticed("stern", now: Date())
+        SketchModel.retryInterval = .milliseconds(60)
+        defer { SketchModel.retryInterval = .seconds(2) }
+        let sketches = SketchModel(service: fixture.service, now: fixture.clock.next)
+        fixture.double.refreshArrives = false
+        await sketches.reload()
+        await sketches.reload()
+        #expect(!sketches.isPracticeLoaded && sketches.errorMessage == nil)
+        #expect(SketchModel.statusText(0, isLoaded: false) == String(localized: "Wird geladen …"))
+        await sketches.markPracticed("stern")
+        await sketches.clearPractice("stern")
+        #expect(fixture.other.loadPractice("stern").count == 1, "auf unbekanntem Stand wird nichts geändert")
+        fixture.double.refreshArrives = true
+        await sketches.waitForRetry()
+        #expect(sketches.isPracticeLoaded && sketches.count("stern") == 1)
+        await sketches.waitForRetry()
+        try await Support.remove(fixture.root)
+    }
+
+    @Test("Miniatur: Datei, Platzhalter und „noch nicht geladen“ werden unterschieden und im Protokoll festgehalten")
+    func previewSources() async throws {
+        let fixture = try ProviderFixture()
+        let note = try fixture.store.createNote(kind: .notebook, title: "Bio", coverColorHex: "#1D9E75", now: Date(timeIntervalSince1970: 1_767_225_600))
+        let pageID = note.pageIDs[0]
+        let none = await PagePreview.read(noteID: note.id, pageID: pageID, service: fixture.service)
+        #expect(none.image == nil && !none.isPending)
+        #expect(await PagePreview.read(noteID: note.id, pageID: nil, service: fixture.service).image == nil)
+
+        let picture = Support.picture(size: CGSize(width: 40, height: 20))
+        let data = try #require(picture.image.jpegData(compressionQuality: 0.8))
+        try fixture.store.savePreview(data, noteID: note.id, pageID: pageID)
+        let stored = await PagePreview.read(noteID: note.id, pageID: pageID, service: fixture.service)
+        #expect(stored.image != nil && !stored.isPending)
+        #expect(await PagePreview.load(noteID: note.id, pageID: pageID, service: fixture.service) != nil)
+
+        let url = fixture.store.paths.pageItem(StoragePaths.previewFile, note.id, pageID)
+        try fixture.makePlaceholder(url)
+        fixture.double.downloadDelay = 5
+        let pending = await PagePreview.read(noteID: note.id, pageID: pageID, service: fixture.service)
+        #expect(pending.image == nil && pending.isPending)
+        PagePreview.retryInterval = .milliseconds(50)
+        defer { PagePreview.retryInterval = .seconds(3) }
+        await Support.renderAndWait(
+            PagePreview(noteID: note.id, pageID: pageID, paper: .standard, stamp: Date(), service: fixture.service).frame(width: 120, height: 160),
+            milliseconds: 300
+        )
+        fixture.double.downloadDelay = 0
+
+        // Der Vorschauzeichner hält fest, was er neu zeichnet.
+        try fixture.store.saveDrawing(EditorFixture.sketch.dataRepresentation(), noteID: note.id, pageID: pageID)
+        try FileManager.default.removeItem(at: url)
+        #expect(await PreviewRefresher.refresh(note, service: fixture.service) == 1)
+
+        #expect(PagePreview.describe(nil, bytes: nil) == "kein Vorschaubild")
+        #expect(PagePreview.describe(nil, bytes: 12) == "12 Byte, nicht lesbar")
+        #expect(PagePreview.describe(picture.image, bytes: 99).contains("99 Byte"))
+        fixture.log.flush()
+        let lines = try FileManager.default.contentsOfDirectory(at: fixture.log.deviceDirectory, includingPropertiesForKeys: nil)
+            .flatMap { SyncLog.read($0).events }
+        let sources = lines.filter { $0.kind == "miniatur" }.compactMap(\.result)
+        #expect(Set(sources) == ["Platzhalter", "Datei", "noch nicht geladen", "neu gezeichnet"])
+        try await Support.remove(fixture.root)
+    }
+
+    @Test("Ein Bild der Seite, das noch nicht geladen ist, verhindert das Vorschaubild statt darin zu fehlen")
+    func previewWaitsForAttachment() async throws {
+        let fixture = try ProviderFixture()
+        let note = try fixture.store.createNote(kind: .notebook, title: "Bio", coverColorHex: "#1D9E75", now: Date(timeIntervalSince1970: 1_767_225_600))
+        let pageID = note.pageIDs[0]
+        let name = try fixture.store.addAttachment(Support.picture().data, fileExtension: "jpg", noteID: note.id)
+        var page = try fixture.store.loadPage(noteID: note.id, pageID: pageID)
+        page.elements = [.image(frame: PageFrame(x: 10, y: 10, width: 80, height: 40), attachment: name)]
+        try fixture.store.savePage(page, noteID: note.id)
+        try fixture.makePlaceholder(fixture.store.paths.attachment(name, note.id))
+        fixture.double.downloadDelay = 5
+        #expect(await PreviewRefresher.refresh(note, service: fixture.service) == 0)
+        #expect(!FileManager.default.fileExists(atPath: fixture.store.paths.pageItem(StoragePaths.previewFile, note.id, pageID).path))
+        fixture.double.downloadDelay = 0
+        #expect(await PreviewRefresher.refresh(note, service: fixture.service) == 1)
+        try await Support.remove(fixture.root)
+    }
+}
+
+@Suite("Abgleichprotokoll und Abgleichprüfung", .serialized)
+@MainActor
+struct SyncProbeTests {
+    /// Legt Zugriff, Protokoll und Zustand für ein Gerät an.
+    ///
+    /// - Parameters:
+    ///   - root: Wurzel der Ablage.
+    ///   - device: Kennung des Geräts.
+    ///   - defaults: Einstellungen des Geräts.
+    ///   - clock: Uhr.
+    ///   - isProviderInvolved: `true` für einen gewählten Ordner.
+    /// - Returns: Zustand der Abgleichprüfung.
+    static func model(root: URL, device: String, defaults: UserDefaults, clock: ManualClock, isProviderInvolved: Bool = true) -> SyncProbeModel {
+        let log = SyncLog(
+            root: root, device: SyncDevice(id: device, model: "iPad", system: "27.2", version: "0.3.2", build: "11"),
+            isEnabled: SyncSetup.isLogEnabled(defaults: defaults, now: clock.date)
+        )
+        let files = FileAccess(settings: RefreshSettings(level: SyncSetup.level(defaults: defaults)), log: log).rooted(at: root)
+        return SyncProbeModel(files: files, log: log, isProviderInvolved: isProviderInvolved, defaults: defaults, now: clock.now)
+    }
+
+    @Test("Schalter und Stufe gelten sofort und stehen in den Einstellungen des Geräts")
+    func settings() async throws {
+        let root = Support.emptyDirectory()
+        let defaults = Support.defaults()
+        let clock = ManualClock()
+        let model = Self.model(root: root, device: "iPad-AAAA0001", defaults: defaults, clock: clock)
+        #expect(!model.isLogEnabled && model.level == .highest)
+        model.setLogEnabled(true)
+        #expect(model.isLogEnabled && model.log.isEnabled && defaults.bool(forKey: SyncSetup.logKey))
+        #expect(SyncSetup.isLogEnabled(defaults: defaults, now: clock.date))
+        model.setLogEnabled(false)
+        #expect(!model.isLogEnabled && !model.log.isEnabled && !SyncSetup.isLogEnabled(defaults: defaults, now: clock.date))
+        model.setLevel(.coordinated)
+        #expect(model.level == .coordinated && model.files.settings.level == .coordinated)
+        #expect(SyncSetup.level(defaults: defaults) == .coordinated)
+        for level in RefreshLevel.allCases {
+            #expect(!SyncProbeModel.name(of: level).isEmpty)
+        }
+        #expect(Set(RefreshLevel.allCases.map(SyncProbeModel.name)).count == RefreshLevel.allCases.count)
+        #expect(SyncProbeModel.text(for: nil) == String(localized: "nicht gesehen"))
+        #expect(SyncProbeModel.text(for: .plain) == String(localized: "ohne Auffrischen"))
+        #expect(SyncProbeModel.text(for: .presented).contains("2"))
+        try await Support.remove(root)
+    }
+
+    @Test("Probe schreiben und Proben suchen: Ergebnis je Gerät, Protokoll für 24 Stunden")
+    func probe() async throws {
+        let root = Support.emptyDirectory()
+        let clock = ManualClock()
+        let padDefaults = Support.defaults()
+        let pad = Self.model(root: root, device: "iPad-AAAA0001", defaults: padDefaults, clock: clock)
+        let phone = Self.model(root: root, device: "iPhone-BBBB0002", defaults: Support.defaults(), clock: clock, isProviderInvolved: false)
+
+        await pad.search()
+        #expect(pad.findings == [] && pad.failure == nil)
+        #expect(pad.isLogEnabled, "die Prüfung schaltet das Protokoll ein")
+        #expect(SyncSetup.isLogEnabled(defaults: padDefaults, now: clock.date.addingTimeInterval(23 * 3600)))
+        #expect(!SyncSetup.isLogEnabled(defaults: padDefaults, now: clock.date.addingTimeInterval(25 * 3600)), "nach 24 Stunden endet es von selbst")
+        #expect(!padDefaults.bool(forKey: SyncSetup.logKey), "der Schalter selbst bleibt aus")
+
+        await phone.write()
+        await phone.write()
+        #expect(phone.writtenCounter == 2 && phone.failure == nil && !phone.isBusy)
+        await pad.search()
+        let finding = try #require(pad.findings?.first)
+        #expect(pad.findings?.count == 1 && finding.device == "iPhone-BBBB0002" && finding.counter == 2)
+        #expect(finding.folder == .plain && finding.file == .plain && finding.deep == .plain && finding.changed == .plain, "ohne Anbieter ist alles sofort da")
+
+        Support.render(NavigationStack { SyncProbeView(sync: pad) })
+        Support.render(NavigationStack { SyncProbeView(sync: phone) })
+        Support.render(Form { SyncSettingsSection(sync: pad) })
+
+        // Ausschalten beendet auch die Frist der Prüfung.
+        pad.setLogEnabled(false)
+        #expect(!SyncSetup.isLogEnabled(defaults: padDefaults, now: clock.date))
+        let logs = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Protokoll/iPad-AAAA0001").path)
+        #expect(logs.count == 1 && logs[0].hasSuffix(".log"))
+        try await Support.remove(root)
+    }
+
+    @Test("Scheitert das Schreiben der Probe, steht die Meldung auf der Seite")
+    func probeFailure() async throws {
+        let root = Support.emptyDirectory()
+        let blocked = root.appendingPathComponent("Protokoll")
+        try Data("x".utf8).write(to: blocked)
+        let model = Self.model(root: root, device: "iPad-AAAA0001", defaults: Support.defaults(), clock: ManualClock())
+        await model.write()
+        #expect(model.failure != nil && model.writtenCounter == nil)
+        Support.render(NavigationStack { SyncProbeView(sync: model) })
+        try await Support.remove(root)
+    }
+
+    @Test("Gerätekennung, Protokollschalter und Dateizugriff je Gerät")
+    func setup() async throws {
+        let defaults = Support.defaults()
+        let id = SyncSetup.deviceID(defaults: defaults, model: "iPad")
+        #expect(id.hasPrefix("iPad-") && id.count == 13)
+        #expect(SyncSetup.deviceID(defaults: defaults, model: "iPhone") == id, "die Kennung bleibt je Installation gleich")
+        #expect(["iPad", "iPhone", "Mac"].contains(SyncSetup.model()))
+        let device = SyncSetup.device(defaults: defaults)
+        #expect(device.id == id && device.version == AppInfo.version && device.build == AppInfo.build)
+
+        let now = Date(timeIntervalSince1970: 1_767_225_600)
+        #expect(!SyncSetup.isLogEnabled(defaults: defaults, now: now))
+        defaults.set(now.addingTimeInterval(60), forKey: SyncSetup.logUntilKey)
+        #expect(SyncSetup.isLogEnabled(defaults: defaults, now: now))
+        #expect(!SyncSetup.isLogEnabled(defaults: defaults, now: now.addingTimeInterval(61)))
+        #expect(SyncSetup.level(defaults: defaults) == .highest)
+        defaults.set(2, forKey: SyncSetup.levelKey)
+        #expect(SyncSetup.level(defaults: defaults) == .presented)
+        defaults.set(99, forKey: SyncSetup.levelKey)
+        #expect(SyncSetup.level(defaults: defaults) == .highest)
+
+        let root = Support.emptyDirectory()
+        for kind in [StorageLocation.Kind.appDocuments, .custom] {
+            let files = SyncSetup.files(for: StorageLocation(root: root, kind: kind), defaults: defaults, now: now)
+            #expect(files.log?.isEnabled == true && files.settings.level == .highest)
+            #expect(try files.listing(of: root) != nil)
+        }
+        // Das Lesezeichen wird höchstens alle 30 Sekunden neu aufgelöst; ohne Lesezeichen gar nicht.
+        let later = Date().addingTimeInterval(100_000)
+        #expect(!StorageLocationResolver.reopen(defaults: defaults, now: later))
+        defaults.set(try root.bookmarkData(), forKey: StorageLocationResolver.bookmarkKey)
+        #expect(StorageLocationResolver.reopen(defaults: defaults, now: later.addingTimeInterval(1000)))
+        #expect(!StorageLocationResolver.reopen(defaults: defaults, now: later.addingTimeInterval(1010)))
+        defaults.set(Data("kein Lesezeichen".utf8), forKey: StorageLocationResolver.bookmarkKey)
+        #expect(!StorageLocationResolver.reopen(defaults: defaults, now: later.addingTimeInterval(2000)))
+        try await Support.remove(root)
+    }
+
+    @Test("Die App richtet Protokoll und Abgleichprüfung mit der Ablage ein")
+    func appModel() async throws {
+        let defaults = Support.defaults()
+        let app = AppModel(arguments: ["Schreibwerk", "-UITestStorage", "fresh"], defaults: defaults)
+        await app.start()
+        let sync = try #require(app.sync)
+        #expect(!sync.isLogEnabled && !sync.isProviderInvolved)
+        Support.render(SettingsView(app: app))
+    }
+}

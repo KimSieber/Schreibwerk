@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft den Zeichner der Mindmap (Maße, Farben, Zeichnen von
 //  Knoten, Verbindung und Zähler) und den Zustand der Knoten: Öffnen,
@@ -98,7 +99,7 @@ final class MindFixture {
     func storedTree() async throws -> MindTree {
         let id = boardID
         return try await service.perform { store in
-            store.loadMindTree(try store.loadNote(id), now: Date(timeIntervalSince1970: 0))
+            try store.loadMindTree(try store.loadNote(id), now: Date(timeIntervalSince1970: 0))
         }
     }
 

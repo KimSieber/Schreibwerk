@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 17.12.2026 (v0.3.2: Leseweg mit „noch nicht geladen“; Stände der Fläche für den Abgleich; Angaben der Kacheln in einem Zug)
 //
 //  Zweck: Liest und schreibt den Inhalt einer Fläche (Whiteboard): je
 //  Kachel eine Zeichnungsdatei mit Angaben zu ihrem Inhalt, je Textfeld
@@ -125,7 +126,7 @@ extension LibraryStore {
     public func boardTileIDs(_ boardID: UUID) throws -> [TileID] {
         try files.entryNames(in: paths.tiles(boardID))
             .compactMap { TileID(name: $0) }
-            .filter { files.exists(paths.tileItem(StoragePaths.drawingFile, boardID, $0)) }
+            .filter { try files.isPresent(paths.tileItem(StoragePaths.drawingFile, boardID, $0)) }
             .sorted()
     }
 
@@ -136,8 +137,14 @@ extension LibraryStore {
     /// - Throws: Fehler des Dateisystems beim Auflisten.
     public func loadBoardIndex(_ boardID: UUID) throws -> BoardIndex {
         var index = BoardIndex()
-        for tile in try boardTileIDs(boardID) {
-            index.set(tile, loadTileSummary(boardID: boardID, tile: tile))
+        let tiles = try boardTileIDs(boardID)
+        var urls: [URL] = []
+        for tile in tiles {
+            urls.append(paths.tileItem(StoragePaths.tileFile, boardID, tile))
+        }
+        // Die Angaben aller Kacheln in einem Zug: Bei großen Flächen summiert sich sonst die Koordination je Datei.
+        for (tile, result) in zip(tiles, files.readAll(urls)) {
+            index.set(tile, try Self.summary(from: result))
         }
         return index
     }
@@ -149,10 +156,36 @@ extension LibraryStore {
     ///   - tile: Kachel.
     /// - Returns: Angaben oder `nil`, wenn die Datei fehlt oder nicht lesbar ist.
     public func loadTileSummary(boardID: UUID, tile: TileID) -> TileSummary? {
-        guard let data = try? files.readIfPresent(paths.tileItem(StoragePaths.tileFile, boardID, tile)) else {
+        (try? tileSummary(boardID: boardID, tile: tile)) ?? nil
+    }
+
+    /// Liest die Angaben zu einer Kachel und unterscheidet „noch nicht geladen“ von „fehlt“.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Returns: Angaben oder `nil`, wenn die Datei fehlt oder beschädigt ist.
+    /// - Throws: `StorageError.notLoaded`, wenn die Angaben noch nicht geladen sind.
+    func tileSummary(boardID: UUID, tile: TileID) throws -> TileSummary? {
+        let url = paths.tileItem(StoragePaths.tileFile, boardID, tile)
+        return try Self.summary(from: Result { try files.read(url) })
+    }
+
+    /// Wertet das Ergebnis des Lesens von `kachel.json` aus.
+    ///
+    /// - Parameter result: Inhalt der Datei oder Fehler des Lesens.
+    /// - Returns: Angaben oder `nil`, wenn die Datei fehlt oder beschädigt ist.
+    /// - Throws: `StorageError.notLoaded`, wenn die Angaben noch nicht geladen sind.
+    static func summary(from result: Result<Data, Error>) throws -> TileSummary? {
+        switch result {
+        case .success(let data):
+            return try? StorageCoding.decode(TileSummary.self, from: data, name: StoragePaths.tileFile)
+        case .failure(let error):
+            if StorageError.isNotLoaded(error) {
+                throw error
+            }
             return nil
         }
-        return try? StorageCoding.decode(TileSummary.self, from: data, name: StoragePaths.tileFile)
     }
 
     /// Liest die Zeichnung einer Kachel.
@@ -253,10 +286,24 @@ extension LibraryStore {
     /// Kacheln einer Fläche, deren Handschrift noch nicht erkannt ist.
     ///
     /// - Parameter boardID: Kennung der Fläche.
-    /// - Returns: Kacheln mit Zeichnung, aber ohne abgelegten Text.
+    /// - Returns: Kacheln mit Zeichnung, aber – nach dem Stand am Gerät – ohne abgelegten Text. Vorauswahl:
+    ///   Ob der Text wirklich fehlt, zeigt `needsTileText` am aufgefrischten Ordner der einzelnen Kachel.
     /// - Throws: Fehler des Dateisystems beim Auflisten.
     public func tilesNeedingText(_ boardID: UUID) throws -> [TileID] {
         try boardTileIDs(boardID).filter { !files.exists(paths.tileItem(StoragePaths.textFile, boardID, $0)) }
+    }
+
+    /// Prüft am aufgefrischten Ordner einer Kachel, ob ihr erkannter Text fehlt.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Returns: `true`, wenn die Kachel eine Zeichnung, aber keinen abgelegten Text hat.
+    /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner nicht auffrischen lässt.
+    public func needsTileText(boardID: UUID, tile: TileID) throws -> Bool {
+        try refreshTile(boardID: boardID, tile: tile)
+        return try files.isPresent(paths.tileItem(StoragePaths.drawingFile, boardID, tile))
+            && !files.isPresent(paths.tileItem(StoragePaths.textFile, boardID, tile))
     }
 
     // MARK: - Textfelder und Bilder
@@ -270,7 +317,7 @@ extension LibraryStore {
         var result: [BoardElement] = []
         for name in try files.entryNames(in: paths.boardElements(boardID)) {
             guard name.hasSuffix(".json"), let id = UUID(uuidString: String(name.dropLast(5))),
-                  let data = try? files.read(paths.boardElement(id, boardID)),
+                  let data = try loaded(paths.boardElement(id, boardID)),
                   let element = try? StorageCoding.decode(BoardElement.self, from: data, name: name), element.id == id else {
                 continue
             }
@@ -299,6 +346,21 @@ extension LibraryStore {
     /// - Throws: Fehler des Dateisystems.
     public func removeBoardElement(_ elementID: UUID, boardID: UUID) throws {
         try files.remove(paths.boardElement(elementID, boardID))
+    }
+
+    /// Liest eine Datei eines Ordners, der gerade aufgelistet wurde.
+    ///
+    /// - Parameter url: Datei.
+    /// - Returns: Inhalt; `nil`, wenn die Datei inzwischen fehlt oder sich nicht lesen lässt.
+    /// - Throws: `StorageError.notLoaded`, wenn sie noch nicht geladen ist.
+    func loaded(_ url: URL) throws -> Data? {
+        do {
+            return try files.read(url)
+        } catch where StorageError.isNotLoaded(error) {
+            throw error
+        } catch {
+            return nil
+        }
     }
 
     // MARK: - Anhänge und Vorschau
@@ -341,6 +403,43 @@ extension LibraryStore {
             try files.remove(paths.boardAttachment(name, boardID))
         }
         return unused
+    }
+
+    /// Stände aller Dateien einer Fläche außer den Anhängen; jeder Ordner wird vorher aufgefrischt.
+    ///
+    /// Gebraucht vom Abgleich der geöffneten Fläche: Er liest erst, wenn sich hier etwas geändert hat.
+    ///
+    /// Aufgefrischt werden der Ordner der Fläche, `Kacheln/`, `Elemente/`, `Knoten/` und die Ordner der
+    /// geladenen Kacheln; die übrigen Kacheln kommen reihum an die Reihe (siehe `FileAccess.stamps`).
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tiles: geladene Kacheln, deren Ordner bei jedem Aufruf aufgefrischt werden.
+    /// - Returns: Stand je Datei, benannt mit dem Pfad relativ zum Ordner der Fläche; leer, wenn der Ordner fehlt.
+    /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner, der aufgefrischt sein muss, nicht auffrischen lässt.
+    public func boardStamps(_ boardID: UUID, focus tiles: [TileID] = []) throws -> [String: FileStamp] {
+        try files.stamps(
+            under: paths.board(boardID), skipping: [StoragePaths.attachmentsDirectory],
+            focus: tiles.map { paths.tileItem(StoragePaths.drawingFile, boardID, $0).deletingLastPathComponent() }
+        )
+    }
+
+    /// Frischt den Ordner einer Kachel auf, bevor sie auf die Fläche kommt.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner nicht auffrischen lässt.
+    public func refreshTile(boardID: UUID, tile: TileID) throws {
+        try files.refresh(paths.tileItem(StoragePaths.drawingFile, boardID, tile).deletingLastPathComponent())
+    }
+
+    /// `true`, wenn die Fläche sicher kein Vorschaubild hat – und nicht nur noch keines geladen ist.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: `true`, wenn der aufgefrischte Ordner kein Vorschaubild nennt.
+    public func isBoardPreviewMissing(_ boardID: UUID) -> Bool {
+        files.state(paths.boardItem(StoragePaths.previewFile, boardID)) == .missing
     }
 
     /// Liest das Vorschaubild einer Fläche.

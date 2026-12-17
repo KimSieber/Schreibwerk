@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 17.12.2026 (v0.3.2: Text für „noch nicht geladen“)
 //
 //  Zweck: Übersetzt Fehler der Ablage in verständliche Meldungen für die
 //  Oberfläche.
@@ -33,6 +34,8 @@ nonisolated enum ErrorText {
             return String(localized: "Diese Daten stammen aus einer neueren Version von Schreibwerk. Bitte aktualisiere die App.")
         case .invalid:
             return String(localized: "Diese Aktion ist hier nicht möglich.")
+        case .notLoaded:
+            return String(localized: "Die Daten sind auf diesem Gerät noch nicht geladen. Bitte versuche es gleich noch einmal.")
         }
     }
 }

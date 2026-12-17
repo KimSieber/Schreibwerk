@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.2)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft die Vorschaubilder der Seiten – dass fehlende und
 //  veraltete nachgezeichnet werden, auch ohne dass die Seite auf diesem
@@ -147,7 +148,7 @@ struct PreviewTests {
         let stamp = model.previewStamp
         await model.setPaper(style: .squared)
         #expect(model.previewStamp > stamp, "die Vorschau entsteht sofort, nicht erst beim Verlassen der Seite")
-        #expect(!store.needsPreview(noteID: noteID, pageID: ids[0]))
+        #expect(try !store.needsPreview(noteID: noteID, pageID: ids[0]))
         let afterChange = model.previewStamp
         await model.setPaper(style: .squared)
         #expect(model.previewStamp == afterChange, "ohne Änderung wird nichts neu gezeichnet")

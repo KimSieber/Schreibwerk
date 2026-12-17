@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 14.12.2026 (v0.1.6: Aufzeichnung der Meldungen zur Lupe)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft die Bausteine des Editors unterhalb der Oberfläche –
 //  Übersetzung der Stiftleiste in PencilKit-Werkzeuge, Speicherung der
@@ -867,7 +868,7 @@ struct TextRecognitionTests {
         await fixture.model.open()
         await fixture.model.importPDF(Support.pdf(sizes: [CGSize(width: 300, height: 400)]))
         let note = try fixture.store.loadNote(fixture.note.id)
-        #expect(fixture.store.pagesNeedingRecognition(of: note).count == 2)
+        #expect(try fixture.store.pagesNeedingRecognition(of: note).count == 2)
         #expect(await SearchIndexer.indexMissingPages(of: note, service: fixture.model.service) == 2)
         let texts = fixture.store.searchTexts(of: note)
         #expect(texts.count == 2)

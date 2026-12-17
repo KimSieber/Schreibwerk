@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
+//  Geändert: 17.12.2026 (v0.3.2: Knoten anderer Geräte übernehmen; Schreiben nur, wenn es die Mindmap noch gibt)
 //
 //  Zweck: Zustand der Knoten einer geöffneten Mindmap – Baum, Anordnung,
 //  Auswahl, Texteingabe, Verschieben und Umhängen, Handschrift der
@@ -161,6 +162,12 @@ final class MindModel {
     @ObservationIgnored var onTopicChange: (String, String) -> Void = { _, _ in }
     /// Nimmt die Meldung zu einem Fehler der Ablage entgegen.
     @ObservationIgnored var onError: (String) -> Void = { _ in }
+    /// Wird aufgerufen, wenn ein Zugriff am noch nicht geladenen Stand der Ablage scheiterte und zu wiederholen ist.
+    @ObservationIgnored var onRetryNeeded: () -> Void = {}
+    /// Fragt vor dem Schreiben, ob es die Mindmap in der Ablage noch gibt; `false` lässt die Änderungen stehen.
+    @ObservationIgnored var canSave: () async -> Bool = { true }
+    /// Wird aufgerufen, nachdem der Stand eines anderen Geräts übernommen wurde (nichts ist zu schreiben).
+    @ObservationIgnored var onAdopt: () -> Void = {}
 
     /// Legt den Zustand aus dem gelesenen Stand an.
     ///
@@ -193,11 +200,26 @@ final class MindModel {
     ///   - boardID: Kennung der Fläche.
     ///   - terms: vereinheitlichte Suchwörter, deren Fundstellen beim Öffnen gezeigt werden.
     /// - Returns: gelesener Stand.
-    nonisolated static func read(_ store: LibraryStore, boardID: UUID, terms: [String] = []) -> Loaded {
-        let nodes = (try? store.loadMindNodes(boardID)) ?? []
+    /// - Throws: `StorageError.notLoaded`, wenn Knoten oder Handschrift auf diesem Gerät noch nicht geladen sind;
+    ///   eine Mindmap ohne Knoten ist etwas anderes als eine, deren Knoten noch fehlen.
+    nonisolated static func read(_ store: LibraryStore, boardID: UUID, terms: [String] = []) throws -> Loaded {
+        let nodes: [MindNode]
+        do {
+            nodes = try store.loadMindNodes(boardID)
+        } catch where StorageError.isNotLoaded(error) {
+            throw error
+        } catch {
+            nodes = []
+        }
         var inks: [UUID: Data] = [:]
         for node in nodes where node.hasInk {
-            inks[node.id] = (try? store.loadMindInk(nodeID: node.id, boardID: boardID)) ?? nil
+            do {
+                inks[node.id] = try store.loadMindInk(nodeID: node.id, boardID: boardID)
+            } catch where StorageError.isNotLoaded(error) {
+                throw error
+            } catch {
+                continue
+            }
         }
         let texts = store.mindInkTexts(boardID)
         return Loaded(nodes: nodes, inks: inks, inkTexts: texts, matches: NoteSearch.nodeMatches(for: terms, nodes: nodes, inkTexts: texts))
@@ -330,10 +352,30 @@ final class MindModel {
     private func run<T: Sendable>(_ work: @Sendable (LibraryStore) throws -> T) async -> T? {
         do {
             return try await service.perform(work)
+        } catch where StorageError.isNotLoaded(error) {
+            // Kein Fehler: Der Stand der Ablage ist noch nicht geladen. Was zu schreiben ist, bleibt stehen.
+            onRetryNeeded()
+            return nil
         } catch {
             onError(ErrorText.message(for: error))
             return nil
         }
+    }
+
+    /// `true`, wenn Änderungen noch nicht in der Ablage stehen.
+    var hasPending: Bool {
+        !pending.isEmpty
+    }
+
+    /// Schreibt, was noch zu schreiben ist, ohne eine laufende Texteingabe zu beenden (erneuter Versuch).
+    func retrySave() async {
+        await save()
+    }
+
+    /// Reiht alle Knoten samt Handschrift erneut zum Schreiben ein – gebraucht, wenn die Mindmap woanders gelöscht, hier aber gerade geändert wurde.
+    func rewriteAll() {
+        let entries = tree.nodes.values.sorted { $0.id.uuidString < $1.id.uuidString }.map { MindChange.Entry(id: $0.id, before: nil, after: $0) }
+        enqueue(MindChange(entries: entries), inks: Self.data(of: inks.mapValues { Optional($0) }))
     }
 
     /// Reiht eine Änderung zum Schreiben ein und stößt das Speichern an.
@@ -362,6 +404,9 @@ final class MindModel {
 
     /// Schreibt die wartenden Änderungen in ihrer Reihenfolge; was sich nicht schreiben lässt, bleibt für den nächsten Versuch stehen.
     private func performSave() async {
+        guard !pending.isEmpty, await canSave() else {
+            return
+        }
         let id = boardID
         while let next = pending.first {
             let change = next.change
@@ -395,12 +440,26 @@ final class MindModel {
         }
         await save()
         let id = boardID
-        guard pending.isEmpty, let loaded = await run({ store in Self.read(store, boardID: id) }), editingID == nil, drag == nil else {
+        guard pending.isEmpty, let loaded = await run({ store in try Self.read(store, boardID: id) }) else {
             return
+        }
+        adopt(loaded)
+    }
+
+    /// Übernimmt einen aus der Ablage gelesenen Stand: je Knoten gilt der jüngere; woanders gelöschte Knoten verschwinden.
+    ///
+    /// Solange getippt oder verschoben wird oder eigene Änderungen noch nicht geschrieben sind, bleibt der eigene Stand unberührt.
+    ///
+    /// - Parameter loaded: Knoten, Handschrift und erkannter Text aus der Ablage.
+    /// - Returns: `true`, wenn sich der Baum geändert hat.
+    @discardableResult
+    func adopt(_ loaded: Loaded) -> Bool {
+        guard pending.isEmpty, editingID == nil, drag == nil else {
+            return false
         }
         let title = tree.root.text
         guard tree.adopt(loaded.nodes, keeping: [], title: title, now: now()) else {
-            return
+            return false
         }
         inks = [:]
         inkImages = [:]
@@ -415,7 +474,8 @@ final class MindModel {
             self.selectedID = nil
         }
         relayout()
-        onChange()
+        onAdopt()
+        return true
     }
 
     // MARK: - Anordnung und Schritte

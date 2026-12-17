@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.5)
+//  Geändert: 17.12.2026 (v0.3.2: liest über den aufgefrischten Leseweg)
 //
 //  Zweck: Aufträge in der Ablage – lesen, schreiben, entfernen, alle
 //  Aufträge einer Notiz, früher eingegebene Empfänger, neue Kennungen für
@@ -115,7 +116,7 @@ public extension LibraryStore {
     ///   - pageID: Kennung der Seite.
     /// - Throws: `StorageError.notFound`, wenn es die Seite nicht (mehr) gibt; sonst Fehler des Dateisystems.
     func saveAssignment(_ assignment: Assignment, noteID: UUID, pageID: UUID) throws {
-        guard files.exists(paths.pageItem(StoragePaths.pageFile, noteID, pageID)) else {
+        guard try files.isPresent(paths.pageItem(StoragePaths.pageFile, noteID, pageID)) else {
             throw StorageError.notFound(pageID.uuidString)
         }
         try files.write(try StorageCoding.encode(assignment), to: paths.assignmentFile(assignment.id, noteID, pageID))
@@ -251,7 +252,7 @@ extension ConflictResolver {
         for (id, names) in copies {
             let primaryURL = store.paths.assignmentFile(id, noteID, pageID)
             var winner = store.readAssignment(at: primaryURL, id: id)
-            let hadPrimary = store.files.exists(primaryURL)
+            let hadPrimary = try store.files.isPresent(primaryURL)
             var changed = false
             for name in names.sorted() {
                 let url = directory.appendingPathComponent(name)

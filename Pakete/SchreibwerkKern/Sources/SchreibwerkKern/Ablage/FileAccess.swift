@@ -3,20 +3,29 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
-//  Geändert: 15.12.2026 (v0.2.2: Änderungszeitpunkt einer Datei setzen;
-//  der Leseweg ist unverändert)
+//  Geändert: 15.12.2026 (v0.2.2: Änderungszeitpunkt einer Datei setzen);
+//  17.12.2026 (v0.3.2: neuer Leseweg – Ordner werden vor dem Auflisten
+//  aufgefrischt, die Prüfung „vorhanden“ vor dem Lesen entfällt, drei
+//  Zustände statt zwei, Abgleichprotokoll)
 //
-//  Zweck: Dateizugriffe der Ablage. Lesen, Schreiben und Löschen laufen
-//  über die Dateikoordination des Systems, damit sie sich mit dem Abgleich
-//  eines Cloud-Anbieters der Dateien-App vertragen (noch nicht geladene
-//  Dateien werden vor dem Lesen geholt, Schreibvorgänge überschneiden sich
-//  nicht mit dem Abgleich). Geschrieben wird immer vollständig über eine
-//  Zwischendatei, sodass nie eine halbe Datei entsteht.
+//  Zweck: Dateizugriffe der Ablage und die Regeln des Lesewegs.
+//  - Ein Ordner wird aufgefrischt, bevor er aufgelistet wird (Stufe laut
+//    `RefreshSettings`); davor die Ordner darüber bis zur Wurzel der
+//    Ablage. Ein aufgefrischter Ordner gilt für kurze Zeit als aktuell.
+//  - „Fehlt“ heißt: Der aufgefrischte Ordner nennt den Eintrag nicht.
+//    Lässt sich ein Ordner nicht auffrischen oder eine Datei nicht laden,
+//    ist das „noch nicht geladen“ (`StorageError.notLoaded`) – kein Fehler
+//    der Datei und kein leeres Ergebnis.
+//  - Gelesen wird koordiniert, ohne vorherige Prüfung am Gerät; ein
+//    Platzhalter des Anbieters wird dabei geladen.
+//  - Geschrieben wird immer vollständig über eine Zwischendatei.
+//  - Was beim Auffrischen und Lesen zu sehen war, geht an das
+//    Abgleichprotokoll, sofern eines angeschlossen und eingeschaltet ist.
 //
-//  Reine Abfragen des Verzeichnisses (vorhanden, Namen, Änderungszeit,
-//  Größe) laufen ohne Koordination, weil sie keinen Inhalt lesen.
+//  Abgrenzung: Ansprechen des Dateisystems → FileBackend (DiskBackend,
+//  ProviderDouble); Protokolldatei → SyncLog.
 //
-//  Abhängigkeiten: Foundation.
+//  Abhängigkeiten: Foundation, FileBackend, SyncLog.
 //
 
 import Foundation
@@ -40,48 +49,331 @@ public struct FileStamp: Equatable, Hashable, Sendable {
     }
 }
 
-/// Koordinierte Dateizugriffe.
+/// Dateizugriffe der Ablage mit den Regeln des Lesewegs.
 public struct FileAccess: Sendable {
-    /// Legt den Dateizugriff an.
-    public init() {}
+    /// Gedächtnis des Lesewegs: wann welcher Ordner aufgefrischt wurde und was zuletzt im Protokoll stand.
+    final class Memory: @unchecked Sendable {
+        /// Sperre für den Zustand.
+        private let lock = NSLock()
+        /// Zeitpunkt des letzten Auffrischens je Ordner.
+        private var refreshed: [String: Date] = [:]
+        /// Zuletzt protokollierte Einträge je Ordner.
+        private var logged: [String: [FileEntry]?] = [:]
+        /// Zeitpunkt des letzten Protokolleintrags je Ordner.
+        private var loggedAt: [String: Date] = [:]
+        /// Zuletzt protokollierter Stand je gelesener Datei.
+        private var read: [String: FileStamp?] = [:]
 
-    /// Führt einen koordinierten Zugriff aus und reicht dessen Ergebnis durch.
+        /// `true`, wenn der Ordner vor höchstens `maxAge` Sekunden aufgefrischt wurde.
+        ///
+        /// - Parameters:
+        ///   - path: Pfad des Ordners.
+        ///   - maxAge: Höchstalter in Sekunden.
+        ///   - now: aktueller Zeitpunkt.
+        /// - Returns: `true`, wenn der Ordner als aktuell gilt.
+        func isFresh(_ path: String, maxAge: TimeInterval, now: Date) -> Bool {
+            lock.withLock {
+                guard maxAge > 0, let last = refreshed[path] else {
+                    return false
+                }
+                return now.timeIntervalSince(last) <= maxAge
+            }
+        }
+
+        /// Vermerkt, dass der Ordner aufgefrischt wurde.
+        ///
+        /// - Parameters:
+        ///   - path: Pfad des Ordners.
+        ///   - now: aktueller Zeitpunkt.
+        func markFresh(_ path: String, now: Date) {
+            lock.withLock { refreshed[path] = now }
+        }
+
+        /// Vergisst, wann Ordner aufgefrischt wurden (alle oder einen).
+        ///
+        /// - Parameter path: Pfad eines Ordners; `nil` = alle.
+        func invalidate(_ path: String? = nil) {
+            lock.withLock {
+                if let path {
+                    refreshed[path] = nil
+                } else {
+                    refreshed = [:]
+                }
+            }
+        }
+
+        /// Vermerkt die Einträge eines Ordners und sagt, ob das Auffrischen ins Protokoll gehört.
+        ///
+        /// Unverändertes wird nicht bei jedem Durchgang wiederholt, aber je Ordner einmal je `interval`
+        /// festgehalten – so zeigt das Protokoll auch, dass aufgefrischt wurde und nichts Neues kam.
+        ///
+        /// - Parameters:
+        ///   - entries: Einträge nach dem Auffrischen.
+        ///   - path: Pfad des Ordners.
+        ///   - now: aktueller Zeitpunkt.
+        ///   - interval: Abstand in Sekunden, nach dem auch Unverändertes wieder festgehalten wird.
+        /// - Returns: `true` beim ersten Mal, bei einer Änderung und nach Ablauf des Abstands.
+        func noteListing(_ entries: [FileEntry]?, at path: String, now: Date, interval: TimeInterval) -> Bool {
+            lock.withLock {
+                if let known = logged[path], known == entries, let last = loggedAt[path], now.timeIntervalSince(last) < interval {
+                    return false
+                }
+                logged[path] = .some(entries)
+                loggedAt[path] = now
+                return true
+            }
+        }
+
+        /// Vermerkt den Stand einer gelesenen Datei und sagt, ob er sich seit dem letzten Protokolleintrag geändert hat.
+        ///
+        /// - Parameters:
+        ///   - stamp: Stand der Datei.
+        ///   - path: Pfad der Datei.
+        /// - Returns: `true` beim ersten Mal und bei einer Änderung.
+        func noteRead(_ stamp: FileStamp?, at path: String) -> Bool {
+            lock.withLock {
+                if let known = read[path], known == stamp {
+                    return false
+                }
+                read[path] = .some(stamp)
+                return true
+            }
+        }
+    }
+
+    /// Zugriff auf das Dateisystem.
+    public let backend: any FileBackend
+    /// Einstellungen des Lesewegs.
+    public let settings: RefreshSettings
+    /// Abgleichprotokoll oder `nil`.
+    public let log: SyncLog?
+    /// Wurzel der Ablage; bis dorthin werden die Ordner über einem Ordner aufgefrischt. `nil` = nur der Ordner selbst.
+    public let root: URL?
+    /// Gedächtnis des Lesewegs.
+    let memory: Memory
+    /// Liefert den aktuellen Zeitpunkt.
+    private let now: @Sendable () -> Date
+
+    /// Abstand in Sekunden, nach dem das Protokoll ein Auffrischen ohne Änderung für denselben Ordner wieder festhält.
+    public static let unchangedLogInterval: TimeInterval = 60
+
+    /// Legt den Dateizugriff an.
+    ///
+    /// - Parameters:
+    ///   - backend: Zugriff auf das Dateisystem.
+    ///   - settings: Einstellungen des Lesewegs.
+    ///   - log: Abgleichprotokoll oder `nil`.
+    ///   - root: Wurzel der Ablage oder `nil`.
+    ///   - now: liefert den aktuellen Zeitpunkt.
+    public init(
+        backend: any FileBackend = DiskBackend(), settings: RefreshSettings = RefreshSettings(), log: SyncLog? = nil,
+        root: URL? = nil, now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.backend = backend
+        self.settings = settings
+        self.log = log
+        self.root = root?.standardizedFileURL
+        self.now = now
+        memory = Memory()
+    }
+
+    /// Derselbe Dateizugriff mit einer Wurzel der Ablage.
+    ///
+    /// - Parameter root: Wurzel der Ablage.
+    /// - Returns: Dateizugriff, der Ordner bis zu dieser Wurzel auffrischt.
+    public func rooted(at root: URL) -> FileAccess {
+        FileAccess(backend: backend, settings: settings, log: log, root: root, now: now)
+    }
+
+    /// Derselbe Dateizugriff mit eigenen Einstellungen (für die Abgleichprüfung).
+    ///
+    /// - Parameter settings: Einstellungen des Lesewegs.
+    /// - Returns: Dateizugriff mit eigenem Gedächtnis.
+    public func with(settings: RefreshSettings) -> FileAccess {
+        FileAccess(backend: backend, settings: settings, log: log, root: root, now: now)
+    }
+
+    /// Vergisst, wann Ordner aufgefrischt wurden; der nächste Zugriff frischt neu auf.
+    public func invalidate() {
+        memory.invalidate()
+    }
+
+    // MARK: - Ordner
+
+    /// Frischt einen Ordner auf und listet ihn auf.
+    ///
+    /// Verarbeitung: Zuerst die Ordner darüber bis zur Wurzel der Ablage;
+    /// nennt einer davon den nächsten nicht, fehlt der Ordner. Dann wird der
+    /// Ordner selbst aufgefrischt und aufgelistet. Ein Ordner, der vor
+    /// höchstens `maxAge` Sekunden aufgefrischt wurde, gilt als aktuell.
+    ///
+    /// - Parameters:
+    ///   - directory: Ordner.
+    ///   - maxAge: Höchstalter in Sekunden; `nil` = laut Einstellungen; 0 = immer auffrischen.
+    /// - Returns: Einträge nach Namen sortiert, versteckte ausgenommen; `nil`, wenn der Ordner fehlt.
+    /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner oder einer darüber nicht auffrischen lässt.
+    public func listing(of directory: URL, maxAge: TimeInterval? = nil) throws -> [FileEntry]? {
+        let directory = directory.standardizedFileURL
+        guard settings.level > .plain else {
+            return backend.entries(in: directory)
+        }
+        guard try freshen(directory, maxAge: maxAge) else {
+            return nil
+        }
+        return backend.entries(in: directory)
+    }
+
+    /// Sorgt dafür, dass ein Ordner und alle Ordner über ihm bis zur Wurzel der Ablage aufgefrischt sind.
+    ///
+    /// Verarbeitung: Erst die Kette der Ordner darüber (ein neuer Ordner
+    /// erscheint erst, wenn der darüber aufgefrischt wurde), dann der Ordner
+    /// selbst – es sei denn, er wurde vor höchstens `maxAge` Sekunden
+    /// aufgefrischt. Ob ein Ordner der Kette vorhanden ist, sagt nach dem
+    /// Auffrischen ein einzelner Blick auf den Eintrag; die Ordner darüber
+    /// werden dafür nicht jedes Mal ganz aufgelistet.
+    ///
+    /// - Parameters:
+    ///   - directory: Ordner (vereinheitlichte Adresse).
+    ///   - maxAge: Höchstalter in Sekunden; `nil` = laut Einstellungen. Für die Ordner darüber gilt mindestens das Alter der Einstellungen.
+    /// - Returns: `false`, wenn der Ordner unterhalb der Wurzel sicher fehlt.
+    /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner der Kette nicht auffrischen lässt.
+    private func freshen(_ directory: URL, maxAge: TimeInterval?) throws -> Bool {
+        let level = settings.level
+        let path = directory.path
+        if let root, path != root.path, path.hasPrefix(root.path + "/") {
+            let parent = directory.deletingLastPathComponent()
+            guard try freshen(parent, maxAge: maxAge.map { max($0, settings.maxAge) }), backend.entry(directory) != nil else {
+                return false
+            }
+        }
+        if memory.isFresh(path, maxAge: maxAge ?? settings.maxAge, now: now()) {
+            return true
+        }
+        let isLogged = log.map { $0.isEnabled && !$0.isOwn(directory) } ?? false
+        let before = isLogged ? backend.entries(in: directory) : nil
+        let start = now()
+        let outcome = backend.refresh(directory, level: level, deadline: settings.directoryDeadline)
+        if isLogged, let log {
+            let after = backend.entries(in: directory)
+            let duration = now().timeIntervalSince(start)
+            let isChanged = memory.noteListing(after, at: path, now: start, interval: Self.unchangedLogInterval)
+            if isChanged || outcome != .done || duration >= 1 {
+                var event = SyncEvent(
+                    kind: "auffrischen", path: log.relativePath(directory), level: level.rawValue,
+                    before: before == after ? nil : SyncEvent.describe(before), after: SyncEvent.describe(after),
+                    milliseconds: Int(duration * 1000), result: after == nil ? "fehlt" : before == after ? "unverändert" : "geändert"
+                )
+                if case .pending(let reason) = outcome {
+                    event.result = "noch nicht geladen"
+                    event.detail = reason
+                }
+                log.record(event)
+            }
+        }
+        if case .pending = outcome {
+            throw StorageError.notLoaded(directory.lastPathComponent)
+        }
+        memory.markFresh(path, now: now())
+        return true
+    }
+
+    /// Namen der Einträge eines Ordners, alphabetisch; versteckte Einträge ausgenommen.
+    ///
+    /// - Parameter directory: Ordner.
+    /// - Returns: Namen der Einträge; leer, wenn der Ordner fehlt.
+    /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner nicht auffrischen lässt.
+    public func entryNames(in directory: URL) throws -> [String] {
+        try listing(of: directory)?.map(\.name) ?? []
+    }
+
+    /// Eintrag einer Datei oder eines Ordners im aufgefrischten Ordner darüber.
     ///
     /// - Parameters:
     ///   - url: Datei oder Ordner.
-    ///   - writing: Schreiboptionen; `nil` = lesender Zugriff.
-    ///   - body: Zugriff auf die vom System freigegebene Adresse.
-    /// - Returns: Ergebnis des Zugriffs.
-    /// - Throws: Fehler der Koordination oder des Zugriffs.
-    private func coordinate<T>(
-        _ url: URL,
-        writing: NSFileCoordinator.WritingOptions?,
-        _ body: (URL) throws -> T
-    ) throws -> T {
-        var outcome: Result<T, Error>?
-        var coordinationError: NSError?
-        let coordinator = NSFileCoordinator(filePresenter: nil)
-        if let writing {
-            coordinator.coordinate(writingItemAt: url, options: writing, error: &coordinationError) { granted in
-                outcome = Result { try body(granted) }
-            }
-        } else {
-            coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { granted in
-                outcome = Result { try body(granted) }
-            }
+    ///   - maxAge: Höchstalter des Ordners in Sekunden; `nil` = laut Einstellungen.
+    /// - Returns: Eintrag oder `nil`, wenn er fehlt.
+    /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner nicht auffrischen lässt.
+    public func entry(_ url: URL, maxAge: TimeInterval? = nil) throws -> FileEntry? {
+        let url = url.standardizedFileURL
+        guard !url.lastPathComponent.hasPrefix(".") else {
+            return nil
         }
-        guard let outcome else {
-            throw coordinationError ?? StorageError.unreadable(url.lastPathComponent)
+        guard settings.level > .plain else {
+            return backend.entry(url)
         }
-        return try outcome.get()
+        // Ohne ausdrückliches Höchstalter: Was am Gerät liegt, gilt als vorhanden. Aufgefrischt wird,
+        // wenn es fehlt – „lokal nicht da“ heißt nicht „gibt es nicht“.
+        if maxAge == nil, settings.maxAge > 0, let local = backend.entry(url) {
+            return local
+        }
+        // Der Ordner wird aufgefrischt; danach genügt der Blick auf den einen Eintrag.
+        return try freshen(url.deletingLastPathComponent(), maxAge: maxAge) ? backend.entry(url) : nil
     }
 
-    /// Prüft, ob eine Datei oder ein Ordner vorhanden ist.
+    /// Frischt einen Ordner samt den Ordnern über ihm auf – für das, was gerade gezeigt oder gleich geschrieben wird.
+    ///
+    /// - Parameters:
+    ///   - directory: Ordner.
+    ///   - maxAge: Höchstalter in Sekunden; `nil` = laut Einstellungen.
+    /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner nicht auffrischen lässt.
+    public func refresh(_ directory: URL, maxAge: TimeInterval? = nil) throws {
+        guard settings.level > .plain else {
+            return
+        }
+        _ = try freshen(directory.standardizedFileURL, maxAge: maxAge)
+    }
+
+    /// Prüft im aufgefrischten Ordner, ob eine Datei oder ein Ordner vorhanden ist.
+    ///
+    /// - Parameters:
+    ///   - url: Datei oder Ordner.
+    ///   - maxAge: Höchstalter des Ordners in Sekunden; `nil` = laut Einstellungen.
+    /// - Returns: `true`, wenn vorhanden; `false`, wenn der Eintrag fehlt.
+    /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner nicht auffrischen lässt.
+    public func isPresent(_ url: URL, maxAge: TimeInterval? = nil) throws -> Bool {
+        try entry(url, maxAge: maxAge) != nil
+    }
+
+    /// Zustand einer Datei oder eines Ordners.
     ///
     /// - Parameter url: Datei oder Ordner.
-    /// - Returns: `true`, wenn vorhanden.
+    /// - Returns: vorhanden, fehlt oder noch nicht geladen.
+    public func state(_ url: URL) -> ItemState {
+        do {
+            guard let found = try entry(url) else {
+                return .missing
+            }
+            return found.isPlaceholder ? .pending : .present
+        } catch {
+            return .pending
+        }
+    }
+
+    /// Stellt sicher, dass ein Ordner samt allen Unterordnern aufgefrischt ist und keine Platzhalter enthält.
+    ///
+    /// - Parameter directory: Ordner.
+    /// - Throws: `StorageError.notLoaded`, wenn ein Ordner sich nicht auffrischen lässt oder eine Datei
+    ///   noch nicht auf dem Gerät liegt.
+    public func ensureLoaded(_ directory: URL) throws {
+        for entry in try listing(of: directory) ?? [] {
+            let url = directory.appendingPathComponent(entry.name)
+            if entry.isDirectory {
+                try ensureLoaded(url)
+            } else if entry.isPlaceholder {
+                _ = try read(url)
+            }
+        }
+    }
+
+    /// Prüft am Gerät, ob eine Datei oder ein Ordner vorhanden ist – ohne Auffrischen.
+    ///
+    /// Sagt nur, was das Gerät gerade sieht; für die Frage, ob es etwas
+    /// gibt, dient `isPresent`.
+    ///
+    /// - Parameter url: Datei oder Ordner.
+    /// - Returns: `true`, wenn am Gerät vorhanden.
     public func exists(_ url: URL) -> Bool {
-        FileManager.default.fileExists(atPath: url.path)
+        backend.entry(url) != nil
     }
 
     /// Legt einen Ordner samt fehlender Elternordner an.
@@ -89,30 +381,111 @@ public struct FileAccess: Sendable {
     /// - Parameter url: Ordner.
     /// - Throws: Fehler des Dateisystems.
     public func createDirectory(_ url: URL) throws {
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try backend.createDirectory(url)
     }
+
+    // MARK: - Dateien
 
     /// Liest eine Datei.
     ///
-    /// - Parameter url: Datei.
+    /// Verarbeitung: Der Ordner der Datei wird aufgefrischt; nennt er die
+    /// Datei nicht, fehlt sie. Sonst wird koordiniert gelesen.
+    ///
+    /// - Parameters:
+    ///   - url: Datei.
+    ///   - maxAge: Höchstalter des Ordners in Sekunden; `nil` = laut Einstellungen.
     /// - Returns: Inhalt der Datei.
-    /// - Throws: `StorageError.notFound`, wenn die Datei fehlt; sonst Fehler des Dateisystems.
-    public func read(_ url: URL) throws -> Data {
-        guard exists(url) else {
+    /// - Throws: `StorageError.notFound`, wenn die Datei fehlt; `StorageError.notLoaded`, wenn sie
+    ///   oder ihr Ordner noch nicht geladen ist; sonst Fehler des Dateisystems.
+    public func read(_ url: URL, maxAge: TimeInterval? = nil) throws -> Data {
+        guard let found = try entry(url, maxAge: maxAge) else {
             throw StorageError.notFound(url.lastPathComponent)
         }
-        return try coordinate(url, writing: nil) { granted in
-            try Data(contentsOf: granted)
+        let start = now()
+        let result = Result { try backend.read(url, deadline: settings.fileDeadline) }
+        logRead(url, found: found, start: start, result: result)
+        return try result.get()
+    }
+
+    /// Liest mehrere Dateien in einem Zug – für viele kleine Dateien eines Dokuments.
+    ///
+    /// Verarbeitung: Je Datei gilt dasselbe wie bei `read(_:maxAge:)` – was am
+    /// Gerät liegt, gilt als vorhanden; was fehlt, erst nach dem Auffrischen
+    /// seines Ordners. Die vorhandenen Dateien werden gemeinsam koordiniert
+    /// gelesen.
+    ///
+    /// - Parameter urls: Dateien.
+    /// - Returns: je Datei der Inhalt oder der Fehler (`StorageError.notFound`, `StorageError.notLoaded`
+    ///   oder ein Fehler des Dateisystems), in der Reihenfolge der Dateien.
+    public func readAll(_ urls: [URL]) -> [Result<Data, Error>] {
+        var results = [Result<Data, Error>](repeating: .failure(StorageError.notFound("")), count: urls.count)
+        var present: [(index: Int, url: URL, found: FileEntry)] = []
+        for (index, url) in urls.enumerated() {
+            do {
+                if let found = try entry(url) {
+                    present.append((index, url, found))
+                } else {
+                    results[index] = .failure(StorageError.notFound(url.lastPathComponent))
+                }
+            } catch {
+                results[index] = .failure(error)
+            }
         }
+        var wanted: [URL] = []
+        for item in present {
+            wanted.append(item.url)
+        }
+        let start = now()
+        let read = backend.readAll(wanted, deadline: settings.fileDeadline)
+        for (item, result) in zip(present, read) {
+            results[item.index] = result
+            logRead(item.url, found: item.found, start: start, result: result)
+        }
+        return results
+    }
+
+    /// Hält einen Lesezugriff im Abgleichprotokoll fest: das erste Lesen eines Stands, Platzhalter und jeden Fehlschlag.
+    ///
+    /// - Parameters:
+    ///   - url: gelesene Datei.
+    ///   - found: Eintrag der Datei vor dem Lesen.
+    ///   - start: Beginn des Zugriffs.
+    ///   - result: Inhalt oder Fehler.
+    private func logRead(_ url: URL, found: FileEntry, start: Date, result: Result<Data, Error>) {
+        guard let log, log.isEnabled, !log.isOwn(url) else {
+            return
+        }
+        var event = SyncEvent(
+            kind: "lesen", path: log.relativePath(url), level: settings.level.rawValue,
+            before: SyncEvent.describe([found]), milliseconds: Int(now().timeIntervalSince(start) * 1000)
+        )
+        switch result {
+        case .success(let data):
+            guard memory.noteRead(found.stamp, at: url.standardizedFileURL.path) || found.isPlaceholder else {
+                return
+            }
+            event.result = "gelesen"
+            event.detail = "\(data.count) Byte"
+        case .failure(let error):
+            event.result = StorageError.isNotLoaded(error) ? "noch nicht geladen" : "Fehler"
+            event.detail = String(describing: error)
+        }
+        log.record(event)
     }
 
     /// Liest eine Datei, falls sie vorhanden ist.
     ///
-    /// - Parameter url: Datei.
+    /// - Parameters:
+    ///   - url: Datei.
+    ///   - maxAge: Höchstalter des Ordners in Sekunden; `nil` = laut Einstellungen.
     /// - Returns: Inhalt oder `nil`, wenn die Datei fehlt.
-    /// - Throws: Fehler des Dateisystems.
-    public func readIfPresent(_ url: URL) throws -> Data? {
-        exists(url) ? try read(url) : nil
+    /// - Throws: `StorageError.notLoaded`, wenn sie oder ihr Ordner noch nicht geladen ist; sonst Fehler des Dateisystems.
+    public func readIfPresent(_ url: URL, maxAge: TimeInterval? = nil) throws -> Data? {
+        do {
+            return try read(url, maxAge: maxAge)
+        } catch StorageError.notFound {
+            return nil
+        }
     }
 
     /// Schreibt eine Datei vollständig; fehlende Elternordner werden angelegt.
@@ -123,9 +496,7 @@ public struct FileAccess: Sendable {
     /// - Throws: Fehler des Dateisystems.
     public func write(_ data: Data, to url: URL) throws {
         try createDirectory(url.deletingLastPathComponent())
-        try coordinate(url, writing: .forReplacing) { granted in
-            try data.write(to: granted, options: .atomic)
-        }
+        try backend.write(data, to: url)
     }
 
     /// Setzt den Änderungszeitpunkt einer Datei.
@@ -135,9 +506,7 @@ public struct FileAccess: Sendable {
     ///   - url: vorhandene Datei.
     /// - Throws: Fehler des Dateisystems.
     public func setModificationDate(_ date: Date, of url: URL) throws {
-        try coordinate(url, writing: .contentIndependentMetadataOnly) { granted in
-            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: granted.path)
-        }
+        try backend.setModificationDate(date, of: url)
     }
 
     /// Löscht eine Datei oder einen Ordner samt Inhalt; Fehlendes wird übergangen.
@@ -148,9 +517,7 @@ public struct FileAccess: Sendable {
         guard exists(url) else {
             return
         }
-        try coordinate(url, writing: .forDeleting) { granted in
-            try FileManager.default.removeItem(at: granted)
-        }
+        try backend.remove(url)
     }
 
     /// Kopiert eine Datei oder einen Ordner samt Inhalt.
@@ -164,43 +531,36 @@ public struct FileAccess: Sendable {
             throw StorageError.notFound(source.lastPathComponent)
         }
         try createDirectory(destination.deletingLastPathComponent())
-        try coordinate(source, writing: nil) { granted in
-            try FileManager.default.copyItem(at: granted, to: destination)
-        }
+        try backend.copy(from: source, to: destination)
     }
 
-    /// Namen der Einträge eines Ordners, alphabetisch; versteckte Einträge ausgenommen.
-    ///
-    /// - Parameter directory: Ordner.
-    /// - Returns: Namen der Einträge; leer, wenn der Ordner fehlt.
-    /// - Throws: Fehler des Dateisystems.
-    public func entryNames(in directory: URL) throws -> [String] {
-        guard exists(directory) else {
-            return []
-        }
-        return try FileManager.default.contentsOfDirectory(atPath: directory.path)
-            .filter { !$0.hasPrefix(".") }
-            .sorted()
-    }
+    // MARK: - Stände
 
-    /// Zeitpunkt der letzten Änderung einer Datei.
+    /// Zeitpunkt der letzten Änderung einer Datei, wie ihn das Gerät gerade sieht.
     ///
     /// - Parameter url: Datei.
     /// - Returns: Änderungszeitpunkt oder `nil`, wenn er sich nicht bestimmen lässt.
     public func modificationDate(_ url: URL) -> Date? {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        return attributes?[.modificationDate] as? Date
+        stamp(url)?.modified
     }
 
-    /// Stand einer Datei.
+    /// Stand einer Datei, wie ihn das Gerät gerade sieht – ohne Auffrischen (etwa direkt nach dem eigenen Schreiben).
     ///
     /// - Parameter url: Datei.
-    /// - Returns: Änderungszeitpunkt und Größe oder `nil`, wenn die Datei fehlt.
+    /// - Returns: Änderungszeitpunkt und Größe oder `nil`, wenn die Datei am Gerät fehlt.
     public func stamp(_ url: URL) -> FileStamp? {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else {
-            return nil
-        }
-        return Self.stamp(from: attributes)
+        backend.entry(url)?.stamp
+    }
+
+    /// Stand einer Datei im aufgefrischten Ordner.
+    ///
+    /// - Parameters:
+    ///   - url: Datei.
+    ///   - maxAge: Höchstalter des Ordners in Sekunden; `nil` = laut Einstellungen.
+    /// - Returns: Änderungszeitpunkt und Größe oder `nil`, wenn die Datei fehlt.
+    /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner nicht auffrischen lässt.
+    public func freshStamp(_ url: URL, maxAge: TimeInterval? = nil) throws -> FileStamp? {
+        try entry(url, maxAge: maxAge)?.stamp
     }
 
     /// Liest den Stand aus den Eigenschaften einer Datei.
@@ -216,33 +576,119 @@ public struct FileAccess: Sendable {
 
     /// Stände aller Dateien unterhalb eines Ordners.
     ///
-    /// Verarbeitung: Versteckte Einträge und die genannten Unterordner der
+    /// Verarbeitung: Der Ordner selbst und seine unmittelbaren Unterordner
+    /// werden vorher aufgefrischt – dort erscheinen neue Seiten, Kacheln,
+    /// Elemente und Knoten. Tiefere Unterordner werden aufgefrischt, wenn sie
+    /// „im Blick“ sind (`focus`: die gezeigte Seite, die geladenen Kacheln);
+    /// die übrigen kommen reihum an die Reihe, je Aufruf höchstens so viele,
+    /// wie die Einstellungen nennen, und jeder höchstens alle `restAge`
+    /// Sekunden. Was nicht aufgefrischt wird, wird am Gerät aufgelistet. So
+    /// bleibt eine Prüfung in Abständen auch bei Hunderten von Seiten oder
+    /// Kacheln billig. Versteckte Einträge und die genannten Unterordner der
     /// obersten Ebene werden samt Inhalt übergangen; Ordner selbst tragen
     /// keinen Stand bei.
     ///
     /// - Parameters:
     ///   - directory: Ordner.
     ///   - skipping: Namen von Unterordnern der obersten Ebene, die übergangen werden.
+    ///   - maxAge: Höchstalter der aufgefrischten Ordner in Sekunden; `nil` = laut Einstellungen.
+    ///   - focus: tiefere Unterordner, die bei jedem Aufruf aufgefrischt werden.
     /// - Returns: Stand je Datei, benannt mit dem Pfad relativ zum Ordner; leer, wenn der Ordner fehlt.
-    public func stamps(under directory: URL, skipping: Set<String> = []) -> [String: FileStamp] {
-        guard let enumerator = FileManager.default.enumerator(atPath: directory.path) else {
-            return [:]
-        }
+    /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner, ein unmittelbarer Unterordner oder einer im Blick nicht auffrischen lässt.
+    public func stamps(
+        under directory: URL, skipping: Set<String> = [], maxAge: TimeInterval? = nil, focus: [URL] = []
+    ) throws -> [String: FileStamp] {
         var result: [String: FileStamp] = [:]
-        while let path = enumerator.nextObject() as? String {
-            let name = (path as NSString).lastPathComponent
-            let attributes = enumerator.fileAttributes ?? [:]
-            let isDirectory = attributes[.type] as? FileAttributeType == .typeDirectory
-            if name.hasPrefix(".") || (isDirectory && skipping.contains(path)) {
-                if isDirectory {
-                    enumerator.skipDescendants()
-                }
-                continue
-            }
-            if !isDirectory, let stamp = Self.stamp(from: attributes) {
-                result[path] = stamp
+        var walk = Walk(focus: Set(focus.map(\.standardizedFileURL.path)), left: settings.rotation, maxAge: maxAge)
+        try collectStamps(in: directory.standardizedFileURL, prefix: "", depth: 0, skipping: skipping, walk: &walk, into: &result)
+        return result
+    }
+
+    /// Stände aller Dateien unterhalb eines Ordners, wie das Gerät sie gerade sieht – ohne Auffrischen.
+    ///
+    /// Für Vorauswahlen über viele Ordner; was daraus folgt, wird vor dem Schreiben am einzelnen Ordner geprüft.
+    ///
+    /// - Parameter directory: Ordner.
+    /// - Returns: Stand je Datei, benannt mit dem Pfad relativ zum Ordner.
+    public func localStamps(under directory: URL) -> [String: FileStamp] {
+        var result: [String: FileStamp] = [:]
+        collectLocalStamps(in: directory, prefix: "", into: &result)
+        return result
+    }
+
+    /// Sammelt die Stände eines Ordners und seiner Unterordner ohne Auffrischen.
+    ///
+    /// - Parameters:
+    ///   - directory: Ordner.
+    ///   - prefix: Pfad des Ordners relativ zum Ausgangsordner, mit „/“ am Ende.
+    ///   - result: gesammelte Stände.
+    private func collectLocalStamps(in directory: URL, prefix: String, into result: inout [String: FileStamp]) {
+        for entry in backend.entries(in: directory) ?? [] {
+            if entry.isDirectory {
+                collectLocalStamps(in: directory.appendingPathComponent(entry.name, isDirectory: true), prefix: prefix + entry.name + "/", into: &result)
+            } else if let stamp = entry.stamp {
+                result[prefix + entry.name] = stamp
             }
         }
-        return result
+    }
+
+    /// Frischt einen Unterordner auf, wenn er reihum an der Reihe ist: länger als `restAge` nicht aufgefrischt und noch Vorrat da.
+    ///
+    /// Scheitert das Auffrischen, bleibt es still dabei – der Ordner ist nicht im Blick und kommt wieder an die Reihe.
+    ///
+    /// - Parameters:
+    ///   - directory: Unterordner.
+    ///   - left: Zahl der Ordner, die dieser Durchgang noch auffrischen darf; wird heruntergezählt.
+    public func rotate(_ directory: URL, left: inout Int) {
+        let directory = directory.standardizedFileURL
+        guard settings.level > .plain, left > 0, !memory.isFresh(directory.path, maxAge: settings.restAge, now: now()) else {
+            return
+        }
+        left -= 1
+        _ = try? freshen(directory, maxAge: settings.restAge)
+    }
+
+    /// Zustand eines Durchgangs durch die Unterordner.
+    private struct Walk {
+        /// Pfade der Unterordner im Blick.
+        let focus: Set<String>
+        /// Zahl der Ordner, die noch reihum aufgefrischt werden dürfen.
+        var left: Int
+        /// Höchstalter der aufgefrischten Ordner.
+        let maxAge: TimeInterval?
+    }
+
+    /// Sammelt die Stände eines Ordners und seiner Unterordner.
+    ///
+    /// - Parameters:
+    ///   - directory: Ordner (vereinheitlichte Adresse).
+    ///   - prefix: Pfad des Ordners relativ zum Ausgangsordner, mit „/“ am Ende; leer für den Ausgangsordner.
+    ///   - depth: Tiefe unter dem Ausgangsordner.
+    ///   - skipping: Namen von Unterordnern dieser Ebene, die übergangen werden.
+    ///   - walk: Zustand des Durchgangs.
+    ///   - result: gesammelte Stände.
+    /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner, der aufgefrischt sein muss, nicht auffrischen lässt.
+    private func collectStamps(
+        in directory: URL, prefix: String, depth: Int, skipping: Set<String>, walk: inout Walk, into result: inout [String: FileStamp]
+    ) throws {
+        let entries: [FileEntry]?
+        if depth <= 1 || walk.focus.contains(directory.path) || walk.focus.contains(directory.deletingLastPathComponent().path) {
+            entries = try listing(of: directory, maxAge: walk.maxAge)
+        } else {
+            rotate(directory, left: &walk.left)
+            entries = backend.entries(in: directory)
+        }
+        for entry in entries ?? [] {
+            if entry.isDirectory {
+                if !skipping.contains(entry.name) {
+                    try collectStamps(
+                        in: directory.appendingPathComponent(entry.name, isDirectory: true), prefix: prefix + entry.name + "/",
+                        depth: depth + 1, skipping: [], walk: &walk, into: &result
+                    )
+                }
+            } else if let stamp = entry.stamp {
+                result[prefix + entry.name] = stamp
+            }
+        }
     }
 }

@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.6)
+//  Geändert: 17.12.2026 (v0.3.2: Leseweg mit „noch nicht geladen“)
 //
 //  Zweck: Übungsstand einer Vorlage des Bereichs „Zeichnen lernen“ –
 //  wann sie als geübt markiert wurde. Liegt als eine Datei je Vorlage in
@@ -187,13 +188,12 @@ public extension LibraryStore {
     /// Liest die Übungsstände aller Vorlagen.
     ///
     /// - Returns: Übungsstand je Kennung der Vorlage; Dateien, die sich nicht lesen lassen, und Konfliktkopien bleiben außen vor.
-    /// - Throws: Fehler des Dateisystems.
+    /// - Throws: `StorageError.notLoaded`, wenn der Ordner oder ein Stand noch nicht geladen ist; sonst Fehler des Dateisystems.
     func loadPractice() throws -> [String: SketchPractice] {
         var result: [String: SketchPractice] = [:]
         for name in try files.entryNames(in: paths.practice) where name.hasSuffix(StoragePaths.practiceSuffix) {
             let id = String(name.dropLast(StoragePaths.practiceSuffix.count))
-            guard SketchTemplate.isValidID(id), let data = try? files.read(paths.practice(id)),
-                  let practice = try? StorageCoding.decode(SketchPractice.self, from: data, name: name), practice.templateID == id else {
+            guard SketchTemplate.isValidID(id), let practice = try storedPractice(id) else {
                 continue
             }
             result[id] = practice
@@ -206,13 +206,25 @@ public extension LibraryStore {
     /// - Parameter templateID: Kennung der Vorlage.
     /// - Returns: abgelegter Stand; ein leerer, wenn es keinen gibt oder die Datei sich nicht lesen lässt.
     func loadPractice(_ templateID: String) -> SketchPractice {
-        let stored = (try? files.readIfPresent(paths.practice(templateID))).flatMap { data in
-            data.flatMap { try? StorageCoding.decode(SketchPractice.self, from: $0, name: templateID) }
+        ((try? storedPractice(templateID)) ?? nil) ?? SketchPractice(templateID: templateID)
+    }
+
+    /// Liest den abgelegten Übungsstand einer Vorlage.
+    ///
+    /// - Parameter templateID: Kennung der Vorlage.
+    /// - Returns: abgelegter Stand; `nil`, wenn es keinen gibt oder die Datei beschädigt ist.
+    /// - Throws: `StorageError.notLoaded`, wenn der Stand noch nicht geladen ist.
+    func storedPractice(_ templateID: String) throws -> SketchPractice? {
+        let data: Data?
+        do {
+            data = try files.readIfPresent(paths.practice(templateID))
+        } catch where StorageError.isNotLoaded(error) {
+            throw error
+        } catch {
+            return nil
         }
-        guard let stored, stored.templateID == templateID else {
-            return SketchPractice(templateID: templateID)
-        }
-        return stored
+        let stored = data.flatMap { try? StorageCoding.decode(SketchPractice.self, from: $0, name: templateID) }
+        return stored?.templateID == templateID ? stored : nil
     }
 
     /// Ändert den Übungsstand einer Vorlage und schreibt ihn.
@@ -226,7 +238,7 @@ public extension LibraryStore {
         guard SketchTemplate.isValidID(templateID) else {
             throw StorageError.invalid(templateID)
         }
-        var practice = loadPractice(templateID)
+        var practice = try storedPractice(templateID) ?? SketchPractice(templateID: templateID)
         change(&practice)
         try files.write(try StorageCoding.encode(practice), to: paths.practice(templateID))
         return practice

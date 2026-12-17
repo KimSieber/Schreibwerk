@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboards öffnen sich in ihrer eigenen Ansicht)
 //  Geändert: 15.12.2026 (v0.2.6: Bereich „Zeichnen lernen“ in der rechten Spalte)
+//  Geändert: 17.12.2026 (v0.3.2: Prüfung der Bibliothek in Abständen, solange sie sichtbar ist)
 //
 //  Zweck: Bibliothek als zweispaltige Ansicht – links die Bereiche
 //  (LibrarySidebar), rechts die Notizen des gewählten Bereichs
@@ -109,7 +110,11 @@ struct LibraryView: View {
         .onChange(of: model.selectedSection) { _, _ in
             path = []
         }
+        .task {
+            model.startWatching()
+        }
         .onChange(of: path) { _, newPath in
+            model.isVisible = newPath.isEmpty
             withAnimation(WerkAnimation.standard) {
                 sidebar.visibility = newPath.isEmpty ? .automatic : .detailOnly
             }

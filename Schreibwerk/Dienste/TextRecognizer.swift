@@ -7,6 +7,7 @@
 //  Seitenkoordinaten als eigene Funktion)
 //  Geändert: 15.12.2026 (v0.2.4: Handschrift der Whiteboards je Kachel)
 //  Geändert: 15.12.2026 (v0.2.5: Handschrift der Knoten einer Mindmap)
+//  Geändert: 17.12.2026 (v0.3.2: übergeht Seiten und Kacheln, die noch nicht geladen sind)
 //
 //  Zweck: Texterkennung für die Handschriftsuche.
 //  - `TextRecognizer`: erkennt Text in einem Bild mit der Texterkennung
@@ -140,12 +141,24 @@ enum SearchIndexer {
     static func indexMissingPages(of note: NoteMetadata, service: LibraryService) async -> Int {
         let noteID = note.id
         let pending = (try? await service.perform { store -> [PendingPage] in
-            store.pagesNeedingRecognition(of: note).compactMap { pageID in
+            try store.pagesNeedingRecognition(of: note).compactMap { pageID in
+                // Eine Seite, deren Handschrift noch nicht geladen ist, wird nicht erkannt – sonst läge leerer Text bei ihr.
                 guard let page = try? store.loadPage(noteID: noteID, pageID: pageID) else {
                     return nil
                 }
-                let drawing = (try? store.loadDrawing(noteID: noteID, pageID: pageID)) ?? nil
-                let pdf = page.background.flatMap { try? store.loadAttachment($0.attachment, noteID: noteID) }
+                let drawing: Data?
+                do {
+                    drawing = try store.loadDrawing(noteID: noteID, pageID: pageID)
+                } catch {
+                    return nil
+                }
+                var pdf: Data?
+                if let background = page.background {
+                    guard let loaded = try? store.loadAttachment(background.attachment, noteID: noteID) else {
+                        return nil
+                    }
+                    pdf = loaded
+                }
                 return PendingPage(page: page, drawing: drawing, pdf: pdf)
             }
         }) ?? []
@@ -179,7 +192,9 @@ enum SearchIndexer {
     static func indexMissingTiles(of boardID: UUID, service: LibraryService) async -> Int {
         let pending = (try? await service.perform { store -> [(tile: TileID, drawing: Data)] in
             try store.tilesNeedingText(boardID).compactMap { tile in
-                guard let drawing = try? store.loadTileDrawing(boardID: boardID, tile: tile) else {
+                // Vorausgewählt wird nach dem Stand am Gerät; erkannt wird nur, wenn der Text auch am aufgefrischten Ordner fehlt.
+                guard (try? store.needsTileText(boardID: boardID, tile: tile)) == true,
+                      let drawing = try? store.loadTileDrawing(boardID: boardID, tile: tile) else {
                     return nil
                 }
                 return (tile, drawing)

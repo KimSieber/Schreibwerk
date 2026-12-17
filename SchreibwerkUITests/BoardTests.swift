@@ -3,6 +3,7 @@
 //  SchreibwerkUITests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Oberflächentests des Whiteboards – anlegen, schreiben, über den
 //  Rand hinaus weiterschreiben, „Alles zeigen“, „Zum Anfang“, kleine
@@ -210,6 +211,10 @@ extension SchreibwerkUITests {
         // „Alles zeigen“ und „Zum Anfang“.
         if isPhone {
             canvas.pinch(withScale: 0.5, velocity: -1)
+            if !waitUntil(timeout: 4, { self.boardZoom() < 100 }) {
+                // Unter Last verschluckt der Simulator die Geste gelegentlich; ein zweiter Versuch entscheidet.
+                canvas.pinch(withScale: 0.5, velocity: -1)
+            }
             XCTAssertTrue(waitUntil { self.boardZoom() < 100 }, "Spreizen und Zusammenziehen zoomt")
             tap(app.buttons["board.showAll"])
             XCTAssertTrue(waitUntil { self.boardZoom() == 100 }, "„Alles zeigen“ vergrößert nicht über die natürliche Größe")

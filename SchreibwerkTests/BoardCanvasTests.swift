@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft die Zeichenfläche eines Whiteboards unterhalb der
 //  Oberfläche – Umrechnung und Merkmale der Striche, Schritte der
@@ -252,6 +253,8 @@ struct BoardCanvasTests {
 
         view.dropTiles([TileID(x: 9, y: 9)])
         #expect(view.knownStrokes.count == 4)
+        view.replaceTile(TileID(x: 9, y: 9), with: [])
+        #expect(view.knownStrokes.count == 4, "die Striche der übrigen Kacheln bleiben")
         view.dropTiles([TileID(x: 0, y: 0)])
         #expect(view.shownTiles == [TileID(x: 2, y: -2)])
         #expect(view.canvas.drawing.strokes.count == 2)

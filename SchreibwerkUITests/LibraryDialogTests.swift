@@ -3,6 +3,7 @@
 //  SchreibwerkUITests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.1)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Oberflächentests der Dialoge der Bibliothek und der
 //  Einstellungen – jedes Blatt, jeder Hinweis, jede Rückfrage und jedes Menü
@@ -379,13 +380,21 @@ extension SchreibwerkUITests {
         XCTAssertFalse(anton.exists)
     }
 
-    /// Hinweis der Bibliothek bei einem Fehler: Die Notiz wurde von außen gelöscht, das Duplizieren schlägt fehl.
+    /// Hinweis der Bibliothek bei einem Fehler: Der Ordner der Notizen lässt sich nicht beschreiben, das Duplizieren schlägt fehl.
+    ///
+    /// Seit 0.3.2 bemerkt die Bibliothek selbst, wenn eine Notiz von außen gelöscht wird; die Karte verschwindet
+    /// dann, bevor sich etwas an ihr auslösen ließe. Der Fehler entsteht deshalb über einen schreibgeschützten Ordner.
     func testDialogLibraryError() throws {
         XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 20))
         let card = addNotebook("Fort")
         let folders = try noteFolders()
         XCTAssertEqual(folders.count, 1)
-        try FileManager.default.removeItem(at: folders[0])
+        let notes = folders[0].deletingLastPathComponent()
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: notes.path)
+        addTeardownBlock {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: notes.path)
+        }
         choose("Duplizieren", for: card)
         let alert = app.alerts["Hinweis"]
         XCTAssertTrue(alert.waitForExistence(timeout: 8), "Der Fehler wird gemeldet")
@@ -393,6 +402,11 @@ extension SchreibwerkUITests {
         alert.buttons["OK"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 8), "„OK“ schließt den Hinweis")
         XCTAssertFalse(app.buttons["note.Fort Kopie"].exists)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: notes.path)
+
+        // Von außen gelöscht: Die Bibliothek bemerkt es ohne Zutun, die Karte verschwindet.
+        try files.removeItem(at: folders[0])
+        XCTAssertTrue(card.waitForNonExistence(timeout: 30), "Die gelöschte Notiz verschwindet aus der Bibliothek")
     }
 
     /// Einstellungen: Wegwischen, Belegung des Apple Pencil, erste Ordnerwahl mit „Weiter“, Ordnerwahl abbrechen und
@@ -489,5 +503,112 @@ extension SchreibwerkUITests {
         XCTAssertTrue(locationShows("In der App"), "Die Ablage liegt in der App")
         tap(done)
         XCTAssertTrue(done.waitForNonExistence(timeout: 8))
+    }
+
+    /// Abgleich in den Einstellungen: Schalter „Abgleichprotokoll“ und die Seite „Abgleichprüfung“ mit
+    /// „Probe schreiben“, „Proben suchen“, Ergebnisanzeige und Stufe des Auffrischens. Der Simulator belegt
+    /// Bedienung und Protokoll, nicht das Verhalten eines Dateianbieters.
+    func testDialogSyncProbe() throws {
+        XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 20))
+        let files = FileManager.default
+        let logs = try storageRoot().appendingPathComponent("Protokoll", isDirectory: true)
+        let probes = logs.appendingPathComponent("Proben", isDirectory: true)
+        XCTAssertFalse(files.fileExists(atPath: logs.path), "Ohne Protokoll liegt nichts in der Ablage")
+        showSidebar()
+        tap(app.buttons["settings.open"])
+        let done = app.buttons["settings.done"]
+
+        // Schalter „Abgleichprotokoll“: aus im Auslieferungszustand; ein und wieder aus.
+        revealInSettings("sync.log")
+        let toggle = app.switches["sync.log"]
+        XCTAssertEqual(toggle.value as? String, "0", "Das Protokoll ist zunächst aus")
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(waitUntil { toggle.value as? String == "1" }, "Der Schalter schaltet das Protokoll ein")
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(waitUntil { toggle.value as? String == "0" }, "Der Schalter schaltet das Protokoll aus")
+
+        // Seite „Abgleichprüfung“.
+        revealInSettings("sync.probe.open")
+        tap(element("sync.probe.open"))
+        let page = app.navigationBars["Abgleichprüfung"]
+        XCTAssertTrue(page.waitForExistence(timeout: 8), "Die Seite der Abgleichprüfung öffnet sich")
+        XCTAssertTrue(element("sync.probe.local").waitForExistence(timeout: 8), "Im Dokumentenordner der App ist kein Anbieter beteiligt – das wird gesagt")
+
+        // „Probe schreiben“ legt die drei Proben ab.
+        tap(app.buttons["sync.probe.write"])
+        XCTAssertTrue(element("sync.probe.written").waitForExistence(timeout: 15), "Das Schreiben wird bestätigt")
+        let written = ((try? files.contentsOfDirectory(atPath: probes.path)) ?? []).sorted()
+        XCTAssertEqual(written.count, 2, "Ein Probenordner und die Zählerdatei: \(written)")
+        let folder = try XCTUnwrap(written.first { !$0.hasSuffix(".zaehler.txt") })
+        XCTAssertTrue(files.fileExists(atPath: probes.appendingPathComponent(folder + "/probe.txt").path))
+        XCTAssertTrue(files.fileExists(atPath: probes.appendingPathComponent(folder + "/tief/probe.txt").path))
+        shot("53-Abgleichpruefung")
+
+        // „Proben suchen“: zuerst gibt es kein anderes Gerät, dann eines (von außen angelegt).
+        tap(app.buttons["sync.probe.search"])
+        XCTAssertTrue(element("sync.probe.none").waitForExistence(timeout: 30), "Ohne anderes Gerät wird nichts gefunden")
+        let other = "iPhone-TEST0002"
+        let deep = probes.appendingPathComponent(other + "-3/tief", isDirectory: true)
+        try files.createDirectory(at: deep, withIntermediateDirectories: true)
+        let content = Data("3 12:00:00".utf8)
+        try content.write(to: deep.appendingPathComponent("probe.txt"))
+        try content.write(to: deep.deletingLastPathComponent().appendingPathComponent("probe.txt"))
+        try content.write(to: probes.appendingPathComponent(other + ".zaehler.txt"))
+        tap(app.buttons["sync.probe.search"])
+        let finding = element("sync.probe.finding." + other)
+        XCTAssertTrue(finding.waitForExistence(timeout: 30), "Die Probe des anderen Geräts wird gefunden")
+        XCTAssertTrue(finding.label.contains("Probe 3"), "Der Zählerstand wird gezeigt: \(finding.label)")
+        XCTAssertTrue(finding.label.contains("ohne Auffrischen"), "Je Fall steht die erste Stufe: \(finding.label)")
+        XCTAssertFalse(finding.label.contains("nicht gesehen"), "Im Simulator ist alles zu sehen: \(finding.label)")
+        shot("54-Abgleichpruefung-Ergebnis")
+
+        // Stufe des Auffrischens im Betrieb; die Wahl bleibt gemerkt.
+        revealInSettings("sync.level")
+        XCTAssertTrue(pickerShows("Stufe 4", in: "sync.level"), "Ausgangswert ist die höchste Stufe")
+        choosePickerValue("Stufe 1: koordiniert lesen", in: "sync.level")
+        XCTAssertTrue(pickerShows("Stufe 1", in: "sync.level"))
+
+        // Zurück: Die Prüfung hat das Protokoll eingeschaltet; es liegt im Ordner dieses Geräts.
+        page.buttons.firstMatch.tap()
+        revealInSettings("sync.log")
+        XCTAssertTrue(waitUntil { toggle.value as? String == "1" }, "Die Abgleichprüfung schaltet das Protokoll ein")
+        let devices = ((try? files.contentsOfDirectory(atPath: logs.path)) ?? []).filter { $0 != "Proben" && !$0.hasPrefix(".") }
+        XCTAssertEqual(devices.count, 1, "Jedes Gerät schreibt in seinen eigenen Ordner: \(devices)")
+        let own = logs.appendingPathComponent(try XCTUnwrap(devices.first))
+        let days = ((try? files.contentsOfDirectory(atPath: own.path)) ?? []).filter { $0.hasSuffix(".log") }
+        XCTAssertEqual(days.count, 1, "Eine Datei je Tag")
+        let text = try String(contentsOf: own.appendingPathComponent(try XCTUnwrap(days.first)), encoding: .utf8)
+        XCTAssertTrue(text.contains("probe-schreiben") && text.contains("proben-suchen") && text.contains("proben-ergebnis"), "Schreiben und Suchen stehen im Protokoll")
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(waitUntil { toggle.value as? String == "0" }, "Ausschalten beendet auch die Frist der Prüfung")
+
+        tap(done)
+        XCTAssertTrue(done.waitForNonExistence(timeout: 8))
+        tap(app.buttons["settings.open"])
+        revealInSettings("sync.probe.open")
+        tap(element("sync.probe.open"))
+        revealInSettings("sync.level")
+        XCTAssertTrue(pickerShows("Stufe 1", in: "sync.level"), "Die Stufe ist gemerkt")
+        choosePickerValue("Stufe 4: alle Wege", in: "sync.level")
+        XCTAssertTrue(pickerShows("Stufe 4", in: "sync.level"))
+        page.buttons.firstMatch.tap()
+        tap(done)
+        XCTAssertTrue(done.waitForNonExistence(timeout: 8))
+    }
+
+    /// Schiebt das Formular der Einstellungen, bis ein Element zu sehen ist.
+    ///
+    /// - Parameters:
+    ///   - identifier: Kennung des Elements.
+    ///   - file: Datei des Aufrufers (für Fehlermeldungen).
+    ///   - line: Zeile des Aufrufers.
+    func revealInSettings(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        let target = element(identifier)
+        var attempts = 0
+        while !(target.exists && target.isHittable) && attempts < 5 {
+            app.swipeUp()
+            attempts += 1
+        }
+        XCTAssertTrue(target.waitForExistence(timeout: 4), "Element der Einstellungen fehlt: \(identifier)", file: file, line: line)
     }
 }

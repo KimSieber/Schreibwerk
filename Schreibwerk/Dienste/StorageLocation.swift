@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.1: Oberflächentests beginnen auch ohne
 //  gewählten Ordner)
+//  Geändert: 17.12.2026 (v0.3.2: meldet, ob ein Dateianbieter beteiligt ist; Ordner neu öffnen)
 //
 //  Zweck: Bestimmt den Ordner der Ablage beim Start.
 //  - Ohne eigene Wahl ist es der Dokumentenordner der App (in der
@@ -74,6 +75,9 @@ nonisolated enum StorageLocationResolver {
                 defaults.removeObject(forKey: PageOverview.stripKey)
                 defaults.removeObject(forKey: AssignmentListView.groupingKey)
                 defaults.removeObject(forKey: LensStore.widthKey)
+                defaults.removeObject(forKey: SyncSetup.logKey)
+                defaults.removeObject(forKey: SyncSetup.logUntilKey)
+                defaults.removeObject(forKey: SyncSetup.levelKey)
             }
             return .ready(StorageLocation(root: uiTestDirectory(reset: mode != "keep"), kind: .uiTest))
         }
@@ -106,6 +110,60 @@ nonisolated enum StorageLocationResolver {
             defaults.set(fresh, forKey: bookmarkKey)
         }
         return url
+    }
+
+    /// Sperre und Zeitpunkt für `reopen`.
+    private static let reopenState = ReopenState()
+
+    /// Merkt, wann der Zugriff zuletzt neu begonnen wurde.
+    private final class ReopenState: @unchecked Sendable {
+        /// Sperre für den Zeitpunkt.
+        private let lock = NSLock()
+        /// Zeitpunkt des letzten Neubeginns.
+        private var last = Date.distantPast
+
+        /// Sagt, ob der Zugriff jetzt neu begonnen werden darf, und vermerkt es.
+        ///
+        /// - Parameters:
+        ///   - now: aktueller Zeitpunkt.
+        ///   - interval: Mindestabstand in Sekunden.
+        /// - Returns: `true`, wenn der Mindestabstand verstrichen ist.
+        func isDue(now: Date, interval: TimeInterval) -> Bool {
+            lock.withLock {
+                guard now.timeIntervalSince(last) >= interval else {
+                    return false
+                }
+                last = now
+                return true
+            }
+        }
+    }
+
+    /// Beginnt den Zugriff auf den gewählten Ordner neu: Das Lesezeichen wird erneut aufgelöst
+    /// (Stufe 4 des Auffrischens – die erneute Wahl desselben Ordners hat im Test fehlende Einträge gebracht).
+    ///
+    /// Höchstens alle 30 Sekunden; dazwischen geschieht nichts.
+    ///
+    /// - Parameters:
+    ///   - defaults: Einstellungen des Geräts.
+    ///   - now: aktueller Zeitpunkt.
+    /// - Returns: `true`, wenn das Lesezeichen neu aufgelöst wurde.
+    @discardableResult
+    static func reopen(defaults: UserDefaults = .standard, now: Date = Date()) -> Bool {
+        guard reopenState.isDue(now: now, interval: 30), let bookmark = defaults.data(forKey: bookmarkKey) else {
+            return false
+        }
+        var isStale = false
+        guard let url = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale) else {
+            return false
+        }
+        let started = url.startAccessingSecurityScopedResource()
+        _ = try? url.checkResourceIsReachable()
+        if started {
+            // Der Zugriff aus dem Start der App bleibt offen; dieser zweite wird wieder abgegeben.
+            url.stopAccessingSecurityScopedResource()
+        }
+        return true
     }
 
     /// Merkt einen vom Nutzer gewählten Ordner und öffnet den Zugriff darauf.

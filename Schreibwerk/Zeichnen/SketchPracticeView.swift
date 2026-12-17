@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.6)
+//  Geändert: 17.12.2026 (v0.3.2: Anzeige „Wird geladen …“ für den Übungsstand)
 //
 //  Zweck: Üben einer Vorlage des Bereichs „Zeichnen lernen“ in drei
 //  Arten: Schritt für Schritt (die Vorlage entsteht Strich für Strich –
@@ -182,6 +183,7 @@ struct SketchPracticeView: View {
                     Label("Geübt", systemImage: "checkmark.circle")
                         .labelStyle(.titleAndIcon)
                 }
+                .disabled(!sketches.isPracticeLoaded)
                 .accessibilityIdentifier("sketch.practiced")
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -199,7 +201,7 @@ struct SketchPracticeView: View {
                     } label: {
                         Label("Übungsstand zurücksetzen", systemImage: "arrow.counterclockwise")
                     }
-                    .disabled(sketches.count(session.template.id) == 0)
+                    .disabled(sketches.count(session.template.id) == 0 || !sketches.isPracticeLoaded)
                     .accessibilityIdentifier("sketch.reset")
                 } label: {
                     Label("Mehr", systemImage: "ellipsis.circle")
@@ -223,7 +225,7 @@ struct SketchPracticeView: View {
 
     /// Übungsstand und – nach dem Ablegen – der Name der entstandenen Notiz.
     private var statusLine: String {
-        let status = SketchModel.statusText(sketches.count(session.template.id))
+        let status = SketchModel.statusText(sketches.count(session.template.id), isLoaded: sketches.isPracticeLoaded)
         guard let adoptedTitle else {
             return status
         }

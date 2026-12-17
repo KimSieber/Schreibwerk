@@ -3,6 +3,7 @@
 //  SchreibwerkKernTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.1)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft den Abgleich einer geöffneten Notiz mit der Ablage –
 //  Stände der Dateien, Stand der Notiz in der Ablage, geschütztes
@@ -32,22 +33,22 @@ struct NoteSyncTests {
     func stamps() throws {
         let temp = TempStorage()
         let (note, pageID) = try note(in: temp)
-        let first = temp.store.noteStamps(note.id)
+        let first = try temp.store.noteStamps(note.id)
         #expect(Set(first.keys) == ["notiz.json", "Seiten/\(pageID.uuidString)/seite.json"])
-        #expect(temp.store.noteStamps(note.id) == first)
-        #expect(temp.store.noteStamps(UUID()).isEmpty)
+        #expect(try temp.store.noteStamps(note.id) == first)
+        #expect(try temp.store.noteStamps(UUID()).isEmpty)
 
         _ = try temp.store.addAttachment(Data("bild".utf8), fileExtension: "jpg", noteID: note.id)
         temp.writeRaw("x", to: temp.store.paths.note(note.id).appendingPathComponent(".versteckt"))
         temp.writeRaw("x", to: temp.store.paths.note(note.id).appendingPathComponent(".ordner/datei.txt"))
-        #expect(temp.store.noteStamps(note.id) == first)
+        #expect(try temp.store.noteStamps(note.id) == first)
 
         try temp.store.saveDrawing(Data("abc".utf8), noteID: note.id, pageID: pageID)
-        let second = temp.store.noteStamps(note.id)
+        let second = try temp.store.noteStamps(note.id)
         #expect(second.count == 3)
         #expect(second["Seiten/\(pageID.uuidString)/zeichnung.data"]?.size == 3)
         try temp.store.saveDrawing(Data("abcdef".utf8), noteID: note.id, pageID: pageID)
-        #expect(temp.store.noteStamps(note.id) != second)
+        #expect(try temp.store.noteStamps(note.id) != second)
 
         let file = temp.store.paths.pageItem(StoragePaths.drawingFile, note.id, pageID)
         #expect(temp.store.files.stamp(file)?.size == 6)
@@ -68,7 +69,7 @@ struct NoteSyncTests {
         #expect(state.existingPageIDs == [pageID, second.page.id])
         #expect(state.page?.id == pageID)
         #expect(state.drawing == Data("abc".utf8))
-        #expect(state.stamps == temp.store.noteStamps(note.id))
+        #expect(try state.stamps == temp.store.noteStamps(note.id))
 
         let plain = try temp.store.diskState(noteID: note.id, pageID: nil)
         #expect(plain.page == nil)

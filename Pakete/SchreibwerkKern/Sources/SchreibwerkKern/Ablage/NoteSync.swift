@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.1)
+//  Geändert: 17.12.2026 (v0.3.2: Stände über den aufgefrischten Leseweg, gezeigte Seite im Blick)
 //
 //  Zweck: Abgleich einer geöffneten Notiz mit der Ablage, wenn ein anderes
 //  Gerät dieselbe Notiz ändert.
@@ -86,10 +87,19 @@ public extension LibraryStore {
     /// Anhänge ändern sich nach dem Anlegen nicht mehr und werden deshalb
     /// nicht mitgezählt.
     ///
-    /// - Parameter noteID: Kennung der Notiz.
+    /// Aufgefrischt werden dabei der Ordner der Notiz, `Seiten/` und der
+    /// Ordner der gezeigten Seite; die Ordner der übrigen Seiten kommen
+    /// reihum an die Reihe (siehe `FileAccess.stamps`).
+    ///
+    /// - Parameters:
+    ///   - noteID: Kennung der Notiz.
+    ///   - pageID: gezeigte Seite, deren Ordner bei jedem Aufruf aufgefrischt wird, oder `nil`.
     /// - Returns: Stand je Datei, benannt mit dem Pfad relativ zum Notizordner; leer, wenn der Ordner fehlt.
-    func noteStamps(_ noteID: UUID) -> [String: FileStamp] {
-        files.stamps(under: paths.note(noteID), skipping: [StoragePaths.attachmentsDirectory])
+    /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner, der aufgefrischt sein muss, nicht auffrischen lässt.
+    func noteStamps(_ noteID: UUID, focus pageID: UUID? = nil) throws -> [String: FileStamp] {
+        try files.stamps(
+            under: paths.note(noteID), skipping: [StoragePaths.attachmentsDirectory], focus: pageID.map { [paths.page(noteID, $0)] } ?? []
+        )
     }
 
     /// Liest, was von einer Notiz gerade in der Ablage liegt.
@@ -101,15 +111,21 @@ public extension LibraryStore {
     /// - Throws: `StorageError`, wenn sich die Beschreibung der Notiz nicht lesen lässt
     ///   oder zu neu ist; Fehler des Dateisystems.
     func diskState(noteID: UUID, pageID: UUID?) throws -> NoteDiskState {
-        var state = NoteDiskState(stamps: noteStamps(noteID))
-        guard files.exists(paths.noteFile(noteID)) else {
+        var state = NoteDiskState(stamps: try noteStamps(noteID, focus: pageID))
+        guard try files.isPresent(paths.noteFile(noteID)) else {
             return state
         }
         let note = try loadNote(noteID)
         state.note = note
-        state.existingPageIDs = existingPageIDs(of: note)
+        state.existingPageIDs = try existingPageIDs(of: note)
         if let pageID {
-            state.page = try? loadPage(noteID: noteID, pageID: pageID)
+            do {
+                state.page = try loadPage(noteID: noteID, pageID: pageID)
+            } catch where StorageError.isNotLoaded(error) {
+                throw error
+            } catch {
+                state.page = nil
+            }
             state.drawing = try loadDrawing(noteID: noteID, pageID: pageID)
         }
         return state
@@ -134,7 +150,7 @@ public extension LibraryStore {
         _ data: Data, replacing known: Data?, knownStamp: FileStamp? = nil, noteID: UUID, pageID: UUID
     ) throws -> DrawingSaveResult {
         let url = paths.pageItem(StoragePaths.drawingFile, noteID, pageID)
-        let currentStamp = files.stamp(url)
+        let currentStamp = try files.freshStamp(url, maxAge: 0)
         if knownStamp == nil || currentStamp != knownStamp {
             let current = try files.readIfPresent(url)
             if current != known {
@@ -155,7 +171,7 @@ public extension LibraryStore {
     /// - Throws: `StorageError`, wenn sich die vorhandene Datei nicht lesen lässt; Fehler des Dateisystems.
     func savePage(_ page: PageMetadata, replacing known: PageMetadata?, noteID: UUID) throws -> PageSaveResult {
         let url = paths.pageItem(StoragePaths.pageFile, noteID, page.id)
-        let current = files.exists(url) ? try loadPage(noteID: noteID, pageID: page.id) : nil
+        let current = try files.isPresent(url, maxAge: 0) ? try loadPage(noteID: noteID, pageID: page.id) : nil
         guard current == known else {
             return .changedElsewhere(current)
         }
@@ -214,7 +230,7 @@ public extension LibraryStore {
                 restored.pageIDs.append(page.id)
             }
         }
-        restored.pageIDs = existingPageIDs(of: restored)
+        restored.pageIDs = try existingPageIDs(of: restored)
         if restored.pageIDs.isEmpty {
             let empty = PageMetadata(paper: restored.defaultPaper, createdAt: now, modifiedAt: now)
             try savePage(empty, noteID: note.id)

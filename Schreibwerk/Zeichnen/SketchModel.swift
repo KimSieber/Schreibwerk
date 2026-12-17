@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.6)
+//  Geändert: 17.12.2026 (v0.3.2: Übungsstand „Wird geladen …“ und erneuter Versuch)
 //
 //  Zweck: Zustand des Bereichs „Zeichnen lernen“: die Vorlagen, die Suche
 //  nach Namen und der Übungsstand aus der Ablage (ob und wie oft eine
@@ -33,6 +34,12 @@ final class SketchModel {
 
     /// Übungsstand je Kennung der Vorlage.
     private(set) var practice: [String: SketchPractice] = [:]
+    /// `false`, solange der Übungsstand auf diesem Gerät noch nicht geladen ist; dann wird er nicht geändert.
+    private(set) var isPracticeLoaded = true
+    /// Geplanter erneuter Versuch, den Übungsstand zu lesen.
+    @ObservationIgnored private var retryTask: Task<Void, Never>?
+    /// Abstand, in dem nach „noch nicht geladen“ erneut versucht wird.
+    static var retryInterval: Duration = .seconds(2)
     /// Suchtext der Übersicht.
     var searchText = ""
     /// Fehlermeldung der Ablage.
@@ -64,10 +71,39 @@ final class SketchModel {
     }
 
     /// Liest den Übungsstand aller Vorlagen aus der Ablage.
+    ///
+    /// Ist er auf diesem Gerät noch nicht geladen, bleibt der bisherige Stand stehen, die Ansicht
+    /// zeigt „Wird geladen …“, und es wird selbsttätig erneut versucht – ohne Meldung.
     func reload() async {
-        if let loaded = await run({ try $0.loadPractice() }) {
-            practice = loaded
+        do {
+            practice = try await service.perform { try $0.loadPractice() }
+            isPracticeLoaded = true
+        } catch where StorageError.isNotLoaded(error) {
+            isPracticeLoaded = false
+            scheduleRetry()
+        } catch {
+            errorMessage = ErrorText.message(for: error)
         }
+    }
+
+    /// Plant das erneute Lesen des Übungsstands.
+    private func scheduleRetry() {
+        guard retryTask == nil else {
+            return
+        }
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.retryInterval)
+            guard !Task.isCancelled, let model = self else {
+                return
+            }
+            model.retryTask = nil
+            await model.reload()
+        }
+    }
+
+    /// Wartet einen geplanten erneuten Versuch ab (für Tests).
+    func waitForRetry() async {
+        await retryTask?.value
     }
 
     /// `true`, solange ein Suchtext eingegeben ist.
@@ -103,16 +139,24 @@ final class SketchModel {
 
     /// Text zum Übungsstand einer Vorlage.
     ///
-    /// - Parameter count: Anzahl der Markierungen.
-    /// - Returns: „Noch nicht geübt“ oder „n-mal geübt“ in der Sprache der Oberfläche.
-    static func statusText(_ count: Int) -> String {
-        count > 0 ? String(localized: "\(String(count))-mal geübt") : String(localized: "Noch nicht geübt")
+    /// - Parameters:
+    ///   - count: Anzahl der Markierungen.
+    ///   - isLoaded: `false`, solange der Übungsstand noch nicht geladen ist.
+    /// - Returns: „Noch nicht geübt“, „n-mal geübt“ oder „Wird geladen …“ in der Sprache der Oberfläche.
+    static func statusText(_ count: Int, isLoaded: Bool = true) -> String {
+        guard isLoaded else {
+            return String(localized: "Wird geladen …")
+        }
+        return count > 0 ? String(localized: "\(String(count))-mal geübt") : String(localized: "Noch nicht geübt")
     }
 
     /// Markiert eine Vorlage als geübt.
     ///
     /// - Parameter templateID: Kennung der Vorlage.
     func markPracticed(_ templateID: String) async {
+        guard isPracticeLoaded else {
+            return
+        }
         let time = now()
         if let changed = await run({ try $0.markPracticed(templateID, now: time) }) {
             practice[templateID] = changed
@@ -123,6 +167,9 @@ final class SketchModel {
     ///
     /// - Parameter templateID: Kennung der Vorlage.
     func clearPractice(_ templateID: String) async {
+        guard isPracticeLoaded else {
+            return
+        }
         let time = now()
         if let changed = await run({ try $0.clearPractice(templateID, now: time) }) {
             practice[templateID] = changed

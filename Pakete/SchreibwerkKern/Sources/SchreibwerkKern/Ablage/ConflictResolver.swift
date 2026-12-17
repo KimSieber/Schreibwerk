@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.4: Konfliktkopien der Flächen – Kacheln strichweise, Elemente je Element)
 //  Geändert: 15.12.2026 (v0.2.5: Konfliktkopien der Knoten einer Mindmap)
 //  Geändert: 15.12.2026 (v0.2.6: Übungsstände des Bereichs „Zeichnen lernen“)
+//  Geändert: 17.12.2026 (v0.3.2: liest über den aufgefrischten Leseweg)
 //
 //  Zweck: Erkennt Konfliktkopien, die ein Cloud-Anbieter beim Abgleich
 //  anlegt, und führt sie mit der eigentlichen Datei zusammen.
@@ -395,7 +396,7 @@ public struct ConflictResolver: Sendable {
                 try resolvePage(noteID: noteID, pageID: pageID, &report)
             }
         }
-        if store.files.exists(store.paths.noteFile(noteID)) {
+        if try store.files.isPresent(store.paths.noteFile(noteID)) {
             _ = try? store.reconcilePages(noteID: noteID, now: now)
         }
     }
@@ -479,7 +480,8 @@ public struct ConflictResolver: Sendable {
                 report.unresolved += 1
                 continue
             }
-            let primary = (try? store.files.read(primaryURL))
+            // Ist der eigentliche Stand noch nicht geladen, bricht das Auflösen hier ab – sonst überschriebe ihn die Kopie.
+            let primary = try store.files.readIfPresent(primaryURL)
                 .flatMap { try? StorageCoding.decode(type, from: $0, name: expected) }
             let result = primary.map { merge($0, other) } ?? other
             try store.files.write(try StorageCoding.encode(result), to: primaryURL)

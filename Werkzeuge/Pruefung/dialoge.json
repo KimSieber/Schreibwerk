@@ -248,6 +248,36 @@
           "kennung": "pencil.squeeze"
         },
         {
+          "name": "Abgleichprotokoll",
+          "wirkung": "schaltet das Abgleichprotokoll dieses Geräts ein oder aus; es liegt im gewählten Ordner unter „Protokoll“",
+          "test": "SchreibwerkUITests.testDialogSyncProbe",
+          "kennung": "sync.log"
+        },
+        {
+          "name": "Abgleichprüfung",
+          "wirkung": "öffnet die Seite mit „Probe schreiben“, „Proben suchen“, Ergebnisanzeige und Stufe des Auffrischens",
+          "test": "SchreibwerkUITests.testDialogSyncProbe",
+          "kennung": "sync.probe.open"
+        },
+        {
+          "name": "Abgleichprüfung › Probe schreiben",
+          "wirkung": "legt in „Protokoll/Proben“ einen neuen Ordner mit Datei, einen tiefen Unterordner mit Datei und die Zählerdatei des Geräts ab und schaltet das Protokoll für 24 Stunden ein",
+          "test": "SchreibwerkUITests.testDialogSyncProbe",
+          "kennung": "sync.probe.write"
+        },
+        {
+          "name": "Abgleichprüfung › Proben suchen",
+          "wirkung": "geht die Stufen des Auffrischens durch und zeigt je anderem Gerät, ab welcher Stufe dessen Probe zu sehen war",
+          "test": "SchreibwerkUITests.testDialogSyncProbe",
+          "kennung": "sync.probe.search"
+        },
+        {
+          "name": "Abgleichprüfung › Auffrischen",
+          "wirkung": "legt die Stufe fest, mit der dieses Gerät Ordner im Betrieb auffrischt; die Wahl bleibt gemerkt",
+          "test": "SchreibwerkUITests.testDialogSyncProbe",
+          "kennung": "sync.level"
+        },
+        {
           "name": "Über Schreibwerk",
           "wirkung": "zeigt Version, Kontakt, Webseite und Copyright",
           "test": "SchreibwerkUITests.testSettingsAndAbout",

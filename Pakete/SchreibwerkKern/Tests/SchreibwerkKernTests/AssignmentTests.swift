@@ -3,6 +3,7 @@
 //  SchreibwerkKernTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.5)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft die Aufträge – Kalendertag, Datei mit unbekannten
 //  Feldern, Erledigen und Wiederöffnen, Anordnung der Zeichen am Rand,
@@ -343,7 +344,7 @@ struct AssignmentStoreTests {
         lower.complete(note: "fertig", now: T.at(20))
         try store.saveAssignment(lower, noteID: note.id, pageID: pages[0])
         #expect(store.loadAssignments(noteID: note.id, pageID: pages[0])[1] == lower)
-        #expect(store.noteStamps(note.id).keys.contains("Seiten/\(pages[0].uuidString)/Auftraege/\(lower.id.uuidString).json"))
+        #expect(try store.noteStamps(note.id).keys.contains("Seiten/\(pages[0].uuidString)/Auftraege/\(lower.id.uuidString).json"))
 
         temp.writeRaw("x", to: store.paths.assignments(note.id, pages[0]).appendingPathComponent(lower.id.uuidString + " 2.json"))
         try store.removeAssignment(lower.id, noteID: note.id, pageID: pages[0])

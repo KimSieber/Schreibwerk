@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
+//  Geändert: 17.12.2026 (v0.3.2: Leseweg mit „noch nicht geladen“)
 //
 //  Zweck: Liest und schreibt die Knoten einer Mindmap. Die Mindmap ist
 //  eine Fläche (`Flaechen/<UUID>/`, siehe BoardStore) mit dem zusätzlichen
@@ -64,7 +65,7 @@ public extension LibraryStore {
         for name in try files.entryNames(in: paths.mindNodes(boardID)).sorted() {
             guard name.hasSuffix(StoragePaths.nodeSuffix),
                   let id = UUID(uuidString: String(name.dropLast(StoragePaths.nodeSuffix.count))),
-                  let data = try? files.read(paths.mindNode(id, StoragePaths.nodeSuffix, boardID)),
+                  let data = try loaded(paths.mindNode(id, StoragePaths.nodeSuffix, boardID)),
                   let node = try? StorageCoding.decode(MindNode.self, from: data, name: name), node.id == id else {
                 continue
             }
@@ -78,9 +79,10 @@ public extension LibraryStore {
     /// - Parameters:
     ///   - board: Beschreibung der Mindmap.
     ///   - now: aktueller Zeitpunkt, Änderungszeit eines neu entstehenden Themas.
-    /// - Returns: Baum. Lässt sich der Ordner der Knoten nicht lesen, besteht er nur aus dem Thema.
-    func loadMindTree(_ board: NoteMetadata, now: Date) -> MindTree {
-        MindTree(rootID: board.id, title: board.title, nodes: (try? loadMindNodes(board.id)) ?? [], now: now)
+    /// - Returns: Baum; eine Mindmap ohne Knoten besteht nur aus dem Thema.
+    /// - Throws: `StorageError.notLoaded`, wenn die Knoten auf diesem Gerät noch nicht geladen sind – dann darf kein Thema entstehen.
+    func loadMindTree(_ board: NoteMetadata, now: Date) throws -> MindTree {
+        MindTree(rootID: board.id, title: board.title, nodes: try loadMindNodes(board.id), now: now)
     }
 
     /// Schreibt einen Knoten in seine eigene Datei.

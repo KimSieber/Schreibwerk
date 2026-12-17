@@ -3,6 +3,7 @@
 //  SchreibwerkKernTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft die Volltextsuche und das Lesen der durchsuchbaren Texte.
 //
@@ -75,9 +76,9 @@ struct NoteSearchTests {
             PageText(pageID: first, text: "Handschrift\nGetippt"),
             PageText(pageID: second.page.id, text: ""),
         ])
-        #expect(temp.store.pagesNeedingRecognition(of: note) == [first, second.page.id])
+        #expect(try temp.store.pagesNeedingRecognition(of: note) == [first, second.page.id])
         try temp.store.saveRecognition(text: "Handschrift", layout: RecognizedLayout(drawing: nil, lines: []), noteID: note.id, pageID: first)
-        #expect(temp.store.pagesNeedingRecognition(of: note) == [second.page.id])
+        #expect(try temp.store.pagesNeedingRecognition(of: note) == [second.page.id])
     }
 }
 
@@ -170,7 +171,7 @@ struct SearchMarkTests {
         try temp.store.saveRecognition(text: "Hallo", layout: layout, noteID: note.id, pageID: page)
         #expect(temp.store.loadRecognizedLayout(noteID: note.id, pageID: page) == layout)
         #expect(try temp.store.loadRecognizedText(noteID: note.id, pageID: page) == "Hallo")
-        #expect(temp.store.pagesNeedingRecognition(of: note).isEmpty)
+        #expect(try temp.store.pagesNeedingRecognition(of: note).isEmpty)
 
         let file = temp.store.paths.pageItem(StoragePaths.layoutFile, note.id, page)
         temp.writeRaw("kein JSON", to: file)
@@ -182,6 +183,6 @@ struct SearchMarkTests {
         try temp.store.removeRecognizedText(noteID: note.id, pageID: page)
         #expect(temp.store.loadRecognizedLayout(noteID: note.id, pageID: page) == nil)
         #expect(try temp.store.loadRecognizedText(noteID: note.id, pageID: page) == nil)
-        #expect(temp.store.pagesNeedingRecognition(of: note) == [page])
+        #expect(try temp.store.pagesNeedingRecognition(of: note) == [page])
     }
 }

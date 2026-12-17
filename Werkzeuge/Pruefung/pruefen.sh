@@ -52,8 +52,9 @@ python3 Werkzeuge/Texte/texte_pruefen.py || exit 1
 step "Vorlagen (Zeichnen lernen)"
 python3 Werkzeuge/Zeichnen/vorlagen_pruefen.py || exit 1
 
-step "Gegenprobe zum Dateiformat (Version 0.2)"
+step "Gegenprobe zum Dateiformat (Versionen 0.2 und 0.3)"
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.2 || exit 1
+Werkzeuge/Pruefung/altversion_pruefen.sh v0.3 || exit 1
 
 step "Archiv (Release, ohne Signatur)"
 rm -rf "$OUT/Schreibwerk.xcarchive"

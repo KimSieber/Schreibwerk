@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 17.12.2026 (v0.3.2: liest über den aufgefrischten Leseweg)
 //
 //  Zweck: Volltextsuche über Notizen – Titel, erkannte Handschrift, Text
 //  aus PDF-Seiten und Textfelder. Die Suche unterscheidet weder Groß- und
@@ -141,7 +142,7 @@ public extension LibraryStore {
     /// - Parameter note: Notiz.
     /// - Returns: Texte in Seitenreihenfolge.
     func searchTexts(of note: NoteMetadata) -> [PageText] {
-        existingPageIDs(of: note).map { pageID in
+        ((try? existingPageIDs(of: note)) ?? []).map { pageID in
             let recognized = (try? loadRecognizedText(noteID: note.id, pageID: pageID)) ?? nil
             let typed = (try? loadPage(noteID: note.id, pageID: pageID))?.typedText ?? ""
             let assigned = loadAssignments(noteID: note.id, pageID: pageID).map(\.searchText)
@@ -157,10 +158,16 @@ public extension LibraryStore {
     ///
     /// - Parameter note: Notiz.
     /// - Returns: Kennungen der Seiten, denen `text.txt` oder `rahmen.json` fehlt, in Seitenreihenfolge.
-    func pagesNeedingRecognition(of note: NoteMetadata) -> [UUID] {
-        existingPageIDs(of: note).filter { pageID in
-            !files.exists(paths.pageItem(StoragePaths.textFile, note.id, pageID))
-                || !files.exists(paths.pageItem(StoragePaths.layoutFile, note.id, pageID))
+    /// - Throws: `StorageError.notLoaded`, wenn eine Seite noch nicht geladen ist – dann wird nicht nacherkannt.
+    func pagesNeedingRecognition(of note: NoteMetadata) throws -> [UUID] {
+        try existingPageIDs(of: note).filter { pageID in
+            // Vorauswahl nach dem Stand am Gerät; nur für Seiten, denen dort etwas fehlt, wird der Ordner aufgefrischt.
+            guard !files.exists(paths.pageItem(StoragePaths.textFile, note.id, pageID))
+                || !files.exists(paths.pageItem(StoragePaths.layoutFile, note.id, pageID)) else {
+                return false
+            }
+            let names = Set(try files.entryNames(in: paths.page(note.id, pageID)))
+            return !names.contains(StoragePaths.textFile) || !names.contains(StoragePaths.layoutFile)
         }
     }
 }
@@ -289,7 +296,7 @@ public extension LibraryStore {
     /// - Parameter note: Notiz.
     /// - Returns: Kennungen in Seitenreihenfolge.
     func pagesNeedingLayout(of note: NoteMetadata) -> [UUID] {
-        existingPageIDs(of: note).filter { pageID in
+        ((try? existingPageIDs(of: note)) ?? []).filter { pageID in
             guard let layout = loadRecognizedLayout(noteID: note.id, pageID: pageID) else {
                 return true
             }
@@ -329,7 +336,7 @@ public extension LibraryStore {
     ///     Notiz, die die Suche der Bibliothek schon als Treffer bestimmt hat (dort zählt auch der Titel).
     /// - Returns: Zahl der Fundstellen für jede vorhandene Seite, in Seitenreihenfolge.
     func searchCounts(for queryTerms: [String], in note: NoteMetadata, requiresAll: Bool = true) -> [PageMatches] {
-        let pageIDs = existingPageIDs(of: note)
+        let pageIDs = (try? existingPageIDs(of: note)) ?? []
         let none = pageIDs.map { PageMatches(pageID: $0, count: 0) }
         guard !queryTerms.isEmpty, !requiresAll || pagesContainAll(queryTerms, in: note) else {
             return none

@@ -7,6 +7,7 @@
 //  (v0.1.1–v0.1.4: Formulare sichern, Sperre, Fundstellen,
 //  Seitenübersicht); 14.12.2026 (v0.1.5: Aufträge; v0.1.6: Lupenleiste;
 //  v0.2: Bildschirmtastatur an ihrer sichtbaren Höhe erkannt)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Oberflächentests – starten die App auf Deutsch mit einer leeren
 //  Test-Ablage, gehen die Abläufe durch und hängen Bildschirmfotos an das
@@ -306,6 +307,7 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(introduction.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Speicherorte'")).firstMatch.exists)
         shot("08a-Erste-Ordnerwahl")
         introduction.buttons["Abbrechen"].tap()
+        revealInSettings("about.open")
         tap(element("about.open"))
         let version = app.staticTexts["about.version"]
         XCTAssertTrue(version.waitForExistence(timeout: 8))

@@ -3,6 +3,7 @@
 //  SchreibwerkKernTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft Dateizugriffe und Ablage – vorbereiten, Ordner, Notizen,
 //  Seiten, Inhalte einer Seite und Anhänge – in einem leeren Testordner.
@@ -125,7 +126,8 @@ struct LibraryStoreTests {
         let contents = try temp.store.loadLibrary()
         #expect(contents.notes == [note])
         #expect(contents.folders == [folder])
-        #expect(Set(contents.unreadable) == [brokenNote.uuidString, emptyNote.uuidString, brokenFolder.uuidString + ".json"])
+        #expect(Set(contents.unreadable) == [brokenNote.uuidString, brokenFolder.uuidString + ".json"])
+        #expect(contents.pending == [PendingEntry(id: emptyNote, isBoard: false)], "ein Ordner ohne Beschreibung ist noch nicht angekommen")
     }
 
     @Test("Notiz anlegen, ändern, in den Papierkorb, wiederherstellen, löschen")
@@ -240,7 +242,7 @@ struct LibraryStoreTests {
         let after = try temp.store.removePage(noteID: note.id, pageID: note.pageIDs[0], now: T.at(2))
         #expect(after.pageIDs.count == 1)
         #expect(after.pageIDs[0] != note.pageIDs[0])
-        #expect(temp.store.existingPageIDs(of: after) == after.pageIDs)
+        #expect(try temp.store.existingPageIDs(of: after) == after.pageIDs)
     }
 
     @Test("Vorhandene Seiten und Aufnahme verwaister Seitenordner")
@@ -250,7 +252,7 @@ struct LibraryStoreTests {
         let missing = UUID()
         note.pageIDs.append(missing)
         try temp.store.saveNote(note)
-        #expect(temp.store.existingPageIDs(of: note) == [note.pageIDs[0]])
+        #expect(try temp.store.existingPageIDs(of: note) == [note.pageIDs[0]])
         #expect(try temp.store.reconcilePages(noteID: note.id, now: T.at(2)) == note)
 
         let orphan = PageMetadata(paper: .standard, createdAt: T.at(1), modifiedAt: T.at(1))

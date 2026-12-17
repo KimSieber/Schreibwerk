@@ -8,6 +8,7 @@
 //  Geändert: 15.12.2026 (v0.2.1: vor dem sofortigen Speichern wird die laufende Eingabe übernommen;
 //  v0.2.2: fehlende und veraltete Vorschaubilder werden nachgezeichnet; v0.2.3: Auftragsliste als
 //  erste Seite des Notizbuchs, zuletzt gezeigte Seite je Gerät, Suche in der Notiz)
+//  Geändert: 17.12.2026 (v0.3.2: drei Zustände je Datei, „Wird geladen …“, erneuter Versuch, Entscheidungen im Protokoll)
 //
 //  Zweck: Zustand und Aktionen einer geöffneten Notiz – lädt Notiz und
 //  Seiten, hält die gezeigte Seite mit Handschrift, speichert Änderungen
@@ -95,6 +96,18 @@ final class NoteEditorModel {
     private(set) var previewStamp = Date.distantPast
     /// `true`, sobald die Notiz geladen ist.
     private(set) var isLoaded = false
+    /// `false`, solange die gezeigte Seite noch nicht geladen ist; bis dahin wird nichts geschrieben.
+    private(set) var isPageLoaded = true
+    /// `true`, solange Notiz oder Seite auf diesem Gerät noch nicht angekommen sind („Wird geladen …“).
+    private(set) var isWaitingForStorage = false
+    /// `true`, wenn der letzte Zugriff mit „noch nicht geladen“ endete.
+    @ObservationIgnored private var lastFailureWasNotLoaded = false
+    /// Geplanter neuer Versuch nach „noch nicht geladen“.
+    @ObservationIgnored private var retryTask: Task<Void, Never>?
+    /// `true`, sobald die Notiz geschlossen wurde.
+    @ObservationIgnored private var isClosed = false
+    /// Abstand, in dem nach „noch nicht geladen“ erneut versucht wird.
+    @ObservationIgnored static var retryInterval: Duration = .seconds(2)
     /// Meldung der zuletzt fehlgeschlagenen Aktion.
     var errorMessage: String?
     /// Änderung der ganzen Notiz durch ein anderes Gerät, die der Nutzer noch nicht beantwortet hat.
@@ -162,6 +175,8 @@ final class NoteEditorModel {
     private var basePage: PageMetadata?
     /// `true`, solange ein Abgleich läuft.
     private var isSyncing = false
+    /// `true`, wenn der letzte Durchgang des Abgleichs das Gelesene verworfen hat.
+    private var readWasDiscarded = false
     /// Zählt eigene Schreibvorgänge; ein Abgleich, währenddessen geschrieben wurde, wird verworfen.
     private var writeGeneration = 0
     /// Zeit, die eine Datei fehlen muss, bevor Notiz oder Seite als woanders gelöscht gelten.
@@ -275,11 +290,73 @@ final class NoteEditorModel {
     /// - Returns: Ergebnis oder `nil`, wenn der Zugriff fehlschlug.
     private func run<T: Sendable>(_ work: @Sendable (LibraryStore) throws -> T) async -> T? {
         do {
-            return try await service.perform(work)
+            let result = try await service.perform(work)
+            lastFailureWasNotLoaded = false
+            return result
+        } catch where StorageError.isNotLoaded(error) {
+            // Kein Fehler der Daten: Der Stand ist auf diesem Gerät nur noch nicht angekommen.
+            lastFailureWasNotLoaded = true
+            scheduleRetry()
+            return nil
         } catch {
+            lastFailureWasNotLoaded = false
             errorMessage = ErrorText.message(for: error)
             return nil
         }
+    }
+
+    /// Plant einen neuen Versuch, nachdem ein Zugriff mit „noch nicht geladen“ endete.
+    private func scheduleRetry() {
+        guard retryTask == nil, !isClosed else {
+            return
+        }
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.retryInterval)
+            guard !Task.isCancelled, let model = self else {
+                return
+            }
+            model.retryTask = nil
+            await model.retryPending()
+        }
+    }
+
+    /// Holt nach, was beim letzten Versuch noch nicht geladen war: die Notiz, die gezeigte Seite oder das Speichern.
+    func retryPending() async {
+        guard !isClosed else {
+            return
+        }
+        if !isLoaded {
+            await open()
+        } else if !isPageLoaded {
+            await loadCurrentPage()
+        } else {
+            if hasUnsavedDrawing {
+                scheduleSave()
+            }
+            if needsPageSave {
+                requestPageSave()
+            }
+        }
+    }
+
+    /// Wartet einen geplanten neuen Versuch ab (für Tests).
+    func waitForRetry() async {
+        await retryTask?.value
+    }
+
+    /// Hält einen Vorgang des Abgleichs im Abgleichprotokoll fest.
+    ///
+    /// - Parameters:
+    ///   - result: „übernommen“, „zusammengeführt“, „verworfen“ oder „eigener Stand geschrieben“.
+    ///   - file: Datei der gezeigten Seite, z. B. `zeichnung.data`; `nil` = die Beschreibung der Notiz.
+    ///   - detail: weitere Angabe.
+    private func logDecision(_ result: String, file: String?, detail: String? = nil) {
+        guard let log = service.store.files.log, log.isEnabled else {
+            return
+        }
+        let paths = service.store.paths
+        let url = file.flatMap { name in currentPageID.map { paths.pageItem(name, noteID, $0) } } ?? paths.noteFile(noteID)
+        log.decision(result, at: url, detail: detail)
     }
 
     /// Übernimmt eine geänderte Notiz und die Liste ihrer vorhandenen Seiten.
@@ -310,12 +387,16 @@ final class NoteEditorModel {
         let time = now()
         let loaded = await run { store -> NoteState in
             var note = try store.reconcilePages(noteID: id, now: time)
-            if store.existingPageIDs(of: note).isEmpty {
+            // Eine Notiz, die Seiten nennt, von denen keine da ist, ist noch nicht geladen – sie bekommt keine neue Seite.
+            var existing = try store.loadedPageIDs(of: note)
+            if existing.isEmpty {
                 note = try store.addPage(to: id, now: time).note
+                existing = try store.existingPageIDs(of: note)
             }
-            return NoteState(note: note, existing: store.existingPageIDs(of: note))
+            return NoteState(note: note, existing: existing)
         }
         guard let loaded else {
+            isWaitingForStorage = lastFailureWasNotLoaded
             return
         }
         note = loaded.note
@@ -330,8 +411,10 @@ final class NoteEditorModel {
         }
         await loadCurrentPage()
         await reloadList()
-        knownStamps = (try? await service.perform { $0.noteStamps(id) }) ?? [:]
+        let shown = currentPageID
+        knownStamps = (try? await service.perform { try $0.noteStamps(id, focus: shown) }) ?? [:]
         isLoaded = true
+        isWaitingForStorage = !isPageLoaded
         if let initialAssignmentID {
             assignments.requestHighlight(initialAssignmentID)
         }
@@ -374,10 +457,18 @@ final class NoteEditorModel {
         }
         let id = noteID
         let content = await run { store -> PageContent in
+            // Die gezeigte Seite ist „im Blick“: Ihr Ordner wird aufgefrischt, bevor gelesen wird.
+            try store.refreshPage(noteID: id, pageID: pageID)
             let page = try store.loadPage(noteID: id, pageID: pageID)
             var attachments: [String: Data] = [:]
             for name in page.referencedAttachments {
-                attachments[name] = try? store.loadAttachment(name, noteID: id)
+                do {
+                    attachments[name] = try store.loadAttachment(name, noteID: id)
+                } catch where StorageError.isNotLoaded(error) {
+                    throw error
+                } catch {
+                    continue
+                }
             }
             let drawing = try store.loadDrawing(noteID: id, pageID: pageID)
             let stamp = store.files.stamp(store.paths.pageItem(StoragePaths.drawingFile, id, pageID))
@@ -385,8 +476,16 @@ final class NoteEditorModel {
             return PageContent(page: page, drawing: drawing, attachments: attachments, drawingStamp: stamp, assignments: assignments)
         }
         guard let content else {
+            if lastFailureWasNotLoaded, currentPageID == pageID {
+                clearUnloadedPage(pageID)
+            }
             return
         }
+        guard currentPageID == pageID else {
+            return
+        }
+        isPageLoaded = true
+        isWaitingForStorage = false
         page = content.page
         drawing = content.drawing.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
         background = content.page.background.flatMap { reference in
@@ -417,6 +516,30 @@ final class NoteEditorModel {
         await refreshSearchMarks()
     }
 
+    /// Leert die Anzeige für eine Seite, die noch nicht geladen ist. Bis sie da ist, wird nichts geschrieben.
+    ///
+    /// - Parameter pageID: Kennung der gezeigten Seite.
+    private func clearUnloadedPage(_ pageID: UUID) {
+        isPageLoaded = false
+        isWaitingForStorage = true
+        saveTask?.cancel()
+        saveTask = nil
+        page = nil
+        drawing = PKDrawing()
+        background = nil
+        images = [:]
+        hasUnsavedDrawing = false
+        isPageDirty = false
+        needsPageSave = false
+        baseDrawing = drawing
+        diskDrawingData = nil
+        diskDrawingStamp = nil
+        pendingRemoteDrawing = nil
+        basePage = nil
+        assignments.adopt(pageID: pageID, items: [])
+        contentVersion += 1
+    }
+
     /// Speichert alles Offene, beendet die Beobachtung und vermerkt die Änderung an der Notiz.
     ///
     /// Fehlt die Beschreibung der Notiz gerade in der Ablage, ohne dass der
@@ -425,6 +548,9 @@ final class NoteEditorModel {
     /// ungespeicherte Änderungen, wird die Notiz zurückgeschrieben, damit
     /// nichts stillschweigend verloren geht.
     func close() async {
+        isClosed = true
+        retryTask?.cancel()
+        retryTask = nil
         stopWatching()
         layoutTask?.cancel()
         searchTask?.cancel()
@@ -456,6 +582,9 @@ final class NoteEditorModel {
     ///
     /// - Parameter drawing: aktuelle Handschrift.
     func drawingChanged(_ drawing: PKDrawing) {
+        guard isPageLoaded else {
+            return
+        }
         search.clear()
         self.drawing = drawing
         hasUnsavedDrawing = true
@@ -488,7 +617,7 @@ final class NoteEditorModel {
         while let running = drawingSaveTask {
             await running.value
         }
-        guard !isSuspended, currentPageID != nil else {
+        guard !isSuspended, isPageLoaded, currentPageID != nil else {
             return
         }
         if pendingRemoteDrawing != nil {
@@ -766,7 +895,7 @@ final class NoteEditorModel {
             let reference = try? current.map { try store.loadPage(noteID: id, pageID: $0) }
             let paper = reference?.background == nil ? reference?.paper : nil
             let result = try store.addPage(to: id, at: position, paper: paper, now: time)
-            return NoteState(note: result.note, existing: store.existingPageIDs(of: result.note), created: result.page.id)
+            return NoteState(note: result.note, existing: try store.existingPageIDs(of: result.note), created: result.page.id)
         }
         await show(state)
     }
@@ -780,7 +909,7 @@ final class NoteEditorModel {
         let time = now()
         let state = await run { store -> NoteState in
             let result = try store.duplicatePage(noteID: id, pageID: pageID, now: time)
-            return NoteState(note: result.note, existing: store.existingPageIDs(of: result.note), created: result.page.id)
+            return NoteState(note: result.note, existing: try store.existingPageIDs(of: result.note), created: result.page.id)
         }
         await show(state)
     }
@@ -796,7 +925,7 @@ final class NoteEditorModel {
         let position = pageIndex
         let state = await run { store -> NoteState in
             let note = try store.removePage(noteID: id, pageID: pageID, now: time)
-            return NoteState(note: note, existing: store.existingPageIDs(of: note))
+            return NoteState(note: note, existing: try store.existingPageIDs(of: note))
         }
         guard let state else {
             return
@@ -843,7 +972,7 @@ final class NoteEditorModel {
                 throw StorageError.notFound(neighbor.uuidString)
             }
             let moved = try store.movePage(noteID: id, pageID: pageID, to: target, now: time)
-            return NoteState(note: moved, existing: store.existingPageIDs(of: moved))
+            return NoteState(note: moved, existing: try store.existingPageIDs(of: moved))
         }
         guard let state else {
             return
@@ -1264,7 +1393,9 @@ final class NoteEditorModel {
     ///    (sind keine Stände bekannt, wird immer gelesen).
     /// 2. Konfliktkopien der Notiz werden aufgelöst, dann wird der Stand gelesen.
     /// 3. Wurde währenddessen selbst geschrieben oder geblättert, wird das
-    ///    Gelesene verworfen; die nächste Prüfung holt es nach.
+    ///    Gelesene verworfen und sofort neu gelesen (höchstens dreimal;
+    ///    danach holt es die nächste Prüfung nach). Ohne die Wiederholung
+    ///    bliebe eine fremde Änderung bis zur nächsten Prüfung liegen.
     /// 4. Fehlt die Beschreibung der Notiz, wird sofort nichts mehr
     ///    geschrieben; fehlt sie länger als `deletionGrace`, gilt die Notiz
     ///    als woanders gelöscht und der Nutzer entscheidet.
@@ -1273,7 +1404,20 @@ final class NoteEditorModel {
     ///    zusammengeführt (Aufträge: der Stand der Ablage gilt, solange nicht
     ///    gerade selbst geändert wird).
     func syncFromStorage() async {
-        guard isLoaded, !isSyncing, externalNotice != .deleted else {
+        for _ in 0..<3 {
+            readWasDiscarded = false
+            await syncPass()
+            guard readWasDiscarded else {
+                return
+            }
+        }
+    }
+
+    /// Ein Durchgang des Abgleichs der geöffneten Notiz (siehe `syncFromStorage`).
+    ///
+    /// Vermerkt in `readWasDiscarded`, wenn das Gelesene verworfen wurde.
+    private func syncPass() async {
+        guard isLoaded, isPageLoaded, !isSyncing, externalNotice != .deleted else {
             return
         }
         isSyncing = true
@@ -1284,14 +1428,19 @@ final class NoteEditorModel {
         let generation = writeGeneration
         let version = contentVersion
         let read: NoteDiskState? = try? await service.perform { store -> NoteDiskState? in
-            guard known.isEmpty || store.noteStamps(id) != known else {
+            guard try known.isEmpty || store.noteStamps(id, focus: pageID) != known else {
                 return nil
             }
             let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1) }
             _ = try? resolver.resolveCopies(of: id)
             return try store.diskState(noteID: id, pageID: pageID)
         }
-        guard let state = read, generation == writeGeneration, version == contentVersion, pageID == currentPageID else {
+        guard let state = read else {
+            return
+        }
+        guard generation == writeGeneration, version == contentVersion, pageID == currentPageID else {
+            logDecision("verworfen", file: nil, detail: "gelesener Stand verworfen: inzwischen selbst geschrieben oder geblättert")
+            readWasDiscarded = true
             return
         }
         guard let diskNote = state.note else {
@@ -1445,6 +1594,7 @@ final class NoteEditorModel {
         if hasLocalChanges || existing.isEmpty {
             await restoreShownPage(pageID, announcing: hasLocalChanges)
         } else {
+            logDecision("übernommen", file: StoragePaths.pageFile, detail: "Seite woanders gelöscht")
             pageIDs = existing
             pageIndex = min(pageIndex, existing.count - 1)
             await loadCurrentPage()
@@ -1466,9 +1616,10 @@ final class NoteEditorModel {
         let kept = drawing
         let data = kept.dataRepresentation()
         let time = now()
+        logDecision("eigener Stand geschrieben", file: StoragePaths.pageFile, detail: "Seite woanders gelöscht, hier geändert")
         let state = await run { store -> NoteState in
             let note = try store.restorePage(snapshot, drawing: data, noteID: id, at: position, now: time)
-            return NoteState(note: note, existing: store.existingPageIDs(of: note))
+            return NoteState(note: note, existing: try store.existingPageIDs(of: note))
         }
         guard let state, currentPageID == pageID || !pageIDs.contains(pageID) else {
             return
@@ -1525,6 +1676,7 @@ final class NoteEditorModel {
         }
         let merged = ConflictMerge.pages(base: base, local: local, remote: remote)
         basePage = remote
+        logDecision(merged == remote ? "übernommen" : "zusammengeführt", file: StoragePaths.pageFile)
         if merged != remote {
             isPageDirty = true
             hasChanges = true
@@ -1584,6 +1736,7 @@ final class NoteEditorModel {
             diskDrawingData = nil
             diskDrawingStamp = nil
             if !drawing.strokes.isEmpty {
+                logDecision("eigener Stand geschrieben", file: StoragePaths.drawingFile, detail: "Datei fehlt in der Ablage")
                 hasUnsavedDrawing = true
                 wroteWhilePageMissing = true
                 scheduleSave()
@@ -1624,6 +1777,10 @@ final class NoteEditorModel {
         let merged = DrawingMerger.merge(base: baseDrawing, local: drawing, remote: remote)
         baseDrawing = remote
         let needsDisplay = !DrawingMerger.isSame(merged, drawing)
+        logDecision(
+            DrawingMerger.isSame(merged, remote) ? "übernommen" : "zusammengeführt", file: StoragePaths.drawingFile,
+            detail: "eigene Striche: \(drawing.strokes.count), fremde: \(remote.strokes.count), Ergebnis: \(merged.strokes.count)"
+        )
         if needsDisplay {
             search.clear()
         }
@@ -1669,7 +1826,7 @@ final class NoteEditorModel {
         let time = now()
         let state = await run { store -> NoteState in
             let note = try store.restoreNote(known, page: snapshot, drawing: snapshot == nil ? nil : data, now: time)
-            return NoteState(note: note, existing: store.existingPageIDs(of: note))
+            return NoteState(note: note, existing: try store.existingPageIDs(of: note))
         }
         guard let state else {
             externalNotice = .deleted
@@ -1741,7 +1898,7 @@ final class NoteEditorModel {
                 first = first ?? result.page.id
                 position += 1
             }
-            return NoteState(note: note, existing: store.existingPageIDs(of: note), created: first)
+            return NoteState(note: note, existing: try store.existingPageIDs(of: note), created: first)
         }
         await show(state)
         return state == nil ? 0 : sizes.count

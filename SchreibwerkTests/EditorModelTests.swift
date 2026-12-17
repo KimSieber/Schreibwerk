@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
 //
 //  Zweck: Prüft das Modell der geöffneten Notiz – Öffnen, Speichern,
 //  Seitenaktionen, Papier, Bilder, PDF-Seiten und Export – gegen eine
@@ -97,11 +98,25 @@ struct EditorModelTests {
         await missing.addPage()
         await missing.setPaper(style: .blank)
 
+        // Eine Notiz, die Seiten nennt, von denen keine da ist, gilt als noch nicht geladen: Es wird nichts ersetzt und nichts geschrieben.
         let fixture = try EditorFixture()
-        try fixture.store.files.remove(fixture.store.paths.pages(fixture.note.id))
+        let pages = fixture.store.paths.pages(fixture.note.id)
+        let parked = pages.deletingLastPathComponent().appendingPathComponent("geparkt")
+        try FileManager.default.moveItem(at: pages, to: parked)
+        let before = try fixture.store.files.read(fixture.store.paths.noteFile(fixture.note.id))
+        NoteEditorModel.retryInterval = .milliseconds(50)
+        defer { NoteEditorModel.retryInterval = .seconds(2) }
         await fixture.model.open()
-        #expect(fixture.model.pageCount == 1)
-        #expect(fixture.model.currentPageID != fixture.note.pageIDs[0])
+        #expect(!fixture.model.isLoaded && fixture.model.isWaitingForStorage)
+        #expect(fixture.model.errorMessage == nil, "noch nicht geladen ist kein Fehler")
+        #expect(try fixture.store.files.read(fixture.store.paths.noteFile(fixture.note.id)) == before)
+        #expect(!FileManager.default.fileExists(atPath: pages.path))
+        // Kommen die Seiten an, öffnet der nächste Versuch die Notiz mit ihrer Seite.
+        try FileManager.default.moveItem(at: parked, to: pages)
+        await fixture.model.waitForRetry()
+        #expect(fixture.model.isLoaded && !fixture.model.isWaitingForStorage)
+        #expect(fixture.model.currentPageID == fixture.note.pageIDs[0])
+        await fixture.model.close()
     }
 
     @Test("Geänderte Handschrift wird beim Sichern samt Vorschau geschrieben")
