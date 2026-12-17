@@ -3,7 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
-//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst; v0.3.3: Ablage mit Vermerk der Vorschaubilder)
 //
 //  Zweck: Prüft das Modell der geöffneten Notiz – Öffnen, Speichern,
 //  Seitenaktionen, Papier, Bilder, PDF-Seiten und Export – gegen eine
@@ -45,7 +45,7 @@ struct EditorFixture {
     /// - Parameter kind: Art der Notiz.
     init(kind: NoteKind = .notebook) throws {
         let root = Support.emptyDirectory()
-        let store = LibraryStore(root: root)
+        let store = LibraryStore(root: root, previewLedger: PreviewLedger(directory: Support.emptyDirectory()))
         try store.prepare(now: Date())
         let note = try store.createNote(kind: kind, title: "Biologie: Die Zelle", coverColorHex: "#1D9E75", now: Date(timeIntervalSince1970: 1_767_225_600))
         let recorder = NoteRecorder()

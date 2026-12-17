@@ -7,6 +7,7 @@
 //  Geändert: 14.12.2026 (v0.1.6: Rahmen der Lupe, Striche aus dem Schreibstreifen)
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ als Striche einfügen)
 //  Geändert: 16.12.2026 (v0.3.1: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen)
+//  Geändert: 17.12.2026 (v0.3.3: Leisten zählen als Rand der Anzeige, SW-31; das Blatt als eigenes Element)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -256,6 +257,22 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// Fenster der Lupe beim Beginn des Ziehens.
     private var lensDragStart: CGRect?
 
+    /// Höhe, die Stiftleiste und Trefferleiste am oberen Rand der Fläche verdecken.
+    ///
+    /// Ändert sie sich, bleiben Zoom und Ausschnitt stehen; nur ein Blatt, das am oberen Anschlag liegt, bleibt dort.
+    var topCover: CGFloat = 0 {
+        didSet {
+            guard abs(topCover - oldValue) > 0.5 else {
+                return
+            }
+            let wasAtTop = canvas.contentOffset.y <= -canvas.adjustedContentInset.top + 0.5
+            updateLayout()
+            if wasAtTop {
+                canvas.contentOffset.y = -canvas.adjustedContentInset.top
+            }
+        }
+    }
+
     /// Größe der Seite in Punkt.
     private(set) var pageSize = PaperFormat.a4Portrait.size
     /// Formenerkennung eingeschaltet.
@@ -347,6 +364,11 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.delegate = self
         canvas.alwaysBounceVertical = true
         canvas.accessibilityIdentifier = "editor.canvas"
+        // Das Blatt selbst ist für Bedienungshilfen und Oberflächentests als eigenes Element zu finden.
+        underlay.isAccessibilityElement = true
+        underlay.accessibilityLabel = String(localized: "Blatt")
+        underlay.accessibilityTraits = .image
+        underlay.accessibilityIdentifier = "editor.sheet"
         addSubview(canvas)
 
         underlay.isUserInteractionEnabled = false
@@ -392,7 +414,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// Die PencilKit-Fläche gibt ihre Unteransichten nicht an die
     /// Bedienungshilfen weiter; deshalb nennt diese Ansicht sie selbst.
     override var accessibilityElements: [Any]? {
-        get { [canvas] + elementsView.accessibleViews + assignmentsView.signViews + (lensFrameView.isHidden ? [] : [lensFrameView]) }
+        get { [underlay, canvas] + elementsView.accessibleViews + assignmentsView.signViews + (lensFrameView.isHidden ? [] : [lensFrameView]) }
         set {}
     }
 
@@ -622,7 +644,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             .insetBy(dx: -Self.margin, dy: -Self.margin)
         let inset = canvas.adjustedContentInset
         var offset = canvas.contentOffset
-        let freeTop = safeAreaInsets.top + Self.topBarSpace
+        let freeTop = safeAreaInsets.top + max(Self.topBarSpace, topCover + Self.margin)
         let freeBottom = max(canvas.bounds.height - safeAreaInsets.bottom - Self.bottomSpace, freeTop + 1)
         if rect.maxY - offset.y > freeBottom {
             offset.y = rect.maxY - freeBottom
@@ -802,9 +824,11 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             sheet.center = CGPoint(x: content.width / 2, y: content.height / 2)
         }
         let horizontal = max((bounds.width - content.width) / 2, Self.margin)
-        let visibleHeight = bounds.height - safeAreaInsets.top - safeAreaInsets.bottom
+        // Die Leisten zählen als Rand der Anzeige: Das Blatt lässt sich ganz unter ihnen hervorschieben (SW-31).
+        let bottomCover = elementsView.selectedID == nil ? Self.bottomSpace : Self.elementBarSpace
+        let visibleHeight = bounds.height - safeAreaInsets.top - safeAreaInsets.bottom - topCover
         let vertical = max((visibleHeight - content.height) / 2, Self.margin)
-        canvas.contentInset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical + (elementsView.selectedID == nil ? Self.bottomSpace : Self.elementBarSpace), right: horizontal)
+        canvas.contentInset = UIEdgeInsets(top: vertical + topCover, left: horizontal, bottom: vertical + bottomCover, right: horizontal)
         layoutLensFrame()
     }
 

@@ -10,7 +10,7 @@
 //  Leiste oder Raster statt als Blatt); 14.12.2026 (v0.1.5: Fenster
 //  für Aufträge; v0.1.6: Lupenleiste unter dem Blatt); 15.12.2026
 //  (v0.2.1: laufende Eingabe übernommen, Bildauswahl benannt; v0.2.6:
-//  Symbol einfügen, Rückgängig am iPhone); 17.12.2026 (v0.3.2: „Wird geladen …“)
+//  Symbol einfügen, Rückgängig am iPhone); 17.12.2026 (v0.3.2: „Wird geladen …“; v0.3.3: Leisten als Rand, Menü „Mehr“)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
@@ -57,6 +57,8 @@ struct NoteEditorView: View {
     @State private var isGridShown = false
     /// Größe der Fläche des Editors.
     @State private var areaSize = CGSize.zero
+    /// Höhe von Stiftleiste und Trefferleiste am oberen Rand der Fläche.
+    @State private var topBarHeight: CGFloat = 0
     /// Sichtbarkeit der Seitenleiste der Bibliothek oder `nil`, wenn es keine gibt.
     private let sidebar: SidebarState?
     /// Breite der Darstellung (schmal in geteilter Ansicht und auf dem iPhone).
@@ -155,6 +157,10 @@ struct NoteEditorView: View {
     ///
     /// Mit der Leiste weicht die Seitenleiste der Bibliothek.
     private func toggleOverview() {
+        if !isGridShown, !isStripVisible {
+            // Die Übersicht zeigt gespeicherte Vorschaubilder; was gerade geschrieben wurde, soll darin schon stehen.
+            Task { await model.flush() }
+        }
         withAnimation(WerkAnimation.standard) {
             switch overviewLayout {
             case .grid:
@@ -379,7 +385,10 @@ struct NoteEditorView: View {
     /// Blatt mit Leisten; im Hochformat und auf dem iPhone liegt das Raster der Seitenübersicht darüber.
     private var sheetArea: some View {
         ZStack {
-            PageCanvas(model: model, toolbox: toolbox, proxy: proxy, isRulerOn: isRulerOn, isReadOnly: isReadOnly, isCovered: isSheetCovered, lens: lens)
+            PageCanvas(
+                model: model, toolbox: toolbox, proxy: proxy, isRulerOn: isRulerOn, isReadOnly: isReadOnly,
+                isCovered: isSheetCovered, topCover: topBarHeight, lens: lens
+            )
                 // Dialog: editor.fenster.auftrag
                 .popover(item: Bindable(proxy).openedAssignment, attachmentAnchor: .rect(.rect(openedSignFrame)), arrowEdge: .leading) { opened in
                     assignmentWindow(opened)
@@ -400,16 +409,22 @@ struct NoteEditorView: View {
                 .transition(.opacity)
             }
             VStack(spacing: WerkSpacing.regular) {
-                if !isReadOnly, !isSheetCovered {
-                    PenToolbar(
-                        toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn,
-                        isLensOn: isLensInToolbar ? lens.isOn : nil, toggleLens: toggleLens
-                    )
-                    .padding(.top, WerkSpacing.regular)
+                VStack(spacing: WerkSpacing.regular) {
+                    if !isReadOnly, !isSheetCovered {
+                        PenToolbar(
+                            toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn,
+                            layout: toolbarLayout, isLensOn: lens.isOn, toggleLens: toggleLens
+                        )
+                        .padding(.top, WerkSpacing.regular)
+                    }
+                    if model.search.isOpen, !isGridVisible {
+                        SearchMarkBar(model: model)
+                            .padding(.top, isReadOnly ? WerkSpacing.regular : 0)
+                    }
                 }
-                if model.search.isOpen, !isGridVisible {
-                    SearchMarkBar(model: model)
-                        .padding(.top, isReadOnly ? WerkSpacing.regular : 0)
+                // Die Leisten am oberen Rand zählen als Rand der Anzeige: Das Blatt beginnt darunter (SW-31).
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                    topBarHeight = height
                 }
                 Spacer(minLength: 0)
                 if proxy.selectedElement != nil, !isSheetCovered {
@@ -526,18 +541,9 @@ struct NoteEditorView: View {
         proxy.insertSketch(template, pen: toolbox.state.selectedPen)
     }
 
-    /// `true`, wenn der Knopf der Lupe in der Stiftleiste steht: auf dem iPad, solange die Leiste ihn ohne Verschieben zeigt.
-    private var isLensInToolbar: Bool {
-        !isReadOnly && PenToolbar.hasRoomForLens(penCount: toolbox.state.pens.count, width: areaSize.width)
-    }
-
-    /// Eintrag „Lupe“ im Menü „Mehr“ (iPad, wenn die Stiftleiste keinen Platz für den Knopf hat).
-    private var lensButton: some View {
-        Toggle(isOn: Binding(get: { lens.isOn }, set: { _ in toggleLens() })) {
-            Label("Lupe", systemImage: PenToolbar.lensImage)
-        }
-        .disabled(isSheetCovered)
-        .accessibilityIdentifier("editor.lens")
+    /// Aufteilung der Stiftleiste für die Breite des Editors: was in der Leiste steht und was im Menü „Mehr“.
+    private var toolbarLayout: ToolbarLayout {
+        PenToolbar.layout(penCount: toolbox.state.pens.count, width: areaSize.width, hasLens: true)
     }
 
     /// Verbindet das Modell mit der Zeichenfläche: Vor jedem sofortigen Speichern holt es den Text,
@@ -640,10 +646,13 @@ struct NoteEditorView: View {
                     searchButton
                     assignmentListButton
                 }
-                if !isReadOnly, !isLensInToolbar {
-                    lensButton
+                if !isReadOnly, !toolbarLayout.overflow.isEmpty {
+                    PenToolbarOverflow(
+                        toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn, items: toolbarLayout.overflow,
+                        isLensOn: lens.isOn, isLensDisabled: isSheetCovered, toggleLens: toggleLens
+                    )
                 }
-                if horizontalSizeClass == .compact || (!isReadOnly && !isLensInToolbar) {
+                if horizontalSizeClass == .compact || (!isReadOnly && !toolbarLayout.overflow.isEmpty) {
                     Divider()
                 }
                 Picker("Lineatur", selection: styleBinding) {

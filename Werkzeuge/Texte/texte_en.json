@@ -343,5 +343,8 @@
   "Der Inhalt ist auf diesem Gerät noch nicht angekommen. Es wird selbsttätig erneut versucht.": "The content has not arrived on this device yet. It will be tried again automatically.",
   "Datei im neuen Ordner": "File in the new folder",
   "Datei im tiefen Unterordner": "File in the deep subfolder",
-  "Geänderte Datei": "Changed file"
+  "Geänderte Datei": "Changed file",
+  "Blatt": "Sheet",
+  "Nach links": "Move Left",
+  "Nach rechts": "Move Right"
 }

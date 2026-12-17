@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.3)
+//  Geändert: 17.12.2026 (v0.3.3: Platzrechnung der Stiftleiste, Menü „Mehr“, Stifte umordnen)
 //
 //  Zweck: Prüft die kleinen Erweiterungen des Editors aus Schritt 0.2.3 –
 //  die zuletzt gezeigte Seite je Gerät (samt Aufräumen der Merker), die
@@ -463,26 +464,87 @@ struct PaletteViewTests {
         Support.render(PenEditor(toolbox: toolbox), size: CGSize(width: 340, height: 500))
     }
 
-    @Test("Lupe: Knopf in der Stiftleiste, solange sie ihn ohne Verschieben zeigt")
-    func lensButton() {
-        let narrow = PenToolbar.neededWidth(penCount: 3, hasLens: false)
-        let wide = PenToolbar.neededWidth(penCount: 3, hasLens: true)
-        #expect(wide - narrow == PenToolbar.buttonSize + WerkSpacingProbe.xSmall)
-        #expect(PenToolbar.neededWidth(penCount: 8, hasLens: true) > wide)
-        #expect(PenToolbar.hasRoomForLens(penCount: 3, width: 1366))
-        #expect(PenToolbar.hasRoomForLens(penCount: 3, width: wide))
-        #expect(!PenToolbar.hasRoomForLens(penCount: 3, width: wide - 1))
-        #expect(!PenToolbar.hasRoomForLens(penCount: 3, width: 375), "in schmaler geteilter Ansicht steht die Lupe im Menü „Mehr“")
-        #expect(!PenToolbar.hasRoomForLens(penCount: 20, width: 2000), "mehr Stifte, als die Leiste ohne Verschieben zeigt")
+    @Test("Stiftleiste: Platzrechnung an einer Stelle; was nicht passt, steht im Menü „Mehr“")
+    func toolbarLayout() {
+        let all = PenToolbar.layout(penCount: 3, width: 1366, hasLens: true)
+        #expect(all.visible == PenBarItem.allCases && all.overflow.isEmpty)
+        let needed = ToolbarLayout.width(penCount: 3, items: PenBarItem.allCases, metrics: PenToolbar.metrics)
+        #expect(PenToolbar.layout(penCount: 3, width: needed, hasLens: true).overflow.isEmpty)
+        #expect(PenToolbar.layout(penCount: 3, width: needed - 1, hasLens: true).overflow == [.ring], "zuerst geht die Schnellauswahl")
+        #expect(PenToolbar.metrics.gap == WerkSpacingProbe.xSmall)
+        #expect(PenToolbar.metrics.button == PenToolbar.buttonSize)
+        let split = PenToolbar.layout(penCount: 3, width: 330, hasLens: true)
+        #expect(split.visible == [.lens, .eraser], "in schmaler geteilter Ansicht bleiben Lupe und Radierer")
+        #expect(split.overflow == [.lasso, .elements, .shapes, .finger, .ruler, .ring])
+        #expect(!PenToolbar.layout(penCount: 12, width: 375, hasLens: true).shows(.lens), "reicht es auch dafür nicht, geht zuletzt die Lupe")
+        let full = PenToolbar.layout(penCount: ToolboxState.maximumPens, width: PenToolbar.maxWidth + 2 * WerkSpacingProbe.large, hasLens: true)
+        #expect(full.overflow.isEmpty, "die Leiste darf so breit werden, wie sie mit allen Stiften braucht")
         #expect(PenToolbar.lensImage != "magnifyingglass", "anders als das Symbol der Suche")
+        #expect(PenToolbar.testWidthLimit(["App", "-UITestToolbarWidth", "330"]) == 330)
+        #expect(PenToolbar.testWidthLimit(["App", "-UITestToolbarWidth"]) == nil)
+        #expect(PenToolbar.testWidthLimit(["App", "-UITestToolbarWidth", "breit"]) == nil)
+        #expect(PenToolbar.testWidthLimit(["App"]) == nil)
+        #expect(PenToolbar.widthLimit == nil, "ohne Startargument gilt die wirkliche Breite")
 
         let toolbox = ToolboxStore(defaults: Support.defaults())
         var toggled = 0
-        let bar = PenToolbar(toolbox: toolbox, proxy: CanvasProxy(), isRulerOn: .constant(false), isLensOn: true) { toggled += 1 }
+        let bar = PenToolbar(toolbox: toolbox, proxy: CanvasProxy(), isRulerOn: .constant(false), layout: all, isLensOn: true) { toggled += 1 }
         bar.toggleLens()
         #expect(toggled == 1)
-        Support.render(bar, size: CGSize(width: 900, height: 200))
-        Support.render(PenToolbar(toolbox: toolbox, proxy: CanvasProxy(), isRulerOn: .constant(false), isLensOn: false), size: CGSize(width: 900, height: 200))
+        Support.render(bar, size: CGSize(width: 1100, height: 200))
+        Support.render(
+            PenToolbar(toolbox: toolbox, proxy: CanvasProxy(), isRulerOn: .constant(false), layout: split), size: CGSize(width: 375, height: 200)
+        )
+        Support.render(
+            Menu("Mehr") {
+                PenToolbarOverflow(
+                    toolbox: toolbox, proxy: CanvasProxy(), isRulerOn: .constant(false),
+                    items: PenBarItem.allCases, isLensOn: true, isLensDisabled: true
+                )
+            },
+            size: CGSize(width: 300, height: 200)
+        )
+        PenToolbarOverflow(toolbox: toolbox, proxy: CanvasProxy(), isRulerOn: .constant(false), items: []).toggleLens()
+    }
+
+    @Test("Menü „Mehr“ wählt ein Werkzeug; ein zweites Mal gewählt, gilt wieder der Stift")
+    func overflowChooser() {
+        let toolbox = ToolboxStore(defaults: Support.defaults())
+        let lasso = PenToolbarOverflow.chooser(.lasso, toolbox)
+        lasso()
+        #expect(toolbox.state.activeTool == .lasso)
+        PenToolbarOverflow.chooser(.elements, toolbox)()
+        #expect(toolbox.state.activeTool == .elements)
+        lasso()
+        #expect(toolbox.state.activeTool == .lasso)
+        lasso()
+        #expect(toolbox.state.activeTool == .pen)
+    }
+
+    @Test("SW-29: Stift wandert um ganze Plätze, nie über das Ende der Leiste hinaus")
+    func penMove() {
+        let defaults = Support.defaults()
+        let toolbox = ToolboxStore(defaults: defaults)
+        while toolbox.state.pens.count < 4 {
+            toolbox.update { $0.addPen(kind: .pencil) }
+        }
+        let ids = toolbox.state.pens.map(\.id)
+        #expect(PenMove.steps(for: 0, pitch: 44) == 0)
+        #expect(PenMove.steps(for: 21, pitch: 44) == 0, "vor der Mitte des Nachbarn bleibt der Stift")
+        #expect(PenMove.steps(for: 23, pitch: 44) == 1)
+        #expect(PenMove.steps(for: -70, pitch: 44) == -2)
+
+        #expect(PenMove(toolbox: toolbox, penID: ids[0], step: 2).performCounting() == 2)
+        #expect(toolbox.state.pens.map(\.id) == [ids[1], ids[2], ids[0], ids[3]])
+        #expect(PenMove(toolbox: toolbox, penID: ids[0], step: 5).performCounting() == 1, "am Ende ist Schluss")
+        #expect(PenMove(toolbox: toolbox, penID: ids[0], step: 1).performCounting() == 0)
+        PenMove(toolbox: toolbox, penID: ids[3], step: -1).perform()
+        #expect(toolbox.state.pens.map(\.id) == [ids[1], ids[3], ids[2], ids[0]])
+        PenMove(toolbox: toolbox, penID: ids[1], step: -1).perform()
+        #expect(toolbox.state.pens.map(\.id) == [ids[1], ids[3], ids[2], ids[0]], "ganz links geht es nicht weiter")
+        #expect(PenMove(toolbox: toolbox, penID: UUID(), step: 1).performCounting() == 0)
+        // Die Reihenfolge gilt je Gerät und übersteht den Neustart.
+        #expect(ToolboxStore(defaults: defaults).state.pens.map(\.id) == toolbox.state.pens.map(\.id))
     }
 }
 
@@ -490,4 +552,6 @@ struct PaletteViewTests {
 private enum WerkSpacingProbe {
     /// Abstand zwischen zwei Knöpfen der Stiftleiste.
     static let xSmall: CGFloat = 4
+    /// Rand der Stiftleiste.
+    static let large: CGFloat = 12
 }

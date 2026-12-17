@@ -13,7 +13,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | Marke | Inhalt | Stand |
 |---|---|---|
 | `v0.3.2` | Leseweg mit Auffrischen und drei Zuständen, „Wird geladen …“ statt leerer Inhalte, kein Schreiben bei unvollständigem Stand, laufender Abgleich der Bibliothek, des Whiteboards und der Mindmap, Abgleichprotokoll, Abgleichprüfung, Nachbildung eines Dateianbieters | fertig, Build 11 |
-| `v0.3.3` | Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29) | offen |
+| `v0.3.3` | Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29): Vermerk des gezeichneten Stands für Vorschaubilder, Leisten als Rand der Anzeige, neue Reihenfolge der Stiftleiste mit Kürzen ins Menü „Mehr“, Stifte durch Halten und Verschieben umordnen | fertig |
 | `v0.3.4` | Auswahl mit Größenänderung, Symbol per Tipp platzieren (SW-38, SW-39) | offen |
 | `v0.3.5` | Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37) | offen |
 | `v0.3.6` | Eigene Vorlagen aus einem Ordner (SW-35) | offen |
@@ -160,6 +160,52 @@ Prüflauf (`Werkzeuge/Pruefung/pruefen.sh`) auf einem iPad- und einem iPhone-Sim
 
 Nicht belegt ist, was nur zwei echte Geräte zeigen können: ob der neue Leseweg Änderungen des anderen Geräts tatsächlich sieht. Das zeigt der Testabend; ausgewertet werden die Protokolle.
 
+## Schritt 0.3.3 – Fehler und Stiftleiste
+
+Zu jedem Fehler entstand zuerst der Test, der ihn zeigt.
+
+### Miniatur in der Seitenübersicht leer (SW-27)
+
+**Ursache nach dem Quelltext:** Ein Vorschaubild galt als aktuell, solange es nicht älter war als die Dateien, die es zeigt. Verglichen wurden nur Änderungszeiten. Liefert der Anbieter zuerst die Beschreibung einer Seite und erst später ihre Handschrift, zeichnet das Gerät in der Zwischenzeit ein Vorschaubild, das nur das Papier zeigt. Die Handschrift kommt danach mit der Änderungszeit des schreibenden Geräts an – also älter als das eben gezeichnete Bild. Das leere Bild galt damit für immer als aktuell. Weil das iPhone Seiten nicht ändert, schrieb dort auch der Editor nie ein neues. Die Korrektur aus 0.2.2 half nicht, weil der Vorschauzeichner das leere Bild selbst erzeugte. Der Dunkelmodus scheidet aus: Handschrift wird immer hell gezeichnet.
+
+**Behebung:** Jedes Gerät vermerkt, aus welchem Stand der Seite es ein Vorschaubild zuletzt gezeichnet hat – Änderungszeit und Größe von Beschreibung, Handschrift und Aufträgen (`PreviewLedger`, je Notiz eine kleine Datei auf dem Gerät, nicht in der Ablage). Veraltet ist ein Vorschaubild, wenn es fehlt, wenn das Gerät die Seite noch nie gezeichnet hat oder wenn der Stand der Seite vom vermerkten abweicht. Eine nachgelieferte Handschrift ändert den Stand und führt zum Neuzeichnen, gleich welche Zeit sie trägt.
+
+- Der Stand wird gelesen, bevor die Seite zum Zeichnen geladen wird. Ändert sie sich danach, wird noch einmal gezeichnet – nie zu wenig.
+- Ein Vorschaubild, das ein anderes Gerät liefert, bleibt bei unverändertem Stand der Seite stehen. So bringen sich zwei Geräte nicht gegenseitig zum Zeichnen.
+- Eine Handschrift, die sich nicht lesen lässt (Datei erst zum Teil angekommen), ergibt kein Vorschaubild mehr; bisher entstand stillschweigend ein leeres. Der Export als PDF bleibt möglich.
+- Die Seitenübersicht speichert vor dem Einblenden; was gerade geschrieben wurde, steht in der Miniatur.
+- Ältere Versionen der App vergleichen weiter Zeiten. Für sie bleibt ein geschriebenes Vorschaubild nie älter als die Seite.
+
+**Tests:** Kern – die Regel, der Vermerk über den Neustart hinweg, eine unlesbare Vermerkdatei, und der Fall selbst (leeres Bild, dann Handschrift mit älterer Zeit); derselbe Test zeigt, dass der Vergleich der Zeiten ihn übersieht. App – ein Notizbuch mit drei beschriebenen Seiten, mit dem Editor auf einem iPad-Simulator erzeugt und als Vorlage bei den Tests abgelegt (`SchreibwerkTests/Vorlagen/ipad_notizbuch.json`), wird auf dem iPhone-Simulator in eine leere Ablage gelegt: Handschrift kommt nach den Beschreibungen an; Notizbuch kommt vollständig an; Handschrift einer Seite unlesbar. Geprüft wird das Bild, das die Seitenübersicht lädt (Anteil dunkler Bildpunkte gegen das leere Papier).
+
+**Offen bis zum Testabend:** Ob dies die Ursache auf Kims iPhone war, zeigt Schritt 10 des Testabends (Protokoll: Herkunft und Größe jeder Miniatur). Die Behebung wirkt dort erst ab diesem Schritt; Build 11 enthält sie noch nicht. Zeigt das Protokoll eine andere Ursache, wird sie in 0.3.7 behoben.
+
+### Blatt unter der Stiftleiste (SW-31)
+
+Die Leisten zählen als Rand der Anzeige. Die Zeichenfläche bekommt die Höhe mitgeteilt, die Stiftleiste und Trefferleiste am oberen Rand verdecken (gemessen, nicht angenommen), und rechnet sie in den oberen Rand ein. Nach dem Öffnen und nach jedem neuen Einpassen liegt der obere Rand des Blatts sichtbar unter der Leiste; das ist eine Ruhelage, nichts federt zurück. Am unteren Rand galt das schon für die Seitenleiste; die Lupenleiste liegt unter der Fläche und verkürzt sie. Ändert sich die Höhe der Leisten (Trefferleiste erscheint), bleiben Zoom und Ausschnitt stehen; nur ein Blatt am oberen Anschlag bleibt am Anschlag. Die Regel „nur eine Änderung der Breite passt das Blatt neu ein“ gilt unverändert.
+
+Das Blatt ist dabei ein eigenes Element für Bedienungshilfen geworden („Blatt“); daran misst auch der Oberflächentest.
+
+**Tests:** Einzeltest der Zeichenfläche (Ruhelage oben, Anschlag unten, geänderte Leistenhöhe, kleines Blatt mittig). Oberflächentest `testSheetBelowBars` auf iPad 13 Zoll, iPad 11 Zoll und iPhone: nach dem Öffnen, nach Verschieben nach unten und zurück, mit Trefferleiste, mit Lupenleiste, nach dem Drehen in beide Richtungen.
+
+### Reihenfolge und Vorrang der Stiftleiste (SW-21, SW-30)
+
+Reihenfolge: Stifte, „+“ | Lupe, Radierer, Lasso, Textfelder und Bilder | Formenerkennung, Mit dem Finger zeichnen | Lineal, Schnellauswahl. Bei Platzmangel wird von rechts gekürzt: Schnellauswahl, Lineal, dann der jeweils nächste Knopf bis einschließlich Lasso; zuletzt die Lupe. Stifte, „+“ und Radierer bleiben immer. Alles Verschwundene steht im Menü „Mehr“ in der Reihenfolge der Leiste, als Schalter mit Haken; die Lupe trägt ihn, solange sie eingeschaltet ist. Das gilt in Notiz, Whiteboard und Mindmap (dort ohne Lupe).
+
+Die Rechnung „was hat Platz“ liegt im Kern (`ToolbarLayout.fit`) und wird in der App nur an einer Stelle aufgerufen (`PenToolbar.layout`, vorher `hasRoomForLens`). Ein Trennstrich steht nur vor einer Gruppe, die noch Knöpfe hat.
+
+**Tests:** Kern – Reihenfolge, Breite, jede Stufe des Kürzens in der verlangten Folge, und für jede Breite von 200 bis 1400 Punkt und jede Stiftzahl von 1 bis 12: nichts geht verloren, die Leiste passt, es wird nicht zu früh gekürzt. Oberflächentests `testToolbarOrderAndOverflow` (Notiz) und `testToolbarOverflowOnBoard`: Reihenfolge bei voller Breite, dann drei schmalere Stufen; jeder Eintrag des Menüs wird bedient und seine Wirkung geprüft.
+
+### Reihenfolge der Stifte ändern (SW-29)
+
+Ein Stift wird gehalten (0,35 Sekunden) und verschoben; erreicht er die Mitte des Nachbarn, tauschen beide den Platz, die übrigen weichen aus. Die Reihenfolge liegt im Zustand der Stiftleiste (`ToolboxState`, je Gerät) und gilt damit auch in der runden Stiftpalette. Ein langer Druck ohne Bewegung wirkt wie bisher als Tipp. Für Bedienungshilfen trägt jeder Stift die Aktionen „Nach links“ und „Nach rechts“.
+
+**Tests:** Einzeltest (Weg in Plätze, Enden der Leiste, Bestand über den Neustart), Oberflächentest `testPenReorder` (Halten ohne Bewegung, nach rechts, nach links, runde Stiftpalette, Schließen und Öffnen).
+
+### Tests
+
+@@TESTS033@@
+
 ## Entscheidungen zur Bestätigung
 
 Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ oder wo vom Wortlaut abgewichen wurde, steht hier der gewählte Weg und die verworfene Alternative. Maßstab ist die Entscheidungsregel: Stabilität, Funktionalität, Bedienbarkeit.
@@ -183,6 +229,18 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 15. **Angaben der Kacheln in einem Zug lesen.** Im ersten vollständigen Prüflauf lag das Öffnen des großen Whiteboards auf dem iPhone-Simulator unter Last über der Grenze von 2 Sekunden; die Messung zeigte, dass die Zeit in 400 einzeln koordinierten Lesezugriffen steckt. Eine gemeinsam vorbereitete Koordination ist fünfmal schneller und hinter einem Dateianbieter – wo jede Koordination ein Gespräch mit dessen Dienst ist – erst recht ein Gewinn. *Verworfen:* die Grenze des Tests anheben (er misst, was der Nutzer beim Öffnen spürt) und die Stände erst nach dem Öffnen lesen (zwischen Lesen und Ständen könnte eine fremde Änderung unbemerkt bleiben).
 16. **Oberflächentest „Hinweis der Bibliothek“ über einen schreibgeschützten Ordner.** Bisher löschte der Test die Notiz von außen und löste dann „Duplizieren“ aus. Seit die Bibliothek fremde Löschungen selbst bemerkt, verschwindet die Karte vorher. Der Fehler entsteht jetzt, indem der Ordner der Notizen kurz schreibgeschützt wird; dass die gelöschte Notiz von selbst verschwindet, prüft derselbe Test anschließend. *Verworfen:* den Abgleich der Bibliothek im Test ausschalten – dann liefe der Test nicht mehr gegen die App, wie sie ist.
 17. **Verworfenen Lesestand sofort neu lesen.** Der Abgleich der geöffneten Notiz verwirft, was er gelesen hat, wenn währenddessen selbst geschrieben wurde. Bisher holte erst die nächste Prüfung das nach. Seit der Leseweg Fristen kennt, dauert das Lesen etwas länger, und der Fall trat im Prüflauf unter Last auf (eine fremde Änderung blieb liegen). Jetzt liest derselbe Durchgang neu, höchstens dreimal. *Verworfen:* den Test warten lassen, bis die nächste Prüfung kommt – die Verzögerung träfe auch den Nutzer.
+
+### Schritt 0.3.3
+
+18. **Vermerk des gezeichneten Stands je Gerät** statt Vergleich der Änderungszeiten. *Verworfen:* beim Vergleich der Zeiten bleiben und leere Bilder an ihrem Inhalt erkennen (ein leeres Blatt ist ein gültiges Bild), und eine Prüfsumme der Seite als weitere Datei in der Ablage (jede Prüfung müsste alle Dateien der Seite lesen; mehr Dateien für den Abgleich).
+19. **Ohne Vermerk wird einmal gezeichnet.** Nach dem Wechsel auf diese Version zeichnet jedes Gerät jede Seite, die es zeigt, einmal neu. Nur so verschwinden leere Miniaturen, die schon in der Ablage liegen. *Verworfen:* einem vorhandenen Vorschaubild ohne Vermerk trauen.
+20. **Ein fremdes Vorschaubild bleibt bei unverändertem Stand der Seite stehen.** *Verworfen:* neu zeichnen, sobald das Vorschaubild nicht das eigene ist – zwei Geräte zeichneten dann abwechselnd ohne Ende. Folge: Ein Gerät mit unvollständigem Stand kann kurz ein leeres Bild verteilen; es zeichnet neu, sobald es vollständig ist, und das richtige Bild folgt.
+21. **Die Stiftleiste darf so breit werden, wie sie mit allen zwölf Stiften braucht** (bisher höchstens 760 Punkt). Sonst würde auf einem großen iPad gekürzt, obwohl Platz ist. *Verworfen:* die alte Grenze.
+22. **Der Radierer verlässt die Leiste nie.** Reicht der Platz nicht einmal für Stifte, „+“ und Radierer (sehr schmale geteilte Ansicht), lässt sich die Leiste verschieben. *Verworfen:* auch Stifte ins Menü legen.
+23. **Startargument für die Breite der Leiste im Test** (`-UITestToolbarWidth`, nur Debug-Bau). Der Prüflauf nutzt ein großes iPad, auf dem die Leiste immer Platz hat; so sind alle Einträge des Menüs „Mehr“ belegt, und die bisherige Ausnahme für „Lupe“ im Dialogverzeichnis entfällt. *Verworfen:* die Einträge als Ausnahme führen.
+24. **Verschoben wird in der Stiftleiste; die runde Stiftpalette zeigt dieselbe Reihenfolge.** *Verworfen:* auch in der Palette halten und verschieben – sie ist zum schnellen Wählen da und schließt sich bei einer Berührung daneben; ein gehaltener Stift stünde dem im Weg.
+25. **Im Menü „Mehr“ sind Lasso und „Textfelder und Bilder“ Schalter:** ein zweites Mal gewählt, gilt wieder der Stift. *Verworfen:* reine Knöpfe ohne Haken – dann wäre nicht zu sehen, welches Werkzeug gilt.
+26. **Unlesbare Handschrift ergibt kein Vorschaubild; der Export bleibt möglich** und zeigt die Seite ohne sie. *Verworfen:* auch den Export abbrechen – ein einzelner Fehler sperrte das ganze Dokument.
 
 ## Bekannte Grenzen
 

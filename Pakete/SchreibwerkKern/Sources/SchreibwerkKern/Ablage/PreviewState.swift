@@ -3,24 +3,33 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.2)
-//  Geändert: 17.12.2026 (v0.3.2: unterscheidet fehlendes von noch nicht geladenem Vorschaubild)
+//  Geändert: 17.12.2026 (v0.3.2: unterscheidet fehlendes von noch nicht geladenem Vorschaubild;
+//  v0.3.3: Vermerk des gezeichneten Stands statt Vergleich der Zeiten, SW-27)
 //
 //  Zweck: Sagt, wann das Vorschaubild einer Seite neu gezeichnet werden
 //  muss, und schreibt Vorschaubilder so, dass diese Regel auf jedem Gerät
 //  zur Ruhe kommt.
 //
-//  Regel: Ein Vorschaubild ist veraltet, wenn es fehlt oder älter ist als
-//  eine der Dateien, die es zeigt – Beschreibung der Seite (`seite.json`),
-//  Handschrift (`zeichnung.data`), Aufträge (`Auftraege/<UUID>.json`).
-//  Verglichen werden die Änderungszeitpunkte der Dateien, so wie sie auf
-//  diesem Gerät liegen. Damit zeichnet jedes Gerät nach, was ihm fehlt –
-//  auch ein iPhone, das die Seite nie geöffnet hat – und nichts, was
-//  aktuell ist.
+//  Regel (seit 0.3.3): Ein Vorschaubild ist veraltet, wenn es fehlt oder
+//  wenn die Dateien, die es zeigt – Beschreibung der Seite (`seite.json`),
+//  Handschrift (`zeichnung.data`), Aufträge (`Auftraege/<UUID>.json`) –
+//  nicht mehr den Stand haben, aus dem dieses Gerät das Bild zuletzt
+//  gezeichnet hat (Änderungszeit und Größe je Datei, vermerkt im
+//  `PreviewLedger`). Hat das Gerät die Seite noch nie gezeichnet, zeichnet
+//  es sie einmal. Ein Vorschaubild, das ein anderes Gerät liefert, wird
+//  bei unverändertem Stand der Seite übernommen und nicht neu gezeichnet –
+//  so bringen sich zwei Geräte nicht gegenseitig zum Zeichnen.
 //
-//  Damit zwei Geräte sich nicht gegenseitig zum Neuzeichnen bringen, ist
-//  ein geschriebenes Vorschaubild nie älter als die Seite: Liegt deren
-//  Änderungszeitpunkt in der Zukunft (vorgehende Uhr des anderen Geräts),
-//  bekommt das Vorschaubild denselben Zeitpunkt.
+//  Vorher (0.2.2 bis 0.3.2) wurden nur Änderungszeiten verglichen. Das
+//  ließ ein leeres Vorschaubild für immer stehen, wenn die Handschrift
+//  eines anderen Geräts erst nach dem Zeichnen und mit ihrer älteren
+//  Änderungszeit ankam (SW-27). Ohne Vermerk – im Kern allein, in Tests –
+//  gilt weiter der Vergleich der Zeiten.
+//
+//  Ein geschriebenes Vorschaubild ist außerdem nie älter als die Seite:
+//  Liegt deren Änderungszeitpunkt in der Zukunft (vorgehende Uhr des
+//  anderen Geräts), bekommt das Vorschaubild denselben Zeitpunkt. Das
+//  hält ältere Versionen der App ruhig, die noch Zeiten vergleichen.
 //
 //  Abgrenzung: Das Zeichnen selbst geschieht in der App (PreviewRefresher);
 //  der Kern kennt keine Bilder.
@@ -55,18 +64,32 @@ public enum PreviewState {
         stamps.filter { isSource($0.key) }.map(\.value.modified).max()
     }
 
-    /// Prüft, ob das Vorschaubild einer Seite neu gezeichnet werden muss.
+    /// Stände der Dateien, die das Vorschaubild zeigt.
     ///
     /// - Parameter stamps: Stände der Dateien im Ordner der Seite, benannt relativ zum Ordner.
-    /// - Returns: `true`, wenn die Seite vorhanden ist und ihr Vorschaubild fehlt oder älter ist als die Seite.
-    public static func needsPreview(_ stamps: [String: FileStamp]) -> Bool {
+    /// - Returns: nur Beschreibung, Handschrift und Aufträge.
+    public static func sources(_ stamps: [String: FileStamp]) -> [String: FileStamp] {
+        stamps.filter { isSource($0.key) }
+    }
+
+    /// Prüft, ob das Vorschaubild einer Seite neu gezeichnet werden muss.
+    ///
+    /// - Parameters:
+    ///   - stamps: Stände der Dateien im Ordner der Seite, benannt relativ zum Ordner.
+    ///   - ledger: `true`, wenn das Gerät vermerkt, aus welchem Stand es zeichnet; sonst werden Zeiten verglichen.
+    ///   - drawnFrom: Stand, aus dem dieses Gerät das Bild zuletzt gezeichnet hat, oder `nil`.
+    /// - Returns: `true`, wenn die Seite vorhanden ist und ihr Vorschaubild fehlt oder veraltet ist.
+    public static func needsPreview(_ stamps: [String: FileStamp], ledger: Bool = false, drawnFrom: [String: FileStamp]? = nil) -> Bool {
         guard stamps[StoragePaths.pageFile] != nil, let newest = newestSource(stamps) else {
             return false
         }
         guard let preview = stamps[StoragePaths.previewFile] else {
             return true
         }
-        return preview.modified < newest
+        guard ledger else {
+            return preview.modified < newest
+        }
+        return drawnFrom != sources(stamps)
     }
 }
 
@@ -83,7 +106,22 @@ extension LibraryStore {
         guard !entries.contains(where: \.isPlaceholder) else {
             throw StorageError.notLoaded(pageID.uuidString)
         }
-        return PreviewState.needsPreview(try files.stamps(under: paths.page(noteID, pageID)))
+        let stamps = try files.stamps(under: paths.page(noteID, pageID))
+        return PreviewState.needsPreview(
+            stamps, ledger: previewLedger != nil, drawnFrom: previewLedger?.sources(noteID: noteID, pageID: pageID)
+        )
+    }
+
+    /// Stand der Dateien, die das Vorschaubild einer Seite zeigt – zu lesen, bevor die Seite zum Zeichnen geladen wird.
+    ///
+    /// - Parameters:
+    ///   - noteID: Kennung der Notiz.
+    ///   - pageID: Kennung der Seite.
+    /// - Returns: Stände von Beschreibung, Handschrift und Aufträgen.
+    /// - Throws: `StorageError.notLoaded`, wenn die Seite noch nicht vollständig geladen ist.
+    public func previewSources(noteID: UUID, pageID: UUID) throws -> [String: FileStamp] {
+        try refreshPage(noteID: noteID, pageID: pageID)
+        return PreviewState.sources(try files.stamps(under: paths.page(noteID, pageID)))
     }
 
     /// Vorauswahl ohne Auffrischen: ob das Vorschaubild einer Seite nach dem Stand am Gerät fehlt oder veraltet ist.
@@ -93,7 +131,10 @@ extension LibraryStore {
     ///   - pageID: Kennung der Seite.
     /// - Returns: `true`, wenn die Seite am Gerät liegt und ihr Vorschaubild dort fehlt oder älter ist.
     func mayNeedPreview(noteID: UUID, pageID: UUID) -> Bool {
-        PreviewState.needsPreview(files.localStamps(under: paths.page(noteID, pageID)))
+        PreviewState.needsPreview(
+            files.localStamps(under: paths.page(noteID, pageID)),
+            ledger: previewLedger != nil, drawnFrom: previewLedger?.sources(noteID: noteID, pageID: pageID)
+        )
     }
 
     /// Seiten einer Notiz, deren Vorschaubild fehlt oder veraltet ist.

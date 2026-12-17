@@ -6,7 +6,8 @@
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap – Leiste am gewählten Knoten, Schreibfeld, Rückfrage vor dem
 //  Löschen, „Neu anordnen“, „Als Text kopieren“)
 //  Geändert: 15.12.2026 (v0.2.6: Einfügen › Symbol; „Rückgängig“ und „Wiederholen“ auch auf dem iPhone)
-//  Geändert: 17.12.2026 (v0.3.2: Abdeckung „Wird geladen …“, Prüfung in Abständen, woanders gelöscht)
+//  Geändert: 17.12.2026 (v0.3.2: Abdeckung „Wird geladen …“, Prüfung in Abständen, woanders gelöscht;
+//  v0.3.3: Knöpfe der Stiftleiste ohne Platz stehen im Menü „Mehr“)
 //
 //  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
 //  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
@@ -217,6 +218,11 @@ struct BoardEditorView: View {
         model.board?.title ?? library.snapshot.note(model.boardID)?.title ?? ""
     }
 
+    /// Aufteilung der Stiftleiste für die Breite der Fläche: was in der Leiste steht und was im Menü „Mehr“.
+    private var toolbarLayout: ToolbarLayout {
+        PenToolbar.layout(penCount: toolbox.state.pens.count, width: model.viewSize.width, hasLens: false)
+    }
+
     /// Zeichenfläche mit Leisten, Übersicht und Meldungen.
     var body: some View {
         ZStack {
@@ -224,7 +230,7 @@ struct BoardEditorView: View {
                 .ignoresSafeArea(.container, edges: .bottom)
             VStack(spacing: WerkSpacing.regular) {
                 if !isReadOnly {
-                    PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn)
+                    PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn, layout: toolbarLayout)
                         .padding(.top, WerkSpacing.regular)
                 }
                 Spacer(minLength: 0)
@@ -496,6 +502,10 @@ struct BoardEditorView: View {
         ToolbarItem(placement: .topBarTrailing) {
             // Dialog: flaeche.menue.mehr
             Menu {
+                if !isReadOnly, !toolbarLayout.overflow.isEmpty {
+                    PenToolbarOverflow(toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn, items: toolbarLayout.overflow)
+                    Divider()
+                }
                 Picker("Hintergrund", selection: backgroundBinding) {
                     ForEach(PaperStyle.boardStyles) { style in
                         Label(style.displayName, systemImage: style.systemImage).tag(style)

@@ -541,6 +541,16 @@
         }
       }
     },
+    "Blatt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet"
+          }
+        }
+      }
+    },
     "Blau": {
       "localizations": {
         "en": {
@@ -1877,6 +1887,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move Back"
+          }
+        }
+      }
+    },
+    "Nach links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Left"
+          }
+        }
+      }
+    },
+    "Nach rechts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Right"
           }
         }
       }

@@ -8,7 +8,7 @@
 //  Geändert: 15.12.2026 (v0.2.1: laufende Eingabe melden; beim Wechsel der Seite endet sie;
 //  v0.2.4: Der Zugang gilt für Blatt und Fläche – `CanvasSurface`)
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ einfügen)
-//  Geändert: 16.12.2026 (v0.3.1: Eingabe beenden, Auswahl behalten – `endTyping`)
+//  Geändert: 16.12.2026 (v0.3.1: Eingabe beenden, Auswahl behalten – `endTyping`); 17.12.2026 (v0.3.3: Höhe der Leisten)
 //
 //  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
 //  - `CanvasSurface`: was Stiftleiste, Stiftpalette und Leisten von einer
@@ -237,6 +237,8 @@ struct PageCanvas: UIViewRepresentable {
     let isReadOnly: Bool
     /// `true`, solange das Raster der Seitenübersicht die Fläche verdeckt: keine Eingabe, für Bedienungshilfen unsichtbar.
     var isCovered = false
+    /// Höhe, die Stiftleiste und Trefferleiste am oberen Rand verdecken.
+    var topCover: CGFloat = 0
     /// Zustand der Lupe oder `nil`, wenn es auf dieser Fläche keine gibt.
     var lens: LensStore?
 
@@ -277,6 +279,7 @@ struct PageCanvas: UIViewRepresentable {
             }
         }
         view.apply(toolbox.state, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
+        view.topCover = topCover
         view.isUserInteractionEnabled = !isCovered
         view.accessibilityElementsHidden = isCovered
         coordinator.updateAssignments(on: view)

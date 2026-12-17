@@ -3,7 +3,7 @@
 //  SchreibwerkUITests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.3)
-//  Geändert: 16.12.2026 (v0.3.1: Farbspeicher-Test auch auf kleineren iPads)
+//  Geändert: 16.12.2026 (v0.3.1: Farbspeicher-Test auch auf kleineren iPads); 17.12.2026 (v0.3.3: neue Reihenfolge der Stiftleiste)
 //
 //  Zweck: Oberflächentests der kleinen Erweiterungen aus Schritt 0.2.3 –
 //  Auftragsliste als erste Seite des Notizbuchs (Blättern, Einträge,
@@ -496,7 +496,7 @@ extension SchreibwerkUITests {
         XCTAssertEqual(lens.label, "Lupe")
         let ring = app.buttons["tool.ring"]
         XCTAssertEqual(lens.frame.midY, ring.frame.midY, accuracy: 2, "Die Lupe steht in der Reihe der Stiftleiste")
-        XCTAssertTrue(lens.frame.maxX <= ring.frame.minX + 1, "Die Lupe steht vor der Stiftpalette")
+        XCTAssertTrue(lens.frame.maxX <= app.buttons["tool.eraser"].frame.minX + 1, "Die Lupe steht direkt vor dem Radierer")
         XCTAssertFalse(lens.isSelected)
         tap(app.buttons["editor.more"])
         XCTAssertTrue(app.buttons["editor.export"].waitForExistence(timeout: 5))
@@ -510,25 +510,7 @@ extension SchreibwerkUITests {
         XCTAssertTrue(element("lens.strip").waitForNonExistence(timeout: 8))
         XCTAssertFalse(lens.isSelected)
 
-        // Mit vielen Stiften hat die Leiste keinen Platz mehr: Die Lupe steht dann im Menü „Mehr“ und wirkt dort genauso.
-        let kinds = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'pen.add.'"))
-        for _ in 0 ..< 12 where lens.exists {
-            tap(app.buttons["pen.add"])
-            XCTAssertTrue(kinds.firstMatch.waitForExistence(timeout: 5), "Das Menü „Stift hinzufügen“ öffnet sich nicht")
-            kinds.firstMatch.tap()
-            XCTAssertTrue(kinds.firstMatch.waitForNonExistence(timeout: 5))
-        }
-        XCTAssertFalse(lens.exists, "Ohne Platz in der Leiste verschwindet der Knopf der Lupe dort")
-        for isOn in [true, false] {
-            tap(app.buttons["editor.more"])
-            XCTAssertTrue(lens.waitForExistence(timeout: 5), "Die Lupe steht jetzt im Menü „Mehr“")
-            lens.tap()
-            if isOn {
-                XCTAssertTrue(element("lens.strip").waitForExistence(timeout: 8), "Der Eintrag im Menü schaltet die Lupe ein")
-            } else {
-                XCTAssertTrue(element("lens.strip").waitForNonExistence(timeout: 8), "Der Eintrag im Menü schaltet die Lupe wieder aus")
-            }
-        }
+        // Dass die Lupe bei Platzmangel im Menü „Mehr“ steht und dort genauso wirkt, belegt testToolbarOrderAndOverflow.
 
         // Stiftpalette: Einträge und Tippflächen; hell und dunkel.
         tap(ring)

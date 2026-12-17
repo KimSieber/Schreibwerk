@@ -3,7 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.2)
-//  Geändert: 17.12.2026 (v0.3.2: schreibt kein Vorschaubild aus unvollständigem Stand; Herkunft im Protokoll)
+//  Geändert: 17.12.2026 (v0.3.2: schreibt kein Vorschaubild aus unvollständigem Stand; Herkunft im Protokoll;
+//  v0.3.3: vermerkt den gezeichneten Stand, zeichnet nichts aus unlesbarer Handschrift – SW-27)
 //
 //  Zweck: Zeichnet Vorschaubilder von Seiten aus der Ablage – für alle
 //  Seiten, deren Vorschaubild fehlt oder älter ist als die Seite. Damit
@@ -56,9 +57,10 @@ enum PreviewRefresher {
     ///   - ids: Kennungen der Seiten in der gewünschten Reihenfolge.
     ///   - noteID: Kennung der Notiz.
     ///   - service: Zugriff auf die Ablage.
+    ///   - strict: `true` für Vorschaubilder – eine unlesbare Handschrift ist dann ein Fehler; sonst (Export) bleibt die Seite ohne sie.
     /// - Returns: Inhalt je Seite (PDF-Hintergründe als Vektorseite).
     /// - Throws: Fehler der Ablage, etwa wenn eine Seite fehlt.
-    static func renderInputs(for ids: [UUID], noteID: UUID, service: LibraryService) async throws -> [PageRenderInput] {
+    static func renderInputs(for ids: [UUID], noteID: UUID, service: LibraryService, strict: Bool = false) async throws -> [PageRenderInput] {
         let content = try await service.perform { store -> StoredContent in
             var pages: [StoredPage] = []
             var attachments: [String: Data] = [:]
@@ -84,15 +86,14 @@ enum PreviewRefresher {
         }
         var documents: [String: PDFDocument] = [:]
         var loadedImages: [String: UIImage] = [:]
-        return content.pages.map { item -> PageRenderInput in
+        return try content.pages.map { item -> PageRenderInput in
             for element in item.page.elements where element.kind == .image {
                 if let name = element.attachment, loadedImages[name] == nil, let data = content.attachments[name] {
                     loadedImages[name] = UIImage(data: data)
                 }
             }
-            var input = PageRenderInput(
-                page: item.page, drawing: item.drawing.flatMap { try? PKDrawing(data: $0) }, images: loadedImages
-            )
+            let drawing = strict ? try item.drawing.map(Self.drawing) : item.drawing.flatMap { try? Self.drawing(from: $0) }
+            var input = PageRenderInput(page: item.page, drawing: drawing, images: loadedImages)
             if let reference = item.page.background, let data = content.attachments[reference.attachment] {
                 let document = documents[reference.attachment] ?? PDFDocument(data: data)
                 documents[reference.attachment] = document
@@ -100,6 +101,20 @@ enum PreviewRefresher {
             }
             input.assignments = item.assignments
             return input
+        }
+    }
+
+    /// Liest eine abgelegte Handschrift.
+    ///
+    /// - Parameter data: Daten der Handschrift.
+    /// - Returns: Handschrift.
+    /// - Throws: `StorageError.unreadable`, wenn die Daten keine Handschrift sind – etwa weil die Datei
+    ///   erst zum Teil angekommen ist. Dann wird nicht gezeichnet, statt eine leere Seite zu zeigen.
+    static func drawing(from data: Data) throws -> PKDrawing {
+        do {
+            return try PKDrawing(data: data)
+        } catch {
+            throw StorageError.unreadable(StoragePaths.drawingFile)
         }
     }
 
@@ -130,12 +145,14 @@ enum PreviewRefresher {
             if Task.isCancelled {
                 break
             }
-            guard let input = try? await renderInputs(for: [pageID], noteID: noteID, service: service).first,
+            // Der Stand der Seite wird vor dem Laden gelesen: Ändert sie sich danach, wird noch einmal gezeichnet.
+            guard let sources = try? await service.perform({ try $0.previewSources(noteID: noteID, pageID: pageID) }),
+                  let input = try? await renderInputs(for: [pageID], noteID: noteID, service: service, strict: true).first,
                   let data = PageRenderer.previewData(input) else {
                 continue
             }
             let saved: Bool? = try? await service.perform { store in
-                try store.savePreview(data, noteID: noteID, pageID: pageID)
+                try store.savePreview(data, noteID: noteID, pageID: pageID, sources: sources)
                 return true
             }
             if saved == true {

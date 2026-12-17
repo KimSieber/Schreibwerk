@@ -757,8 +757,45 @@
         },
         {
           "name": "Lupe (wenn die Stiftleiste keinen Platz hat)",
-          "wirkung": "schaltet die Lupenleiste ein oder aus",
-          "ausnahme": "Die Lupe steht in der Stiftleiste; im Menü steht sie nur, wenn die Leiste den Knopf nicht ohne Verschieben zeigen kann – auf dem iPad im geteilten Bildschirm. Der Simulator-Test teilt den Bildschirm nicht. Der Knopf der Stiftleiste ist belegt (testLens, testToolbarLensAndRing), die Regel für den Platz durch Einzeltests; der Fall steht in der Prüfliste für echte Geräte."
+          "wirkung": "schaltet die Lupenleiste ein oder aus; eingeschaltet trägt der Eintrag den Haken",
+          "test": "SchreibwerkUITests.testToolbarOrderAndOverflow",
+          "kennung": "editor.lens"
+        },
+        {
+          "name": "Lasso (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "wählt das Lasso; ein zweites Mal gewählt, gilt wieder der Stift",
+          "test": "SchreibwerkUITests.testToolbarOrderAndOverflow",
+          "kennung": "tool.lasso"
+        },
+        {
+          "name": "Textfelder und Bilder (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "wählt das Bearbeiten von Textfeldern und Bildern; ein zweites Mal gewählt, gilt wieder der Stift",
+          "test": "SchreibwerkUITests.testToolbarOrderAndOverflow",
+          "kennung": "tool.elements"
+        },
+        {
+          "name": "Formenerkennung (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "schaltet die Formenerkennung ein oder aus",
+          "test": "SchreibwerkUITests.testToolbarOrderAndOverflow",
+          "kennung": "tool.shapes"
+        },
+        {
+          "name": "Mit dem Finger zeichnen (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "schaltet das Zeichnen mit dem Finger ein oder aus",
+          "test": "SchreibwerkUITests.testToolbarOrderAndOverflow",
+          "kennung": "tool.finger"
+        },
+        {
+          "name": "Lineal (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "blendet das Lineal ein oder aus",
+          "test": "SchreibwerkUITests.testToolbarOrderAndOverflow",
+          "kennung": "tool.ruler"
+        },
+        {
+          "name": "Stiftpalette (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "öffnet die runde Stiftpalette oder schließt sie",
+          "test": "SchreibwerkUITests.testToolbarOrderAndOverflow",
+          "kennung": "tool.ring"
         },
         {
           "name": "Lineatur",
@@ -1380,6 +1417,42 @@
       "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
       "ausloeser": "Leiste des Whiteboards › „Hintergrund und Export“; in einer Mindmap „Anordnung, Hintergrund und Export“ mit drei weiteren Einträgen",
       "bedienelemente": [
+        {
+          "name": "Lasso (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "wählt das Lasso; ein zweites Mal gewählt, gilt wieder der Stift",
+          "test": "SchreibwerkUITests.testToolbarOverflowOnBoard",
+          "kennung": "tool.lasso"
+        },
+        {
+          "name": "Textfelder und Bilder (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "wählt das Bearbeiten von Textfeldern und Bildern; ein zweites Mal gewählt, gilt wieder der Stift",
+          "test": "SchreibwerkUITests.testToolbarOverflowOnBoard",
+          "kennung": "tool.elements"
+        },
+        {
+          "name": "Formenerkennung (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "schaltet die Formenerkennung ein oder aus",
+          "test": "SchreibwerkUITests.testToolbarOverflowOnBoard",
+          "kennung": "tool.shapes"
+        },
+        {
+          "name": "Mit dem Finger zeichnen (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "schaltet das Zeichnen mit dem Finger ein oder aus",
+          "test": "SchreibwerkUITests.testToolbarOverflowOnBoard",
+          "kennung": "tool.finger"
+        },
+        {
+          "name": "Lineal (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "blendet das Lineal ein oder aus",
+          "test": "SchreibwerkUITests.testToolbarOverflowOnBoard",
+          "kennung": "tool.ruler"
+        },
+        {
+          "name": "Stiftpalette (wenn die Stiftleiste keinen Platz hat)",
+          "wirkung": "öffnet die runde Stiftpalette oder schließt sie",
+          "test": "SchreibwerkUITests.testToolbarOverflowOnBoard",
+          "kennung": "tool.ring"
+        },
         {
           "name": "Neu anordnen",
           "wirkung": "nur Mindmap: ordnet alle Knoten selbsttätig an; von Hand gesetzte Lagen verfallen, das Thema bleibt an seinem Ort",

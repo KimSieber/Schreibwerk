@@ -5,7 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.1: Bereich und Sortierung bleiben beim
 //  Ordnerwechsel stehen); 17.12.2026 (v0.3.2: Dateizugriff mit Leseweg
-//  und Abgleichprotokoll je Gerät)
+//  und Abgleichprotokoll je Gerät; v0.3.3: Vermerk gezeichneter Vorschaubilder)
 //
 //  Zweck: Zustand der App als Ganzes – findet beim Start den Ordner der
 //  Ablage, öffnet die Bibliothek und wechselt den Ordner, wenn der Nutzer
@@ -76,6 +76,11 @@ final class AppModel {
         !defaults.bool(forKey: Self.folderChosenKey) && defaults.data(forKey: StorageLocationResolver.bookmarkKey) == nil
     }
 
+    /// Ordner des Geräts für den Vermerk, aus welchem Stand jedes Vorschaubild gezeichnet wurde (nicht in der Ablage).
+    static var previewLedgerDirectory: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("Vorschaustand", isDirectory: true)
+    }
+
     /// Sucht den Ablageordner und öffnet die Bibliothek.
     func start() async {
         switch StorageLocationResolver.resolve(arguments: arguments, defaults: defaults) {
@@ -95,7 +100,8 @@ final class AppModel {
     private func open(_ location: StorageLocation) async {
         let files = SyncSetup.files(for: location, defaults: defaults, now: Date())
         files.log?.cleanUp()
-        let model = LibraryModel(service: LibraryService(store: LibraryStore(root: location.root, files: files)), defaults: defaults)
+        let store = LibraryStore(root: location.root, files: files, previewLedger: PreviewLedger(directory: Self.previewLedgerDirectory))
+        let model = LibraryModel(service: LibraryService(store: store), defaults: defaults)
         if let library {
             model.adoptViewState(of: library)
         }

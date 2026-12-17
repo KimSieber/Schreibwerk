@@ -4,7 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 14.12.2026 (v0.1.6: Aufzeichnung der Meldungen zur Lupe)
-//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
+//  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst; v0.3.3: Leisten als Rand der Anzeige)
 //
 //  Zweck: Prüft die Bausteine des Editors unterhalb der Oberfläche –
 //  Übersetzung der Stiftleiste in PencilKit-Werkzeuge, Speicherung der
@@ -228,6 +228,47 @@ struct PageCanvasViewTests {
         #expect(abs(view.canvas.contentSize.width - 840) < 1)
         #expect(view.visibleCenter.x >= 0)
         #expect(PageCanvasView(coder: NSCoder()) == nil)
+        window.isHidden = true
+    }
+
+    @Test("SW-31: Die Leisten zählen als Rand der Anzeige – das Blatt liegt nach dem Einpassen unter der Stiftleiste und lässt sich ganz hervorschieben")
+    func barsAreEdges() {
+        let (view, _, window) = makeCanvas()
+        view.topCover = 64
+        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .lined, background: nil, drawing: PKDrawing())
+        let canvas = view.canvas
+        // Nach dem Öffnen und nach „Einpassen“: oberer Rand des Blatts sichtbar unter der Leiste.
+        for _ in 0..<2 {
+            let sheetTop = -canvas.contentOffset.y
+            #expect(sheetTop >= 64 + PageCanvasView.margin - 0.5, "oberer Rand unter der Leiste")
+            #expect(abs(canvas.contentOffset.y + canvas.adjustedContentInset.top) < 0.5, "das ist eine Ruhelage: nichts federt zurück")
+            view.fitToWidth()
+        }
+        // Am unteren Anschlag liegt der untere Rand des Blatts über der Leiste am unteren Rand.
+        let lowest = canvas.contentSize.height + canvas.adjustedContentInset.bottom - canvas.bounds.height
+        #expect(canvas.contentSize.height - lowest <= canvas.bounds.height - PageCanvasView.bottomSpace + 0.5)
+
+        // Gezoomt und verschoben: Eine höhere Leiste (Trefferleiste) lässt Zoom und Ausschnitt stehen.
+        canvas.zoomScale *= 1.5
+        canvas.contentOffset.y = 300
+        let zoom = canvas.zoomScale
+        view.topCover = 120
+        #expect(canvas.zoomScale == zoom)
+        #expect(canvas.contentOffset.y == 300)
+        #expect(canvas.adjustedContentInset.top >= 120 + PageCanvasView.margin - 0.5)
+        // Am oberen Anschlag bleibt das Blatt am Anschlag, wenn die Leiste niedriger wird.
+        canvas.contentOffset.y = -canvas.adjustedContentInset.top
+        view.topCover = 64
+        #expect(abs(canvas.contentOffset.y + canvas.adjustedContentInset.top) < 0.5)
+        #expect(-canvas.contentOffset.y >= 64 + PageCanvasView.margin - 0.5)
+        view.topCover = 64.2
+        #expect(view.topCover == 64.2, "kleinste Schwankungen ändern nichts an der Lage")
+
+        // Ein kleines Blatt steht mittig im freien Bereich zwischen den Leisten.
+        view.topCover = 64
+        view.load(pageSize: CGSize(width: 760, height: 200), paperStyle: .blank, background: nil, drawing: PKDrawing())
+        let free = canvas.bounds.height - view.safeAreaInsets.top - view.safeAreaInsets.bottom - 64
+        #expect(abs(canvas.adjustedContentInset.top - view.safeAreaInsets.top - 64 - (free - canvas.contentSize.height) / 2) < 1)
         window.isHidden = true
     }
 
@@ -486,12 +527,12 @@ struct PageCanvasViewTests {
         view.insertImage(Support.picture().image, attachment: "noch.jpg")
         #expect(recorder.elements.count == 4)
         #expect(recorder.elements.filter { $0.kind == .text }.count == 1)
-        #expect(view.accessibilityElements?.count == 1 + view.elementsView.accessibleViews.count)
+        #expect(view.accessibilityElements?.count == 2 + view.elementsView.accessibleViews.count, "Blatt, Fläche und die Elemente")
         #expect(view.elementsView.accessibleViews.count == 4 + 2)
         view.accessibilityElements = nil
         view.showElements([], images: [:])
         #expect(view.elementsView.elements.isEmpty)
-        #expect(view.accessibilityElements?.count == 1)
+        #expect(view.accessibilityElements?.count == 2)
         window.isHidden = true
     }
 }

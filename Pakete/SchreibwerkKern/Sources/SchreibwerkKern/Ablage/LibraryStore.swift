@@ -7,7 +7,7 @@
 //  älter als die Seite; v0.2.4: Flächen – Whiteboards – stehen neben den
 //  Notizen in der Bibliothek, ihr Inhalt → BoardStore); 17.12.2026 (v0.3.2:
 //  drei Zustände – „noch nicht geladen“ ist weder „fehlt“ noch „unlesbar“;
-//  `prepare` frischt zuerst die Wurzel auf)
+//  `prepare` frischt zuerst die Wurzel auf; v0.3.3: Vermerk gezeichneter Vorschaubilder)
 //
 //  Zweck: Liest und schreibt die Ablage – Ordner der Bibliothek, Notizen,
 //  Seiten, Handschrift, erkannten Text, Vorschaubilder und Anhänge.
@@ -79,15 +79,19 @@ public struct LibraryStore: Sendable {
     public let paths: StoragePaths
     /// Dateizugriffe.
     public let files: FileAccess
+    /// Vermerk des Geräts, aus welchem Stand jedes Vorschaubild gezeichnet wurde; ohne ihn werden Zeiten verglichen.
+    public let previewLedger: PreviewLedger?
 
     /// Legt den Zugriff auf eine Ablage an.
     ///
     /// - Parameters:
     ///   - root: Wurzelordner der Ablage.
     ///   - files: Dateizugriffe.
-    public init(root: URL, files: FileAccess = FileAccess()) {
+    ///   - previewLedger: Vermerk des Geräts über gezeichnete Vorschaubilder oder `nil`.
+    public init(root: URL, files: FileAccess = FileAccess(), previewLedger: PreviewLedger? = nil) {
         self.paths = StoragePaths(root: root)
         self.files = files.rooted(at: root)
+        self.previewLedger = previewLedger
     }
 
     // MARK: - Ablage
@@ -689,13 +693,15 @@ public struct LibraryStore: Sendable {
     /// Änderungszeitpunkt in der Zukunft (vorgehende Uhr eines anderen
     /// Geräts), bekommt das Vorschaubild denselben Zeitpunkt – sonst gälte
     /// es sofort wieder als veraltet (siehe `PreviewState`).
+    /// Das Gerät vermerkt außerdem, aus welchem Stand es gezeichnet hat.
     ///
     /// - Parameters:
     ///   - data: JPEG-Daten.
     ///   - noteID: Kennung der Notiz.
     ///   - pageID: Kennung der Seite.
+    ///   - sources: Stand der Seite, aus dem gezeichnet wurde (vor dem Laden gelesen); `nil` = der Stand nach dem Schreiben.
     /// - Throws: Fehler des Dateisystems.
-    public func savePreview(_ data: Data, noteID: UUID, pageID: UUID) throws {
+    public func savePreview(_ data: Data, noteID: UUID, pageID: UUID, sources: [String: FileStamp]? = nil) throws {
         let url = paths.pageItem(StoragePaths.previewFile, noteID, pageID)
         try files.write(data, to: url)
         let stamps = try files.stamps(under: paths.page(noteID, pageID))
@@ -703,6 +709,7 @@ public struct LibraryStore: Sendable {
             // Eine Tausendstelsekunde Abstand: Das Dateisystem darf den Zeitpunkt beim Setzen runden.
             try files.setModificationDate(newest.addingTimeInterval(0.001), of: url)
         }
+        previewLedger?.record(sources ?? PreviewState.sources(stamps), noteID: noteID, pageID: pageID)
     }
 
     // MARK: - Anhänge

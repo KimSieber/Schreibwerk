@@ -3,8 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
-//  Geändert: 15.12.2026 (v0.2.3: Knopf der Lupenleiste; ein langer Druck
-//  auf eine Farbe des Farbspeichers tauscht sie aus)
+//  Geändert: 17.12.2026 (v0.3.3: neue Reihenfolge, Kürzen von rechts ins
+//  Menü „Mehr“, Stifte durch Halten und Verschieben umordnen)
 //
 //  Zweck: Stiftleiste über der Zeichenfläche – die eigenen Stifte,
 //  Radierer, Lasso, Textfelder und Bilder, Lineal, Formenerkennung,
@@ -12,7 +12,11 @@
 //  Stiftpalette. Ein Tipp auf den gewählten Stift bzw. Radierer öffnet
 //  dessen Einstellungen.
 //
-//  - `PenToolbar`: die Leiste.
+//  - `PenToolbar`: die Leiste. Welche Knöpfe Platz haben, rechnet der Kern
+//    (`ToolbarLayout`); `PenToolbar.layout` ist die eine Stelle dafür.
+//  - `PenToolbarOverflow`: die Einträge des Menüs „Mehr“ für alles, was in
+//    der Leiste keinen Platz hat.
+//  - `PenMove`: verschiebt einen Stift in der Reihenfolge.
 //  - `PenEditor`: Einstellungen des gewählten Stifts (Art, Farbe, Stärke).
 //  - `EraserEditor`: Einstellungen des Radierers.
 //  - `ColorDots`: Farbspeicher als Reihe farbiger Kreise.
@@ -33,8 +37,10 @@ struct PenToolbar: View {
     let proxy: CanvasProxy
     /// Lineal eingeblendet.
     @Binding var isRulerOn: Bool
-    /// Zustand der Lupenleiste; `nil`, wenn ihr Knopf nicht in der Leiste steht.
-    var isLensOn: Bool?
+    /// Welche Knöpfe in der Leiste stehen; was fehlt, steht im Menü „Mehr“ (`PenToolbarOverflow`).
+    var layout: ToolbarLayout = PenToolbar.layout(penCount: 0, width: .infinity, hasLens: false)
+    /// Zustand der Lupenleiste.
+    var isLensOn = false
     /// Schaltet die Lupenleiste um.
     var toggleLens: () -> Void = {}
 
@@ -42,38 +48,64 @@ struct PenToolbar: View {
     static let lensImage = "character.magnify"
     /// Kantenlänge eines Knopfs der Leiste.
     static let buttonSize: CGFloat = 40
-    /// Größte Breite der Leiste in Punkt.
-    static let maxWidth: CGFloat = 760
+    /// Maße der Leiste für die Platzrechnung im Kern.
+    static let metrics = ToolbarMetrics(
+        button: buttonSize, gap: WerkSpacing.xSmall, separator: 1 + 2 * WerkSpacing.xSmall, margins: 4 * WerkSpacing.large
+    )
+    /// Größte Breite der Leiste in Punkt: so breit, dass sie mit der Höchstzahl an Stiften alle Knöpfe zeigt.
+    static let maxWidth: CGFloat = ToolbarLayout.width(
+        penCount: ToolboxState.maximumPens, items: PenBarItem.allCases, metrics: metrics
+    ) - 2 * WerkSpacing.large
+    /// Dauer, die ein Stift gehalten wird, bevor er sich verschieben lässt.
+    static let holdDuration = 0.35
+    /// Weg in Punkt, bis zu dem ein gehaltener Stift als nicht bewegt gilt.
+    static let stillDistance: CGFloat = 8
 
-    /// Breite, die die Leiste braucht, um alle Knöpfe ohne Verschieben zu zeigen.
-    ///
-    /// - Parameters:
-    ///   - penCount: Anzahl der eigenen Stifte.
-    ///   - hasLens: `true` mit dem Knopf der Lupenleiste.
-    /// - Returns: Breite in Punkt samt Innen- und Außenrand.
-    static func neededWidth(penCount: Int, hasLens: Bool) -> CGFloat {
-        // Stifte, „Stift hinzufügen“, Radierer, Lasso, Elemente, Lineal, Formen, Finger, Stiftpalette.
-        let buttons = CGFloat(penCount + 8 + (hasLens ? 1 : 0))
-        let separators: CGFloat = 3
-        let separatorWidth = 1 + 2 * WerkSpacing.xSmall
-        let gaps = (buttons + separators - 1) * WerkSpacing.xSmall
-        return buttons * buttonSize + separators * separatorWidth + gaps + 4 * WerkSpacing.large
-    }
-
-    /// Prüft, ob der Knopf der Lupenleiste in der Leiste Platz hat.
+    /// Die eine Stelle für die Rechnung „was hat Platz“: teilt die Knöpfe auf Leiste und Menü „Mehr“ auf.
     ///
     /// - Parameters:
     ///   - penCount: Anzahl der eigenen Stifte.
     ///   - width: Breite der Fläche des Editors.
-    /// - Returns: `true`, wenn die Leiste mit dem Knopf vollständig zu sehen ist; sonst steht „Lupe“ im Menü „Mehr“.
-    static func hasRoomForLens(penCount: Int, width: CGFloat) -> Bool {
-        neededWidth(penCount: penCount, hasLens: true) <= min(width, maxWidth + 2 * WerkSpacing.large)
+    ///   - hasLens: `true`, wenn es die Lupenleiste hier gibt.
+    /// - Returns: Aufteilung nach der Regel des Kerns (`ToolbarLayout`).
+    static func layout(penCount: Int, width: CGFloat, hasLens: Bool) -> ToolbarLayout {
+        ToolbarLayout.fit(penCount: penCount, width: min(width, widthLimit ?? width), hasLens: hasLens, metrics: metrics)
+    }
+
+    /// Breite, auf die ein Oberflächentest die Rechnung begrenzt, oder `nil`.
+    static let widthLimit = testWidthLimit(ProcessInfo.processInfo.arguments)
+
+    /// Liest die Begrenzung der Breite aus den Startargumenten (`-UITestToolbarWidth <Punkt>`).
+    ///
+    /// Der Prüflauf nutzt ein großes iPad, auf dem die Leiste immer Platz hat; so belegt er auch das Menü „Mehr“.
+    /// Wie alle Vorgaben der Oberflächentests gilt das nur im Debug-Bau.
+    ///
+    /// - Parameter arguments: Startargumente der App.
+    /// - Returns: Breite in Punkt oder `nil`.
+    static func testWidthLimit(_ arguments: [String]) -> CGFloat? {
+        #if DEBUG
+        guard let index = arguments.firstIndex(of: "-UITestToolbarWidth"), arguments.indices.contains(index + 1),
+              let value = Double(arguments[index + 1]) else {
+            return nil
+        }
+        return CGFloat(value)
+        #else
+        return nil
+        #endif
     }
 
     /// `true`, solange die Einstellungen des gewählten Stifts offen sind.
     @State private var isPenEditorShown = false
     /// `true`, solange die Einstellungen des Radierers offen sind.
     @State private var isEraserEditorShown = false
+    /// Stift, der gerade gehalten und verschoben wird.
+    @State private var draggedPen: UUID?
+    /// Versatz des gehaltenen Stifts gegenüber seinem Platz.
+    @State private var dragOffset: CGFloat = 0
+    /// Plätze, um die der gehaltene Stift schon gewandert ist.
+    @State private var dragSteps = 0
+    /// `true`, sobald der gehaltene Stift merklich bewegt wurde.
+    @State private var didMoveWhileHeld = false
 
     /// Kantenlänge eines Knopfs der Leiste.
     private let buttonSize = PenToolbar.buttonSize
@@ -87,36 +119,61 @@ struct PenToolbar: View {
                     penButton(pen, index: index, state: state)
                 }
                 addPenMenu(state)
-                separator
-                eraserButton(state)
-                toolButton(.lasso, title: "Lasso", systemImage: "lasso", state: state)
-                toolButton(.elements, title: "Textfelder und Bilder", systemImage: "textformat", state: state)
-                separator
-                toggleButton(title: "Lineal", systemImage: "ruler", isOn: isRulerOn, identifier: "tool.ruler") {
-                    isRulerOn.toggle()
-                }
-                toggleButton(title: "Formenerkennung", systemImage: "square.on.circle", isOn: state.isShapeAssistOn, identifier: "tool.shapes") {
-                    toolbox.update { $0.isShapeAssistOn.toggle() }
-                }
-                toggleButton(title: "Mit dem Finger zeichnen", systemImage: "hand.draw", isOn: state.isFingerDrawingOn, identifier: "tool.finger") {
-                    toolbox.update { $0.isFingerDrawingOn.toggle() }
-                }
-                separator
-                if let isLensOn {
-                    toggleButton(title: "Lupe", systemImage: Self.lensImage, isOn: isLensOn, identifier: "editor.lens", action: toggleLens)
-                }
-                toggleButton(title: "Stiftpalette", systemImage: "circle.hexagongrid", isOn: proxy.isRingShown, identifier: "tool.ring") {
-                    proxy.toggleRing()
+                ForEach(1...3, id: \.self) { group in
+                    let items = layout.visible.filter { $0.group == group }
+                    if !items.isEmpty {
+                        separator
+                        ForEach(items, id: \.self) { item in
+                            itemButton(item, state: state)
+                        }
+                    }
                 }
             }
             .padding(.horizontal, WerkSpacing.large)
             .padding(.vertical, WerkSpacing.small)
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .scrollDisabled(draggedPen != nil)
         .background(WerkTheme.card, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
         .frame(maxWidth: Self.maxWidth)
         .padding(.horizontal, WerkSpacing.large)
+    }
+
+    /// Knopf eines Werkzeugs oder einer Einstellung hinter den Stiften.
+    ///
+    /// - Parameters:
+    ///   - item: Knopf.
+    ///   - state: Zustand der Stiftleiste.
+    /// - Returns: Knopf in der Gestalt der Leiste.
+    @ViewBuilder
+    private func itemButton(_ item: PenBarItem, state: ToolboxState) -> some View {
+        switch item {
+        case .lens:
+            toggleButton(title: "Lupe", systemImage: Self.lensImage, isOn: isLensOn, identifier: "editor.lens", action: toggleLens)
+        case .eraser:
+            eraserButton(state)
+        case .lasso:
+            toolButton(.lasso, title: "Lasso", systemImage: "lasso", state: state)
+        case .elements:
+            toolButton(.elements, title: "Textfelder und Bilder", systemImage: "textformat", state: state)
+        case .shapes:
+            toggleButton(title: "Formenerkennung", systemImage: "square.on.circle", isOn: state.isShapeAssistOn, identifier: "tool.shapes") {
+                toolbox.update { $0.isShapeAssistOn.toggle() }
+            }
+        case .finger:
+            toggleButton(title: "Mit dem Finger zeichnen", systemImage: "hand.draw", isOn: state.isFingerDrawingOn, identifier: "tool.finger") {
+                toolbox.update { $0.isFingerDrawingOn.toggle() }
+            }
+        case .ruler:
+            toggleButton(title: "Lineal", systemImage: "ruler", isOn: isRulerOn, identifier: "tool.ruler") {
+                isRulerOn.toggle()
+            }
+        case .ring:
+            toggleButton(title: "Stiftpalette", systemImage: "circle.hexagongrid", isOn: proxy.isRingShown, identifier: "tool.ring") {
+                proxy.toggleRing()
+            }
+        }
     }
 
     /// Trennstrich zwischen Gruppen.
@@ -137,6 +194,10 @@ struct PenToolbar: View {
 
     /// Knopf eines eigenen Stifts: Symbol der Art, darunter die Farbe.
     ///
+    /// Halten und Verschieben ändert die Reihenfolge der Stifte (SW-29);
+    /// für Bedienungshilfen gibt es dafür die Aktionen „Nach links“ und
+    /// „Nach rechts“.
+    ///
     /// - Parameters:
     ///   - pen: Stift.
     ///   - index: Position in der Leiste.
@@ -144,12 +205,9 @@ struct PenToolbar: View {
     /// - Returns: Knopf; ein Tipp wählt, ein weiterer öffnet die Einstellungen.
     private func penButton(_ pen: PenPreset, index: Int, state: ToolboxState) -> some View {
         let isSelected = state.activeTool == .pen && state.selectedPenID == pen.id
+        let isDragged = draggedPen == pen.id
         return Button {
-            if isSelected {
-                isPenEditorShown = true
-            } else {
-                toolbox.update { $0.selectPen(pen.id) }
-            }
+            tapPen(pen, isSelected: isSelected)
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: pen.kind.systemImage)
@@ -160,15 +218,86 @@ struct PenToolbar: View {
                     .overlay(Capsule().stroke(Color.primary.opacity(0.15), lineWidth: 0.5))
             }
             .frame(width: buttonSize, height: buttonSize)
-            .background(highlight(isSelected))
+            .background(highlight(isSelected || isDragged))
         }
         .buttonStyle(.plain)
+        .scaleEffect(isDragged ? 1.15 : 1)
+        .offset(x: isDragged ? dragOffset : 0)
+        .zIndex(isDragged ? 1 : 0)
+        // Vorrang vor dem Tipp des Knopfs: Sonst bekäme das Halten nie die Bewegung. Ein kurzer Tipp bleibt beim Knopf.
+        .highPriorityGesture(
+            LongPressGesture(minimumDuration: Self.holdDuration)
+                .sequenced(before: DragGesture(minimumDistance: 0))
+                .onChanged { value in
+                    if case .second(true, let drag) = value {
+                        dragPen(pen.id, translation: drag?.translation.width ?? 0)
+                    }
+                }
+                .onEnded { _ in
+                    if endPenDrag() {
+                        tapPen(pen, isSelected: isSelected)
+                    }
+                }
+        )
         .accessibilityLabel(Text(verbatim: pen.kind.displayName))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("pen.\(index)")
+        .accessibilityAction(named: Text("Nach links"), PenMove(toolbox: toolbox, penID: pen.id, step: -1).perform)
+        .accessibilityAction(named: Text("Nach rechts"), PenMove(toolbox: toolbox, penID: pen.id, step: 1).perform)
         // Dialog: stiftleiste.fenster.stift
         .popover(isPresented: isSelected ? $isPenEditorShown : .constant(false)) {
             PenEditor(toolbox: toolbox)
+        }
+    }
+
+    /// Führt den gehaltenen Stift mit dem Finger und tauscht ihn mit dem Nachbarn, sobald er dessen Mitte erreicht.
+    ///
+    /// - Parameters:
+    ///   - penID: gehaltener Stift.
+    ///   - translation: waagerechter Weg des Fingers seit dem Halten.
+    private func dragPen(_ penID: UUID, translation: CGFloat) {
+        if draggedPen != penID {
+            draggedPen = penID
+            dragSteps = 0
+        }
+        let pitch = buttonSize + WerkSpacing.xSmall
+        let moved = PenMove.steps(for: translation, pitch: pitch) - dragSteps
+        if moved != 0 {
+            let done = withAnimation(WerkAnimation.standard) {
+                PenMove(toolbox: toolbox, penID: penID, step: moved).performCounting()
+            }
+            dragSteps += done
+        }
+        dragOffset = translation - CGFloat(dragSteps) * pitch
+        if abs(translation) >= Self.stillDistance {
+            didMoveWhileHeld = true
+        }
+    }
+
+    /// Lässt den gehaltenen Stift auf seinem neuen Platz los.
+    ///
+    /// - Returns: `true`, wenn der Stift nur gehalten und nicht bewegt wurde – das gilt wie bisher als Tipp.
+    private func endPenDrag() -> Bool {
+        let wasStill = dragSteps == 0 && abs(dragOffset) < Self.stillDistance && !didMoveWhileHeld
+        withAnimation(WerkAnimation.standard) {
+            draggedPen = nil
+            dragOffset = 0
+        }
+        dragSteps = 0
+        didMoveWhileHeld = false
+        return wasStill
+    }
+
+    /// Wählt einen Stift; ein Tipp auf den gewählten öffnet seine Einstellungen.
+    ///
+    /// - Parameters:
+    ///   - pen: Stift.
+    ///   - isSelected: `true`, wenn er schon gewählt ist.
+    private func tapPen(_ pen: PenPreset, isSelected: Bool) {
+        if isSelected {
+            isPenEditorShown = true
+        } else {
+            toolbox.update { $0.selectPen(pen.id) }
         }
     }
 
@@ -423,5 +552,132 @@ struct EraserEditor: View {
             get: { toolbox.state.eraserWidth },
             set: { width in toolbox.update { $0.eraserWidth = width } }
         )
+    }
+}
+
+/// Verschiebt einen Stift in der Reihenfolge der Stiftleiste (Halten und Verschieben, Bedienungshilfen, runde Stiftpalette).
+struct PenMove {
+    /// Zustand der Stiftleiste.
+    let toolbox: ToolboxStore
+    /// Stift, der wandert.
+    let penID: UUID
+    /// Plätze nach rechts (positiv) oder links (negativ).
+    let step: Int
+
+    /// Rechnet den Weg des Fingers in ganze Plätze um.
+    ///
+    /// - Parameters:
+    ///   - translation: Weg seit dem Halten in Punkt.
+    ///   - pitch: Abstand zweier Plätze.
+    /// - Returns: Plätze; gewechselt wird, sobald die Mitte des Nachbarn erreicht ist.
+    static func steps(for translation: CGFloat, pitch: CGFloat) -> Int {
+        Int((translation / pitch).rounded())
+    }
+
+    /// Verschiebt den Stift, soweit die Leiste reicht.
+    ///
+    /// - Returns: Plätze, um die er tatsächlich gewandert ist.
+    @discardableResult
+    func performCounting() -> Int {
+        let pens = toolbox.state.pens
+        guard let index = pens.firstIndex(where: { $0.id == penID }) else {
+            return 0
+        }
+        let target = min(max(index + step, 0), pens.count - 1)
+        guard target != index else {
+            return 0
+        }
+        toolbox.update { $0.movePen(from: index, to: target) }
+        return target - index
+    }
+
+    /// Verschiebt den Stift (Aktion der Bedienungshilfen).
+    func perform() {
+        performCounting()
+    }
+}
+
+/// Einträge des Menüs „Mehr“ für die Knöpfe, die in der Stiftleiste keinen Platz haben – in der Reihenfolge der Leiste.
+struct PenToolbarOverflow: View {
+    /// Zustand der Stiftleiste.
+    let toolbox: ToolboxStore
+    /// Zugang zur Zeichenfläche.
+    let proxy: CanvasProxy
+    /// Lineal eingeblendet.
+    @Binding var isRulerOn: Bool
+    /// Knöpfe, die im Menü stehen.
+    let items: [PenBarItem]
+    /// Zustand der Lupenleiste.
+    var isLensOn = false
+    /// `true`, solange sich die Lupe nicht einschalten lässt (Blatt verdeckt).
+    var isLensDisabled = false
+    /// Schaltet die Lupenleiste um.
+    var toggleLens: () -> Void = {}
+
+    /// Ein Schalter je Knopf; was eingeschaltet ist, trägt den Haken.
+    var body: some View {
+        ForEach(items, id: \.self) { item in
+            switch item {
+            case .lens:
+                entry("Lupe", PenToolbar.lensImage, "editor.lens", isOn: isLensOn, toggle: toggleLens)
+                    .disabled(isLensDisabled)
+            case .eraser:
+                // Der Radierer verlässt die Leiste nie.
+                EmptyView()
+            case .lasso:
+                entry("Lasso", "lasso", "tool.lasso", isOn: toolbox.state.activeTool == .lasso, toggle: Self.chooser(.lasso, toolbox))
+            case .elements:
+                entry(
+                    "Textfelder und Bilder", "textformat", "tool.elements",
+                    isOn: toolbox.state.activeTool == .elements, toggle: Self.chooser(.elements, toolbox)
+                )
+            case .shapes:
+                entry("Formenerkennung", "square.on.circle", "tool.shapes", isOn: toolbox.state.isShapeAssistOn) {
+                    toolbox.update { $0.isShapeAssistOn.toggle() }
+                }
+            case .finger:
+                entry("Mit dem Finger zeichnen", "hand.draw", "tool.finger", isOn: toolbox.state.isFingerDrawingOn) {
+                    toolbox.update { $0.isFingerDrawingOn.toggle() }
+                }
+            case .ruler:
+                entry("Lineal", "ruler", "tool.ruler", isOn: isRulerOn) {
+                    isRulerOn.toggle()
+                }
+            case .ring:
+                entry("Stiftpalette", "circle.hexagongrid", "tool.ring", isOn: proxy.isRingShown) {
+                    proxy.toggleRing()
+                }
+            }
+        }
+    }
+
+    /// Wählt ein Werkzeug; ein zweites Mal gewählt, kehrt die Leiste zum Stift zurück.
+    ///
+    /// - Parameters:
+    ///   - tool: Werkzeug.
+    ///   - toolbox: Zustand der Stiftleiste.
+    /// - Returns: Umschalter.
+    static func chooser(_ tool: ActiveTool, _ toolbox: ToolboxStore) -> () -> Void {
+        {
+            toolbox.update { $0.select($0.activeTool == tool ? .pen : tool) }
+        }
+    }
+
+    /// Eintrag des Menüs.
+    ///
+    /// - Parameters:
+    ///   - title: Beschriftung.
+    ///   - systemImage: SF-Symbol.
+    ///   - identifier: Kennung für Oberflächentests – dieselbe wie in der Leiste.
+    ///   - isOn: eingeschaltet bzw. gewählt.
+    ///   - toggle: schaltet um.
+    /// - Returns: Schalter mit Haken.
+    private func entry(
+        _ title: LocalizedStringKey, _ systemImage: String, _ identifier: String, isOn: Bool, toggle: @escaping () -> Void
+    ) -> some View {
+        Toggle(isOn: Binding(get: { isOn }, set: { _ in toggle() })) {
+            Label(title, systemImage: systemImage)
+        }
+        .accessibilityIdentifier(identifier)
     }
 }
