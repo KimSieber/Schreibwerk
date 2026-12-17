@@ -3,9 +3,10 @@
 Stand: 16.12.2026. Version 0.3 „Testbefunde, Whiteboard, Mindmap und Zeichnen lernen“ ist in Zwischenschritten entstanden; jeder Schritt wurde auf iPad- und iPhone-Simulator geprüft und markiert.
 
 **Fertig und markiert:** alle Schritte des Auftrags – `v0.2.1` bis `v0.2.6` und der Abschluss `v0.3` (Version 0.3, Build 9) und der Nachtrag `v0.3.1` (Version 0.3, Build 10). Abnahmestand ist die Marke `v0.3.1`.
-**Noch offen:** nichts aus dem Auftrag. Es stehen aus: das Hochladen zu TestFlight, die Prüfung auf echten Geräten (Prüfliste am Ende) und die Durchsicht der „Entscheidungen zur Bestätigung“. Der Abgleich zwischen Geräten ist auf echten Geräten weiter nicht funktionsfähig (SW-8, geplant für 0.4) und gilt auch für Whiteboard, Mindmap und Übungsstand als ungeprüft.
+**Getestet:** Build 9 (Marke `v0.3`) über TestFlight verteilt und auf iPad und iPhone getestet (16.12.2026); Build 10 (Marke `v0.3.1`) ist nicht hochgeladen. Was im Test nicht bestand, steht im Abschnitt „Test auf echten Geräten (16.12.2026)“ am Ende und ist für Version 0.4 eingeplant.
+**Noch offen:** nichts aus dem Auftrag. Die „Entscheidungen zur Bestätigung“ sind durchgesehen und bestätigt (16.12.2026); was sich daran für 0.4 ändert, steht im Abschnitt zum Test. Der Abgleich zwischen Geräten ist auf echten Geräten weiter nicht funktionsfähig (SW-8, geplant für 0.4) und gilt auch für Whiteboard, Mindmap und Übungsstand als ungeprüft.
 
-Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
+Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen, der Prüfliste für echte Geräte und den Befunden aus dem Test.
 
 ## Zwischenschritte
 
@@ -772,3 +773,52 @@ Was der Simulator nicht belegen kann. Je Punkt: was zu tun ist und was zu erwart
 - iPad mit 11 Zoll, Querformat, Bildschirmtastatur: Textfeld einfügen, tippen, lange auf eine Farbe der Leiste drücken – die Tastatur verschwindet, die Farbauswahl ist ganz zu sehen und bedienbar; nach dem Schließen ist das Textfeld noch gewählt.
 - Mit angeschlossener Tastatur zwei Textfelder nacheinander einfügen, ohne das Blatt zu bewegen – das zweite liegt leicht versetzt, beide lassen sich einzeln antippen. Ebenso auf dem Whiteboard und mit Bildern.
 - Die Prüfläufe laufen nur auf dem iPad Pro 13" und dem iPhone; andere iPad-Größen (11 Zoll, iPad mini) einmal von Hand durchgehen: Leisten, Fenster und Dialoge bei eingeblendeter Tastatur.
+
+## Test auf echten Geräten (16.12.2026)
+
+Version 0.3 wurde als Build 9 über TestFlight verteilt und auf iPad und iPhone getestet; der Nachtrag 0.3.1 (Build 10) war nicht Teil des Tests. Die Einträge des Auftrags gelten als abgenommen, soweit hier nichts anderes steht. Alle Befunde sind für Version 0.4 eingeplant.
+
+### Nicht bestanden
+
+| Backlog | Befund | Einordnung |
+|---|---|---|
+| SW-8, SW-34 | Der Abgleich zwischen iPhone und iPad funktioniert nicht. Ein auf dem iPhone angelegtes Notizbuch erscheint auf dem iPad nicht, auch nicht nach Beenden und Neustart der App, obwohl es beim Cloud-Anbieter liegt und dessen App die Dateien zeigt. Erst nachdem in den Einstellungen derselbe Ordner erneut gewählt wurde, erschien das Notizbuch. Vom iPad zum Mac kommen Änderungen an. | Nicht Teil von 0.3 (Auftrag, Abschnitt 1). Der Befund reicht weiter als der aus dem Test von 0.2: Betroffen ist nicht nur die geöffnete Notiz, sondern schon die Bibliothek. |
+| SW-27 | iPhone: Die Seitenübersicht zeigt eine beschriebene Seite weiter leer. Bildschirmfotos hängen am Eintrag im Backlog. | Die in Schritt 0.2.2 angenommene Ursache (Vorschaubild fehlt oder ist veraltet) trifft nicht oder nicht allein zu; das Nachzeichnen durch den `PreviewRefresher` behebt den Fehler auf dem Gerät nicht. Ein Zusammenhang mit dem Abgleich ist möglich: Kommt die Handschrift der Seite auf dem iPhone nicht an, bleibt auch ein neu gezeichnetes Vorschaubild leer. |
+| SW-31 | Die Stiftleiste überdeckt im Notizbuch den oberen Rand des Blatts. Das Blatt lässt sich nicht darunter hervorschieben; die Anzeige federt zurück. | Neu. |
+
+### Geklärt: Lupe in der Stiftleiste
+
+Im Test ließ sich die Lupe nur im Menü „Mehr“ einschalten (SW-21, SW-30). Das ist kein Fehler: Schritt 0.2.3 setzt den Knopf in die Stiftleiste, wenn `PenToolbar.hasRoomForLens` Platz meldet, sonst ins Menü „Mehr“. Dieses Verhalten ist gewünscht. Für 0.4 ändern sich Reihenfolge und Vorrang der Leiste:
+
+- Die Lupe steht direkt vor dem Radierer, das Lineal rückt nach rechts direkt vor die Schnellauswahl (runde Stiftpalette).
+- Wird die Leiste zu schmal, wird von rechts gekürzt: zuerst die Schnellauswahl, die über den langen Druck auf dem Blatt erreichbar ist, dann das Lineal, dann der nächste Knopf von rechts.
+- Alles, was aus der Leiste verschwindet, steht im Menü „Mehr“.
+
+Damit ist Entscheidung 13 zu Schritt 0.2.3 („Was heißt: wenn dort Platz ist?“) im Grundsatz bestätigt und in der Reihenfolge überholt.
+
+### Wünsche aus dem Test
+
+- Bild auf dem Einband des Notizbuchs: über dem Titel eine beliebige Grafik oder ein Bild (SW-28).
+- Reihenfolge der Stifte durch Drücken, Halten und Verschieben ändern (SW-29).
+- Erkannten Text der Handschrift zur Kontrolle ansehen und kopieren, ohne dauerhafte Anzeige (SW-32).
+- Kleine Übersicht der Mindmap als Miniaturansicht, zur besseren Orientierung (SW-33).
+- Eigene Bildersammlung in „Zeichnen lernen“ ergänzen (SW-35).
+- Zeichen der Aufträge in gemalter Form (SW-36).
+- Mindmap: im Knoten auch ein Bild (SW-37).
+- Symbol einfügen: Ein Tipp auf das Blatt bestimmt den Ort; heute kommt das Symbol immer in die Mitte des Ausschnitts und kann über vorhandenem Text liegen (SW-38).
+- Auswahl mit dem Lasso: auch die Größe ändern, nicht nur verschieben, löschen und duplizieren (SW-39).
+
+### Entscheidungen zur Bestätigung
+
+Die Liste der Entscheidungen ist bestätigt (16.12.2026). Einzeln angesehen und bestätigt: Handschrift im Knoten der Mindmap über ein Schreibfeld (0.2.5, Nr. 12), die Auftragsliste als gemerkte Seite (0.2.3, Nr. 6), kein Blättern beim Tippen in der Suche (0.2.3, Nr. 18). Durch Einträge für 0.4 überholt: Reihenfolge der Stiftleiste (0.2.3, Nr. 13; SW-21), Ort und feste Größe eingefügter Symbole (0.2.6, Nr. 12; SW-38, SW-39).
+
+### Ansatz für den Abgleich in 0.4
+
+Stand einer Durchsicht des Quelltexts, noch nicht belegt:
+
+- **Auf iPad und iPhone sieht die App nur eine lokale Kopie des Ordners,** die der Dateianbieter des Cloud-Dienstes auffrischt, wenn das System ihn dazu veranlasst. Auf dem Mac gleicht das Programm des Anbieters den Ordner selbst laufend ab; dass Änderungen dort ankommen, belegt nur den Weg zum Anbieter.
+- **Die App veranlasst das Auffrischen kaum.** `FileAccess` liest Ordner und Dateistände unkoordiniert (`contentsOfDirectory`, `enumerator`, `fileExists`); das zeigt nur, was schon lokal liegt. Koordiniert gelesen wird erst die einzelne Datei, und davor steht eine unkoordinierte Prüfung, ob sie vorhanden ist – eine Datei, die das Gerät noch nicht kennt, wird so nie angefordert. Auch die Prüfung alle drei Sekunden vergleicht nur lokale Stände.
+- **Beobachtet wird nur der Ordner der geöffneten Notiz** (`NoteWatcher`), die Bibliothek nicht.
+- **Die Beobachtung aus dem Test passt dazu:** Die erneute Wahl desselben Ordners brachte das fehlende Notizbuch. Die Dateien waren also beim Anbieter vorhanden; erst die Ordnerwahl hat das Auffrischen der lokalen Kopie ausgelöst.
+
+Die Suche trennt drei Stufen: Liegt die Datei in der lokalen Kopie (Transport)? Bemerkt die App sie (Erkennen)? Wird sie richtig zusammengeführt oder vom eigenen Stand überschrieben (Übernehmen)? Der Simulator kann das nicht nachstellen, weil dort kein Dateianbieter eines Cloud-Dienstes läuft. Vorgesehen sind deshalb ein Abgleichprotokoll in der App, das je Stufe zeigt, was wann gesehen, gelesen und übernommen wurde, und eine Zwischenprüfung mit der iPad-App auf dem Mac gegen einen echten Cloud-Ordner (belegt Erkennen und Übernehmen, nicht den Transport auf iPad und iPhone).

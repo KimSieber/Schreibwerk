@@ -49,7 +49,7 @@ Stand der Planung: 16.12.2026.
 
 | Version | Inhalt |
 |---|---|
-| 0.4 | Abgleich zwischen Geräten: Übernahme fremder Änderungen in die geöffnete Notiz auf echten Geräten |
+| 0.4 | Abgleich zwischen Geräten: Änderungen anderer Geräte kommen auf echten Geräten in Bibliothek und geöffneter Notiz an. Dazu die Befunde aus dem Test von 0.3: leere Miniatur auf dem iPhone, Blatt unter der Stiftleiste. Wünsche: neue Reihenfolge der Stiftleiste (Lupe vor dem Radierer, Lineal vor der Schnellauswahl, bei Platzmangel von rechts ins Menü „Mehr“), Bild auf dem Einband, Reihenfolge der Stifte ändern, erkannten Text der Handschrift ansehen und kopieren, Miniaturansicht in der Übersicht der Mindmap, Bild im Knoten der Mindmap, eigene Bildersammlung in „Zeichnen lernen“, Zeichen der Aufträge in gemalter Form, Ort eines Symbols beim Einfügen wählen, Größe einer Auswahl ändern |
 | später | Zeichenblatt mit Ebenen, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
 
 Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs nach Vorbild, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
@@ -60,7 +60,7 @@ Die Architektur (Abschnitt 4) ist so geschnitten, dass diese Bereiche als weiter
 
 - Swift und SwiftUI; PencilKit für die Stifteingabe, PDFKit für PDF, Vision für die Texterkennung
 - iPadOS und iOS ab Version 26
-- Kein Server, kein Konto, keine Werbung, kein Tracking; alle Erkennung läuft auf dem Gerät
+- Kein eigener Server, kein Schreibwerk-Konto, keine Werbung, kein Tracking; alle Erkennung läuft auf dem Gerät
 - Veröffentlichung im App Store ohne Bezahlmodell; Quelltext unter MIT-Lizenz
 - Öffentliche Dokumente enthalten keine persönlichen Bezüge und keine lokalen Pfade
 
@@ -86,7 +86,7 @@ Erscheinungsbild und Kern liegen als Swift-Pakete im üblichen Aufbau unter `Pak
 
 ### 4.4 Daten: offenes Format im frei wählbaren Ordner
 
-Entscheidung: Die Daten liegen als Dateien in einem Ordner, den der Nutzer wählt. Ohne Wahl ist es der Dokumentenordner der App, der in der Dateien-App sichtbar ist. Wählt der Nutzer einen Ordner bei einem Cloud-Anbieter der Dateien-App, übernimmt dieser Anbieter den Abgleich zwischen den Geräten. Schreibwerk selbst spricht mit keinem Cloud-Dienst.
+Entscheidung: Die Daten liegen als Dateien in einem Ordner, den der Nutzer wählt. Ohne Wahl ist es der Dokumentenordner der App, der in der Dateien-App sichtbar ist. Wählt der Nutzer einen Ordner bei einem Cloud-Anbieter der Dateien-App, übernimmt dieser Anbieter den Abgleich zwischen den Geräten. Den Speicherort wählt der Nutzer frei: lokal, iCloud, ein anderer Anbieter der Dateien-App oder ein eigener Server. Ein direkter Zugriff auf den vom Nutzer gewählten Anbieter ist zulässig, wenn der Abgleich es verlangt; eine dauerhafte Bindung an einen einzelnen Anbieter ist es nicht.
 
 Folgen für das Format:
 
@@ -204,7 +204,8 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 ## 7. Bekannte Grenzen der Version 0.3
 
 - Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen. Das gilt besonders für die Lupenleiste (Weiterschreiben im Feld, Handballen, Tempo bei vollen Seiten), für den langen Druck mit dem Stift, für das Schreiben auf Whiteboard und Mindmap und für das Üben in „Zeichnen lernen“.
-- **Der Abgleich zwischen Geräten ist weiter nicht funktionsfähig.** Im Test von 0.2 auf echten Geräten (15.12.2026) kam eine Änderung vom anderen Gerät in der geöffneten Notiz nicht an, weder auf vorhandenen noch auf neuen Seiten. Version 0.3 hat daran nichts geändert; Analyse und Behebung sind für Version 0.4 eingeplant. Für die neuen Dokumentarten – Whiteboard, Mindmap, Übungsstand – ist der Abgleich zwischen echten Geräten ungeprüft.
+- **Der Abgleich zwischen Geräten ist nicht funktionsfähig.** Im Test von 0.2 (15.12.2026) kam eine Änderung vom anderen Gerät in der geöffneten Notiz nicht an, weder auf vorhandenen noch auf neuen Seiten. Im Test von 0.3 (16.12.2026) erschien ein auf dem iPhone angelegtes Notizbuch auf dem iPad auch nach einem Neustart der App nicht, obwohl es beim Cloud-Anbieter lag; erst die erneute Wahl desselben Ordners in den Einstellungen brachte es. Version 0.3 hat am Abgleich nichts geändert; Analyse und Behebung sind für Version 0.4 eingeplant. Für die neuen Dokumentarten – Whiteboard, Mindmap, Übungsstand – ist der Abgleich zwischen echten Geräten ungeprüft.
+- Befunde aus dem Test von 0.3 auf echten Geräten, eingeplant für 0.4: Auf dem iPhone zeigt die Seitenübersicht eine beschriebene Seite weiter leer. Die Stiftleiste überdeckt im Notizbuch den oberen Rand des Blatts, und das Blatt lässt sich nicht darunter hervorschieben. Die Lupe steht nur bei ausreichend Platz in der Stiftleiste, sonst im Menü „Mehr“; das ist gewünscht, die Reihenfolge der Leiste wird in 0.4 geändert.
 - Whiteboard und Mindmap beobachten ihren Ordner nicht laufend. Änderungen anderer Geräte erscheinen beim Nachladen, beim nächsten Speichern (dann wird zusammengeführt), wenn die App wieder nach vorn kommt (Mindmap) und nach dem erneuten Öffnen.
 - Der Abgleich über einen Cloud-Ordner hängt vom Anbieter ab; geprüft ist das Zusammenführen von Konfliktkopien im Simulator, nicht das Verhalten einzelner Anbieter.
 - In der Handschrift wird das ganze erkannte Wort hervorgehoben, nicht der Teil, der zum Suchwort passt. Seiten aus älteren Ablagen werden dafür im Hintergrund nacherkannt.
