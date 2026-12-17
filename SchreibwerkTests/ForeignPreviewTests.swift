@@ -36,7 +36,7 @@ struct ForeignNotebook: Codable {
     let files: [String: Data]
 
     /// `true`, wenn dieser Lauf die Vorlage neu erzeugen soll (Umgebungsvariable `SCHREIBWERK_VORLAGE`).
-    static var isTemplateRun: Bool {
+    nonisolated static var isTemplateRun: Bool {
         ProcessInfo.processInfo.environment["SCHREIBWERK_VORLAGE"] != nil
     }
 
