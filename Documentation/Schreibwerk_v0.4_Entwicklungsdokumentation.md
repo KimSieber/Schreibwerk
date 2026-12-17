@@ -148,7 +148,17 @@ Der Testbuild trägt die Version 0.3.2 und die Build-Nummer 11, damit er in Test
 
 ### Tests
 
-@@TESTS@@
+Prüflauf (`Werkzeuge/Pruefung/pruefen.sh`) auf einem iPad- und einem iPhone-Simulator, bestanden:
+
+- 554 Einzeltests: 243 Kern, 14 Erscheinungsbild, 297 App – auf beiden Simulatoren.
+- 42 Oberflächentests; auf dem iPhone sind 5 davon übersprungen (Werkzeuge der Stiftleiste, Schreiben, Drehen, Lupe, Lupe in der Stiftleiste).
+- Zeilenabdeckung 98,6 % (iPad-Simulator) und 97,3 % (iPhone-Simulator), keine Datei unter 90 %; 3529 Funktionen geprüft, 8 ohne Aufruf, alle 8 begründet ausgenommen.
+- Dialogverzeichnis in Ordnung (50 Dialogstellen, 54 Dialoge, 216 Bedienelemente, 5 Ausnahmen).
+- Dokumentationsprüfung 2434 Funktionen, 0 Lücken; Textprüfung 345 von 345; Vorlagenprüfung 94 Vorlagen ohne Beanstandung.
+- Gegenprobe zum Dateiformat gegen die Versionen 0.2 und 0.3 bestanden: Beide übergehen das Abgleichprotokoll samt Proben und ändern nichts daran.
+- Archivieren (Release) und Bau für die Tests ohne Warnung.
+
+Nicht belegt ist, was nur zwei echte Geräte zeigen können: ob der neue Leseweg Änderungen des anderen Geräts tatsächlich sieht. Das zeigt der Testabend; ausgewertet werden die Protokolle.
 
 ## Entscheidungen zur Bestätigung
 
