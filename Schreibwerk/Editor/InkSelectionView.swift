@@ -106,14 +106,15 @@ final class InkSelectionFrameView: UIView {
 
     /// Art, wie die Auswahl an einer Stelle gegriffen wird.
     ///
+    /// Verarbeitung: Jede Ecke hat ein Feld, in dem die Größe geändert
+    /// wird. Nach außen reicht es durch den ganzen Streifen um den Rahmen,
+    /// nach innen so weit wie der Griff – je Richtung aber höchstens ein
+    /// Drittel der Seite. So bleibt in der Mitte jeder Seite Platz zum
+    /// Verschieben, auch bei einer kleinen oder flachen Auswahl (ein
+    /// Punkt, ein gerader Strich), und die Ecke selbst ändert immer die
+    /// Größe.
+    ///
     /// - Parameter point: Stelle in der Ansicht.
-    ///
-    /// Verarbeitung: Außerhalb einer Ecke – im Streifen schräg neben ihr –
-    /// wird immer die Größe geändert. Nach innen reicht der Griff nur bei
-    /// einer Auswahl, die groß genug ist; eine kleine (ein Punkt, ein
-    /// kurzer Strich) ließe sich sonst nur noch in der Größe ändern und
-    /// nicht mehr verschieben.
-    ///
     /// - Returns: Größe ändern an einem Eckgriff, sonst Verschieben; `nil` außerhalb.
     func mode(at point: CGPoint) -> DragMode? {
         guard bounds.contains(point) else {
@@ -123,13 +124,12 @@ final class InkSelectionFrameView: UIView {
         let isLeft = point.x < border.midX
         let isTop = point.y < border.midY
         let corner: SelectionCorner = isTop ? (isLeft ? .topLeft : .topRight) : (isLeft ? .bottomLeft : .bottomRight)
-        let isBeside = (isLeft ? point.x <= border.minX : point.x >= border.maxX) && (isTop ? point.y <= border.minY : point.y >= border.maxY)
-        let isRoomy = min(border.width, border.height) >= 3 * Self.handleReach
-        let grip = SelectionFrame(rect: border).point(corner)
-        if isBeside || (isRoomy && hypot(grip.x - point.x, grip.y - point.y) <= Self.handleReach) {
-            return .resize(corner)
-        }
-        return .move
+        // Abstand von der Ecke nach innen; null oder kleiner heißt: auf der Kante oder außerhalb davon.
+        let inwardX = isLeft ? point.x - border.minX : border.maxX - point.x
+        let inwardY = isTop ? point.y - border.minY : border.maxY - point.y
+        let reachX = min(Self.handleReach, border.width / 3)
+        let reachY = min(Self.handleReach, border.height / 3)
+        return inwardX <= reachX && inwardY <= reachY ? .resize(corner) : .move
     }
 
     /// Nimmt Berührungen im Rahmen und auf den Griffen an.

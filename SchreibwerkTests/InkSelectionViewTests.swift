@@ -193,6 +193,14 @@ struct InkSelectionViewTests {
         #expect(small.mode(at: CGPoint(x: 2, y: 2)) == .resize(.topLeft))
         #expect(small.mode(at: CGPoint(x: band + 9, y: band + 9)) == .resize(.bottomRight))
         #expect(small.mode(at: CGPoint(x: 3, y: band + 9)) == .resize(.bottomLeft))
+        // Eine flache Auswahl (gerader Strich, 240 × 6): An den Enden wird die Größe geändert – auch genau auf der Ecke –, dazwischen verschoben.
+        let flat = InkSelectionFrameView(frame: CGRect(x: 0, y: 0, width: 2 * band + 240, height: 2 * band + 6))
+        #expect(flat.mode(at: CGPoint(x: band + 240, y: band + 6)) == .resize(.bottomRight))
+        #expect(flat.mode(at: CGPoint(x: band + 239.6, y: band + 5.6)) == .resize(.bottomRight), "eine Rundung nach innen ändert nichts")
+        #expect(flat.mode(at: CGPoint(x: band + 10, y: band + 1)) == .resize(.topLeft))
+        #expect(flat.mode(at: CGPoint(x: band + 10, y: band + 3)) == .move, "die Mitte der kurzen Seite verschiebt")
+        #expect(flat.mode(at: CGPoint(x: band + 120, y: band + 1)) == .move)
+        #expect(flat.mode(at: CGPoint(x: band + 120, y: 3)) == .move)
         // Bei einer großen reicht der Griff auch nach innen – aber nicht weiter als seine Reichweite.
         #expect(frame.mode(at: CGPoint(x: band + 30, y: band + 30)) == .move)
         frame.isHidden = true
