@@ -184,6 +184,8 @@ struct BoardEditorView: View {
     @State private var isSymbolPickerShown = false
     /// Gewähltes Foto.
     @State private var pickedPhoto: PhotosPickerItem?
+    /// `true`, solange das Blatt „Erkannter Text“ offen ist.
+    @State private var isRecognizedTextShown = false
     /// Dateiauswahl offen.
     @State private var isFileImporterShown = false
     /// Adresse der exportierten PDF-Datei, solange das Teilen-Blatt offen ist.
@@ -327,6 +329,10 @@ struct BoardEditorView: View {
         // Dialog: flaeche.blatt.teilen
         .sheet(item: $exportedFile) { file in
             ActivityView(items: [file.url])
+        }
+        // Dialog: flaeche.blatt.erkannterText
+        .sheet(isPresented: $isRecognizedTextShown) {
+            RecognizedTextSheet(source: .board(model))
         }
         // Dialog: flaeche.bildauswahl
         .photosPicker(isPresented: $isPhotoPickerShown, selection: $pickedPhoto, matching: .images)
@@ -540,6 +546,14 @@ struct BoardEditorView: View {
                     }
                     .accessibilityIdentifier("mind.copy")
                     Divider()
+                } else {
+                    // Die Mindmap hat ihren gegliederten Text; erkannten Text der Handschrift zeigt nur das Whiteboard.
+                    Button {
+                        isRecognizedTextShown = true
+                    } label: {
+                        Label("Erkannter Text", systemImage: "text.viewfinder")
+                    }
+                    .accessibilityIdentifier("board.recognized")
                 }
                 Button {
                     export()

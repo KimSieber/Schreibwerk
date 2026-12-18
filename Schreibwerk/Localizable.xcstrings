@@ -911,6 +911,16 @@
         }
       }
     },
+    "Diese Seite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Page"
+          }
+        }
+      }
+    },
     "Diese Seite wurde auf einem anderen Gerät gelöscht. Weil du sie gerade geändert hast, bleibt sie erhalten.": {
       "localizations": {
         "en": {
@@ -1137,6 +1147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Result"
+          }
+        }
+      }
+    },
+    "Erkannter Text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognized Text"
           }
         }
       }
@@ -1371,6 +1391,26 @@
         }
       }
     },
+    "Für diese Handschrift liegt noch kein erkannter Text vor.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recognized text is available for this handwriting yet."
+          }
+        }
+      }
+    },
+    "Ganze Notiz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole Note"
+          }
+        }
+      }
+    },
     "Ganze Striche": {
       "localizations": {
         "en": {
@@ -1601,6 +1641,16 @@
         }
       }
     },
+    "Kein Text erkannt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No text recognized."
+          }
+        }
+      }
+    },
     "Keine Einträge": {
       "localizations": {
         "en": {
@@ -1647,6 +1697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy"
+          }
+        }
+      }
+    },
+    "Kopiert": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
           }
         }
       }
@@ -2007,6 +2067,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rearrange"
+          }
+        }
+      }
+    },
+    "Neu erkennen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognize Again"
           }
         }
       }
@@ -3051,6 +3121,16 @@
         }
       }
     },
+    "Text wird erkannt …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognizing text …"
+          }
+        }
+      }
+    },
     "Textfeld": {
       "localizations": {
         "en": {
@@ -3117,6 +3197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Teal"
+          }
+        }
+      }
+    },
+    "Umfang": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scope"
           }
         }
       }
@@ -3287,6 +3377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Redo"
+          }
+        }
+      }
+    },
+    "Wird erkannt …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognizing …"
           }
         }
       }

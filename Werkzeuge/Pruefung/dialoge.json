@@ -830,6 +830,12 @@
           "kennung": "editor.export"
         },
         {
+          "name": "Erkannter Text",
+          "wirkung": "öffnet das Blatt mit dem erkannten Text der gezeigten Seite",
+          "test": "SchreibwerkUITests.testRecognizedTextInNote",
+          "kennung": "editor.recognized"
+        },
+        {
           "name": "Schließen ohne Auswahl",
           "wirkung": "nichts geschieht",
           "test": "SchreibwerkUITests.testDialogEditorMenus",
@@ -1486,6 +1492,12 @@
           "kennung": "editor.export"
         },
         {
+          "name": "Erkannter Text (nur Whiteboard)",
+          "wirkung": "öffnet das Blatt mit dem erkannten Text der ganzen Fläche",
+          "test": "SchreibwerkUITests.testRecognizedTextOnBoard",
+          "kennung": "board.recognized"
+        },
+        {
           "name": "Schließen ohne Auswahl",
           "wirkung": "nichts geschieht",
           "test": "SchreibwerkUITests.testDialogBoard",
@@ -1943,6 +1955,64 @@
           "wirkung": "übernimmt das Bild als Einbandbild bzw. in den Knoten",
           "test": "SchreibwerkUITests.testCoverImage",
           "kennung": "tapLocalFile"
+        }
+      ]
+    },
+    {
+      "id": "editor.blatt.erkannterText",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Menü „Mehr“ › „Erkannter Text“",
+      "bedienelemente": [
+        {
+          "name": "Umschalter „Diese Seite“ / „Ganze Notiz“",
+          "wirkung": "zeigt den Text der gezeigten Seite bzw. der ganzen Notiz Seite für Seite mit Seitennummer",
+          "test": "SchreibwerkUITests.testRecognizedTextInNote",
+          "kennung": "Ganze Notiz"
+        },
+        {
+          "name": "Kopieren",
+          "wirkung": "legt den gezeigten Text in die Zwischenablage und bestätigt es",
+          "test": "SchreibwerkUITests.testRecognizedTextInNote",
+          "kennung": "recognized.copy"
+        },
+        {
+          "name": "Neu erkennen",
+          "wirkung": "erkennt die Handschrift neu und zeigt das Ergebnis",
+          "test": "SchreibwerkUITests.testRecognizedTextInNote",
+          "kennung": "recognized.again"
+        },
+        {
+          "name": "Fertig",
+          "wirkung": "schließt das Blatt",
+          "test": "SchreibwerkUITests.testRecognizedTextInNote",
+          "kennung": "recognized.done"
+        }
+      ]
+    },
+    {
+      "id": "flaeche.blatt.erkannterText",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
+      "ausloeser": "Menü „Mehr“ › „Erkannter Text“ (Whiteboard)",
+      "bedienelemente": [
+        {
+          "name": "Kopieren",
+          "wirkung": "legt den gezeigten Text in die Zwischenablage und bestätigt es",
+          "test": "SchreibwerkUITests.testRecognizedTextOnBoard",
+          "kennung": "recognized.copy"
+        },
+        {
+          "name": "Neu erkennen",
+          "wirkung": "erkennt die Handschrift der Fläche neu und zeigt das Ergebnis",
+          "test": "SchreibwerkUITests.testRecognizedTextOnBoard",
+          "kennung": "recognized.again"
+        },
+        {
+          "name": "Fertig",
+          "wirkung": "schließt das Blatt",
+          "test": "SchreibwerkUITests.testRecognizedTextOnBoard",
+          "kennung": "recognized.done"
         }
       ]
     }

@@ -69,6 +69,8 @@ struct NoteEditorView: View {
     @State private var isSymbolPickerShown = false
     /// Gewähltes Foto.
     @State private var pickedPhoto: PhotosPickerItem?
+    /// `true`, solange das Blatt „Erkannter Text“ offen ist.
+    @State private var isRecognizedTextShown = false
     /// Dateiauswahl offen.
     @State private var isFileImporterShown = false
     /// Art der Datei, die gerade gewählt wird.
@@ -305,6 +307,10 @@ struct NoteEditorView: View {
         // Dialog: editor.blatt.teilen
         .sheet(item: $exportedFile) { file in
             ActivityView(items: [file.url])
+        }
+        // Dialog: editor.blatt.erkannterText
+        .sheet(isPresented: $isRecognizedTextShown) {
+            RecognizedTextSheet(source: .note(model))
         }
         .onChange(of: isSheetCovered) { _, isCovered in
             // Unter der Seitenübersicht oder der Auftragsliste lässt sich kein Ort antippen.
@@ -681,6 +687,13 @@ struct NoteEditorView: View {
                 .pickerStyle(.menu)
                 .disabled(model.page?.background != nil || model.isListShown)
                 Divider()
+                Button {
+                    isRecognizedTextShown = true
+                } label: {
+                    Label("Erkannter Text", systemImage: "text.viewfinder")
+                }
+                .disabled(model.isListShown || model.currentPageID == nil)
+                .accessibilityIdentifier("editor.recognized")
                 if model.hasList {
                     Toggle(isOn: $exportsList) {
                         Label("Auftragsliste im PDF", systemImage: "checklist")
