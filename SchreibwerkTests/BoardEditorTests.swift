@@ -477,6 +477,40 @@ struct BoardEditorTests {
         let memoryAll = Self.residentMemory()
         #expect(memoryAll - memoryBefore < 600 * 1024 * 1024, "Speicher in der Gesamtansicht: \((memoryAll - memoryBefore) / 1024 / 1024) MB")
 
+        // Miniatur der kleinen Übersicht (SW-33): Alle 400 Kacheln werden abseits des Hauptthreads klein gezeichnet;
+        // währenddessen bleibt der Hauptthread frei, und danach kostet eine geänderte Kachel nur diese eine.
+        var longestPause = Duration.zero
+        let ticker = Task { @MainActor in
+            var last = ContinuousClock().now
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(5))
+                let now = ContinuousClock().now
+                longestPause = max(longestPause, now - last)
+                last = now
+            }
+        }
+        clock = ContinuousClock().now
+        #expect(await made.model.refreshMiniature() == .done)
+        let miniatureTime = ContinuousClock().now - clock
+        ticker.cancel()
+        #expect(made.model.miniature.image != nil)
+        #expect(made.model.miniature.pieces.count == side * side)
+        #expect(miniatureTime < .seconds(30), "Miniatur der ganzen Fläche: \(miniatureTime)")
+        #expect(longestPause < .milliseconds(400), "längste Pause des Hauptthreads beim Zeichnen der Miniatur: \(longestPause)")
+        let drawn = made.model.miniature.renderCount
+        let changedTile = TileID(x: 0, y: 0)
+        let extra = [BoardSupport.stroke(x: 40, y: 40, length: 300, created: 9_999_999)]
+        let extraSummary = try #require(BoardInk.summary(of: extra))
+        try await service.perform { store in
+            try store.saveTile(PKDrawing(strokes: extra).dataRepresentation(), summary: extraSummary, boardID: id, tile: changedTile)
+        }
+        clock = ContinuousClock().now
+        #expect(await made.model.refreshMiniature() == .done)
+        let againTime = ContinuousClock().now - clock
+        #expect(made.model.miniature.renderCount == drawn + 1, "nur die geänderte Kachel wird neu gezeichnet")
+        #expect(againTime < .seconds(2), "Miniatur nach einer Änderung: \(againTime)")
+        print("WHITEBOARD-MINIATUR gesamt=\(miniatureTime) laengstePause=\(longestPause) nachAenderung=\(againTime)")
+
         // Zurück ins Detail: Was nicht mehr gebraucht wird, wird wieder abgegeben.
         made.view.showAll(nil, animated: false)
         // Geladen bleibt, was im Haltebereich liegt (dreifache Breite und Höhe um den Ausschnitt): höchstens 5 × 5 Kacheln.

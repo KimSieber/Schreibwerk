@@ -5,6 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 15.12.2026 (v0.2.5: Knotenebene der Mindmap)
 //  Geändert: 17.12.2026 (v0.3.2: übernimmt zusammengeführte Kacheln anderer Geräte in einer Schreibpause)
+//  Geändert: 18.12.2026 (v0.3.5: meldet dem Modell, ob geschrieben wird)
 //
 //  Zweck: Bindet die Zeichenfläche eines Whiteboards (`BoardCanvasView`)
 //  in SwiftUI ein: übergibt Hintergrund, Elemente, Fundstellen, Werkzeug
@@ -165,6 +166,9 @@ struct BoardCanvas: UIViewRepresentable {
             }
             model.pinnedTiles = { [weak view] in
                 view?.pinnedTiles ?? []
+            }
+            model.isWriting = { [weak view] in
+                view?.isIdle == false
             }
             model.showTile = { [weak view, weak model] tile, strokes in
                 view?.whenIdle {

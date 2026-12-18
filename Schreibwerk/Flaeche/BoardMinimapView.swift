@@ -4,8 +4,11 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
 //
-//  Zweck: Kleine Übersicht eines Whiteboards – zeigt den belegten Bereich
-//  und den sichtbaren Ausschnitt; Tippen oder Ziehen darin versetzt den
+//  Geändert: 18.12.2026 (v0.3.5: zeigt den Inhalt verkleinert, SW-33)
+//
+//  Zweck: Kleine Übersicht eines Whiteboards – zeigt den Inhalt des
+//  belegten Bereichs verkleinert (`BoardMiniature`; bis das Bild da ist,
+//  eine getönte Fläche) und den sichtbaren Ausschnitt; Tippen oder Ziehen darin versetzt den
 //  Ausschnitt. Die Lage rechnet der Kern (`BoardMinimap`).
 //
 //  Abhängigkeiten: SwiftUI, SchreibwerkKern, WerkDesign.
@@ -24,6 +27,10 @@ struct BoardMinimapView: View {
     let occupied: CGRect?
     /// Sichtbarer Ausschnitt in Flächenkoordinaten.
     let visible: CGRect
+    /// Verkleinertes Bild des belegten Bereichs; `nil`, solange keines gezeichnet ist.
+    var miniature: UIImage?
+    /// Bereich der Fläche, den das Bild zeigt.
+    var miniatureArea: CGRect?
     /// Versetzt den Ausschnitt: Seine Mitte kommt an diesen Ort der Fläche.
     let onMove: (CGPoint) -> Void
 
@@ -53,7 +60,17 @@ struct BoardMinimapView: View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: WerkCornerRadius.small)
                 .fill(WerkTheme.card)
-            if let frame = map.occupiedFrame {
+            if let miniature, let miniatureArea {
+                // Das Bild liegt dort, wo sein Bereich in der Übersicht liegt – auch wenn der belegte Bereich inzwischen gewachsen ist.
+                let frame = map.frame(of: miniatureArea)
+                Image(uiImage: miniature)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: max(frame.width, 3), height: max(frame.height, 3))
+                    .overlay(Rectangle().stroke(Color.primary.opacity(0.16), lineWidth: 0.5))
+                    .offset(x: frame.minX, y: frame.minY)
+                    .accessibilityHidden(true)
+            } else if let frame = map.occupiedFrame {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(Color.primary.opacity(0.16))
                     .frame(width: max(frame.width, 3), height: max(frame.height, 3))

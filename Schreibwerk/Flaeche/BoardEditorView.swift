@@ -9,6 +9,7 @@
 //  Geändert: 17.12.2026 (v0.3.2: Abdeckung „Wird geladen …“, Prüfung in Abständen, woanders gelöscht;
 //  v0.3.3: Knöpfe der Stiftleiste ohne Platz stehen im Menü „Mehr“)
 //  Geändert: 18.12.2026 (v0.3.4: Hinweis „Tippe auf die Stelle …“ beim Einfügen eines Symbols)
+//  Geändert: 18.12.2026 (v0.3.5: Blatt „Erkannter Text“ auf dem Whiteboard, Miniatur in der kleinen Übersicht)
 //
 //  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
 //  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
@@ -245,7 +246,10 @@ struct BoardEditorView: View {
                 if isMinimapShown, model.isLoaded {
                     HStack {
                         Spacer(minLength: 0)
-                        BoardMinimapView(occupied: model.occupied, visible: model.camera.visibleRect(viewSize: model.viewSize)) { point in
+                        BoardMinimapView(
+                            occupied: model.occupied, visible: model.camera.visibleRect(viewSize: model.viewSize),
+                            miniature: model.miniature.image, miniatureArea: model.miniature.area
+                        ) { point in
                             navigator.go(.center(point))
                         }
                         .padding(.trailing, WerkSpacing.large)

@@ -11,6 +11,7 @@
 //  für Aufträge; v0.1.6: Lupenleiste unter dem Blatt); 15.12.2026
 //  (v0.2.1: laufende Eingabe übernommen, Bildauswahl benannt; v0.2.6:
 //  Symbol einfügen, Rückgängig am iPhone); 17.12.2026 (v0.3.2: „Wird geladen …“; v0.3.3: Leisten als Rand, Menü „Mehr“); 18.12.2026 (v0.3.4: Hinweis beim Einfügen eines Symbols)
+//  Geändert: 18.12.2026 (v0.3.5: Blatt „Erkannter Text“ im Menü „Mehr“)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben

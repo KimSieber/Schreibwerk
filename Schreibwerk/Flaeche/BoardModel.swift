@@ -5,6 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap – Knoten zählen zum belegten Bereich, zu Vorschau, Export und Fundstellen)
 //  Geändert: 17.12.2026 (v0.3.2: laufender Abgleich mit anderen Geräten, „noch nicht geladen“, woanders gelöscht)
+//  Geändert: 18.12.2026 (v0.3.5: Miniatur der kleinen Übersicht, kurz nach einer Änderung und nie während des Schreibens)
 //
 //  Zweck: Zustand eines geöffneten Whiteboards – Beschreibung, Verzeichnis
 //  der Kacheln, geladene Kacheln, Textfelder und Bilder, Ausschnitt,
@@ -145,6 +146,14 @@ final class BoardModel {
     static var retryInterval: Duration = .seconds(2)
     /// Wartendes Speichern.
     @ObservationIgnored private var saveTimer: Task<Void, Never>?
+    /// Verkleinertes Bild des belegten Bereichs für die kleine Übersicht.
+    let miniature = BoardMiniature()
+    /// Meldet, ob gerade geschrieben wird; dann wird die Miniatur nicht neu gezeichnet.
+    @ObservationIgnored var isWriting: () -> Bool = { false }
+    /// Wartendes oder laufendes Zeichnen der Miniatur.
+    @ObservationIgnored private var miniatureTask: Task<Void, Never>?
+    /// Wartezeit nach einer Änderung, bevor die Miniatur neu gezeichnet wird; auch der Abstand der Versuche, solange geschrieben wird.
+    static var miniatureDelay: Duration = .milliseconds(900)
     /// Laufendes Speichern; das nächste reiht sich dahinter ein.
     @ObservationIgnored private var saving: Task<Void, Never>?
 
@@ -384,11 +393,14 @@ final class BoardModel {
         isLoaded = true
         isWaitingForStorage = false
         updateTiles()
+        scheduleMiniature()
     }
 
     /// Speichert alles, schreibt das Vorschaubild, räumt unbenutzte Bilder ab und merkt den Ausschnitt.
     func close() async {
         isClosed = true
+        miniatureTask?.cancel()
+        miniatureTask = nil
         stopWatching()
         retryTask?.cancel()
         retryTask = nil
@@ -506,6 +518,68 @@ final class BoardModel {
             isDescriptionDirty = false
             await saveDescription()
         }
+        scheduleMiniature()
+    }
+
+    // MARK: - Miniatur der Übersicht
+
+    /// Plant das Zeichnen der Miniatur kurz nach einer Änderung; eine weitere Änderung schiebt es hinaus.
+    ///
+    /// Solange geschrieben wird, wird nichts gezeichnet und in Abständen erneut versucht.
+    func scheduleMiniature() {
+        guard !isClosed else {
+            return
+        }
+        miniatureTask?.cancel()
+        miniatureTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.miniatureDelay)
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            if await self.refreshMiniature() == .postponed, !Task.isCancelled {
+                self.scheduleMiniature()
+            }
+        }
+    }
+
+    /// Wartet das geplante Zeichnen der Miniatur ab (für Tests).
+    func waitForMiniature() async {
+        await miniatureTask?.value
+    }
+
+    /// Bringt die Miniatur auf den gespeicherten Stand der Fläche.
+    ///
+    /// - Returns: ob die Miniatur auf dem Stand ist oder das Zeichnen aufgeschoben wurde.
+    @discardableResult
+    func refreshMiniature() async -> BoardMiniature.Outcome {
+        guard isLoaded, !isGone else {
+            return .done
+        }
+        guard let occupied else {
+            miniature.clear()
+            return .done
+        }
+        let id = boardID
+        let service = service
+        let source = BoardMiniature.Source(
+            stamps: { tiles in
+                let found = try? await service.perform { store in
+                    tiles.map { store.tileStamp(boardID: id, tile: $0) }
+                }
+                return Dictionary(zip(tiles, found ?? []).compactMap { tile, stamp in stamp.map { (tile, $0) } }) { first, _ in first }
+            },
+            drawing: { tile in
+                // Ohne Auffrischen: Die Miniatur zeigt, was auf dem Gerät liegt; Neues meldet der Abgleich.
+                try? await service.perform { store in try store.loadTileDrawing(boardID: id, tile: tile) }
+            }
+        )
+        return await miniature.refresh(
+            occupied: occupied, tiles: index.tiles.keys.sorted(),
+            overlay: { [weak self] in
+                BoardMiniature.Overlay(elements: self?.elements.map(\.element) ?? [], images: self?.images ?? [:], mind: self?.mind?.renderInput)
+            },
+            source: source, isBusy: isWriting
+        )
     }
 
     // MARK: - Ausschnitt und Kacheln
@@ -1024,6 +1098,7 @@ final class BoardModel {
             logDecision("übernommen", file: StoragePaths.nodesDirectory)
         }
         updateTiles()
+        scheduleMiniature()
     }
 
     /// Setzt den Stand eines anderen Geräts als bekannten Stand einer Kachel, unmittelbar bevor er auf die Fläche kommt.
