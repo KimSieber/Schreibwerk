@@ -521,6 +521,36 @@ struct PaletteViewTests {
         #expect(toolbox.state.activeTool == .pen)
     }
 
+    @Test("SW-29: Tipp auf einen Stift wählt ihn, der nächste öffnet die Einstellungen; dieselbe Berührung zählt einmal")
+    func penTap() {
+        let toolbox = ToolboxStore(defaults: Support.defaults())
+        while toolbox.state.pens.count < 2 {
+            toolbox.update { $0.addPen(kind: .pencil) }
+        }
+        let ids = toolbox.state.pens.map(\.id)
+        toolbox.update { $0.select(.eraser) }
+        var isShown = false
+        let shown = Binding(get: { isShown }, set: { isShown = $0 })
+        let memory = PenTapMemory()
+        let tap = PenTap(toolbox: toolbox, penID: ids[1], memory: memory, isEditorShown: shown)
+
+        tap.perform()
+        #expect(toolbox.state.activeTool == .pen)
+        #expect(toolbox.state.selectedPenID == ids[1])
+        tap.perform()
+        #expect(!isShown, "dieselbe Berührung, von zwei Stellen gemeldet, öffnet die Einstellungen nicht")
+
+        memory.lastTap = .distantPast
+        tap.perform()
+        #expect(isShown, "der nächste Tipp auf den gewählten Stift öffnet die Einstellungen")
+
+        // Ein anderer Stift zählt sofort; ein Stift, den es nicht mehr gibt, ändert nichts.
+        PenTap(toolbox: toolbox, penID: ids[0], memory: memory, isEditorShown: shown).perform()
+        #expect(toolbox.state.selectedPenID == ids[0])
+        PenTap(toolbox: toolbox, penID: UUID(), memory: memory, isEditorShown: shown).perform()
+        #expect(toolbox.state.selectedPenID == ids[0])
+    }
+
     @Test("SW-29: Stift wandert um ganze Plätze, nie über das Ende der Leiste hinaus")
     func penMove() {
         let defaults = Support.defaults()

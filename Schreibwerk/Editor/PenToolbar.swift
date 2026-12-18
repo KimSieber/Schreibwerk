@@ -17,6 +17,7 @@
 //  - `PenToolbarOverflow`: die Einträge des Menüs „Mehr“ für alles, was in
 //    der Leiste keinen Platz hat.
 //  - `PenMove`: verschiebt einen Stift in der Reihenfolge.
+//  - `PenTap`, `PenTapMemory`: Tipp auf einen Stift, je Berührung einmal.
 //  - `PenEditor`: Einstellungen des gewählten Stifts (Art, Farbe, Stärke).
 //  - `EraserEditor`: Einstellungen des Radierers.
 //  - `ColorDots`: Farbspeicher als Reihe farbiger Kreise.
@@ -114,10 +115,8 @@ struct PenToolbar: View {
     @State private var didReachHold = false
     /// `true`, wenn die Leiste während der laufenden Berührung verschoben wurde – dann ist sie kein Tipp.
     @State private var didScrollWhilePressed = false
-    /// Zeitpunkt des letzten Tipps auf einen Stift.
-    @State private var lastPenTap = Date.distantPast
-    /// Stift, den der letzte Tipp traf.
-    @State private var lastTappedPen: UUID?
+    /// Merkt die letzte gezählte Berührung, damit dieselbe Berührung nicht doppelt zählt.
+    @State private var tapMemory = PenTapMemory()
 
     /// Kantenlänge eines Knopfs der Leiste.
     private let buttonSize = PenToolbar.buttonSize
@@ -226,9 +225,7 @@ struct PenToolbar: View {
     private func penButton(_ pen: PenPreset, index: Int, state: ToolboxState) -> some View {
         let isSelected = state.activeTool == .pen && state.selectedPenID == pen.id
         let isDragged = draggedPen == pen.id
-        return Button {
-            tapPen(pen, isSelected: isSelected)
-        } label: {
+        return Button(action: penTap(pen).perform) {
             VStack(spacing: 3) {
                 Image(systemName: pen.kind.systemImage)
                     .font(.system(size: 17, weight: .medium))
@@ -262,7 +259,7 @@ struct PenToolbar: View {
                 }
                 .onEnded { _ in
                     if endPenDrag() {
-                        tapPen(pen, isSelected: isSelected)
+                        penTap(pen).perform()
                     }
                 }
         )
@@ -310,9 +307,8 @@ struct PenToolbar: View {
         if new != nil {
             didReachHold = false
             didScrollWhilePressed = false
-        } else if let old, !didReachHold, !didScrollWhilePressed, let pen = toolbox.state.pens.first(where: { $0.id == old }) {
-            let state = toolbox.state
-            tapPen(pen, isSelected: state.activeTool == .pen && state.selectedPenID == pen.id)
+        } else if let old, !didReachHold, !didScrollWhilePressed {
+            PenTap(toolbox: toolbox, penID: old, memory: tapMemory, isEditorShown: $isPenEditorShown).perform()
         }
     }
 
@@ -330,24 +326,12 @@ struct PenToolbar: View {
         return wasStill
     }
 
-    /// Wählt einen Stift; ein Tipp auf den gewählten öffnet seine Einstellungen.
+    /// Tipp auf einen Stift: wählt ihn; auf den gewählten öffnet er die Einstellungen.
     ///
-    /// - Parameters:
-    ///   - pen: Stift.
-    ///   - isSelected: `true`, wenn er schon gewählt ist.
-    private func tapPen(_ pen: PenPreset, isSelected: Bool) {
-        // Tipp-Geste, Halten ohne Bewegung und der Knopf können dieselbe Berührung melden: Sie zählt einmal.
-        let now = Date()
-        guard lastTappedPen != pen.id || now.timeIntervalSince(lastPenTap) > Self.tapPause else {
-            return
-        }
-        lastPenTap = now
-        lastTappedPen = pen.id
-        if isSelected {
-            isPenEditorShown = true
-        } else {
-            toolbox.update { $0.selectPen(pen.id) }
-        }
+    /// - Parameter pen: Stift.
+    /// - Returns: der Tipp als Wert, für Knopf, Halte-Geste und Bedienungshilfen derselbe.
+    private func penTap(_ pen: PenPreset) -> PenTap {
+        PenTap(toolbox: toolbox, penID: pen.id, memory: tapMemory, isEditorShown: $isPenEditorShown)
     }
 
     /// Menü zum Hinzufügen eines Stifts.
@@ -643,6 +627,51 @@ struct PenMove {
     /// Verschiebt den Stift (Aktion der Bedienungshilfen).
     func perform() {
         performCounting()
+    }
+}
+
+/// Gedächtnis für den Tipp auf einen Stift: die zuletzt gezählte Berührung.
+final class PenTapMemory {
+    /// Zeitpunkt des letzten gezählten Tipps.
+    var lastTap = Date.distantPast
+    /// Stift des letzten gezählten Tipps.
+    var lastPen: UUID?
+
+    /// Legt ein leeres Gedächtnis an.
+    init() {}
+}
+
+/// Tipp auf einen Stift der Leiste.
+///
+/// Knopf (Bedienungshilfen, Tastatur), Halten ohne Bewegung und der an der Halte-Geste erkannte kurze Tipp
+/// können dieselbe Berührung melden; sie zählt einmal.
+struct PenTap {
+    /// Zustand der Stiftleiste.
+    let toolbox: ToolboxStore
+    /// Getippter Stift.
+    let penID: UUID
+    /// Zuletzt gezählte Berührung.
+    let memory: PenTapMemory
+    /// Einstellungen des gewählten Stifts geöffnet.
+    let isEditorShown: Binding<Bool>
+
+    /// Wählt den Stift; ist er schon gewählt, öffnen sich seine Einstellungen.
+    func perform() {
+        let now = Date()
+        guard memory.lastPen != penID || now.timeIntervalSince(memory.lastTap) > PenToolbar.tapPause else {
+            return
+        }
+        guard toolbox.state.pens.contains(where: { $0.id == penID }) else {
+            return
+        }
+        memory.lastTap = now
+        memory.lastPen = penID
+        let state = toolbox.state
+        if state.activeTool == .pen && state.selectedPenID == penID {
+            isEditorShown.wrappedValue = true
+        } else {
+            toolbox.update { $0.selectPen(penID) }
+        }
     }
 }
 
