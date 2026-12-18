@@ -1,8 +1,8 @@
 # Schreibwerk v0.4 – Entwicklungsdokumentation
 
-Stand: 17.12.2026. Version 0.4 „Abgleich zwischen Geräten, Testbefunde und Wünsche aus dem Test von 0.3“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.4_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert.
+Stand: 18.12.2026. Version 0.4 „Abgleich zwischen Geräten, Testbefunde und Wünsche aus dem Test von 0.3“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.4_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert.
 
-**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend.
+**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend. `v0.3.3` – Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29).
 **In Arbeit:** die weiteren Schritte in der Reihenfolge des Auftrags.
 **Noch offen:** ob der neue Leseweg auf echten Geräten hinter einem Dateianbieter das Erwartete tut. Das kann kein Simulator zeigen; es klärt der Testabend mit Build 11, ausgewertet werden die Abgleichprotokolle (Schritt `0.3.7`).
 
@@ -204,7 +204,18 @@ Ein Stift wird gehalten (0,35 Sekunden) und verschoben; er wandert auf den Platz
 
 ### Tests
 
-@@TESTS033@@
+Prüflauf (`Werkzeuge/Pruefung/pruefen.sh`) auf einem iPad- und einem iPhone-Simulator, bestanden (18.12.2026):
+
+- 570 Einzeltests: 250 Kern, 14 Erscheinungsbild, 306 App – auf beiden Simulatoren.
+- 46 Oberflächentests; auf dem iPhone sind 8 davon übersprungen (Werkzeuge der Stiftleiste, Schreiben, Drehen, Lupe, Lupe in der Stiftleiste, Reihenfolge und Kürzen der Stiftleiste in Notiz und Whiteboard, Stifte umordnen).
+- Zusätzlich auf einem 11-Zoll-iPad, weil der Schritt Leisten berührt: `testPenReorder`, `testToolbarOrderAndOverflow`, `testToolbarOverflowOnBoard`, `testToolbarLensAndRing` und `testSheetBelowBars` bestanden.
+- Zeilenabdeckung 98,6 % (iPad-Simulator) und 96,7 % (iPhone-Simulator), keine Datei unter 90 %; 3593 Funktionen geprüft, 8 ohne Aufruf, alle 8 begründet ausgenommen.
+- Dialogverzeichnis in Ordnung (50 Dialogstellen, 54 Dialoge, 228 Bedienelemente, 4 Ausnahmen).
+- Dokumentationsprüfung 2493 Funktionen, 0 Lücken; Textprüfung 348 von 348; Vorlagenprüfung 94 Vorlagen ohne Beanstandung.
+- Gegenprobe zum Dateiformat gegen die Versionen 0.2 und 0.3 bestanden.
+- Archivieren (Release) und Bau für die Tests ohne Warnung.
+
+Zwei vollständige Läufe davor waren nicht bestanden und haben je einen Fehler der Stiftleiste gezeigt, der in den Einzelläufen nicht auffiel (kurzer Tipp wählte den Stift nicht mehr; Verschieben kam unter Last einen Platz zu kurz); beide sind oben unter „Reihenfolge der Stifte ändern“ beschrieben und behoben.
 
 ## Entscheidungen zur Bestätigung
 
