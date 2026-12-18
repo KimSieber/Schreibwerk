@@ -55,6 +55,16 @@ final class InkSelectionFrameView: UIView {
     let preview = UIImageView()
     /// Art der laufenden Geste.
     private(set) var dragMode: DragMode?
+    /// Stelle, an der die laufende Berührung aufgesetzt hat.
+    private var touchDown: TouchDown?
+
+    /// Stelle des Aufsetzens in der Ansicht selbst und in der übergeordneten Ansicht.
+    private struct TouchDown {
+        /// Stelle in der Ansicht.
+        let local: CGPoint
+        /// Stelle in der übergeordneten Ansicht.
+        let outer: CGPoint
+    }
 
     /// Legt den Rahmen an.
     ///
@@ -175,7 +185,29 @@ final class InkSelectionFrameView: UIView {
     ///
     /// - Parameter recognizer: Geste.
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
-        drag(at: recognizer.location(in: self), translation: recognizer.translation(in: superview), state: recognizer.state)
+        // Der Weg zählt ab dem Aufsetzen, nicht ab dem Erkennen der Geste: Sonst bliebe die Auswahl um das Stück
+        // hinter dem Finger zurück, das er bis zum Erkennen schon zurückgelegt hat.
+        let now = recognizer.location(in: superview)
+        let start = touchDown ?? TouchDown(local: recognizer.location(in: self), outer: now)
+        if recognizer.state == .began {
+            touchDown = start
+        }
+        drag(at: start.local, translation: CGPoint(x: now.x - start.outer.x, y: now.y - start.outer.y), state: recognizer.state)
+        if recognizer.state == .ended || recognizer.state == .cancelled || recognizer.state == .failed {
+            touchDown = nil
+        }
+    }
+
+    /// Merkt die Stelle, an der Finger oder Stift aufsetzen.
+    ///
+    /// - Parameters:
+    ///   - touches: neue Berührungen.
+    ///   - event: Ereignis.
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        if let touch = touches.first, panRecognizer.state == .possible {
+            touchDown = TouchDown(local: touch.location(in: self), outer: touch.location(in: superview))
+        }
     }
 
     /// Verarbeitet einen Abschnitt des Ziehens.

@@ -14,7 +14,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 |---|---|---|
 | `v0.3.2` | Leseweg mit Auffrischen und drei Zuständen, „Wird geladen …“ statt leerer Inhalte, kein Schreiben bei unvollständigem Stand, laufender Abgleich der Bibliothek, des Whiteboards und der Mindmap, Abgleichprotokoll, Abgleichprüfung, Nachbildung eines Dateianbieters | fertig, Build 11 |
 | `v0.3.3` | Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29): Vermerk des gezeichneten Stands für Vorschaubilder, Leisten als Rand der Anzeige, neue Reihenfolge der Stiftleiste mit Kürzen ins Menü „Mehr“, Stifte durch Halten und Verschieben umordnen | fertig |
-| `v0.3.4` | Auswahl mit Größenänderung, Symbol per Tipp platzieren (SW-38, SW-39) | offen |
+| `v0.3.4` | Eigene Auswahl mit Rahmen und Griffen (verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, einfügen, löschen), Symbol per Tipp setzen (SW-38, SW-39) | fertig |
 | `v0.3.5` | Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37) | offen |
 | `v0.3.6` | Eigene Vorlagen aus einem Ordner (SW-35) | offen |
 | `v0.3.7` | Abgleich fertigstellen nach Auswertung der Protokolle (SW-8, SW-34) | wartet auf den Testabend |
@@ -217,6 +217,53 @@ Prüflauf (`Werkzeuge/Pruefung/pruefen.sh`) auf einem iPad- und einem iPhone-Sim
 
 Zwei vollständige Läufe davor waren nicht bestanden und haben je einen Fehler der Stiftleiste gezeigt, der in den Einzelläufen nicht auffiel (kurzer Tipp wählte den Stift nicht mehr; Verschieben kam unter Last einen Platz zu kurz); beide sind oben unter „Reihenfolge der Stifte ändern“ beschrieben und behoben.
 
+## Schritt 0.3.4 – eigene Auswahl mit Größenänderung, Symbol per Tipp
+
+### Was das Lasso von PencilKit bot (festgehalten vor der Umsetzung)
+
+Aus dem Quelltext von 0.3 und der Dokumentation von PencilKit; das Lasso war dort `PKLassoTool` ohne eigene Zutaten.
+
+| Angebot des Lassos von PencilKit | In der eigenen Auswahl |
+|---|---|
+| Schleife um Striche ziehen wählt sie aus | Auswahllinie; gewählt ist, was überwiegend darin liegt |
+| Tipp auf einen Strich wählt ihn aus | Tipp auf einen Strich wählt ihn aus |
+| Auswahl verschieben | Ziehen im Rahmen |
+| Menü an der Auswahl: Ausschneiden, Kopieren, Löschen, Duplizieren | Leiste am Rahmen mit denselben vier Handlungen |
+| Tipp auf eine freie Stelle bietet „Einfügen“ an | Tipp auf eine freie Stelle bietet „Einfügen“ an, wenn die Zwischenablage Handschrift enthält |
+| Tipp daneben hebt die Auswahl auf | Tipp daneben hebt die Auswahl auf |
+| Jede Handlung lässt sich zurücknehmen | Jede Handlung ist genau ein Schritt für „Rückgängig“ |
+| Kopiertes lässt sich in anderen Apps einfügen (Zeichnung und Bild) | Die Zwischenablage bekommt die Zeichnung im Format von PencilKit und ein Bild |
+| Auswahl aus der App heraus in eine andere App ziehen | entfällt – siehe Entscheidung 31 |
+| Größe ändern | **neu** (bot PencilKit nicht) |
+
+Nicht belegen ließ sich im Simulator, ob das Lasso von PencilKit über den Tipp hinaus Wörter oder Absätze durch mehrfaches Tippen wählt; die eigene Auswahl kennt das nicht.
+
+### Die eigene Auswahl (SW-39)
+
+- **Regel im Kern** (`InkSelection`): Ein Strich ist gewählt, wenn mehr als die Hälfte seiner Punkte in der Auswahllinie liegt. Die Linie wird von selbst geschlossen; eine Linie ohne Fläche (kleiner als 8 Punkt in einer Richtung) wählt nichts. Ein Tipp wählt den obersten Strich in Reichweite. `SelectionFrame` rechnet Verschieben und Größenänderung, hält beides innerhalb des Blatts und liefert die Abbildung für die Striche.
+- **Rahmen mit Griffen** (`InkSelectionFrameView`): Ziehen im Rahmen verschiebt; die vier Eckgriffe ändern die Größe, das Seitenverhältnis bleibt, die gegenüberliegende Ecke steht. Maßgeblich ist der Weg des Fingers entlang der Diagonale des Rahmens; so lässt sich auch eine flache Auswahl (eine Zeile, ein gerader Strich) durch Ziehen entlang ihrer langen Seite ändern. Der Weg zählt ab dem Aufsetzen des Fingers, nicht erst ab dem Erkennen der Geste – die Auswahl bleibt nicht hinter dem Finger zurück. Die kürzere Seite wird nicht kleiner als 12 Punkt; ist sie es schon (ein gerader Strich), bleibt die längere mindestens 24 Punkt. Bei einer sehr kleinen Auswahl hat das Verschieben Vorrang vor den Griffen; die Größe ändert dann der Griff außen neben der Ecke. Die Strichstärke ändert sich im selben Verhältnis, weil die Striche als Ganzes abgebildet werden (`PKStroke.transform`), nicht Punkt für Punkt. Eine Messung im Test belegt für alle Stiftarten, dass PencilKit die Strichstärke dabei im selben Verhältnis zeichnet und dass eine Maske (Strich, von dem der Radierer ein Stück genommen hat) der Abbildung folgt.
+- **Leiste am Rahmen** (`InkSelectionBar`): Duplizieren, Kopieren, Ausschneiden, Löschen; ohne Auswahl an der getippten freien Stelle „Einfügen“. Die Leiste liegt über dem Rahmen, bei wenig Platz darunter, und nie unter den Leisten des Editors.
+- **Während des Ziehens** liegen die gewählten Striche als Bild über dem Blatt und sind aus der Zeichnung genommen; erst beim Loslassen werden sie mit der neuen Lage geschrieben. So bleibt das Ziehen flüssig, und es entsteht genau ein Schritt für „Rückgängig“.
+- **Rückgängig:** In der Notiz ist jede Handlung ein Schritt der Rückgängig-Folge des Blatts, auf dem Whiteboard und in der Mindmap ein Schritt der Folge der Fläche. Ändert sich die Zeichnung von anderer Seite (Rückgängig, Abgleich, Radierer), prüft die Auswahl, ob ihre Striche noch da sind, und endet sonst.
+- **Whiteboard:** Die Auswahl gilt über Kachelgrenzen. Ein Strich bleibt ganz und gehört nach der Handlung zur Kachel seines ersten Punkts; dafür sorgt der vorhandene Weg, über den jede Änderung der Fläche in die Kacheln geht.
+- **Mindmap:** gilt für die freie Handschrift der Fläche; Knoten behalten ihre eigene Auswahl und ihre Leiste.
+- **Textfelder und Bilder** behalten ihre eigenen Griffe; die Auswahl erfasst nur Handschrift.
+- **Bedienungshilfen:** Der Rahmen ist ein eigenes Element „Auswahl“ mit den Handlungen der Leiste; „Größer“ und „Kleiner“ ändern die Größe in Stufen.
+- **iPhone:** Dort wird Handschrift nicht geschrieben, und es gibt keine Stiftleiste, also kein Lasso. Die Auswahl erscheint dort für ein eben eingefügtes Symbol (Abschnitt unten) mit Rahmen, Griffen und Leiste.
+- **Lupenleiste:** Im Schreibstreifen wird mit dem Lasso nicht geschrieben und nicht ausgewählt; ausgewählt wird auf dem Blatt.
+
+### Symbol an die getippte Stelle (SW-38)
+
+Nach der Wahl eines Symbols schließt sich das Blatt, und am Rand steht der Hinweis „Tippe auf die Stelle, an der das Symbol liegen soll.“ mit „Abbrechen“. Während des Wartens wird nicht gezeichnet und nichts verschoben; der Tipp setzt die Mitte des Symbols. Es erscheint ausgewählt im Rahmen der Auswahl; Lage und Größe lassen sich sofort ändern. 160 Punkt sind nur noch der Ausgangswert. Einfügen ist ein Schritt für „Rückgängig“. Das gilt in Notiz, Whiteboard und Mindmap, auf iPad und iPhone. Wird die Seite gewechselt, die Seitenübersicht geöffnet oder das Dokument verlassen, endet das Warten ohne Einfügen.
+
+### Dateiformat
+
+Unverändert. Die Auswahl ändert nur Striche in den vorhandenen Dateien.
+
+### Tests
+
+@@TESTS034@@
+
 ## Entscheidungen zur Bestätigung
 
 Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ oder wo vom Wortlaut abgewichen wurde, steht hier der gewählte Weg und die verworfene Alternative. Maßstab ist die Entscheidungsregel: Stabilität, Funktionalität, Bedienbarkeit.
@@ -253,6 +300,21 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 25. **Im Menü „Mehr“ sind Lasso und „Textfelder und Bilder“ Schalter:** ein zweites Mal gewählt, gilt wieder der Stift. *Verworfen:* reine Knöpfe ohne Haken – dann wäre nicht zu sehen, welches Werkzeug gilt.
 26. **Unlesbare Handschrift ergibt kein Vorschaubild; der Export bleibt möglich** und zeigt die Seite ohne sie. *Verworfen:* auch den Export abbrechen – ein einzelner Fehler sperrte das ganze Dokument.
 
+### Schritt 0.3.4
+
+27. **Die Auswahllinie zeichnet eine eigene Geste, nicht ein Strich von PencilKit.** Mit dem Lasso bekommt die Fläche von PencilKit keine Eingabe; die Linie liegt als eigene Ebene darüber. *Verworfen:* die Linie als gewöhnlichen Strich schreiben lassen und danach wieder entfernen – das hinterließe Schritte in der Rückgängig-Folge und ließe die Linie kurz als Tinte erscheinen.
+28. **Gewählt ist ein Strich, wenn mehr als die Hälfte seiner Punkte in der Linie liegt** – so legt der Auftrag „überwiegend“ fest. *Verworfen:* schon eine Berührung der Linie (wählt beim Umfahren enger Schrift zu viel) und die ganze Länge (ein knapp überstehender Strich bliebe zurück).
+29. **Beim Ziehen liegen die Striche als Bild über dem Blatt; geschrieben wird beim Loslassen.** *Verworfen:* die Zeichnung bei jeder Bewegung neu setzen – das ruckelt bei viel Handschrift und füllte die Rückgängig-Folge.
+30. **Größe über die Abbildung des ganzen Strichs.** Die Strichstärke folgt dadurch im selben Verhältnis, wie der Auftrag es verlangt, und die Punkte bleiben unverändert. *Verworfen:* Punkte einzeln umrechnen – verlustbehaftet und bei wiederholtem Ändern ungenau.
+31. **Ziehen der Auswahl in eine andere App entfällt.** Das Lasso von PencilKit bot es an; mit eigener Auswahl müsste es nachgebaut werden. Derselbe Zweck bleibt über „Kopieren“ erhalten (Zeichnung und Bild in der Zwischenablage). Das ist die eine Stelle, an der gegenüber PencilKit etwas fehlt; sie steht unter „Bekannte Grenzen“. *Verworfen:* das Lasso von PencilKit daneben behalten – zwei Arten von Auswahl mit verschiedenen Fähigkeiten wären nicht zu erklären.
+32. **Kopien bekommen einen neuen Zeitstempel.** Die Zusammenführung beim Abgleich erkennt Striche an ihrem Zeitstempel; eine Kopie mit dem alten gälte als derselbe Strich und ginge beim Zusammenführen verloren. *Verworfen:* Zeitstempel übernehmen.
+33. **„Einfügen“ wird an der getippten freien Stelle angeboten,** wie beim Lasso von PencilKit, und das Eingefügte liegt mit seiner Mitte dort. *Verworfen:* ein fester Knopf in der Stiftleiste – er hätte keinen Ort und kostete Platz, den Schritt 0.3.3 gerade ordnet.
+34. **Auf dem iPhone gibt es die Auswahl nur am eingefügten Symbol.** Handschrift lässt sich dort nicht schreiben; ein Lasso ohne Stiftleiste bräuchte einen eigenen Zugang für einen Fall, den der Auftrag nicht verlangt („soweit dort Handschrift bearbeitet werden kann“). *Verworfen:* ein Lasso-Knopf in der Navigationsleiste des iPhones.
+35. **In der Mindmap weicht ein Symbol den Knoten nicht mehr aus.** Bisher suchte die App einen freien Platz neben den Knoten; jetzt bestimmt der Tipp den Ort. Ein Tipp auf einen Knoten wählt weiter den Knoten und setzt kein Symbol. *Verworfen:* den getippten Ort nachträglich verschieben – das widerspräche dem Auftrag.
+36. **Mit dem Lasso schreibt der Schreibstreifen der Lupe nicht.** *Verworfen:* eine zweite Auswahl im vergrößerten Streifen – zwei Rahmen für dieselben Striche.
+37. **Die Größe folgt dem Weg entlang der Diagonale.** *Verworfen:* der größere der beiden Anteile (waagerecht oder senkrecht) – damit ließ sich eine flache Auswahl nicht verkleinern, weil der senkrechte Anteil beim Ziehen entlang der langen Seite stehen bleibt.
+38. **Die Mindestgröße zwingt nichts größer.** Ein gerader Strich ist flacher als die Mindestgröße der kurzen Seite; für ihn gilt die Grenze an der langen Seite. *Verworfen:* die kurze Seite immer auf die Mindestgröße bringen – ein dünner Strich wäre beim ersten Ziehen auf ein Vielfaches gewachsen (im ersten Testlauf so gesehen).
+
 ## Bekannte Grenzen
 
 - **Der Abgleich ist auf echten Geräten ungeprüft.** Alles in Schritt 0.3.2 ist im Simulator, gegen die Nachbildung und auf dem Mac geprüft; ob die Hebel hinter einem echten Dateianbieter wirken, zeigt der Testabend.
@@ -261,6 +323,9 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 - **Woanders gelöschtes und hier weiter geändertes Whiteboard:** Erhalten bleibt, was auf diesem Gerät geladen war (Entscheidung 8).
 - **Tiefe Ordner, die gerade nicht gezeigt werden,** werden reihum aufgefrischt; eine Änderung dort (andere Seite, entfernte Kachel) kann bis zu 30 Sekunden länger brauchen. Beim Blättern oder Verschieben des Ausschnitts wird der Ordner sofort aufgefrischt.
 - **Umzug der Ablage:** Das Abgleichprotokoll zieht nicht mit um.
+- **Auswahl in eine andere App ziehen** geht mit der eigenen Auswahl nicht mehr (Entscheidung 31); „Kopieren“ legt Zeichnung und Bild in die Zwischenablage.
+- **Auswahl auf dem iPhone** gibt es nur am eben eingefügten Symbol (Entscheidung 34).
+- **Auf dem Whiteboard kann die kleine Übersicht einen Griff der Auswahl verdecken,** wenn die Auswahl unten rechts liegt; die Fläche lässt sich verschieben.
 
 ## Prüfliste für echte Geräte
 
@@ -273,3 +338,6 @@ Zusätzlich zur Prüfliste aus der Entwicklungsdokumentation 0.3:
 - Dokument auf dem anderen Gerät löschen, während es hier offen ist – ohne und mit eigener Änderung.
 - Akku und Flüssigkeit: Bibliothek zehn Minuten offen lassen; Schreiben auf einem großen Whiteboard während des laufenden Abgleichs.
 - iPad-App auf dem Mac gegen den Ordner beim Anbieter (in der Zwischenprüfung durch den Kern ersetzt).
+- Auswahl (0.3.4): mit dem Apple Pencil eine Auswahllinie ziehen, auch eng um einzelne Wörter; verschieben, an jedem Eckgriff die Größe ändern, Strichstärke am Bildschirm vergleichen; duplizieren, kopieren, ausschneiden, löschen, an getippter Stelle einfügen; jeweils „Rückgängig“. Dasselbe auf dem Whiteboard über eine Kachelgrenze und in der Mindmap neben Knoten.
+- Kopierte Handschrift in einer anderen App einfügen (Notizen, Freeform).
+- Symbol wählen, Hinweis lesen, „Abbrechen“; Symbol per Tipp setzen, sofort verschieben und in der Größe ändern – in Notiz, Whiteboard und Mindmap, auf iPad und iPhone.

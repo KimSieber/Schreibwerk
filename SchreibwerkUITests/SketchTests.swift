@@ -135,14 +135,22 @@ extension SchreibwerkUITests {
             "Ziehen im Rahmen verschiebt die Auswahl (vorher \(before), nachher \(frame.frame))"
         )
         let moved = frame.frame
+        // Gezogen wird entlang der Diagonale des Rahmens – daran bemisst sich die neue Größe.
+        let diagonal = (moved.width * moved.width + moved.height * moved.height).squareRoot()
+        let way = CGVector(dx: 70 * moved.width / diagonal, dy: 70 * moved.height / diagonal)
+        let factor = 1 + 70 / diagonal
         let corner = frame.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
-        corner.press(forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: 50, dy: 50)))
+        corner.press(forDuration: 0.2, thenDragTo: corner.withOffset(way))
         XCTAssertTrue(
-            waitUntil { frame.frame.width > moved.width + 25 && frame.frame.height > moved.height + 25 },
-            "Der Eckgriff ändert die Größe (vorher \(moved), nachher \(frame.frame))"
+            waitUntil { abs(frame.frame.width - moved.width * factor) < 12 },
+            "Der Eckgriff ändert die Größe (vorher \(moved), nachher \(frame.frame), erwartet das \(factor)-Fache)"
         )
         let grown = frame.frame
-        XCTAssertEqual(grown.width / grown.height, moved.width / moved.height, accuracy: 0.08, "Das Seitenverhältnis bleibt")
+        if min(moved.width, moved.height) > 40 {
+            XCTAssertEqual(grown.width / grown.height, moved.width / moved.height, accuracy: 0.08, "Das Seitenverhältnis bleibt")
+        } else {
+            XCTAssertGreaterThan(grown.height, moved.height, "Auch die kurze Seite wächst mit")
+        }
         XCTAssertEqual(grown.minX, moved.minX, accuracy: 6, "Die gegenüberliegende Ecke steht")
         return grown
     }
@@ -385,7 +393,8 @@ extension SchreibwerkUITests {
         checkSymbolPicker()
         undo.tap()
         XCTAssertTrue(waitUntil { !undo.isEnabled }, "„Rückgängig“ nimmt das ganze Symbol in einem Schritt zurück")
-        insertSymbol("haus")
+        // Weiter oben setzen: Unten rechts liegt die kleine Übersicht, auf dem iPhone sonst unter dem Eckgriff.
+        insertSymbol("haus", at: CGVector(dx: 0.4, dy: 0.4))
         XCTAssertTrue(waitUntil { undo.isEnabled })
         shot("98-Symbol-auf-dem-Whiteboard")
         moveAndResizeSelection()

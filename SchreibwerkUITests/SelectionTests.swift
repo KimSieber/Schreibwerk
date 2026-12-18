@@ -71,7 +71,8 @@ extension SchreibwerkUITests {
         XCTAssertTrue(frame.waitForExistence(timeout: 8), "Das Eingefügte ist ausgewählt")
         XCTAssertTrue(paste.waitForNonExistence(timeout: 8))
         let pasted = frame.frame
-        let spot = free.screenPoint
+        // Die Stelle aus dem Rahmen der Zeichenfläche rechnen: `screenPoint` zählt im Querformat in gedrehten Koordinaten.
+        let spot = CGPoint(x: canvas.frame.minX + 0.60 * canvas.frame.width, y: canvas.frame.minY + 0.70 * canvas.frame.height)
         XCTAssertTrue(abs(pasted.midX - spot.x) < 20 && abs(pasted.midY - spot.y) < 20, "Das Eingefügte liegt an der getippten Stelle (\(pasted) um \(spot))")
 
         // Ausschneiden; ein Tipp neben eine Auswahl beendet sie.
