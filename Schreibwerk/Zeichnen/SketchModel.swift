@@ -190,11 +190,24 @@ final class SketchModel {
     /// - Returns: neue Notiz oder `nil`, wenn nichts gezeichnet ist oder die Ablage den Zugriff verweigert.
     @discardableResult
     func adopt(_ drawing: PKDrawing, side: CGFloat, template: SketchTemplate, into library: LibraryModel) async -> NoteMetadata? {
+        await adopt(drawing, side: side, title: template.name.localized, into: library)
+    }
+
+    /// Legt eine Übungszeichnung unter einem Namen als lose Notiz ab – auch für eigene Vorlagen.
+    ///
+    /// - Parameters:
+    ///   - drawing: Zeichnung in den Koordinaten des Zeichenfelds.
+    ///   - side: Seitenlänge des Zeichenfelds, in dem gezeichnet wurde.
+    ///   - title: Name der Vorlage; die Notiz heißt danach.
+    ///   - library: Bibliothek, in der die Notiz erscheint.
+    /// - Returns: neue Notiz oder `nil`, wenn nichts gezeichnet ist oder die Ablage den Zugriff verweigert.
+    @discardableResult
+    func adopt(_ drawing: PKDrawing, side: CGFloat, title base: String, into library: LibraryModel) async -> NoteMetadata? {
         guard !drawing.strokes.isEmpty else {
             return nil
         }
         let paper = PaperSettings(style: .blank, format: PaperSettings.standard.format)
-        let title = library.snapshot.uniqueTitle(base: template.name.localized)
+        let title = library.snapshot.uniqueTitle(base: base)
         guard let note = await library.createNote(kind: .looseNote, title: title, coverColorHex: Self.coverColorHex, paper: paper, folderID: nil),
               let pageID = note.pageIDs.first else {
             errorMessage = library.errorMessage

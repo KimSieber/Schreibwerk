@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.6)
+//  Geändert: 18.12.2026 (v0.3.6: eigene Rubriken unter den eingebauten, Suche findet auch eigene Vorlagen)
 //
 //  Zweck: Übersicht des Bereichs „Zeichnen lernen“: die Gruppen der
 //  Vorlagen, darin die Vorlagen als Raster mit Namen und Übungsstand, und
@@ -95,19 +96,27 @@ struct SketchBrowserView: View {
 
     /// Zustand des Bereichs.
     @State private var sketches: SketchModel
+    /// Eigene Vorlagen aus dem Ordner dieses Geräts.
+    @State private var own: OwnSketchModel
     /// Geöffnete Gruppe.
     @State private var openedGroup: SketchGroup?
     /// Kennung der Vorlage, die aus der Suche geöffnet wurde.
     @State private var openedTemplate: String?
+    /// Geöffnete eigene Rubrik.
+    @State private var openedCategory: OwnCategory?
+    /// Eigene Vorlage, die aus der Suche geöffnet wurde.
+    @State private var openedOwn: OwnTemplate?
 
     /// Legt die Übersicht an.
     ///
     /// - Parameters:
     ///   - library: Bibliothek.
     ///   - sketches: Zustand des Bereichs; Vorgabe ist ein neuer über der Ablage der Bibliothek.
-    init(library: LibraryModel, sketches: SketchModel? = nil) {
+    ///   - own: eigene Vorlagen; Vorgabe ist ein neuer Zustand über den Einstellungen des Geräts.
+    init(library: LibraryModel, sketches: SketchModel? = nil, own: OwnSketchModel? = nil) {
         self.library = library
         _sketches = State(initialValue: sketches ?? SketchModel(service: library.service))
+        _own = State(initialValue: own ?? OwnSketchModel())
     }
 
     /// Gruppen als Karten oder – bei einem Suchtext – die passenden Vorlagen.
@@ -130,12 +139,23 @@ struct SketchBrowserView: View {
                 SketchPracticeView(template: template, sketches: sketches, library: library)
             }
         }
+        .navigationDestination(item: $openedCategory) { category in
+            OwnCategoryView(name: category.name, own: own, sketches: sketches, library: library)
+        }
+        .navigationDestination(item: $openedOwn) { template in
+            OwnPracticeView(template: template, own: own, sketches: sketches, library: library)
+        }
+        .refreshable {
+            await own.reload()
+            await sketches.reload()
+        }
         .task {
             await sketches.reload()
+            await own.reload()
         }
     }
 
-    /// Karten der Gruppen untereinander.
+    /// Karten der Gruppen untereinander, darunter die eigenen Rubriken.
     private var groupList: some View {
         LazyVStack(spacing: WerkSpacing.xLarge) {
             ForEach(sketches.groups, id: \.self) { group in
@@ -147,6 +167,10 @@ struct SketchBrowserView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(group.testIdentifier)
             }
+            OwnSketchSection(own: own, sketches: sketches) { category in
+                openedCategory = category
+            }
+            .padding(.top, WerkSpacing.large)
         }
         .padding(WerkSpacing.xxLarge)
     }
@@ -197,16 +221,30 @@ struct SketchBrowserView: View {
         String(localized: "\(String(count)) Vorlagen, \(String(practiced)) geübt")
     }
 
-    /// Vorlagen, die zum Suchtext passen, oder der Hinweis, dass es keine gibt.
+    /// Vorlagen, die zum Suchtext passen – eingebaute und darunter eigene –, oder der Hinweis, dass es keine gibt.
     @ViewBuilder private var searchResults: some View {
         let results = sketches.results
-        if results.isEmpty {
+        let ownResults = own.results(sketches.searchText)
+        if results.isEmpty && ownResults.isEmpty {
             ContentUnavailableView("Keine Vorlage gefunden", systemImage: "magnifyingglass")
                 .padding(.top, 60)
                 .accessibilityIdentifier("sketch.search.empty")
         } else {
-            SketchGrid(templates: results, practiced: sketches.count, identifierPrefix: "sketch.template.") { template in
-                openedTemplate = template.id
+            LazyVStack(alignment: .leading, spacing: WerkSpacing.xLarge) {
+                if !results.isEmpty {
+                    SketchGrid(templates: results, practiced: sketches.count, identifierPrefix: "sketch.template.") { template in
+                        openedTemplate = template.id
+                    }
+                }
+                if !ownResults.isEmpty {
+                    Label("Eigene Vorlagen", systemImage: "folder")
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("sketch.own.header")
+                    OwnGrid(templates: ownResults, own: own, practiced: sketches.count) { template in
+                        openedOwn = template
+                    }
+                }
             }
             .padding(WerkSpacing.xxLarge)
         }

@@ -50,6 +50,8 @@ final class AppModel {
     var notice: String?
     /// Zustand der App-Sperre auf diesem Gerät.
     let lock: LockModel
+    /// Eigene Vorlagen von „Zeichnen lernen“: der Ordner dieses Geräts und sein Inhalt.
+    let ownTemplates: OwnSketchModel
 
     /// Schlüssel der Einstellung „Es wurde schon einmal ein Ordner gewählt“.
     nonisolated static let folderChosenKey = "storage.folderChosen"
@@ -68,6 +70,7 @@ final class AppModel {
         self.arguments = arguments
         self.defaults = defaults
         lock = LockModel(defaults: defaults, arguments: arguments)
+        ownTemplates = OwnSketchModel(defaults: defaults)
     }
 
     /// `true`, solange auf diesem Gerät noch nie ein eigener Ordner gewählt wurde;

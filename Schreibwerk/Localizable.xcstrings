@@ -711,6 +711,16 @@
         }
       }
     },
+    "Deckkraft des Bilds": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image opacity"
+          }
+        }
+      }
+    },
     "Dein Cloud-Anbieter fehlt? Schalte ihn in der Dateien-App unter „Speicherorte“ ein.": {
       "localizations": {
         "en": {
@@ -767,6 +777,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "The folder is set up. Your existing notes were copied there."
+          }
+        }
+      }
+    },
+    "Der Ordner „%@“ enthält keine Bilder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder “%@” contains no images."
+          }
+        }
+      }
+    },
+    "Der Ordner „%@“ ist nicht erreichbar. Die eingebauten Vorlagen kannst du weiter nutzen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder “%@” cannot be reached. You can still use the built-in templates."
           }
         }
       }
@@ -951,6 +981,26 @@
         }
       }
     },
+    "Dieser Ordner lässt sich nicht merken. Bitte wähle einen anderen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder cannot be remembered. Please choose another one."
+          }
+        }
+      }
+    },
+    "Dieses Bild lässt sich nicht lesen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This image cannot be read."
+          }
+        }
+      }
+    },
     "Dieses Dokument wurde auf einem anderen Gerät gelöscht.": {
       "localizations": {
         "en": {
@@ -1037,6 +1087,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom Color"
+          }
+        }
+      }
+    },
+    "Eigene Rubrik „%@“": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Own category “%@”"
+          }
+        }
+      }
+    },
+    "Eigene Vorlagen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Own templates"
           }
         }
       }
@@ -1647,6 +1717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Squared"
+          }
+        }
+      }
+    },
+    "Kein Ordner gewählt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folder chosen"
           }
         }
       }
@@ -2401,12 +2481,32 @@
         }
       }
     },
+    "Ordner entfernen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove folder"
+          }
+        }
+      }
+    },
     "Ordner für deine Notizen": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Folder for Your Notes"
+          }
+        }
+      }
+    },
+    "Ordner für eigene Vorlagen wählen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose folder for own templates"
           }
         }
       }
@@ -3421,6 +3521,26 @@
         }
       }
     },
+    "Wähle einen Ordner mit Bildern. Jeder Unterordner wird eine Rubrik, jedes Bild darin eine Vorlage zum Durchpausen und freien Üben.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder with images. Each subfolder becomes a category, each image in it a template for tracing and free practice."
+          }
+        }
+      }
+    },
+    "Wähle einen Ordner mit Bildern. Jeder Unterordner wird eine Rubrik, jedes Bild darin eine Vorlage zum Durchpausen und freien Üben. Der Ordner gilt nur für dieses Gerät; Schreibwerk liest daraus und ändert nichts.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder with images. Each subfolder becomes a category, each image in it a template for tracing and free practice. The folder applies to this device only; Schreibwerk reads from it and changes nothing."
+          }
+        }
+      }
+    },
     "Wähle im nächsten Schritt einen Ordner, zum Beispiel bei deinem Cloud-Anbieter. Dein Cloud-Anbieter fehlt? Schalte ihn in der Dateien-App unter „Speicherorte“ ein.": {
       "localizations": {
         "en": {
@@ -3437,6 +3557,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Drawing field"
+          }
+        }
+      }
+    },
+    "Zeichne das Bild nach – so oft du magst.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw the image – as often as you like."
+          }
+        }
+      }
+    },
+    "Zeichne die Linien des Bilds nach. Die Deckkraft des Bilds stellst du mit dem Regler ein.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trace the lines of the image. Use the slider to set the opacity of the image."
           }
         }
       }
@@ -3677,6 +3817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” was not found."
+          }
+        }
+      }
+    },
+    "„%@“ – nicht erreichbar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” – not reachable"
           }
         }
       }

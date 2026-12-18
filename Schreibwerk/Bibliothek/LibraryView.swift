@@ -88,7 +88,7 @@ struct LibraryView: View {
             NavigationStack(path: $path) {
                 Group {
                     if model.section == .sketching {
-                        SketchBrowserView(library: model)
+                        SketchBrowserView(library: model, own: app.ownTemplates)
                     } else {
                         NoteGridView(model: model, sheet: $sheet) { noteID in
                             path = [model.route(for: noteID)]

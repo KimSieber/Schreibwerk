@@ -19,7 +19,7 @@
 //  - Oberflächentests bekommen über das Startargument `-UITestStorage`
 //    einen eigenen Ordner im temporären Verzeichnis; mit `fresh` beginnen
 //    auch die Einstellungen des Geräts im Ausgangszustand (Stiftleiste,
-//    Seitenübersicht, Lupe, gewählter Ordner).
+//    Seitenübersicht, Lupe, gewählter Ordner, Ordner für eigene Vorlagen).
 //
 //  Abhängigkeiten: Foundation.
 //
@@ -78,6 +78,7 @@ nonisolated enum StorageLocationResolver {
                 defaults.removeObject(forKey: SyncSetup.logKey)
                 defaults.removeObject(forKey: SyncSetup.logUntilKey)
                 defaults.removeObject(forKey: SyncSetup.levelKey)
+                OwnTemplateFolder.clear(defaults: defaults)
             }
             return .ready(StorageLocation(root: uiTestDirectory(reset: mode != "keep"), kind: .uiTest))
         }

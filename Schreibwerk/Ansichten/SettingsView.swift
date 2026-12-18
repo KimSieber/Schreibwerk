@@ -162,6 +162,18 @@ struct SettingsView: View {
                     }
                     .werkCardRowBackground()
                 }
+                Section {
+                    LabeledContent("Eigene Vorlagen") {
+                        Text(verbatim: OwnFolderText.location(phase: app.ownTemplates.phase, name: app.ownTemplates.folderName))
+                    }
+                    .accessibilityIdentifier("sketch.own.location")
+                    OwnFolderControls(own: app.ownTemplates)
+                } header: {
+                    Text("Zeichnen lernen")
+                } footer: {
+                    Text("Wähle einen Ordner mit Bildern. Jeder Unterordner wird eine Rubrik, jedes Bild darin eine Vorlage zum Durchpausen und freien Üben. Der Ordner gilt nur für dieses Gerät; Schreibwerk liest daraus und ändert nichts.")
+                }
+                .werkCardRowBackground()
                 if let sync = app.sync {
                     SyncSettingsSection(sync: sync)
                 }
@@ -176,6 +188,9 @@ struct SettingsView: View {
                 .werkCardRowBackground()
             }
             .werkBackground()
+            .task {
+                await app.ownTemplates.reload()
+            }
             .navigationTitle("Einstellungen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

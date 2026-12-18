@@ -109,6 +109,94 @@ struct SketchPad: UIViewRepresentable {
     }
 }
 
+/// Leiste einer Übung: „Geübt“, das Menü „Mehr“ („In eine Notiz übernehmen“, „Übungsstand zurücksetzen“) und
+/// die Fehlermeldung der Ablage – für eingebaute und eigene Vorlagen dieselbe.
+struct SketchPracticeBar: ViewModifier {
+    /// Zustand des Bereichs (Übungsstand).
+    let sketches: SketchModel
+    /// Kennung der Vorlage, zu der geübt wird.
+    let templateID: String
+    /// `true`, wenn etwas gezeichnet ist, das sich als Notiz ablegen lässt.
+    let canAdopt: Bool
+    /// Legt die Zeichnung als lose Notiz ab.
+    let adopt: () async -> Void
+
+    /// Hängt Knöpfe und Hinweis an die Ansicht.
+    ///
+    /// - Parameter content: Ansicht der Übung.
+    /// - Returns: Ansicht mit Leiste und Hinweis.
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task { await sketches.markPracticed(templateID) }
+                    } label: {
+                        Label("Geübt", systemImage: "checkmark.circle")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .disabled(!sketches.isPracticeLoaded)
+                    .accessibilityIdentifier("sketch.practiced")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    // Dialog: zeichnen.menue.mehr
+                    Menu {
+                        Button {
+                            Task { await adopt() }
+                        } label: {
+                            Label("In eine Notiz übernehmen", systemImage: "doc.badge.plus")
+                        }
+                        .disabled(!canAdopt)
+                        .accessibilityIdentifier("sketch.adopt")
+                        Button(role: .destructive) {
+                            Task { await sketches.clearPractice(templateID) }
+                        } label: {
+                            Label("Übungsstand zurücksetzen", systemImage: "arrow.counterclockwise")
+                        }
+                        .disabled(sketches.count(templateID) == 0 || !sketches.isPracticeLoaded)
+                        .accessibilityIdentifier("sketch.reset")
+                    } label: {
+                        Label("Mehr", systemImage: "ellipsis.circle")
+                    }
+                    .accessibilityIdentifier("sketch.more")
+                }
+            }
+            // Dialog: zeichnen.hinweis.fehler
+            .alert("Hinweis", isPresented: errorBinding) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(verbatim: sketches.errorMessage ?? "")
+            }
+    }
+
+    /// Bindung, die die Fehlermeldung zeigt und beim Schließen zurücksetzt.
+    private var errorBinding: Binding<Bool> {
+        Binding(
+            get: { sketches.errorMessage != nil },
+            set: { isShown in
+                if !isShown {
+                    sketches.errorMessage = nil
+                }
+            }
+        )
+    }
+
+    /// Übungsstand und – nach dem Ablegen – der Name der entstandenen Notiz.
+    ///
+    /// - Parameters:
+    ///   - count: Anzahl der Markierungen „Geübt“.
+    ///   - isLoaded: `false`, solange der Übungsstand noch nicht geladen ist.
+    ///   - adoptedTitle: Titel der Notiz, die zuletzt aus der Übung entstanden ist.
+    /// - Returns: Zeile unter dem Zeichenfeld.
+    static func statusLine(count: Int, isLoaded: Bool, adoptedTitle: String?) -> String {
+        let status = SketchModel.statusText(count, isLoaded: isLoaded)
+        guard let adoptedTitle else {
+            return status
+        }
+        return status + " · " + String(localized: "Als lose Notiz „\(adoptedTitle)“ abgelegt")
+    }
+}
+
 /// Üben einer Vorlage.
 struct SketchPracticeView: View {
     /// Zustand des Bereichs (Übungsstand).
@@ -175,72 +263,23 @@ struct SketchPracticeView: View {
         .werkBackground()
         .navigationTitle(Text(verbatim: session.template.name.localized))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Task { await sketches.markPracticed(session.template.id) }
-                } label: {
-                    Label("Geübt", systemImage: "checkmark.circle")
-                        .labelStyle(.titleAndIcon)
-                }
-                .disabled(!sketches.isPracticeLoaded)
-                .accessibilityIdentifier("sketch.practiced")
+        .modifier(
+            SketchPracticeBar(sketches: sketches, templateID: session.template.id, canAdopt: !session.drawing.strokes.isEmpty) {
+                await adopt()
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                // Dialog: zeichnen.menue.mehr
-                Menu {
-                    Button {
-                        Task { await adopt() }
-                    } label: {
-                        Label("In eine Notiz übernehmen", systemImage: "doc.badge.plus")
-                    }
-                    .disabled(session.drawing.strokes.isEmpty)
-                    .accessibilityIdentifier("sketch.adopt")
-                    Button(role: .destructive) {
-                        Task { await sketches.clearPractice(session.template.id) }
-                    } label: {
-                        Label("Übungsstand zurücksetzen", systemImage: "arrow.counterclockwise")
-                    }
-                    .disabled(sketches.count(session.template.id) == 0 || !sketches.isPracticeLoaded)
-                    .accessibilityIdentifier("sketch.reset")
-                } label: {
-                    Label("Mehr", systemImage: "ellipsis.circle")
-                }
-                .accessibilityIdentifier("sketch.more")
-            }
-        }
+        )
         .task(id: session.isPlaying) {
             while session.isPlaying {
                 try? await Task.sleep(for: .seconds(SketchSession.stepDuration))
                 session.tick()
             }
         }
-        // Dialog: zeichnen.hinweis.fehler
-        .alert("Hinweis", isPresented: errorBinding) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(verbatim: sketches.errorMessage ?? "")
-        }
     }
 
     /// Übungsstand und – nach dem Ablegen – der Name der entstandenen Notiz.
     private var statusLine: String {
-        let status = SketchModel.statusText(sketches.count(session.template.id), isLoaded: sketches.isPracticeLoaded)
-        guard let adoptedTitle else {
-            return status
-        }
-        return status + " · " + String(localized: "Als lose Notiz „\(adoptedTitle)“ abgelegt")
-    }
-
-    /// Bindung, die die Fehlermeldung zeigt und beim Schließen zurücksetzt.
-    private var errorBinding: Binding<Bool> {
-        Binding(
-            get: { sketches.errorMessage != nil },
-            set: { isShown in
-                if !isShown {
-                    sketches.errorMessage = nil
-                }
-            }
+        SketchPracticeBar.statusLine(
+            count: sketches.count(session.template.id), isLoaded: sketches.isPracticeLoaded, adoptedTitle: adoptedTitle
         )
     }
 
