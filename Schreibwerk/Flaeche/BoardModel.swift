@@ -566,7 +566,11 @@ final class BoardModel {
                 let found = try? await service.perform { store in
                     tiles.map { store.tileStamp(boardID: id, tile: $0) }
                 }
-                return Dictionary(zip(tiles, found ?? []).compactMap { tile, stamp in stamp.map { (tile, $0) } }) { first, _ in first }
+                var stamps: [TileID: FileStamp] = [:]
+                for (tile, stamp) in zip(tiles, found ?? []) {
+                    stamps[tile] = stamp
+                }
+                return stamps
             },
             drawing: { tile in
                 // Ohne Auffrischen: Die Miniatur zeigt, was auf dem Gerät liegt; Neues meldet der Abgleich.

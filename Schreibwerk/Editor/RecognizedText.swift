@@ -139,14 +139,11 @@ enum RecognizedTextReader {
 /// Was das Blatt „Erkannter Text“ von Notiz oder Fläche braucht.
 struct RecognizedTextSource {
     /// Umfang des gezeigten Texts.
-    enum Scope: String, CaseIterable, Identifiable {
+    enum Scope: String, CaseIterable {
         /// Die gezeigte Seite.
         case page
         /// Die ganze Notiz, Seite für Seite.
         case document
-
-        /// Kennung für Listen.
-        var id: String { rawValue }
     }
 
     /// `true`, wenn zwischen Seite und ganzer Notiz gewählt werden kann.

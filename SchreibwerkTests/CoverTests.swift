@@ -8,9 +8,11 @@
 //  gewählter Bilder, Übernahme aus der Dateiauswahl, Ablegen und Entfernen
 //  über die Bibliothek, Laden und Zeichnen des Einbands.
 //
-//  Abhängigkeiten: Testing, UIKit, SwiftUI, SchreibwerkKern, Support.
+//  Abhängigkeiten: Testing, UIKit, SwiftUI, PhotosUI, SchreibwerkKern,
+//  Support.
 //
 
+import PhotosUI
 import SchreibwerkKern
 import SwiftUI
 import Testing
@@ -64,6 +66,19 @@ struct CoverTests {
         picker.filePicked(.failure(CocoaError(.userCancelled)))
         #expect(picked.count == 2 && picked[0] != nil && picked[1] == nil)
         Support.render(Color.clear.imageSource(isPhotoPickerShown: .constant(false), isFileImporterShown: .constant(false)) { _ in })
+    }
+
+    @Test("Bildauswahl: ohne Auswahl geschieht nichts; ein Bild, das sich nicht laden lässt, ergibt „nichts“")
+    func photoPicked() async throws {
+        var picked: [Data?] = []
+        let picker = ImageSourcePicker(isPhotoPickerShown: .constant(false), isFileImporterShown: .constant(false)) { picked.append($0) }
+        picker.photoPicked(nil, nil)
+        #expect(picked.isEmpty)
+        picker.photoPicked(nil, PhotosPickerItem(itemIdentifier: "gibt-es-nicht-\(UUID().uuidString)"))
+        for _ in 0 ..< 200 where picked.isEmpty {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(picked.count == 1 && picked[0] == nil)
     }
 
     @Test("Bibliothek: Notizbuch mit Einbandbild anlegen, Bild ersetzen und entfernen; die Karten laden danach neu")

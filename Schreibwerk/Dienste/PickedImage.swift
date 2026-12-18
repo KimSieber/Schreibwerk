@@ -100,7 +100,7 @@ struct ImageSourcePicker: ViewModifier {
     /// - Parameters:
     ///   - previous: bisherige Auswahl.
     ///   - item: gewähltes Bild; `nil`, nachdem die Auswahl zurückgesetzt wurde.
-    private func photoPicked(_ previous: PhotosPickerItem?, _ item: PhotosPickerItem?) {
+    func photoPicked(_ previous: PhotosPickerItem?, _ item: PhotosPickerItem?) {
         guard let item else {
             return
         }
