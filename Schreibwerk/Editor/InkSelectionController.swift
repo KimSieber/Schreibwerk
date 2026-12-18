@@ -707,7 +707,7 @@ final class InkSelectionController: NSObject {
         case .delete:
             remove()
         case .duplicate:
-            guard let current = frame, indices(in: host.inkStrokes) != nil else {
+            guard hasSelection, let current = frame, indices(in: host.inkStrokes) != nil else {
                 return
             }
             let origin = SelectionFrame(rect: current)
@@ -723,7 +723,7 @@ final class InkSelectionController: NSObject {
 
     /// Entfernt die ausgewählten Striche – ein Schritt für „Rückgängig“.
     private func remove() {
-        guard let host, let found = indices(in: host.inkStrokes) else {
+        guard let host, hasSelection, let found = indices(in: host.inkStrokes), !found.isEmpty else {
             return
         }
         let gone = Set(found)

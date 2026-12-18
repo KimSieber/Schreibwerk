@@ -311,7 +311,7 @@ struct LensFrameTests {
         #expect(abs(frame.width - (250 * zoom + 28)) < 0.01)
         #expect(view.lensFrameView.accessibilityValue == "4,0-fach")
         #expect(view.accessibilityElements?.contains { $0 as? UIView === view.lensFrameView } == true)
-        #expect(view.canvas.subviews.last === view.lensFrameView)
+        #expect(view.layers.last === view.lensFrameView)
 
         #expect(!view.canLongPress(at: CGPoint(x: 100 * zoom, y: 110 * zoom)), "auf dem Rand des Rahmens kein langer Druck")
         #expect(view.canLongPress(at: CGPoint(x: 200 * zoom, y: 120 * zoom)))

@@ -607,7 +607,7 @@ struct AssignmentCanvasTests {
         view.showAssignments([top, bottom])
         #expect(view.assignmentsView.signViews.count == 2)
         #expect(view.assignmentsView.superview === view.canvas)
-        let subviews = view.canvas.subviews
+        let subviews = view.layers
         let signIndex = try #require(subviews.firstIndex(of: view.assignmentsView))
         #expect(signIndex == subviews.count - 2 && subviews.last === view.marksView, "über der Handschrift, unter den Fundstellen")
         #expect(view.assignmentsView.bounds.size == view.pageSize)
@@ -631,8 +631,8 @@ struct AssignmentCanvasTests {
         var state = ToolboxState.standard()
         state.select(.elements)
         view.apply(state, isRulerOn: false, isReadOnly: false)
-        #expect(view.canvas.subviews.last === view.marksView)
-        #expect(view.canvas.subviews.firstIndex(of: view.assignmentsView) == view.canvas.subviews.count - 2)
+        #expect(view.layers.last === view.marksView)
+        #expect(view.layers.firstIndex(of: view.assignmentsView) == view.layers.count - 2)
 
         view.updatePaper(pageSize: PaperFormat.a4Landscape.size, paperStyle: .lined)
         #expect(view.assignmentsView.bounds.size == PaperFormat.a4Landscape.size)

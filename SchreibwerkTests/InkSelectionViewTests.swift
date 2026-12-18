@@ -134,7 +134,7 @@ struct InkSelectionViewTests {
         let line = SelectionStage.line(100)
         let other = SelectionStage.line(300)
         #expect(InkStrokes.bounds(of: []) == nil)
-        let box = try? #require(InkStrokes.bounds(of: [line, other]))
+        let box = InkStrokes.bounds(of: [line, other])
         #expect(box.map { $0.minY < 100 && $0.maxY > 300 && $0.minX < 20.5 && $0.maxX > 219.5 } == true)
 
         let double = CGAffineTransform(scaleX: 2, y: 2)
@@ -310,7 +310,7 @@ struct InkSelectionViewTests {
         stage.lasso(CGRect(x: 0, y: 80, width: 240, height: 40))
         #expect(selection.selected.count == 1 && selection.hasSelection)
         #expect(selection.indices(in: stage.view.inkStrokes) == [0])
-        let frame = try? #require(selection.frame)
+        let frame = selection.frame
         #expect(frame.map { near($0.midY, 100) && $0.minX < 21 && $0.maxX > 219 } == true)
         #expect(!selection.frameView.isHidden && selection.bar.actions == [.duplicate, .copy, .cut, .delete])
         #expect(selection.accessibleViews.count == 5)
@@ -408,31 +408,36 @@ struct InkSelectionViewTests {
         defer { stage.window.isHidden = true }
         let selection = stage.selection
         stage.lasso(CGRect(x: 0, y: 280, width: 240, height: 40))
-        let original = stage.strokes[1].renderBounds
-        stage.drag(.resize(.bottomRight), by: CGPoint(x: original.width, y: 0))
-        let doubled = stage.strokes[1].renderBounds
-        #expect(near(doubled.width, original.width * 2, tolerance: 1.5) && near(doubled.height, original.height * 2, tolerance: 1.5))
+        let original = selection.frame ?? .zero
+        // Gezogen wird entlang der Diagonale; `renderBounds` schätzt PencilKit bei skalierten Strichen nur auf wenige Punkt genau.
+        stage.drag(.resize(.bottomRight), by: CGPoint(x: original.width, y: original.height))
+        let doubled = selection.frame ?? .zero
+        #expect(near(doubled.width, original.width * 2) && near(doubled.height, original.height * 2))
         #expect(near(doubled.minX, original.minX) && near(doubled.minY, original.minY), "die gegenüberliegende Ecke steht")
+        #expect(near(stage.strokes[1].renderBounds.width, doubled.width, tolerance: 3) && near(stage.strokes[1].renderBounds.midX, doubled.midX, tolerance: 1.5))
+        #expect(near(stage.strokes[1].transform.a, 2, tolerance: 0.01), "die Strichstärke ändert sich im selben Verhältnis")
         #expect(stage.view.canUndo && selection.hasSelection)
         stage.settle()
-        stage.drag(.resize(.topLeft), by: CGPoint(x: doubled.width / 2, y: 0))
-        let halved = stage.strokes[1].renderBounds
+        stage.drag(.resize(.topLeft), by: CGPoint(x: doubled.width / 2, y: doubled.height / 2))
+        let halved = selection.frame ?? .zero
         #expect(near(halved.width, original.width, tolerance: 1.5) && near(halved.maxX, doubled.maxX) && near(halved.maxY, doubled.maxY))
+        #expect(near(stage.strokes[1].transform.a, 1, tolerance: 0.01))
         stage.settle()
         stage.view.undo()
-        #expect(near(stage.strokes[1].renderBounds.width, doubled.width, tolerance: 1.5), "jede Änderung ist ein eigener Schritt")
+        #expect(near(stage.strokes[1].transform.a, 2, tolerance: 0.01), "jede Änderung ist ein eigener Schritt")
 
         // Bedienungshilfen: um die Mitte größer und kleiner.
         stage.lasso(CGRect(x: 0, y: 680, width: 240, height: 40))
-        let third = stage.strokes[2].renderBounds
+        let third = selection.frame ?? .zero
         selection.frameView.accessibilityIncrement()
-        #expect(near(stage.strokes[2].renderBounds.width, third.width * 1.1, tolerance: 1) && near(stage.strokes[2].renderBounds.midX, third.midX))
+        #expect(near((selection.frame ?? .zero).width, third.width * 1.1) && near((selection.frame ?? .zero).midX, third.midX))
+        #expect(near(stage.strokes[2].transform.a, 1.1, tolerance: 0.01))
         selection.adjust(-1)
-        #expect(near(stage.strokes[2].renderBounds.width, third.width, tolerance: 1))
+        #expect(near((selection.frame ?? .zero).width, third.width) && near(stage.strokes[2].transform.a, 1, tolerance: 0.01))
         selection.clear()
         selection.adjust(1)
         selection.apply(CGAffineTransform(translationX: 5, y: 5))
-        #expect(near(stage.strokes[2].renderBounds.width, third.width, tolerance: 1), "ohne Auswahl ändert sich nichts")
+        #expect(near(stage.strokes[2].transform.a, 1, tolerance: 0.01) && stage.strokes[2].transform.tx == 0, "ohne Auswahl ändert sich nichts")
     }
 
     @Test("Duplizieren, Löschen, Kopieren, Ausschneiden, Einfügen – je ein Schritt")
@@ -624,7 +629,8 @@ struct InkSelectionViewTests {
 
         // Lage und Größe lassen sich sofort ändern – je ein weiterer Schritt.
         stage.settle()
-        stage.drag(.resize(.bottomRight), by: CGPoint(x: added.width, y: 0))
+        let symbolFrame = selection.frame ?? .zero
+        stage.drag(.resize(.bottomRight), by: CGPoint(x: symbolFrame.width, y: symbolFrame.height))
         let grown = try #require(InkStrokes.bounds(of: Array(stage.strokes.suffix(house.strokes.count))))
         #expect(near(grown.width, added.width * 2, tolerance: 3))
         stage.settle()
@@ -729,9 +735,9 @@ struct InkSelectionViewTests {
         // Größe ändern und duplizieren – je ein Schritt.
         let before = view.strokes(of: neighbour)[0].renderBounds
         selection.drag(.resize(.bottomRight), translation: .zero, state: .began)
-        selection.drag(.resize(.bottomRight), translation: CGPoint(x: before.width * zoom, y: 0), state: .ended)
+        selection.drag(.resize(.bottomRight), translation: CGPoint(x: before.width * zoom, y: before.height * zoom), state: .ended)
         let grown = view.strokes(of: neighbour)[0].renderBounds
-        #expect(abs(grown.width - before.width * 2) < 2 && abs(grown.height - before.height * 2) < 2 && view.history.undoSteps.count == 2)
+        #expect(abs(grown.width - before.width * 2) < 4 && abs(grown.height - before.height * 2) < 4 && view.history.undoSteps.count == 2)
         selection.perform(.duplicate)
         #expect(view.knownStrokes.count == 3 && view.history.undoSteps.count == 3 && selection.indices(in: view.inkStrokes) == [2])
         view.undo()
@@ -820,5 +826,12 @@ struct InkSelectionViewTests {
         state.select(.lasso)
         strip.apply(state)
         #expect(!strip.canDraw(with: .pencil) && !strip.canDraw(with: .direct))
+    }
+}
+
+extension PageCanvasView {
+    /// Ansichten über dem Blatt ohne die der Auswahl – die liegen immer zuoberst.
+    var layers: [UIView] {
+        canvas.subviews.filter { view in !selection.overlays.contains { $0 === view } }
     }
 }

@@ -252,15 +252,19 @@ public struct SelectionFrame: Equatable, Sendable {
     ///   - corner: gezogene Ecke.
     ///   - location: neuer Ort des Griffs.
     ///   - limits: Bereich, in dem der Rahmen bleiben muss, oder `nil`.
-    /// - Returns: neuer Rahmen; nie kleiner als `minimumSide` an der kürzeren Seite und nie über die Grenzen hinaus.
+    /// - Returns: neuer Rahmen; nie kleiner als `minimumSide` an der kürzeren Seite (ein schon kleinerer Rahmen behält mindestens seine Größe) und nie über die Grenzen hinaus.
     public func resized(dragging corner: SelectionCorner, to location: CGPoint, within limits: CGRect? = nil) -> SelectionFrame {
         guard rect.width > 0, rect.height > 0 else {
             return self
         }
         let anchor = point(corner.opposite)
-        // Der Griff folgt dem Finger entlang der Diagonale: Es gilt der größere der beiden Anteile.
-        let wanted = max(abs(location.x - anchor.x) / rect.width, abs(location.y - anchor.y) / rect.height)
-        var factor = max(wanted, Self.minimumSide / min(rect.width, rect.height))
+        // Der Griff folgt dem Finger entlang der Diagonale: Es gilt der Anteil des Wegs in ihrer Richtung. So lässt
+        // sich auch ein flacher Rahmen (eine Zeile, ein gerader Strich) durch Ziehen entlang seiner langen Seite ändern.
+        let grip = point(corner)
+        let diagonal = CGPoint(x: grip.x - anchor.x, y: grip.y - anchor.y)
+        let way = CGPoint(x: location.x - anchor.x, y: location.y - anchor.y)
+        let wanted = max((way.x * diagonal.x + way.y * diagonal.y) / (diagonal.x * diagonal.x + diagonal.y * diagonal.y), 0)
+        var factor = max(wanted, smallestFactor)
         if let limits {
             let roomX = corner == .topLeft || corner == .bottomLeft ? anchor.x - limits.minX : limits.maxX - anchor.x
             let roomY = corner == .topLeft || corner == .topRight ? anchor.y - limits.minY : limits.maxY - anchor.y
@@ -270,6 +274,18 @@ public struct SelectionFrame: Equatable, Sendable {
         let x = corner == .topLeft || corner == .bottomLeft ? anchor.x - size.width : anchor.x
         let y = corner == .topLeft || corner == .topRight ? anchor.y - size.height : anchor.y
         return SelectionFrame(rect: CGRect(origin: CGPoint(x: x, y: y), size: size))
+    }
+
+    /// Kleinstes zulässiges Verhältnis beim Verkleinern.
+    ///
+    /// Die kürzere Seite bleibt mindestens `minimumSide`. Liegt sie schon darunter (ein einzelner gerader
+    /// Strich), gilt die Grenze für die längere Seite, doppelt bemessen – der Rahmen wird nie zwangsweise größer.
+    var smallestFactor: CGFloat {
+        let short = min(rect.width, rect.height)
+        guard short < Self.minimumSide else {
+            return Self.minimumSide / short
+        }
+        return min(2 * Self.minimumSide / max(rect.width, rect.height), 1)
     }
 
     /// Rahmen, um seine Mitte vergrößert oder verkleinert (Bedienungshilfen).
@@ -282,7 +298,7 @@ public struct SelectionFrame: Equatable, Sendable {
         guard rect.width > 0, rect.height > 0, factor > 0 else {
             return self
         }
-        var applied = max(factor, Self.minimumSide / min(rect.width, rect.height))
+        var applied = max(factor, smallestFactor)
         if let limits {
             applied = min(applied, limits.width / rect.width, limits.height / rect.height)
         }
