@@ -740,6 +740,11 @@ struct SyncLogTests {
         #expect(complete.adding(ProbeSight(device: "iPhone-B", counter: 1, hasFolder: true), waited: 30) == complete)
         #expect(old.adding(ProbeSight(device: "iPhone-B", counter: 1, hasFolder: true, hasFile: true, hasDeep: true, hasChanged: true), waited: 5) == old)
 
+        // Mehrere Geräte: Ein neu gesehenes kommt hinzu, die Liste bleibt nach Kennung sortiert, ein doppelter Eintrag zählt einmal.
+        let several = ProbeFinding.merged([old, old], with: [ProbeSight(device: "iPad-A", counter: 1, hasFolder: true)], waited: 5)
+        #expect(several.map(\.device) == ["iPad-A", "iPhone-B"])
+        #expect(several.first?.folderWait == 5)
+
         own.record(findings)
         let file = try #require(try FileManager.default.contentsOfDirectory(atPath: ownLog.deviceDirectory.path).first)
         let events = SyncLog.read(ownLog.deviceDirectory.appendingPathComponent(file)).events

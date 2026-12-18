@@ -117,7 +117,10 @@ public struct ProbeFinding: Equatable, Identifiable, Sendable {
     ///   - seconds: Wartezeit seit dem Durchgang durch die Stufen in Sekunden.
     /// - Returns: ergänzte Ergebnisse, nach Kennung sortiert.
     public static func merged(_ findings: [ProbeFinding], with sights: [ProbeSight], waited seconds: Int) -> [ProbeFinding] {
-        var byDevice = Dictionary(findings.map { ($0.device, $0) }, uniquingKeysWith: { first, _ in first })
+        var byDevice: [String: ProbeFinding] = [:]
+        for finding in findings where byDevice[finding.device] == nil {
+            byDevice[finding.device] = finding
+        }
         for sight in sights {
             byDevice[sight.device] = (byDevice[sight.device] ?? ProbeFinding(device: sight.device)).adding(sight, waited: seconds)
         }

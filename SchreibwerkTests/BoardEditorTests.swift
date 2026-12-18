@@ -142,6 +142,7 @@ struct BoardEditorTests {
         made.model.mergeTile(tile, [saved, theirs, later], [saved])
         #expect(made.view.strokes(of: tile).count == 1)
         made.model.commitPendingInput()
+        #expect(!made.model.isElementSelected(), "Ohne gewähltes Element wartet die Übernahme fremder Elemente nicht")
         made.model.hideTiles([tile])
         #expect(made.view.strokes(of: tile).count == 1)
 

@@ -452,6 +452,10 @@ Ein Rückfallweg (Abschnitt 5.3) ist nicht gebaut. Weil ein Fall auf dem iPad un
 
 Unverändert. Zeitpunkte standen in den Dateien schon immer in ganzen Sekunden; geändert ist nur der Stand im Speicher.
 
+### Nebenbefund im Prüflauf: derselbe Fehler auf der Fläche
+
+Der erste Prüflauf dieses Schritts meldete eine Funktion ohne Aufruf: die Abfrage der Fläche, ob gerade ein Element gewählt ist. Sie wird nur gestellt, wenn der gelesene Stand der Elemente vom eigenen abweicht. Bis `v0.3.6` wich er nach jedem eigenen Speichern eines Textfelds oder Bilds ab – aus demselben Grund wie bei `seite.json` (Bruchteile von Sekunden im Speicher, ganze Sekunden in der Datei) –, und Whiteboard und Mindmap „übernahmen“ dann ihren eigenen Stand als fremden. Mit den ganzen Sekunden ist auch das behoben; die Abfrage belegt jetzt ein eigener Einzeltest. Im selben Lauf verschluckte der iPad-Simulator in der Suche der Notiz einen Anschlag der Löschtaste; der Test löscht nun Zeichen für Zeichen mit Blick auf das Feld.
+
 ### Tests
 
 @@TESTS037@@

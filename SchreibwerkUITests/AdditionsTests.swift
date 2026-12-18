@@ -274,8 +274,14 @@ extension SchreibwerkUITests {
         XCTAssertTrue(waitForLabel("Keine Treffer", of: count))
         XCTAssertEqual(field.value as? String, "pythagxyz", "Wer das Suchfeld wieder antippt, schreibt am Suchwort weiter")
         XCTAssertFalse(next.isEnabled)
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
-        XCTAssertEqual(field.value as? String, "pythag")
+        // Die Löschtaste einzeln und mit Blick auf das Feld: Unter Last verschluckt der Simulator sonst einen Anschlag.
+        for expected in ["pythagxy", "pythagx", "pythag"] {
+            field.typeText(XCUIKeyboardKey.delete.rawValue)
+            if !waitForValue(expected, of: field) {
+                field.typeText(XCUIKeyboardKey.delete.rawValue)
+            }
+        }
+        XCTAssertTrue(waitForValue("pythag", of: field), "Suchwort nach dem Löschen: \(String(describing: field.value))")
         field.typeText("\n")
         XCTAssertEqual(field.value as? String, "pythag", "Die Eingabetaste lässt das Suchwort stehen")
         XCTAssertTrue(waitForLabel("Treffer 2 von 3", of: count), "Die Eingabetaste zeigt die erste Fundstelle ab der gezeigten Seite")
