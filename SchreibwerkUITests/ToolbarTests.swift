@@ -220,6 +220,19 @@ extension SchreibwerkUITests {
         let labels: () -> [String] = { (0..<count).map { self.app.buttons["pen.\($0)"].label } }
         let start = labels()
 
+        // Kurzer Tipp: wählt den Stift – auch aus einem anderen Werkzeug heraus; ein Tipp auf den gewählten öffnet seine Einstellungen.
+        tap(app.buttons["pen.2"])
+        XCTAssertTrue(waitUntil { self.app.buttons["pen.2"].isSelected }, "Ein kurzer Tipp wählt den Stift")
+        tap(app.buttons["tool.eraser"])
+        XCTAssertTrue(waitUntil { !self.app.buttons["pen.2"].isSelected })
+        tap(app.buttons["pen.0"])
+        XCTAssertTrue(waitUntil { self.app.buttons["pen.0"].isSelected }, "Ein kurzer Tipp wählt den Stift aus dem Radierer heraus")
+        XCTAssertFalse(app.buttons["pen.editor.remove"].exists, "Der erste Tipp öffnet die Einstellungen nicht")
+        tap(app.buttons["pen.0"])
+        XCTAssertTrue(app.buttons["pen.editor.remove"].waitForExistence(timeout: 8), "Ein Tipp auf den gewählten Stift öffnet seine Einstellungen")
+        dismissWithoutChoice(app.buttons["pen.editor.remove"])
+        XCTAssertEqual(labels(), start)
+
         // Langer Druck ohne Bewegung: wie bisher wird der Stift gewählt, die Reihenfolge bleibt.
         app.buttons["pen.1"].press(forDuration: 0.9)
         XCTAssertTrue(waitUntil { self.app.buttons["pen.1"].isSelected }, "Ein langer Druck ohne Bewegung wählt den Stift")
