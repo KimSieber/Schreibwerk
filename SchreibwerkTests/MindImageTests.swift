@@ -291,7 +291,7 @@ struct MindImageTests {
         try await Support.remove(stage.fixture.root)
     }
 
-    @Test("Leiste am Knoten: Das Menü „Bild“ bietet „Bild entfernen“ nur bei einem Knoten mit Bild")
+    @Test("Leiste am Knoten: Die Auswahl „Bild“ bietet „Bild entfernen“ nur bei einem Knoten mit Bild; der Tipp, der sie schließt, lässt den Knoten gewählt")
     func bar() async throws {
         let fixture = try await MindFixture()
         let (board, mind) = try await fixture.open()
@@ -301,6 +301,16 @@ struct MindImageTests {
         mind.setImage(Self.picture(), of: first)
         Support.render(MindBar(mind: mind, canWrite: false), size: CGSize(width: 700, height: 120))
         #expect(mind.selectedHasImage)
+        Support.render(MindImagePanel(canRemove: false) { _ in }, size: CGSize(width: 260, height: 160))
+        Support.render(MindImagePanel(canRemove: true) { _ in }, size: CGSize(width: 260, height: 200))
+
+        // Offen und kurz nach dem Schließen gilt ein Tipp auf die Fläche als der schließende Tipp.
+        #expect(!mind.isImageChoiceShown && !mind.isClosingColorChoice(at: 50))
+        mind.setImageChoiceShown(true, at: 100)
+        #expect(mind.isImageChoiceShown && mind.isClosingColorChoice(at: 500))
+        mind.setImageChoiceShown(false, at: 100)
+        #expect(!mind.isImageChoiceShown)
+        #expect(mind.isClosingColorChoice(at: 100.3) && !mind.isClosingColorChoice(at: 101))
         await board.close()
         try await Support.remove(fixture.root)
     }

@@ -35,6 +35,14 @@ struct MindBar: View {
     /// `true` öffnet die Dateiauswahl für das Bild des Knotens.
     @State private var isFileImporterShown = false
 
+    /// In der Auswahl „Bild“ Gewähltes, bis sie geschlossen ist.
+    @State private var pendingImageChoice: MindImagePanel.Choice?
+
+    /// Auswahl „Bild“ offen; der Zustand liegt wie bei der Farbwahl beim Modell.
+    private var isImageChoiceShown: Binding<Bool> {
+        Binding(get: { mind.isImageChoiceShown }, set: { mind.setImageChoiceShown($0) })
+    }
+
     /// Farbwahl offen; der Zustand liegt beim Modell, damit die Fläche den Tipp erkennt, der sie schließt.
     private var isColorShown: Binding<Bool> {
         Binding(get: { mind.isColorShown }, set: { mind.setColorShown($0) })
@@ -104,39 +112,40 @@ struct MindBar: View {
         .imageSource(isPhotoPickerShown: $isPhotoPickerShown, isFileImporterShown: $isFileImporterShown, onPick: mind.imagePicked)
     }
 
-    /// Menü „Bild“: Bild aus Fotos oder Dateien wählen, vorhandenes Bild entfernen.
+    /// Knopf „Bild“ mit der Auswahl: Bild aus Fotos oder Dateien wählen, vorhandenes Bild entfernen.
+    ///
+    /// Die Auswahl ist ein Popover wie die Farbwahl, kein Menü des Systems: Ein Menü ließ auf kleineren iPads
+    /// die Bildschirmtastatur erscheinen, sobald es sich über der Knotenebene öffnete.
     private var imageMenu: some View {
-        // Dialog: mindmap.menue.bild
-        Menu {
-            Button {
-                mind.endEditing()
-                isPhotoPickerShown = true
-            } label: {
-                Label("Foto", systemImage: "photo")
-            }
-            .accessibilityIdentifier("mind.image.photo")
-            Button {
-                mind.endEditing()
-                isFileImporterShown = true
-            } label: {
-                Label("Bild aus Dateien", systemImage: "folder")
-            }
-            .accessibilityIdentifier("mind.image.file")
-            if mind.selectedHasImage {
-                Button(role: .destructive, action: mind.removeImage) {
-                    Label("Bild entfernen", systemImage: "trash")
-                }
-                .accessibilityIdentifier("mind.image.remove")
-            }
-        } label: {
-            Image(systemName: "photo")
-                .font(.system(size: 16, weight: .medium))
-                .frame(width: 40, height: 38)
-                .contentShape(Rectangle())
+        barButton("Bild", systemImage: "photo", identifier: "mind.image") {
+            mind.endEditing()
+            mind.setImageChoiceShown(true)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("Bild"))
-        .accessibilityIdentifier("mind.image")
+        // Dialog: mindmap.popover.bild
+        .popover(isPresented: isImageChoiceShown) {
+            MindImagePanel(canRemove: mind.selectedHasImage) { choice in
+                pendingImageChoice = choice
+                mind.setImageChoiceShown(false)
+            }
+            .onDisappear(perform: runImageChoice)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    /// Führt aus, was in der Auswahl „Bild“ gewählt wurde – erst wenn sie geschlossen ist, damit sich die Auswahl des Systems darüber öffnen kann.
+    private func runImageChoice() {
+        guard let choice = pendingImageChoice else {
+            return
+        }
+        pendingImageChoice = nil
+        switch choice {
+        case .photo:
+            isPhotoPickerShown = true
+        case .file:
+            isFileImporterShown = true
+        case .remove:
+            mind.removeImage()
+        }
     }
 
     /// Knopf der Leiste.
@@ -157,6 +166,64 @@ struct MindBar: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text(title))
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Auswahl „Bild“ eines Knotens: Foto, Bild aus Dateien und – bei einem Knoten mit Bild – „Bild entfernen“.
+struct MindImagePanel: View {
+    /// Was gewählt werden kann.
+    enum Choice {
+        /// Bild aus der Fotomediathek.
+        case photo
+        /// Bild aus einer Datei.
+        case file
+        /// Bild des Knotens entfernen.
+        case remove
+    }
+
+    /// `true`, wenn der Knoten ein Bild hat, das sich entfernen lässt.
+    let canRemove: Bool
+    /// Übernimmt die Wahl.
+    let choose: (Choice) -> Void
+
+    /// Die Einträge untereinander.
+    var body: some View {
+        VStack(alignment: .leading, spacing: WerkSpacing.regular) {
+            Button {
+                choose(.photo)
+            } label: {
+                row("Foto", systemImage: "photo")
+            }
+            .accessibilityIdentifier("mind.image.photo")
+            Button {
+                choose(.file)
+            } label: {
+                row("Bild aus Dateien", systemImage: "folder")
+            }
+            .accessibilityIdentifier("mind.image.file")
+            if canRemove {
+                Button(role: .destructive) {
+                    choose(.remove)
+                } label: {
+                    row("Bild entfernen", systemImage: "trash")
+                }
+                .accessibilityIdentifier("mind.image.remove")
+            }
+        }
+        .padding(WerkSpacing.large)
+        .frame(width: 260)
+    }
+
+    /// Zeile der Auswahl: über die ganze Breite antippbar.
+    ///
+    /// - Parameters:
+    ///   - title: Beschriftung.
+    ///   - systemImage: SF-Symbol.
+    /// - Returns: Zeile.
+    private func row(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .contentShape(Rectangle())
     }
 }
 

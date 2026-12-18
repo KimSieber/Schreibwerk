@@ -2017,8 +2017,8 @@
       ]
     },
     {
-      "id": "mindmap.menue.bild",
-      "art": "Menü",
+      "id": "mindmap.popover.bild",
+      "art": "Popover",
       "datei": "Schreibwerk/Mindmap/MindBar.swift",
       "ausloeser": "Leiste am gewählten Knoten › „Bild“",
       "bedienelemente": [

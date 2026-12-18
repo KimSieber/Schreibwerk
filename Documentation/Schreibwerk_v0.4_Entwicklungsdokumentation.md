@@ -306,7 +306,7 @@ Die Unregelmäßigkeit stammt aus der Kennung des Auftrags: Dasselbe Zeichen sie
 
 ### Bild im Knoten der Mindmap (SW-37)
 
-Die Leiste am gewählten Knoten hat „Bild“ (aus Fotos oder aus Dateien) und, wenn der Knoten ein Bild hat, „Bild entfernen“. Das Bild steht über dem Text oder der Handschrift des Knotens, höchstens 160 Punkt breit und 200 Punkt hoch; die Anordnung rechnet mit der größeren Knotengröße. Es liegt als `Knoten/<UUID>.jpg` neben der Datei des Knotens, verkleinert auf höchstens 512 Bildpunkte. Die Beschreibung des Knotens (`<UUID>.json`) bleibt unverändert.
+Die Leiste am gewählten Knoten hat „Bild“; die Auswahl darunter – ein Popover wie die Farbwahl – bietet „Foto“, „Bild aus Dateien“ und, wenn der Knoten ein Bild hat, „Bild entfernen“. (Ein Menü des Systems ließ an dieser Stelle auf dem 11-Zoll-iPad die Bildschirmtastatur erscheinen; der Oberflächentest prüft, dass sie ausbleibt und der Knoten gewählt bleibt, wenn die Auswahl ohne Wahl geschlossen wird.) Das Bild steht über dem Text oder der Handschrift des Knotens, höchstens 160 Punkt breit und 200 Punkt hoch; die Anordnung rechnet mit der größeren Knotengröße. Es liegt als `Knoten/<UUID>.jpg` neben der Datei des Knotens, verkleinert auf höchstens 512 Bildpunkte. Die Beschreibung des Knotens (`<UUID>.json`) bleibt unverändert.
 
 - Löschen eines Knotens entfernt sein Bild mit; „Rückgängig“ bringt Knoten und Bild zurück. Setzen und Entfernen eines Bilds sind eigene Schritte der Rückgängig-Folge.
 - Zusammenführen: Haben zwei Geräte das Bild desselben Knotens geändert, gilt das mit dem jüngeren Änderungsdatum der Datei; Konfliktkopien werden entfernt.

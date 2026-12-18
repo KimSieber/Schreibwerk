@@ -147,7 +147,9 @@ final class MindModel {
     var inkPadID: UUID?
     /// Farbwahl des gewählten Knotens offen.
     private(set) var isColorShown = false
-    /// Betriebszeit, zu der die Farbwahl zuletzt geschlossen wurde.
+    /// Auswahl „Bild“ des gewählten Knotens offen.
+    private(set) var isImageChoiceShown = false
+    /// Betriebszeit, zu der die Farbwahl oder die Auswahl „Bild“ zuletzt geschlossen wurde.
     @ObservationIgnored private var colorClosedAt: TimeInterval = -.infinity
     /// Zeit nach dem Schließen der Farbwahl, in der ein Tipp auf die Fläche noch als der schließende Tipp gilt.
     static let colorCloseGrace: TimeInterval = 0.6
@@ -294,16 +296,28 @@ final class MindModel {
         isColorShown = shown
     }
 
-    /// Prüft, ob ein Tipp auf die Fläche nur die Farbwahl schließt.
+    /// Öffnet oder schließt die Auswahl „Bild“.
     ///
-    /// Auf dem iPad erreicht der Tipp neben die Farbwahl auch die Fläche.
-    /// Er soll die Farbwahl schließen, die Auswahl des Knotens aber stehen
+    /// - Parameters:
+    ///   - shown: `true` öffnet sie.
+    ///   - time: Betriebszeit in Sekunden.
+    func setImageChoiceShown(_ shown: Bool, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        if isImageChoiceShown, !shown {
+            colorClosedAt = time
+        }
+        isImageChoiceShown = shown
+    }
+
+    /// Prüft, ob ein Tipp auf die Fläche nur die Farbwahl oder die Auswahl „Bild“ schließt.
+    ///
+    /// Auf dem iPad erreicht der Tipp neben das Popover auch die Fläche.
+    /// Er soll es schließen, die Auswahl des Knotens aber stehen
     /// lassen – sonst verschwände mit ihr die Leiste des Knotens.
     ///
     /// - Parameter time: Betriebszeit in Sekunden.
-    /// - Returns: `true`, solange die Farbwahl offen ist oder eben erst geschlossen wurde.
+    /// - Returns: `true`, solange eines der beiden offen ist oder eben erst geschlossen wurde.
     func isClosingColorChoice(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-        isColorShown || time - colorClosedAt < Self.colorCloseGrace
+        isColorShown || isImageChoiceShown || time - colorClosedAt < Self.colorCloseGrace
     }
 
     /// Gewählter Knoten.

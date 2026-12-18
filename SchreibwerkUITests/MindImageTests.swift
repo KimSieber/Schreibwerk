@@ -56,16 +56,14 @@ extension SchreibwerkUITests {
         let nodeFile = try XCTUnwrap(mindNode("Hafen", in: folder)?["id"] as? String)
         let description = folder.appendingPathComponent("Knoten/\(nodeFile).json")
 
-        // Menü „Bild“: ohne Bild gibt es „Bild entfernen“ nicht; ohne Auswahl schließen.
+        // Auswahl „Bild“: ohne Bild gibt es „Bild entfernen“ nicht; ohne Auswahl schließen.
         tap(app.buttons["mind.image"])
         XCTAssertTrue(app.buttons["mind.image.photo"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["mind.image.file"].exists)
         XCTAssertFalse(app.buttons["mind.image.remove"].exists, "Ohne Bild gibt es „Bild entfernen“ nicht")
         dismissWithoutChoice(app.buttons["mind.image.photo"])
-        // Der Tipp daneben trifft die Fläche und hebt die Auswahl auf.
-        if !node.isSelected {
-            selectMindNode("Hafen")
-        }
+        XCTAssertTrue(node.isSelected, "Der Tipp daneben schließt nur die Auswahl „Bild“; der Knoten bleibt gewählt")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Die Auswahl „Bild“ ruft keine Tastatur")
 
         // „Foto“: Die Bildauswahl öffnet sich; „Abbrechen“ wählt nichts.
         chooseMindImage("mind.image.photo")
