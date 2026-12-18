@@ -361,16 +361,6 @@
         }
       }
     },
-    "Auffrischen": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh"
-          }
-        }
-      }
-    },
     "Auftrag": {
       "localizations": {
         "en": {
@@ -1641,16 +1631,6 @@
         }
       }
     },
-    "Im Betrieb": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In operation"
-          }
-        }
-      }
-    },
     "In Ordner bewegen": {
       "localizations": {
         "en": {
@@ -1877,16 +1857,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use the plus button to create a notebook or a loose note."
-          }
-        }
-      }
-    },
-    "Legt fest, wie dieses Gerät Ordner auffrischt, bevor es sie liest. Ausgangswert ist Stufe 4.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sets how this device refreshes folders before reading them. The default is level 4."
           }
         }
       }
@@ -2811,12 +2781,12 @@
         }
       }
     },
-    "Schreibe auf einem Gerät eine Probe und suche sie auf dem anderen. Die Suche geht die Stufen des Auffrischens nacheinander durch und nennt, ab welcher die Probe zu sehen war. Die Prüfung schaltet das Abgleichprotokoll für 24 Stunden ein.": {
+    "Schreibe auf einem Gerät eine Probe und suche sie auf dem anderen. Die Suche geht die Stufen des Auffrischens nacheinander durch und nennt, ab welcher die Probe zu sehen war. Danach sieht sie eine halbe Minute lang mehrmals erneut nach, weil ein Cloud-Anbieter oft erst nach einigen Sekunden liefert. Die Prüfung schaltet das Abgleichprotokoll für 24 Stunden ein.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Write a probe on one device and search for it on the other. The search goes through the refresh levels one after the other and reports from which level the probe was visible. The check turns the sync log on for 24 hours."
+            "value": "Write a probe on one device and search for it on the other. The search goes through the refresh levels one after another and names the level from which the probe was visible. It then looks again several times over half a minute, because a cloud provider often delivers only after a few seconds. The check turns the sync log on for 24 hours."
           }
         }
       }
@@ -3021,6 +2991,16 @@
         }
       }
     },
+    "Sieht in %@ Sekunden noch einmal nach": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looks again in %@ seconds"
+          }
+        }
+      }
+    },
     "Sofort": {
       "localizations": {
         "en": {
@@ -3127,46 +3107,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stroke %@ of %@"
-          }
-        }
-      }
-    },
-    "Stufe 1: koordiniert lesen": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Level 1: coordinated reading"
-          }
-        }
-      }
-    },
-    "Stufe 2: zusätzlich beobachten": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Level 2: also observe"
-          }
-        }
-      }
-    },
-    "Stufe 3: zusätzlich anfordern": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Level 3: also request"
-          }
-        }
-      }
-    },
-    "Stufe 4: alle Wege": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Level 4: all ways"
           }
         }
       }
@@ -3451,16 +3391,6 @@
         }
       }
     },
-    "Wie bisher (ohne Auffrischen)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "As before (no refresh)"
-          }
-        }
-      }
-    },
     "Wieder in der App speichern": {
       "localizations": {
         "en": {
@@ -3717,6 +3647,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "with image"
+          }
+        }
+      }
+    },
+    "nach %@ Sekunden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "after %@ seconds"
           }
         }
       }

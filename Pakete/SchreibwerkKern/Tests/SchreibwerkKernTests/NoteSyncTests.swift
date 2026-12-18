@@ -261,6 +261,10 @@ struct NoteSyncTests {
 
         // Ohne eigene Änderung gilt der fremde Stand.
         #expect(ConflictMerge.pages(base: base, local: base, remote: remote) == remote)
+        // Auch dann, wenn der eigene Stand nur einen jüngeren Zeitpunkt trägt: Der fremde wird nicht bloß der Zeit wegen neu geschrieben.
+        var touched = base
+        touched.modifiedAt = T.at(9)
+        #expect(ConflictMerge.pages(base: base, local: touched, remote: remote) == remote)
         // Eine doppelt geführte Kennung (beschädigte Datei) bricht das Zusammenführen nicht ab.
         var doubled = base
         doubled.elements = base.elements + [a]
@@ -314,5 +318,44 @@ struct NoteSyncTests {
         let merged = try temp.store.loadNote(note.id)
         #expect(merged.title == "Biologie")
         #expect(merged.pageIDs == [pageID])
+    }
+}
+
+@Suite("Zeitpunkte der Beschreibungen")
+struct StoredDateTests {
+    @Test("Beschreibungen führen ganze Sekunden: Der Stand im Speicher gleicht dem nach Schreiben und Lesen (Testabend: Schleife beim Zusammenführen)")
+    func wholeSeconds() throws {
+        let fraction = Date(timeIntervalSince1970: 1_767_225_700.6)
+        let whole = Date(timeIntervalSince1970: 1_767_225_700)
+
+        var page = PageMetadata(paper: .standard, createdAt: fraction, modifiedAt: fraction)
+        #expect(page.createdAt == whole && page.modifiedAt == whole)
+        page.modifiedAt = fraction.addingTimeInterval(10)
+        page.createdAt = fraction.addingTimeInterval(1)
+        #expect(page.modifiedAt == whole.addingTimeInterval(10) && page.createdAt == whole.addingTimeInterval(1))
+        #expect(try StorageCoding.decode(PageMetadata.self, from: StorageCoding.encode(page), name: "seite.json") == page)
+
+        var note = NoteMetadata(kind: .notebook, title: "Bio", coverColorHex: "#1D9E75", createdAt: fraction, modifiedAt: fraction, trashedAt: fraction)
+        #expect(note.createdAt == whole && note.modifiedAt == whole && note.trashedAt == whole)
+        note.modifiedAt = fraction.addingTimeInterval(10)
+        note.createdAt = fraction.addingTimeInterval(1)
+        note.trashedAt = fraction.addingTimeInterval(20)
+        #expect(note.modifiedAt == whole.addingTimeInterval(10) && note.createdAt == whole.addingTimeInterval(1) && note.trashedAt == whole.addingTimeInterval(20))
+        #expect(try StorageCoding.decode(NoteMetadata.self, from: StorageCoding.encode(note), name: "notiz.json") == note)
+        note.trashedAt = nil
+        #expect(note.trashedAt == nil)
+
+        var folder = LibraryFolder(name: "Schule", colorHex: "#1D9E75", createdAt: fraction, modifiedAt: fraction)
+        #expect(folder.createdAt == whole && folder.modifiedAt == whole)
+        folder.modifiedAt = fraction.addingTimeInterval(10)
+        folder.createdAt = fraction.addingTimeInterval(1)
+        #expect(folder.modifiedAt == whole.addingTimeInterval(10) && folder.createdAt == whole.addingTimeInterval(1))
+        #expect(try StorageCoding.decode(LibraryFolder.self, from: StorageCoding.encode(folder), name: "ordner.json") == folder)
+
+        var element = BoardElement(element: .text(frame: PageFrame(x: 0, y: 0, width: 100, height: 40), text: "A"), modifiedAt: fraction)
+        #expect(element.modifiedAt == whole)
+        element.modifiedAt = fraction.addingTimeInterval(10)
+        #expect(element.modifiedAt == whole.addingTimeInterval(10))
+        #expect(try StorageCoding.decode(BoardElement.self, from: StorageCoding.encode(element), name: "element.json") == element)
     }
 }

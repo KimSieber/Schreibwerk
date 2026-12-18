@@ -107,9 +107,9 @@ Einstellungen → „Abgleichprüfung“:
 - **„Probe schreiben“** legt unter `Protokoll/Proben/` einen neuen Ordner mit einer Datei, darin einen tiefen Unterordner mit einer Datei und ändert die Zählerdatei des Geräts. Das sind die vier Fälle des Befunds: neuer Ordner, Datei im neuen Ordner, Datei im tiefen Unterordner, geänderte Datei.
 - **„Proben suchen“** geht die Stufen 0 bis 4 nacheinander durch und zeigt je anderem Gerät und je Fall, ab welcher Stufe dessen jüngste Probe zu sehen war – oder „nicht gesehen“.
 - Liegt die Ablage im Dokumentenordner der App, sagt die Seite, dass an der Prüfung kein Anbieter beteiligt ist.
-- Darunter lässt sich die Stufe wählen, mit der das Gerät im Betrieb auffrischt.
+- Darunter ließ sich im Testbuild die Stufe wählen, mit der das Gerät im Betrieb auffrischt. Seit Schritt 0.3.7 ist sie fest (Stufe 4), und die Suche sieht nach Wartezeiten erneut nach – siehe dort.
 
-Die Seite steht im Dialogverzeichnis (fünf Bedienelemente unter „Einstellungen“) und ist durch `testDialogSyncProbe` belegt.
+Die Seite steht im Dialogverzeichnis (im Testbuild fünf, seit 0.3.7 vier Bedienelemente unter „Einstellungen“) und ist durch `testDialogSyncProbe` belegt.
 
 ### Nachbildung eines Dateianbieters
 
@@ -388,6 +388,74 @@ Prüflauf vom 18.12.2026 auf „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“
 - **Ein Prüflauf davor bestand nicht – festgehalten, weil die Ursache nicht gefunden ist:** Auf dem iPhone-Simulator scheiterten sechs Erwartungen in den Einzeltests, zwei davon in älteren Tests der Seitenübersicht mit „noch nicht geladen“ nach genau fünf Sekunden – der Frist für koordiniertes Lesen. Das Lesen stockte also einmal für mehrere Sekunden, beginnend während des Ansichtstests der eigenen Vorlagen. Zehn Wiederholungen (vier vollständige Läufe der Einzeltests auf dem iPhone, sechs Läufe der betroffenen Tests unter gleichzeitiger Last auf dem iPad) und der hier genannte Prüflauf waren fehlerfrei; im Laden der Vorschaubilder fand sich nichts, was den Hauptfaden oder die Koordination anhält. Gewertet wird das als einmaliges Stocken des Simulators, nicht als belegter Fehler der App – ausgeschlossen ist ein Fehler damit nicht. Der Ansichtstest der eigenen Vorlagen wartet seither auf den Zustand (Vorschaubild vorhanden, Bild als unlesbar erkannt) statt eine feste Frist lang.
 - **Ein Oberflächentest war im selben Lauf rot, Ursache im Test:** `testRecognizedTextOnBoard` legt den erkannten Text von außen in die Ablage; die Erkennung im Hintergrund hatte ihn einmal überschrieben. Der Test legt den Text jetzt so lange ab, bis er zwei Sekunden stehen bleibt. Die App ist unverändert.
 
+## Schritt 0.3.7 – Abgleich: Auswertung des Testabends und Fertigstellung (SW-8, SW-34)
+
+Der Testabend mit Build 11 lief am 18.12.2026 zwischen 19:14 und 19:32 Uhr (Weltzeit) auf einem iPad und einem iPhone (beide System 27.2.1) gegen den Ordner beim Cloud-Anbieter. Ausgewertet sind die Abgleichprotokolle beider Geräte (434 und 630 Zeilen). Sie enthalten keinen einzigen Fehler und keinen Eintrag „noch nicht geladen“.
+
+### Was die Protokolle zeigen
+
+**Im Betrieb kam alles an.** Beide Geräte liefen durchgehend mit Stufe 4. Schritte 6, 7 und 9 des Skripts getrennt:
+
+| Schritt | Vorgang | Belegt durch | Zeit |
+|---|---|---|---|
+| 6 | Notizbuch „Abgleich“, auf dem iPad angelegt, erscheint in der Bibliothek des iPhones | Auflistung von `Notizen/` auf dem iPhone | zwischen 19 und 33 Sekunden nach dem Anlegen (der Durchgang davor zeigte es noch nicht) |
+| 7 | iPad schreibt Striche, iPhone hat die Seite offen | Auflistung der Seite, Entscheidung „übernommen“ (eigene Striche 1, fremde 4, Ergebnis 4) | höchstens 9 Sekunden |
+| 7 | iPhone ändert die Seite (Textfeld), iPad hat sie offen | Auflistung der Seite auf dem iPad, Entscheidung „übernommen“ | 2 bis 7 Sekunden |
+| 7 | Vorschaubild der Seite vom iPhone auf dem iPad | Auflistung der Seite | höchstens 59 Sekunden (kein früherer Durchgang im Protokoll) |
+| 9 | Whiteboard „Abgleich W“ erscheint auf dem iPhone und zeigt beim ersten Öffnen seinen Inhalt | Auflistung von `Flaechen/`, `Kacheln/` und beider Kacheln; alle Dateien gelesen | 11 Sekunden nach Rückkehr in die Bibliothek; beim Öffnen vollständig, kein „Wird geladen …“ |
+| 10 | Seitenübersicht des Notizbuchs „Test“ auf dem iPhone (SW-27) | fünf Einträge „miniatur“ mit Herkunft „Datei“, 480 × 679 Bildpunkte | – |
+
+Überschriebene Striche, verworfene Stände oder verlorene Änderungen zeigt das Protokoll nicht.
+
+**Die drei Fälle des Befunds (Abschnitt 2.2 des Auftrags):**
+
+| Fall | iPhone (sieht das iPad) | iPad (sieht das iPhone) |
+|---|---|---|
+| Neuer Eintrag in einem bekannten Ordner | belegt: Probe nach 2 Minuten schon in Stufe 0; Notizbuch und Whiteboard im Betrieb nach 11 bis 33 Sekunden | **nicht belegt:** Die einzige Probensuche des iPads (5 Minuten nach dem Schreiben, 33 Sekunden nach dem Aufwachen des Geräts) sah in keiner Stufe etwas. Im Betrieb hat das iPhone an diesem Abend nichts Neues angelegt, das das iPad hätte zeigen können |
+| Inhalt in noch nie gelesenen Unterordnern | belegt: tiefer Unterordner der Probe in Stufe 0; Kacheln des Whiteboards beim ersten Öffnen vollständig | nicht belegt (kein solcher Vorgang im Protokoll) |
+| Geänderte, schon geladene Datei | belegt: Zählerdatei ab Stufe 1 (Stufe 0 zeigte den alten Stand); Handschrift im Betrieb nach höchstens 9 Sekunden | belegt im Betrieb: Seitenbeschreibung nach 2 bis 7 Sekunden, Vorschaubild; in der Probensuche nicht gesehen |
+
+**Das Auffrischen wirkt verzögert.** Jeder der 810 Einträge „auffrischen“ nennt als Ergebnis „unverändert“ oder „fehlt“: Kein Auffrischen hat *während seines Aufrufs* etwas Neues gebracht. Das Neue stand beim *nächsten* Durchgang da. Der Anbieter liefert also nicht auf Zuruf, sondern einige Sekunden nachdem die App den Ordner angefasst hat. Daraus folgt zweierlei:
+
+- „Proben suchen“ ging alle fünf Stufen in 55 Millisekunden durch. Was eine Stufe anstößt, kann so keiner Stufe zugeordnet werden – und eine einzelne Suche kurz nach dem Aufwachen sieht nichts. Die leere Suche des iPads ist damit erklärbar, aber nicht widerlegt.
+- **Welche Stufe die niedrigste ist, die genügt, lässt sich aus diesen Protokollen nicht ablesen.** Belegt ist nur: Mit Stufe 4 im Dauerbetrieb kam auf beiden Geräten an, was im Betrieb geschrieben wurde – anders als mit Version 0.3 am 16. und 17.12.2026, wo nichts ankam.
+
+**Kosten:** Ein Auffrischen in Stufe 4 dauerte auf dem iPad 7 ms (Median; 95 % unter 19 ms, längstes 45 ms), auf dem iPhone 10 ms (95 % unter 31 ms, längstes 125 ms). Das erste Lesen einer noch nicht geladenen Datei dauerte auf dem iPhone 1,1 Sekunden (Median, längstes 2,4 Sekunden). Die Fristen (5 Sekunden je Ordner, 20 Sekunden je Datei) wurden nie erreicht.
+
+### Zwei Fehler, die der Testabend zeigte
+
+**Schleife beim Zusammenführen der Seitenbeschreibung.** Nachdem auf dem iPhone ein Textfeld angelegt war, schrieb das iPhone `seite.json` 53 Sekunden lang etwa einmal je Sekunde neu (54 Entscheidungen „zusammengeführt“), bis die Notiz geschlossen wurde. Ursache: Die Ablage schreibt Zeitpunkte in ganzen Sekunden, die Beschreibung im Speicher trug Sekundenbruchteile. Der Abgleich las den eigenen, eben geschriebenen Stand, hielt ihn wegen des abweichenden Zeitpunkts für den eines anderen Geräts, führte zusammen, schrieb – und begann von vorn. Der Inhalt war jedes Mal derselbe; verloren ging nichts, aber jedes Schreiben ist eine Gelegenheit für eine Konfliktkopie. Der Fehler bestand seit dem Abgleich der geöffneten Notiz (0.2) und trat auf jedem Gerät auf, das ein Textfeld oder Bild änderte.
+
+- *Nachgestellt:* Einzeltest `ownPageChangeSettles` – er scheiterte am Stand von 0.3.6 (die Datei wurde erneut geschrieben, das Protokoll nannte Entscheidungen) und besteht jetzt. Die Nachbildung des Anbieters braucht er nicht, weil kein zweites Gerät beteiligt ist.
+- *Behoben im Kern:* Die Beschreibungen von Seite, Notiz, Ordner und Element der Fläche führen ihre Zeitpunkte in ganzen Sekunden – wie Aufträge und Knoten es schon taten. Der Stand im Speicher gleicht damit dem, der nach dem Schreiben und Lesen entsteht. Zusätzlich gibt das Zusammenführen einer Seite den fremden Stand unverändert zurück, wenn vom eigenen nichts zu übernehmen ist; es schreibt nie mehr nur der Zeit wegen.
+- Dieselbe Ursache ließ das iPad das eigene Schreiben von `flaeche.json` zweimal als „übernommen“ festhalten; dort wurde nichts geschrieben. Auch das entfällt.
+
+**Konfliktkopien der abgeleiteten Dateien.** Beide Geräte erkennen den Text einer Seite selbst und schreiben `text.txt` und `rahmen.json`. Um 19:25:06 schrieb das iPhone beide Dateien in dem Augenblick, in dem die des iPads ankamen; der Anbieter legte `text (1).txt` und `rahmen (1).json` an. Die Kopien wurden am Namen erkannt und beim nächsten Lesen aufgelöst – in der Ablage liegt keine mehr. Das ist das vorgesehene Verhalten und bleibt so (Entscheidung 70).
+
+**Beobachtung ohne Folge für 0.4:** Im Notizbuch „Test“ liegt neben sechs Seitenordnern ein Ordner mit klein geschriebener Kennung, der nur `rahmen.json` enthält (vom 15.12.2026, aus Version 0.2). Die Seite steht in der Seitenfolge, hat aber keine Beschreibung; die App übergeht sie. Der Ordner ist ein Rest und richtet nichts an.
+
+### Was daraus folgt (Auftrag, Abschnitt 5.2)
+
+- **Fester Leseweg ist Stufe 4.** Die Wahl der Stufe ist aus dem Betrieb verschwunden (Einstellung, Seite „Abgleichprüfung“, `SyncSetup`); der Eintrag, den der Testbuild dafür anlegte, wird abgeräumt. Die einzelnen Stufen gibt es nur noch in der Abgleichprüfung.
+- **„Proben suchen“ sieht nach.** Nach dem Durchgang durch die Stufen sieht die Suche nach 5, 15 und 30 Sekunden mit Stufe 4 erneut nach (`SyncProbe.look`). Was erst dann zu sehen ist, steht mit der Wartezeit im Ergebnis („nach 15 Sekunden“) und als `proben-nachschau` im Protokoll. Die Seite zeigt, wie lange es bis zur nächsten Nachschau dauert; solange ruht der Knopf. Damit lässt sich der offene Fall auf dem iPad mit einem Handgriff prüfen.
+- **Abstände:** Die Bibliothek vergleicht alle 10 statt 15 Sekunden. Weil der Anbieter erst nach dem Durchgang liefert, der ihn anstößt, vergingen mit 15 Sekunden bis zu 33; mit 10 bleiben es höchstens 20 Sekunden zuzüglich Transport. Notiz (3 Sekunden) und Fläche (4 Sekunden) bleiben: gemessen 2 bis 9 Sekunden, Ziel 10. Die Fristen bleiben.
+- **Abgleichprotokoll und Abgleichprüfung bleiben in der App.**
+- **Die Bibliothek sagt offen, wenn sie nicht sicher aktuell ist** (seit 0.3.2: Hinweis am unteren Rand, „Wird geladen …“ statt „Noch keine Notizen“). Daran ändert sich nichts.
+
+Ein Rückfallweg (Abschnitt 5.3) ist nicht gebaut. Weil ein Fall auf dem iPad unbelegt ist, liegt die dort verlangte Entscheidungsvorlage trotzdem vor – mit den Messwerten und beiden Wegen –, in den nicht versionierten internen Unterlagen.
+
+### Stand von SW-8 und SW-34
+
+**Im Betrieb zwischen zwei Geräten belegt** – in beiden Richtungen für Änderungen an einem geöffneten Dokument, vom iPad zum iPhone auch für neue Dokumente in der Bibliothek und das erste Öffnen eines Whiteboards. **Nicht belegt:** dass ein auf dem iPhone neu angelegtes Dokument auf dem iPad von selbst erscheint – das ist der ursprüngliche Befund vom 16.12.2026 in genau dieser Richtung. Die Einträge gelten deshalb nicht als erledigt, sondern als „im Test bestanden, ein Fall offen“; er steht als erster Punkt in der Prüfliste.
+
+### Dateiformat
+
+Unverändert. Zeitpunkte standen in den Dateien schon immer in ganzen Sekunden; geändert ist nur der Stand im Speicher.
+
+### Tests
+
+@@TESTS037@@
+
 ## Entscheidungen zur Bestätigung
 
 Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ oder wo vom Wortlaut abgewichen wurde, steht hier der gewählte Weg und die verworfene Alternative. Maßstab ist die Entscheidungsregel: Stabilität, Funktionalität, Bedienbarkeit.
@@ -471,9 +539,23 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 63. **Ist der Ordner nicht erreichbar, bleibt er gewählt.** Die Meldung nennt ihn, „Ordner entfernen“ und die erneute Wahl stehen daneben; ist er wieder da (Laufwerk, Anbieter), erscheinen die Rubriken beim nächsten Lesen. *Verworfen:* das Lesezeichen selbsttätig verwerfen.
 64. **Leiste und Menü der Übung sind für eingebaute und eigene Vorlagen ein Baustein.** „Geübt“, „In eine Notiz übernehmen“ und „Übungsstand zurücksetzen“ verhalten sich gleich. *Verworfen:* eine zweite, gleich aussehende Leiste – zwei Stellen für dieselbe Regel.
 
+### Schritt 0.3.7
+
+65. **Stufe 4 ist der feste Leseweg.** Der Auftrag verlangt die niedrigste Stufe, die alle Fälle auf beiden Geräten erfüllt. Die Protokolle lassen diese Aussage nicht zu: Das Auffrischen wirkt verzögert, und im Betrieb lief nur Stufe 4. Gewählt ist deshalb die Stufe, mit der der Abgleich an diesem Abend nachweislich arbeitete; sie kostet 7 bis 10 ms je Ordner. *Verworfen:* Stufe 1 – die Probe des iPhones zeigte die geänderte Datei ab Stufe 1, aber niemand hat gemessen, ob Stufe 1 allein den Anbieter so anstößt wie alle Wege zusammen. Eine niedrigere Stufe auf Verdacht wäre ein Risiko für den Kern der Version, um wenige Millisekunden zu sparen.
+66. **Die Abgleichprüfung sieht nach Wartezeiten erneut nach** (5, 15 und 30 Sekunden). *Verworfen:* die Prüfung unverändert lassen – ihr Ergebnis „nicht gesehen“ wäre hinter einem Anbieter, der verzögert liefert, weiter nicht zu deuten; ebenso eine Suche, die läuft, bis etwas kommt – sie endete nie, wenn nichts kommt.
+67. **Ganze Sekunden in den Beschreibungen des Kerns** statt eines nachsichtigen Vergleichs im Editor. So gilt die Regel für Seite, Notiz, Ordner und Element der Fläche an jeder Stelle, auch an künftigen. *Verworfen:* Sekundenbruchteile in die Dateien schreiben – das änderte das Dateiformat, und die Versionen 0.2 und 0.3 könnten solche Dateien nicht lesen.
+68. **Bibliothek alle 10 Sekunden.** *Verworfen:* 15 Sekunden (gemessen bis 33 Sekunden, Ziel 30) und 5 Sekunden (doppelte Last ohne Bedarf: Das Ziel ist mit 10 erreicht).
+69. **Abstände von Notiz und Fläche und alle Fristen bleiben.** Gemessen 2 bis 9 Sekunden bei einem Ziel von 10; kein Auffrischen kam auch nur in die Nähe einer Frist. *Verworfen:* kürzere Abstände – ohne Messwert, der sie verlangt.
+70. **Konfliktkopien von `text.txt` und `rahmen.json` bleiben dem Auflösen überlassen.** Sie entstehen, wenn zwei Geräte denselben Text gleichzeitig erkennen, und werden beim nächsten Lesen erkannt und gelöscht; das Protokoll belegt es. *Verworfen:* eine Ruhefrist, in der nur das Gerät erkennt, das die Handschrift geschrieben hat. Sie hielte die Suche auf dem zweiten Gerät um Minuten auf und versagte, wenn das erste Gerät vor dem Erkennen schlafen geht – ein spürbarer Nachteil gegen Dateien, die von selbst verschwinden.
+71. **SW-8 und SW-34 gelten nicht als erledigt, und es wird kein Rückfallweg gebaut.** Die Protokolle belegen den Abgleich im Betrieb, lassen aber einen Fall auf dem iPad offen. Gewählt: fertigstellen nach Abschnitt 5.2, den offenen Fall benennen, die Abgleichprüfung so erweitern, dass er sich prüfen lässt, und die Entscheidungsvorlage aus Abschnitt 5.3 vorsorglich bereitlegen. *Verworfen:* den Abgleich als behoben melden (besser als belegt) oder nach Abschnitt 5.3 als gescheitert behandeln (schlechter als belegt).
+72. **Die Schleife ist ohne die Nachbildung des Anbieters nachgestellt.** Der Auftrag nennt die Nachbildung als Mittel; dieser Fehler braucht kein zweites Gerät, er zeigt sich an der eigenen Datei. Die Nachschau der Abgleichprüfung ist mit der Nachbildung geprüft (Anbieter liefert erst später).
+
 ## Bekannte Grenzen
 
-- **Der Abgleich ist auf echten Geräten ungeprüft.** Alles in Schritt 0.3.2 ist im Simulator, gegen die Nachbildung und auf dem Mac geprüft; ob die Hebel hinter einem echten Dateianbieter wirken, zeigt der Testabend.
+- **Abgleich zwischen Geräten – Stand nach dem Testabend vom 18.12.2026 (ein iPad, ein iPhone, ein Anbieter):** Belegt ist, dass Änderungen an einem geöffneten Dokument in beiden Richtungen ankommen (2 bis 9 Sekunden) und dass neue Dokumente des iPads auf dem iPhone erscheinen (11 bis 33 Sekunden, mit dem alten Abstand von 15 Sekunden). **Nicht belegt** ist, dass ein auf dem iPhone neu angelegtes Dokument auf dem iPad von selbst erscheint; die einzige Probe dazu sah nichts. Der Abgleich gilt deshalb nicht als behoben.
+- **Ungeprüft, mit erwartetem Verhalten:** andere Anbieter und iCloud (derselbe Leseweg; ob sie auf das Auffrischen ansprechen, zeigt dort die Abgleichprüfung); Mindmap zwischen zwei Geräten (wie das Whiteboard, je Knoten der jüngere Stand); Aufträge (der Stand der Ablage gilt, solange nicht gerade selbst geändert wird); Übungsstand von „Zeichnen lernen“ (beim Öffnen und Ziehen neu gelesen); Einbandbild und Bild im Knoten; Löschen eines Dokuments auf dem anderen Gerät; mehr als zwei Geräte; Betrieb nach längerer Zeit im Hintergrund.
+- **Der Anbieter liefert verzögert.** Ein Auffrischen stößt ihn an; das Neue steht erst beim nächsten Durchgang da. Unmittelbar nach dem Aufwachen eines Geräts kann die Bibliothek deshalb für einen oder zwei Durchgänge (10 bis 20 Sekunden) den alten Stand zeigen.
+- **Zwei Geräte, die dieselbe Seite offen haben, erkennen beide ihren Text.** Dabei können beim Anbieter kurzlebige Konfliktkopien von `text.txt` und `rahmen.json` entstehen; sie werden beim nächsten Lesen aufgelöst (Entscheidung 70).
 - **Den Transport bestimmt der Anbieter.** Die Zielzeiten (10 und 30 Sekunden) gelten ab dem Zeitpunkt, an dem die Änderung auf dem Gerät angekommen ist.
 - **Notiz ohne einen einzigen Seitenordner:** bleibt bei „Wird geladen …“ (Entscheidung 4). Abhilfe: die Notiz in den Papierkorb legen oder die Seitenordner wiederherstellen.
 - **Woanders gelöschtes und hier weiter geändertes Whiteboard:** Erhalten bleibt, was auf diesem Gerät geladen war (Entscheidung 8).
@@ -493,7 +575,10 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 
 Zusätzlich zur Prüfliste aus der Entwicklungsdokumentation 0.3:
 
-- Testabend mit Build 11 nach Abschnitt 4 des Auftrags (Proben schreiben und suchen auf beiden Geräten, Dateien-App und App des Anbieters bleiben geschlossen).
+- **Zuerst, weil am Testabend offengeblieben:** Auf dem iPhone ein Notizbuch anlegen; die Bibliothek des iPads offen lassen – es erscheint von selbst (erwartet: binnen 30 Sekunden). Dazu auf dem iPhone „Probe schreiben“, auf dem iPad „Proben suchen“: Das Ergebnis nennt je Fall eine Stufe oder eine Wartezeit, nicht „nicht gesehen“. Dateien-App und App des Anbieters bleiben dabei geschlossen.
+- Ein Textfeld auf einer Seite anlegen und die Notiz eine Minute offen lassen: Im Abgleichprotokoll steht danach keine Folge von Einträgen „zusammengeführt“ für `seite.json` (am Testabend eine je Sekunde).
+- Am Testabend belegt und nur noch im Vorbeigehen zu prüfen: Striche und Textfelder in der auf beiden Geräten geöffneten Notiz, neues Notizbuch und neues Whiteboard vom iPad auf dem iPhone.
+- Testabend mit Build 11 nach Abschnitt 4 des Auftrags: gelaufen am 18.12.2026, ausgewertet in Schritt 0.3.7.
 - Neues Notizbuch vom anderen Gerät erscheint in der Bibliothek ohne Neustart und ohne erneute Ordnerwahl.
 - Geänderte und neue Seite in der geöffneten Notiz; neue Kachel im geöffneten Whiteboard; neuer Knoten in der geöffneten Mindmap; Übungsstand.
 - „Wird geladen …“ erscheint statt einer leeren Seite oder Fläche und verschwindet von selbst.

@@ -3,12 +3,16 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 17.12.2026 (v0.3.2)
+//  Geändert: 18.12.2026 (v0.3.7: keine Wahl der Stufe mehr; „Proben suchen“ sieht nach Wartezeiten erneut nach)
 //
 //  Zweck: Zustand der Einstellungen zum Abgleich auf diesem Gerät: der
-//  Schalter „Abgleichprotokoll“, die Stufe des Auffrischens im Betrieb und
-//  die Abgleichprüfung mit „Probe schreiben“ und „Proben suchen“. Die
-//  Prüfung selbst rechnet der Kern (`SyncProbe`); hier liegen Bedienung,
-//  Anzeige und das Merken der Einstellungen je Gerät.
+//  Schalter „Abgleichprotokoll“ und die Abgleichprüfung mit „Probe
+//  schreiben“ und „Proben suchen“. Die Prüfung selbst rechnet der Kern
+//  (`SyncProbe`); hier liegen Bedienung, Anzeige und das Merken der
+//  Einstellungen je Gerät. Nach dem Durchgang durch die Stufen sieht die
+//  Suche in wachsenden Abständen erneut nach (`followUpWaits`): Der
+//  Testabend zeigte, dass ein Anbieter erst Sekunden nach dem Auffrischen
+//  liefert.
 //
 //  Abgrenzung: Die Prüfung läuft abseits des Zugangs zur Ablage
 //  (`LibraryService`), damit ein Auffrischen, das auf seine Frist wartet,
@@ -38,8 +42,8 @@ final class SyncProbeModel {
 
     /// `true`, solange das Abgleichprotokoll geschrieben wird.
     private(set) var isLogEnabled: Bool
-    /// Stufe des Auffrischens im Betrieb.
-    private(set) var level: RefreshLevel
+    /// Sekunden bis zur nächsten Nachschau, solange „Proben suchen“ auf sie wartet; sonst `nil`.
+    private(set) var followUpIn: Int?
     /// `true`, solange eine Probe geschrieben oder gesucht wird.
     private(set) var isBusy = false
     /// Zählerstand der zuletzt geschriebenen Probe.
@@ -64,8 +68,12 @@ final class SyncProbeModel {
         self.defaults = defaults
         self.now = now
         isLogEnabled = log.isEnabled
-        level = files.settings.level
     }
+
+    /// Wartezeiten in Sekunden vor den Nachschauen von „Proben suchen“ (zusammen 30 Sekunden); Tests kürzen sie.
+    nonisolated(unsafe) static var followUpWaits: [Int] = [5, 10, 15]
+    /// Dauer einer Sekunde des Wartens; Tests kürzen sie.
+    nonisolated(unsafe) static var followUpSecond: Duration = .seconds(1)
 
     /// Schaltet das Abgleichprotokoll ein oder aus.
     ///
@@ -78,16 +86,6 @@ final class SyncProbeModel {
         }
         log.isEnabled = isOn
         isLogEnabled = isOn
-    }
-
-    /// Legt die Stufe des Auffrischens im Betrieb fest; sie gilt sofort.
-    ///
-    /// - Parameter level: Stufe.
-    func setLevel(_ level: RefreshLevel) {
-        defaults.set(level.rawValue, forKey: SyncSetup.levelKey)
-        files.settings.level = level
-        files.invalidate()
-        self.level = level
     }
 
     /// Schaltet das Protokoll für die Dauer der Abgleichprüfung ein (24 Stunden), sofern es nicht ohnehin läuft.
@@ -118,46 +116,55 @@ final class SyncProbeModel {
         }
     }
 
-    /// Sucht die Proben der anderen Geräte, Stufe für Stufe.
+    /// Sucht die Proben der anderen Geräte: erst Stufe für Stufe, dann nach Wartezeiten erneut mit der höchsten Stufe.
+    ///
+    /// Verarbeitung: Das Ergebnis des Durchgangs durch die Stufen steht sofort da. Danach wird nach
+    /// `followUpWaits` Sekunden jeweils noch einmal nachgesehen; was erst dann zu sehen ist, steht mit
+    /// der Wartezeit im Ergebnis. Die Seite zeigt, wie lange die nächste Nachschau noch auf sich warten lässt.
     func search() async {
         guard !isBusy else {
             return
         }
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            followUpIn = nil
+        }
         enableLogForProbe()
         failure = nil
         let probe = SyncProbe(files: files, log: log)
-        findings = await Task.detached { probe.search() }.value
+        var found = await Task.detached { probe.search() }.value
+        findings = found
+        var waited = 0
+        for wait in Self.followUpWaits {
+            for left in stride(from: wait, to: 0, by: -1) {
+                followUpIn = left
+                try? await Task.sleep(for: Self.followUpSecond)
+            }
+            followUpIn = 0
+            waited += wait
+            let seconds = waited
+            let sights = await Task.detached { probe.look(waited: seconds) }.value
+            found = ProbeFinding.merged(found, with: sights, waited: seconds)
+            findings = found
+        }
+        let result = found
+        await Task.detached { probe.record(result) }.value
     }
 
-    /// Name einer Stufe des Auffrischens für die Auswahl.
+    /// Text zu einem Fall der Abgleichprüfung: erste Stufe, nach der die Probe zu sehen war, oder die Wartezeit der Nachschau.
     ///
-    /// - Parameter level: Stufe.
-    /// - Returns: Name in der Sprache der Oberfläche.
-    static func name(of level: RefreshLevel) -> String {
-        switch level {
-        case .plain:
-            String(localized: "Wie bisher (ohne Auffrischen)")
-        case .coordinated:
-            String(localized: "Stufe 1: koordiniert lesen")
-        case .presented:
-            String(localized: "Stufe 2: zusätzlich beobachten")
-        case .requested:
-            String(localized: "Stufe 3: zusätzlich anfordern")
-        case .reopened:
-            String(localized: "Stufe 4: alle Wege")
+    /// - Parameters:
+    ///   - level: Stufe oder `nil`.
+    ///   - wait: Wartezeit der Nachschau in Sekunden oder `nil`.
+    /// - Returns: „ohne Auffrischen“, „ab Stufe n“, „nach n Sekunden“ oder „nicht gesehen“.
+    static func text(for level: RefreshLevel?, wait: Int? = nil) -> String {
+        if let level {
+            return level == .plain ? String(localized: "ohne Auffrischen") : String(localized: "ab Stufe \(String(level.rawValue))")
         }
-    }
-
-    /// Text zur ersten Stufe, nach der eine Probe zu sehen war.
-    ///
-    /// - Parameter level: Stufe oder `nil`.
-    /// - Returns: „nicht gesehen“, „ohne Auffrischen“ oder „ab Stufe n“.
-    static func text(for level: RefreshLevel?) -> String {
-        guard let level else {
-            return String(localized: "nicht gesehen")
+        if let wait {
+            return String(localized: "nach \(String(wait)) Sekunden")
         }
-        return level == .plain ? String(localized: "ohne Auffrischen") : String(localized: "ab Stufe \(String(level.rawValue))")
+        return String(localized: "nicht gesehen")
     }
 }

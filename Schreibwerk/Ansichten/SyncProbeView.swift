@@ -3,11 +3,12 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 17.12.2026 (v0.3.2)
+//  Geändert: 18.12.2026 (v0.3.7: keine Wahl der Stufe mehr; Anzeige der Nachschau und ihrer Wartezeit)
 //
 //  Zweck: Die Einstellungen zum Abgleich: der Abschnitt „Abgleich“ der
 //  Einstellungen (Schalter „Abgleichprotokoll“, Weg zur Abgleichprüfung)
 //  und die Seite „Abgleichprüfung“ mit „Probe schreiben“, „Proben suchen“,
-//  der Ergebnisanzeige und der Stufe des Auffrischens im Betrieb. Die Seite
+//  und der Ergebnisanzeige. Die Seite
 //  misst, was dieses Gerät von den Proben eines anderen sieht; sie ist das
 //  Werkzeug des Testabends und bleibt für spätere Fehlersuche erhalten.
 //
@@ -50,7 +51,7 @@ struct SyncProbeView: View {
     /// Zustand von Abgleichprotokoll und Abgleichprüfung.
     let sync: SyncProbeModel
 
-    /// Erklärung, die beiden Knöpfe, Ergebnisanzeige und Stufe des Auffrischens.
+    /// Erklärung, die beiden Knöpfe und die Ergebnisanzeige.
     var body: some View {
         Form {
             Section {
@@ -74,8 +75,16 @@ struct SyncProbeView: View {
                 .disabled(sync.isBusy)
                 .accessibilityIdentifier("sync.probe.search")
                 if sync.isBusy {
-                    ProgressView()
-                        .accessibilityIdentifier("sync.probe.busy")
+                    HStack(spacing: WerkSpacing.regular) {
+                        ProgressView()
+                        if let seconds = sync.followUpIn {
+                            Text("Sieht in \(String(seconds)) Sekunden noch einmal nach")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("sync.probe.busy")
                 }
                 if let failure = sync.failure {
                     Text(verbatim: failure)
@@ -84,7 +93,7 @@ struct SyncProbeView: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: WerkSpacing.regular) {
-                    Text("Schreibe auf einem Gerät eine Probe und suche sie auf dem anderen. Die Suche geht die Stufen des Auffrischens nacheinander durch und nennt, ab welcher die Probe zu sehen war. Die Prüfung schaltet das Abgleichprotokoll für 24 Stunden ein.")
+                    Text("Schreibe auf einem Gerät eine Probe und suche sie auf dem anderen. Die Suche geht die Stufen des Auffrischens nacheinander durch und nennt, ab welcher die Probe zu sehen war. Danach sieht sie eine halbe Minute lang mehrmals erneut nach, weil ein Cloud-Anbieter oft erst nach einigen Sekunden liefert. Die Prüfung schaltet das Abgleichprotokoll für 24 Stunden ein.")
                     if !sync.isProviderInvolved {
                         Text("Die Ablage liegt im Dokumentenordner der App. An dieser Prüfung ist kein Cloud-Anbieter beteiligt.")
                             .accessibilityIdentifier("sync.probe.local")
@@ -103,10 +112,10 @@ struct SyncProbeView: View {
                         VStack(alignment: .leading, spacing: WerkSpacing.xSmall) {
                             Text("\(finding.device), Probe \(String(finding.counter))")
                                 .font(.headline)
-                            SyncProbeView.row(Text("Neuer Ordner"), finding.folder)
-                            SyncProbeView.row(Text("Datei im neuen Ordner"), finding.file)
-                            SyncProbeView.row(Text("Datei im tiefen Unterordner"), finding.deep)
-                            SyncProbeView.row(Text("Geänderte Datei"), finding.changed)
+                            SyncProbeView.row(Text("Neuer Ordner"), finding.folder, finding.folderWait)
+                            SyncProbeView.row(Text("Datei im neuen Ordner"), finding.file, finding.fileWait)
+                            SyncProbeView.row(Text("Datei im tiefen Unterordner"), finding.deep, finding.deepWait)
+                            SyncProbeView.row(Text("Geänderte Datei"), finding.changed, finding.changedWait)
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("sync.probe.finding." + finding.device)
@@ -116,34 +125,22 @@ struct SyncProbeView: View {
                 }
                 .werkCardRowBackground()
             }
-            Section {
-                Picker("Auffrischen", selection: Binding(get: { sync.level }, set: { sync.setLevel($0) })) {
-                    ForEach(RefreshLevel.allCases, id: \.self) { level in
-                        Text(verbatim: SyncProbeModel.name(of: level)).tag(level)
-                    }
-                }
-                .accessibilityIdentifier("sync.level")
-            } header: {
-                Text("Im Betrieb")
-            } footer: {
-                Text("Legt fest, wie dieses Gerät Ordner auffrischt, bevor es sie liest. Ausgangswert ist Stufe 4.")
-            }
-            .werkCardRowBackground()
         }
         .werkBackground()
         .navigationTitle("Abgleichprüfung")
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// Zeile der Ergebnisanzeige: Fall und erste Stufe, nach der die Probe zu sehen war.
+    /// Zeile der Ergebnisanzeige: Fall und erste Stufe, nach der die Probe zu sehen war, oder die Wartezeit der Nachschau.
     ///
     /// - Parameters:
     ///   - title: Fall.
     ///   - level: erste Stufe oder `nil`.
+    ///   - wait: Wartezeit der Nachschau in Sekunden oder `nil`.
     /// - Returns: Zeile.
-    static func row(_ title: Text, _ level: RefreshLevel?) -> some View {
+    static func row(_ title: Text, _ level: RefreshLevel?, _ wait: Int?) -> some View {
         LabeledContent {
-            Text(verbatim: SyncProbeModel.text(for: level))
+            Text(verbatim: SyncProbeModel.text(for: level, wait: wait))
         } label: {
             title
         }

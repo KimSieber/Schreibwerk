@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 17.12.2026 (v0.3.2)
+//  Geändert: 18.12.2026 (v0.3.7: Die Stufe des Auffrischens ist nicht mehr wählbar – im Betrieb gilt fest die höchste)
 //
 //  Zweck: Einstellungen des Abgleichs je Gerät und der daraus gebaute
 //  Dateizugriff der Ablage.
@@ -10,8 +11,10 @@
 //    Protokollordners in der Ablage.
 //  - Abgleichprotokoll: Schalter (aus im Auslieferungszustand); die
 //    Abgleichprüfung schaltet es zusätzlich für 24 Stunden ein.
-//  - Stufe des Auffrischens: Ausgangswert ist die höchste (alle Wege
-//    zusammen).
+//  - Stufe des Auffrischens: fest die höchste (alle Wege zusammen). Mit
+//    ihr lief der Testabend vom 18.12.2026; welche niedrigere genügt
+//    hätte, ließ sich an den Protokollen nicht ablesen. Die einzelnen
+//    Stufen gibt es nur noch in der Abgleichprüfung.
 //  Die Werte liegen in den Einstellungen des Geräts, nicht in der Ablage.
 //
 //  Abhängigkeiten: Foundation, UIKit, SchreibwerkKern, StorageLocation, AppInfo.
@@ -29,8 +32,8 @@ nonisolated enum SyncSetup {
     static let logKey = "sync.logEnabled"
     /// Schlüssel des Zeitpunkts, bis zu dem die Abgleichprüfung das Protokoll eingeschaltet hält.
     static let logUntilKey = "sync.logUntil"
-    /// Schlüssel der Stufe des Auffrischens.
-    static let levelKey = "sync.refreshLevel"
+    /// Schlüssel, unter dem der Testbuild 0.3.2 die gewählte Stufe des Auffrischens ablegte; der Wert wird nicht mehr gelesen.
+    static let retiredLevelKey = "sync.refreshLevel"
     /// Dauer, für die die Abgleichprüfung das Protokoll einschaltet.
     static let probeLogDuration: TimeInterval = 24 * 3600
 
@@ -86,14 +89,6 @@ nonisolated enum SyncSetup {
         return (defaults.object(forKey: logUntilKey) as? Date).map { now < $0 } ?? false
     }
 
-    /// Stufe des Auffrischens laut Einstellung des Geräts.
-    ///
-    /// - Parameter defaults: Einstellungen des Geräts.
-    /// - Returns: gewählte Stufe; ohne Wahl die höchste.
-    static func level(defaults: UserDefaults) -> RefreshLevel {
-        (defaults.object(forKey: levelKey) as? Int).flatMap(RefreshLevel.init(rawValue:)) ?? .highest
-    }
-
     /// Baut den Dateizugriff einer Ablage samt Abgleichprotokoll.
     ///
     /// - Parameters:
@@ -108,6 +103,7 @@ nonisolated enum SyncSetup {
         if location.kind == .custom {
             backend = DiskBackend { StorageLocationResolver.reopen() }
         }
-        return FileAccess(backend: backend, settings: RefreshSettings(level: level(defaults: defaults)), log: log)
+        defaults.removeObject(forKey: retiredLevelKey)
+        return FileAccess(backend: backend, settings: RefreshSettings(level: .highest), log: log)
     }
 }

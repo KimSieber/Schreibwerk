@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 16.12.2026 (v0.3.1) – `PageFrame.staggered(past:)`.
+//  Geändert: 18.12.2026 (v0.3.7: Zeitpunkte auf ganze Sekunden, wie die Ablage sie schreibt – Befund vom Testabend)
 //
 //  Zweck: Beschreibung einer Seite (`seite.json`): Papier, Größe,
 //  optionaler PDF-Hintergrund und die Elemente auf der Seite (Textfelder,
@@ -250,10 +251,14 @@ public struct PageMetadata: Codable, Equatable, Identifiable, Sendable {
     public var background: PageBackground?
     /// Elemente in Zeichenreihenfolge (unten zuerst).
     public var elements: [PageElement]
-    /// Zeitpunkt der Anlage.
-    public var createdAt: Date
-    /// Zeitpunkt der letzten Änderung.
-    public var modifiedAt: Date
+    /// Zeitpunkt der Anlage, auf ganze Sekunden – so, wie die Ablage ihn schreibt.
+    public var createdAt: Date {
+        didSet { createdAt = createdAt.wholeSeconds }
+    }
+    /// Zeitpunkt der letzten Änderung, auf ganze Sekunden: Der Stand im Speicher gleicht dem, der nach dem Schreiben und Lesen entsteht.
+    public var modifiedAt: Date {
+        didSet { modifiedAt = modifiedAt.wholeSeconds }
+    }
 
     /// Legt eine Seitenbeschreibung an.
     ///
@@ -282,8 +287,8 @@ public struct PageMetadata: Codable, Equatable, Identifiable, Sendable {
         self.size = size ?? PageSize(paper.format.size)
         self.background = background
         self.elements = elements
-        self.createdAt = createdAt
-        self.modifiedAt = modifiedAt
+        self.createdAt = createdAt.wholeSeconds
+        self.modifiedAt = modifiedAt.wholeSeconds
     }
 
     /// Dateinamen aller Anhänge, auf die die Seite verweist.

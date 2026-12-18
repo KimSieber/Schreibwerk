@@ -8,6 +8,7 @@
 //  Geändert: 15.12.2026 (v0.2.6: Übungsstände des Bereichs „Zeichnen lernen“)
 //  Geändert: 17.12.2026 (v0.3.2: liest über den aufgefrischten Leseweg)
 //  Geändert: 18.12.2026 (v0.3.5: Bild am Knoten – Konfliktkopien nach jüngerem Stand)
+//  Geändert: 18.12.2026 (v0.3.7: Seiten – bleibt vom eigenen Stand nichts, gilt der fremde samt Zeitpunkt)
 //
 //  Zweck: Erkennt Konfliktkopien, die ein Cloud-Anbieter beim Abgleich
 //  anlegt, und führt sie mit der eigentlichen Datei zusammen.
@@ -113,7 +114,7 @@ public enum ConflictMerge {
     ///   - base: gemeinsamer Ausgangsstand.
     ///   - local: eigener Stand, ggf. mit noch nicht gespeicherten Änderungen.
     ///   - remote: Stand des anderen Geräts.
-    /// - Returns: zusammengeführter Stand mit dem jüngeren Änderungszeitpunkt.
+    /// - Returns: zusammengeführter Stand mit dem jüngeren Änderungszeitpunkt; der fremde Stand unverändert, wenn vom eigenen nichts zu übernehmen ist.
     public static func pages(base: PageMetadata, local: PageMetadata, remote: PageMetadata) -> PageMetadata {
         var result = remote
         if local.paper != base.paper {
@@ -143,6 +144,10 @@ public enum ConflictMerge {
             elements.append(element)
         }
         result.elements = elements
+        // Bleibt vom eigenen Stand nichts übrig, gilt der fremde unverändert – samt seinem Zeitpunkt; sonst würde er nur wegen der Zeit neu geschrieben.
+        guard result != remote else {
+            return remote
+        }
         result.modifiedAt = max(local.modifiedAt, remote.modifiedAt)
         return result
     }

@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 17.12.2026 (v0.3.2: Leseweg mit „noch nicht geladen“; Stände der Fläche für den Abgleich; Angaben der Kacheln in einem Zug)
+//  Geändert: 18.12.2026 (v0.3.7: Zeitpunkte auf ganze Sekunden, wie die Ablage sie schreibt – Befund vom Testabend)
 //
 //  Zweck: Liest und schreibt den Inhalt einer Fläche (Whiteboard): je
 //  Kachel eine Zeichnungsdatei mit Angaben zu ihrem Inhalt, je Textfeld
@@ -38,8 +39,10 @@ public struct BoardElement: Codable, Equatable, Identifiable, Sendable {
 
     /// Textfeld oder Bild; der Rahmen steht in Flächenkoordinaten.
     public var element: PageElement
-    /// Zeitpunkt der letzten Änderung; beim Zusammenführen gewinnt der jüngere Stand.
-    public var modifiedAt: Date
+    /// Zeitpunkt der letzten Änderung, auf ganze Sekunden; beim Zusammenführen gewinnt der jüngere Stand.
+    public var modifiedAt: Date {
+        didSet { modifiedAt = modifiedAt.wholeSeconds }
+    }
 
     /// Kennung des Elements; zugleich Name seiner Datei.
     public var id: UUID {
@@ -53,7 +56,7 @@ public struct BoardElement: Codable, Equatable, Identifiable, Sendable {
     ///   - modifiedAt: Zeitpunkt der letzten Änderung.
     public init(element: PageElement, modifiedAt: Date) {
         self.element = element
-        self.modifiedAt = modifiedAt
+        self.modifiedAt = modifiedAt.wholeSeconds
     }
 
     /// Liest ein Element aus seiner Datei.

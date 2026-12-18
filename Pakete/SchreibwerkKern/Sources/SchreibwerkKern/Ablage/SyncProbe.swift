@@ -3,6 +3,8 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 17.12.2026 (v0.3.2)
+//  Geändert: 18.12.2026 (v0.3.7: Nachschau nach Wartezeit – der Testabend zeigte, dass ein Auffrischen
+//  erst verzögert wirkt; ein einzelner Durchgang durch die Stufen sieht das nicht)
 //
 //  Zweck: Abgleichprüfung. Misst auf dem Gerät, ab welcher Stufe des
 //  Auffrischens die Änderungen eines anderen Geräts zu sehen sind.
@@ -15,6 +17,10 @@
 //  - „Proben suchen“ geht die Stufen von „wie bisher ohne Koordination“
 //    bis zur höchsten durch und hält nach jeder fest, was von den Proben
 //    der anderen Geräte zu sehen und zu lesen ist.
+//  - Die Nachschau (`look`) sieht nach einer Wartezeit mit der höchsten
+//    Stufe noch einmal nach: Ein Anbieter liefert, was ein Auffrischen
+//    angestoßen hat, oft erst Sekunden später. Das Ergebnis nennt dann
+//    die Wartezeit, nach der die Probe zu sehen war.
 //  Alles, was geschrieben und gesehen wurde, steht im Abgleichprotokoll.
 //
 //  Abhängigkeiten: Foundation, FileAccess, FileBackend, SyncLog.
@@ -36,6 +42,14 @@ public struct ProbeFinding: Equatable, Identifiable, Sendable {
     public var deep: RefreshLevel?
     /// Erste Stufe, nach der die Zählerdatei den jüngsten Stand zeigte.
     public var changed: RefreshLevel?
+    /// Wartezeit in Sekunden, nach der der neue Ordner in der Nachschau zu sehen war; `nil` = schon im Durchgang gesehen oder gar nicht.
+    public var folderWait: Int?
+    /// Wartezeit, nach der die Datei im neuen Ordner lesbar war.
+    public var fileWait: Int?
+    /// Wartezeit, nach der die Datei im tiefen Unterordner lesbar war.
+    public var deepWait: Int?
+    /// Wartezeit, nach der die Zählerdatei den jüngsten Stand zeigte.
+    public var changedWait: Int?
 
     public var id: String {
         device
@@ -60,6 +74,88 @@ public struct ProbeFinding: Equatable, Identifiable, Sendable {
         self.file = file
         self.deep = deep
         self.changed = changed
+    }
+
+    /// Ergänzt das Ergebnis um das, was eine Nachschau nach einer Wartezeit gezeigt hat.
+    ///
+    /// Verarbeitung: Zeigt die Nachschau eine jüngere Probe, gilt ab jetzt sie – was der
+    /// Durchgang durch die Stufen für die ältere ergab, entfällt. Für jeden Fall, der bisher
+    /// nicht gesehen war und jetzt zu sehen ist, wird die Wartezeit vermerkt.
+    ///
+    /// - Parameters:
+    ///   - sight: was die Nachschau von den Proben dieses Geräts gezeigt hat.
+    ///   - seconds: Wartezeit seit dem Durchgang durch die Stufen in Sekunden.
+    /// - Returns: ergänztes Ergebnis.
+    public func adding(_ sight: ProbeSight, waited seconds: Int) -> ProbeFinding {
+        var result = self
+        if sight.counter > counter {
+            result = ProbeFinding(device: device, counter: sight.counter)
+        }
+        guard sight.counter == result.counter else {
+            return result
+        }
+        if result.folder == nil, result.folderWait == nil, sight.hasFolder {
+            result.folderWait = seconds
+        }
+        if result.file == nil, result.fileWait == nil, sight.hasFile {
+            result.fileWait = seconds
+        }
+        if result.deep == nil, result.deepWait == nil, sight.hasDeep {
+            result.deepWait = seconds
+        }
+        if result.changed == nil, result.changedWait == nil, sight.hasChanged {
+            result.changedWait = seconds
+        }
+        return result
+    }
+
+    /// Ergänzt die Ergebnisse aller Geräte um eine Nachschau; neu gesehene Geräte kommen hinzu.
+    ///
+    /// - Parameters:
+    ///   - findings: bisherige Ergebnisse.
+    ///   - sights: was die Nachschau je Gerät gezeigt hat.
+    ///   - seconds: Wartezeit seit dem Durchgang durch die Stufen in Sekunden.
+    /// - Returns: ergänzte Ergebnisse, nach Kennung sortiert.
+    public static func merged(_ findings: [ProbeFinding], with sights: [ProbeSight], waited seconds: Int) -> [ProbeFinding] {
+        var byDevice = Dictionary(findings.map { ($0.device, $0) }, uniquingKeysWith: { first, _ in first })
+        for sight in sights {
+            byDevice[sight.device] = (byDevice[sight.device] ?? ProbeFinding(device: sight.device)).adding(sight, waited: seconds)
+        }
+        return byDevice.values.sorted { $0.device < $1.device }
+    }
+}
+
+/// Was ein einzelner Blick auf die Proben eines anderen Geräts gezeigt hat.
+public struct ProbeSight: Equatable, Sendable {
+    /// Kennung des anderen Geräts.
+    public let device: String
+    /// Jüngster Zählerstand, der zu sehen war (Zählerdatei oder Ordner).
+    public let counter: Int
+    /// `true`, wenn der Ordner dieser Probe zu sehen war.
+    public let hasFolder: Bool
+    /// `true`, wenn die Datei im Ordner lesbar war.
+    public let hasFile: Bool
+    /// `true`, wenn die Datei im tiefen Unterordner lesbar war.
+    public let hasDeep: Bool
+    /// `true`, wenn die Zählerdatei diesen Stand zeigte.
+    public let hasChanged: Bool
+
+    /// Legt einen Blick an.
+    ///
+    /// - Parameters:
+    ///   - device: Kennung des anderen Geräts.
+    ///   - counter: jüngster gesehener Zählerstand.
+    ///   - hasFolder: Ordner gesehen.
+    ///   - hasFile: Datei im Ordner gelesen.
+    ///   - hasDeep: Datei im tiefen Unterordner gelesen.
+    ///   - hasChanged: Zählerdatei zeigt den Stand.
+    public init(device: String, counter: Int, hasFolder: Bool = false, hasFile: Bool = false, hasDeep: Bool = false, hasChanged: Bool = false) {
+        self.device = device
+        self.counter = counter
+        self.hasFolder = hasFolder
+        self.hasFile = hasFile
+        self.hasDeep = hasDeep
+        self.hasChanged = hasChanged
     }
 }
 
@@ -156,55 +252,13 @@ public struct SyncProbe: Sendable {
     /// - Parameter levels: Stufen in der Reihenfolge der Prüfung.
     /// - Returns: Ergebnis je anderem Gerät, nach Kennung sortiert.
     public func search(levels: [RefreshLevel] = RefreshLevel.allCases) -> [ProbeFinding] {
-        /// Was eine Stufe von einem Gerät gezeigt hat.
-        struct Seen {
-            var counterValue = 0
-            var folders: Set<Int> = []
-            var files: Set<Int> = []
-            var deep: Set<Int> = []
-        }
-        let own = log.device.id
         var seen: [RefreshLevel: [String: Seen]] = [:]
         for level in levels {
-            let access = files.with(settings: RefreshSettings(
-                level: level, directoryDeadline: files.settings.directoryDeadline, fileDeadline: files.settings.fileDeadline, maxAge: 0
-            ))
-            var found: [String: Seen] = [:]
-            var summary: [String] = []
-            let names = (try? access.entryNames(in: directory)) ?? []
-            for name in names {
-                if name.hasSuffix(Self.counterSuffix) {
-                    let device = String(name.dropLast(Self.counterSuffix.count))
-                    guard device != own else {
-                        continue
-                    }
-                    let value = Self.counter(in: try? access.readIfPresent(directory.appendingPathComponent(name)))
-                    found[device, default: Seen()].counterValue = value
-                    summary.append("\(name) = \(value)")
-                } else if let split = name.lastIndex(of: "-"), let counter = Int(name[name.index(after: split)...]) {
-                    let device = String(name[..<split])
-                    guard device != own else {
-                        continue
-                    }
-                    let folder = directory.appendingPathComponent(name, isDirectory: true)
-                    found[device, default: Seen()].folders.insert(counter)
-                    var parts = ["Ordner"]
-                    if Self.counter(in: try? access.readIfPresent(folder.appendingPathComponent(Self.fileName))) == counter {
-                        found[device, default: Seen()].files.insert(counter)
-                        parts.append("Datei")
-                    }
-                    let deepFile = folder.appendingPathComponent(Self.deepName).appendingPathComponent(Self.fileName)
-                    if Self.counter(in: try? access.readIfPresent(deepFile)) == counter {
-                        found[device, default: Seen()].deep.insert(counter)
-                        parts.append("tief")
-                    }
-                    summary.append("\(name): " + parts.joined(separator: ", "))
-                }
-            }
-            seen[level] = found
+            let scan = scan(level: level)
+            seen[level] = scan.found
             log.record(SyncEvent(
-                kind: "proben-suchen", path: log.relativePath(directory), level: level.rawValue, after: summary.sorted(),
-                result: summary.isEmpty ? "nichts gesehen" : "gesehen"
+                kind: "proben-suchen", path: log.relativePath(directory), level: level.rawValue, after: scan.summary,
+                result: scan.summary.isEmpty ? "nichts gesehen" : "gesehen"
             ))
         }
         let devices = Set(seen.values.flatMap(\.keys)).sorted()
@@ -233,5 +287,108 @@ public struct SyncProbe: Sendable {
         }
         log.flush()
         return findings
+    }
+
+    /// Was ein Durchsehen des Probenordners von einem Gerät gezeigt hat.
+    struct Seen {
+        /// Stand der Zählerdatei.
+        var counterValue = 0
+        /// Zählerstände der gesehenen Probenordner.
+        var folders: Set<Int> = []
+        /// Zählerstände, deren Datei im Ordner lesbar war.
+        var files: Set<Int> = []
+        /// Zählerstände, deren Datei im tiefen Unterordner lesbar war.
+        var deep: Set<Int> = []
+    }
+
+    /// Sieht den Probenordner mit einer Stufe des Auffrischens durch.
+    ///
+    /// - Parameter level: Stufe.
+    /// - Returns: je anderem Gerät, was zu sehen und zu lesen war, und die Zusammenfassung für das Protokoll (sortiert).
+    func scan(level: RefreshLevel) -> (found: [String: Seen], summary: [String]) {
+        let own = log.device.id
+        let access = files.with(settings: RefreshSettings(
+            level: level, directoryDeadline: files.settings.directoryDeadline, fileDeadline: files.settings.fileDeadline, maxAge: 0
+        ))
+        var found: [String: Seen] = [:]
+        var summary: [String] = []
+        let names = (try? access.entryNames(in: directory)) ?? []
+        for name in names {
+            if name.hasSuffix(Self.counterSuffix) {
+                let device = String(name.dropLast(Self.counterSuffix.count))
+                guard device != own else {
+                    continue
+                }
+                let value = Self.counter(in: try? access.readIfPresent(directory.appendingPathComponent(name)))
+                found[device, default: Seen()].counterValue = value
+                summary.append("\(name) = \(value)")
+            } else if let split = name.lastIndex(of: "-"), let counter = Int(name[name.index(after: split)...]) {
+                let device = String(name[..<split])
+                guard device != own else {
+                    continue
+                }
+                let folder = directory.appendingPathComponent(name, isDirectory: true)
+                found[device, default: Seen()].folders.insert(counter)
+                var parts = ["Ordner"]
+                if Self.counter(in: try? access.readIfPresent(folder.appendingPathComponent(Self.fileName))) == counter {
+                    found[device, default: Seen()].files.insert(counter)
+                    parts.append("Datei")
+                }
+                let deepFile = folder.appendingPathComponent(Self.deepName).appendingPathComponent(Self.fileName)
+                if Self.counter(in: try? access.readIfPresent(deepFile)) == counter {
+                    found[device, default: Seen()].deep.insert(counter)
+                    parts.append("tief")
+                }
+                summary.append("\(name): " + parts.joined(separator: ", "))
+            }
+        }
+        return (found, summary.sorted())
+    }
+
+    /// Nachschau: sieht nach einer Wartezeit mit der höchsten Stufe noch einmal nach den Proben der anderen Geräte.
+    ///
+    /// Ein Anbieter liefert, was ein Auffrischen angestoßen hat, oft erst Sekunden später; der Durchgang durch
+    /// die Stufen (`search`) dauert nur Bruchteile einer Sekunde und sieht das nicht.
+    ///
+    /// - Parameter seconds: Wartezeit seit dem Durchgang durch die Stufen in Sekunden (für das Protokoll).
+    /// - Returns: je anderem Gerät der Blick auf seine jüngste sichtbare Probe, nach Kennung sortiert.
+    public func look(waited seconds: Int) -> [ProbeSight] {
+        let scan = scan(level: .highest)
+        log.record(SyncEvent(
+            kind: "proben-nachschau", path: log.relativePath(directory), level: RefreshLevel.highest.rawValue, after: scan.summary,
+            result: scan.summary.isEmpty ? "nichts gesehen" : "gesehen", detail: "nach \(seconds) s Wartezeit"
+        ))
+        log.flush()
+        return scan.found.keys.sorted().map { device in
+            let seen = scan.found[device] ?? Seen()
+            let latest = max(seen.counterValue, seen.folders.max() ?? 0)
+            return ProbeSight(
+                device: device, counter: latest, hasFolder: seen.folders.contains(latest), hasFile: seen.files.contains(latest),
+                hasDeep: seen.deep.contains(latest), hasChanged: seen.counterValue == latest
+            )
+        }
+    }
+
+    /// Hält das Ergebnis nach den Nachschauen im Protokoll fest.
+    ///
+    /// - Parameter findings: Ergebnisse je Gerät.
+    public func record(_ findings: [ProbeFinding]) {
+        for finding in findings {
+            /// Fall als Text für das Protokoll.
+            func text(_ level: RefreshLevel?, _ wait: Int?) -> String {
+                if let level {
+                    return "Stufe \(level.rawValue)"
+                }
+                return wait.map { "nach \($0) s" } ?? "nicht gesehen"
+            }
+            log.record(SyncEvent(
+                kind: "proben-ergebnis", path: finding.device, result: "Zähler \(finding.counter)",
+                detail: "nach der Nachschau – neuer Ordner: \(text(finding.folder, finding.folderWait)); "
+                    + "Datei darin: \(text(finding.file, finding.fileWait)); "
+                    + "tiefer Unterordner: \(text(finding.deep, finding.deepWait)); "
+                    + "geänderte Datei: \(text(finding.changed, finding.changedWait))"
+            ))
+        }
+        log.flush()
     }
 }

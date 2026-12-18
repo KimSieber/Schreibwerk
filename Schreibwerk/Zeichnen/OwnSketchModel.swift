@@ -86,7 +86,7 @@ final class OwnSketchModel {
         self.defaults = defaults
         self.cache = cache
         self.makeFiles = makeFiles ?? { _ in
-            FileAccess(backend: DiskBackend(), settings: RefreshSettings(level: SyncSetup.level(defaults: defaults)))
+            FileAccess(backend: DiskBackend(), settings: RefreshSettings(level: .highest))
         }
     }
 

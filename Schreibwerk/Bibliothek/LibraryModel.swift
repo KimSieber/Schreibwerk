@@ -10,6 +10,7 @@
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboards – anlegen, suchen, Weg zum Öffnen, Erkennung je Kachel)
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap anlegen, Handschrift ihrer Knoten erkennen)
 //  Geändert: 17.12.2026 (v0.3.2: Bibliothek übernimmt Änderungen anderer Geräte laufend; Einträge „Wird geladen …“)
+//  Geändert: 18.12.2026 (v0.3.7: Abstand des Auffrischens 10 statt 15 Sekunden – nach den Zeiten des Testabends)
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
 //  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle
@@ -63,8 +64,10 @@ final class LibraryModel {
     @ObservationIgnored private var hintListener: UUID?
     /// Sekunden, nach denen ein Eintrag ohne Beschreibung nicht mehr als „wird geladen“, sondern als unlesbar gilt.
     static let pendingPatience: TimeInterval = 60
-    /// Abstand des Auffrischens, solange die Bibliothek zu sehen ist.
-    nonisolated(unsafe) static var refreshInterval: Duration = .seconds(15)
+    /// Abstand des Auffrischens, solange die Bibliothek zu sehen ist. Am Testabend (18.12.2026, 15 Sekunden) erschien
+    /// Neues nach 19 bis 33 Sekunden: Der Anbieter liefert erst nach dem Durchgang, der ihn anstößt. Mit 10 Sekunden
+    /// bleibt es unter den geforderten 30; ein Durchgang kostete auf den Geräten um 0,1 Sekunden abseits der Oberfläche.
+    nonisolated(unsafe) static var refreshInterval: Duration = .seconds(10)
     /// Treffer der Volltextsuche je Notiz; `nil`, solange kein Ergebnis zum Suchtext vorliegt.
     private(set) var searchHits: [UUID: SearchHit]?
     /// Zeitpunkt, zu dem zuletzt Vorschaubilder nachgezeichnet wurden; die Karten laden ihre Vorschau danach neu.

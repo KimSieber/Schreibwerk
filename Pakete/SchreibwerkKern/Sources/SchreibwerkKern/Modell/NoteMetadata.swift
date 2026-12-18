@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Dokumentart Whiteboard)
 //  Geändert: 15.12.2026 (v0.2.5: Dokumentart Mindmap)
+//  Geändert: 18.12.2026 (v0.3.7: Zeitpunkte auf ganze Sekunden, wie die Ablage sie schreibt – Befund vom Testabend)
 //
 //  Zweck: Beschreibung einer Notiz (`notiz.json`): Art (Notizbuch oder
 //  lose Notiz), Titel, Einbandfarbe, Ordner, Zeitpunkte, Papierkorb und
@@ -76,12 +77,18 @@ public struct NoteMetadata: Codable, Equatable, Identifiable, Sendable {
     public var coverColorHex: String
     /// Ordner der Bibliothek oder `nil` für „ohne Ordner“.
     public var folderID: UUID?
-    /// Zeitpunkt der Anlage.
-    public var createdAt: Date
-    /// Zeitpunkt der letzten Änderung.
-    public var modifiedAt: Date
+    /// Zeitpunkt der Anlage, auf ganze Sekunden – so, wie die Ablage ihn schreibt.
+    public var createdAt: Date {
+        didSet { createdAt = createdAt.wholeSeconds }
+    }
+    /// Zeitpunkt der letzten Änderung, auf ganze Sekunden: Der Stand im Speicher gleicht dem, der nach dem Schreiben und Lesen entsteht.
+    public var modifiedAt: Date {
+        didSet { modifiedAt = modifiedAt.wholeSeconds }
+    }
     /// Zeitpunkt, zu dem die Notiz in den Papierkorb gelegt wurde; `nil` = nicht im Papierkorb.
-    public var trashedAt: Date?
+    public var trashedAt: Date? {
+        didSet { trashedAt = trashedAt?.wholeSeconds }
+    }
     /// Seiten in ihrer Reihenfolge.
     public var pageIDs: [UUID]
     /// Papier, das neue Seiten übernehmen; bei einer Fläche gibt die Lineatur den Hintergrund an.
@@ -129,9 +136,9 @@ public struct NoteMetadata: Codable, Equatable, Identifiable, Sendable {
         self.title = title
         self.coverColorHex = coverColorHex
         self.folderID = folderID
-        self.createdAt = createdAt
-        self.modifiedAt = modifiedAt
-        self.trashedAt = trashedAt
+        self.createdAt = createdAt.wholeSeconds
+        self.modifiedAt = modifiedAt.wholeSeconds
+        self.trashedAt = trashedAt?.wholeSeconds
         self.pageIDs = pageIDs
         self.defaultPaper = defaultPaper
         self.occupied = occupied

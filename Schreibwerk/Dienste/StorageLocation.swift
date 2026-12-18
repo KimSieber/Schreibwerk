@@ -77,7 +77,7 @@ nonisolated enum StorageLocationResolver {
                 defaults.removeObject(forKey: LensStore.widthKey)
                 defaults.removeObject(forKey: SyncSetup.logKey)
                 defaults.removeObject(forKey: SyncSetup.logUntilKey)
-                defaults.removeObject(forKey: SyncSetup.levelKey)
+                defaults.removeObject(forKey: SyncSetup.retiredLevelKey)
                 OwnTemplateFolder.clear(defaults: defaults)
             }
             return .ready(StorageLocation(root: uiTestDirectory(reset: mode != "keep"), kind: .uiTest))

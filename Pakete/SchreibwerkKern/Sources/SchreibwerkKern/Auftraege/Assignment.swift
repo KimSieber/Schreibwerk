@@ -301,8 +301,10 @@ public struct Assignment: Codable, Equatable, Identifiable, Sendable {
 extension Date {
     /// Derselbe Zeitpunkt ohne Sekundenbruchteile – so, wie die Ablage Zeitpunkte schreibt.
     ///
-    /// Aufträge führen ihre Zeitpunkte von vornherein so, damit der Stand im
-    /// Speicher dem gleicht, der nach dem Schreiben und Lesen entsteht.
+    /// Alle Beschreibungen der Ablage führen ihre Zeitpunkte so, damit der Stand
+    /// im Speicher dem gleicht, der nach dem Schreiben und Lesen entsteht. Sonst
+    /// hält der Abgleich den eigenen, gerade geschriebenen Stand für den eines
+    /// anderen Geräts (Befund vom Testabend, 18.12.2026).
     var wholeSeconds: Date {
         Date(timeIntervalSinceReferenceDate: timeIntervalSinceReferenceDate.rounded(.down))
     }

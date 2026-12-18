@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 18.12.2026 (v0.3.7: Zeitpunkte auf ganze Sekunden, wie die Ablage sie schreibt – Befund vom Testabend)
 //
 //  Zweck: Beschreibung eines Ordners der Bibliothek (`Ordner/<Kennung>.json`).
 //  Ordner sind flach (keine Unterordner) und tragen Namen und Kennfarbe.
@@ -22,10 +23,14 @@ public struct LibraryFolder: Codable, Equatable, Identifiable, Sendable {
     public var name: String
     /// Kennfarbe als Hex-Text („#RRGGBB“).
     public var colorHex: String
-    /// Zeitpunkt der Anlage.
-    public var createdAt: Date
-    /// Zeitpunkt der letzten Änderung.
-    public var modifiedAt: Date
+    /// Zeitpunkt der Anlage, auf ganze Sekunden – so, wie die Ablage ihn schreibt.
+    public var createdAt: Date {
+        didSet { createdAt = createdAt.wholeSeconds }
+    }
+    /// Zeitpunkt der letzten Änderung, auf ganze Sekunden: Der Stand im Speicher gleicht dem, der nach dem Schreiben und Lesen entsteht.
+    public var modifiedAt: Date {
+        didSet { modifiedAt = modifiedAt.wholeSeconds }
+    }
 
     /// Legt einen Ordner an.
     ///
@@ -48,7 +53,7 @@ public struct LibraryFolder: Codable, Equatable, Identifiable, Sendable {
         self.id = id
         self.name = name
         self.colorHex = colorHex
-        self.createdAt = createdAt
-        self.modifiedAt = modifiedAt
+        self.createdAt = createdAt.wholeSeconds
+        self.modifiedAt = modifiedAt.wholeSeconds
     }
 }

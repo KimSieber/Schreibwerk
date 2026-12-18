@@ -282,6 +282,40 @@ struct DocumentLoadingTests {
         try await Support.remove(fixture.root)
     }
 
+    @Test("Eine eigene Änderung der Seitenbeschreibung wird einmal geschrieben; der Abgleich danach schreibt und meldet nichts (Testabend: Schleife)")
+    func ownPageChangeSettles() async throws {
+        let fixture = try ProviderFixture()
+        let note = try fixture.store.createNote(kind: .notebook, title: "Bio", coverColorHex: "#1D9E75", now: Date(timeIntervalSince1970: 1_767_225_600))
+        let pageID = note.pageIDs[0]
+        // Die Uhr des Geräts läuft mit Sekundenbruchteilen; die Ablage hält ganze Sekunden.
+        let model = NoteEditorModel(
+            noteID: note.id, service: fixture.service, defaults: fixture.defaults, now: { Date(timeIntervalSince1970: 1_767_225_700.4) }
+        )
+        await model.open()
+        let typed = PageElement.text(frame: PageFrame(x: 40, y: 40, width: 200, height: 40), text: "getippt")
+        model.updateElements([typed])
+        await model.flush()
+        let file = fixture.store.paths.pageItem(StoragePaths.pageFile, note.id, pageID)
+        #expect(try fixture.store.loadPage(noteID: note.id, pageID: pageID).elements == [typed])
+        // Den Stand der Datei kenntlich machen: Jedes weitere Schreiben setzt die Änderungszeit neu.
+        let marked = Date(timeIntervalSince1970: 1_767_000_000)
+        try FileManager.default.setAttributes([.modificationDate: marked], ofItemAtPath: file.path)
+        for _ in 0..<4 {
+            await model.syncFromStorage()
+            await model.flush()
+        }
+        let modified = try #require(try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date)
+        #expect(modified == marked, "der eigene Stand wird nicht noch einmal geschrieben")
+        #expect(model.page?.elements == [typed])
+        await model.close()
+        fixture.log.flush()
+        let events = try FileManager.default.contentsOfDirectory(at: fixture.log.deviceDirectory, includingPropertiesForKeys: nil)
+            .flatMap { SyncLog.read($0).events }
+        let decisions = events.filter { $0.kind == "entscheidung" && $0.path?.hasSuffix(StoragePaths.pageFile) == true }
+        #expect(decisions.isEmpty, "der eigene Stand gilt nicht als Stand eines anderen Geräts: \(decisions.map(\.result))")
+        try await Support.remove(fixture.root)
+    }
+
     @Test("Der Übungsstand zeigt „Wird geladen …“, solange er nicht gelesen werden kann, und wird dann nachgeholt")
     func practicePending() async throws {
         let fixture = try ProviderFixture()
@@ -385,30 +419,42 @@ struct SyncProbeTests {
             root: root, device: SyncDevice(id: device, model: "iPad", system: "27.2", version: "0.3.2", build: "11"),
             isEnabled: SyncSetup.isLogEnabled(defaults: defaults, now: clock.date)
         )
-        let files = FileAccess(settings: RefreshSettings(level: SyncSetup.level(defaults: defaults)), log: log).rooted(at: root)
+        let files = FileAccess(settings: RefreshSettings(level: .highest), log: log).rooted(at: root)
         return SyncProbeModel(files: files, log: log, isProviderInvolved: isProviderInvolved, defaults: defaults, now: clock.now)
     }
 
-    @Test("Schalter und Stufe gelten sofort und stehen in den Einstellungen des Geräts")
+    /// Wartet, bis eine Bedingung gilt.
+    ///
+    /// - Parameters:
+    ///   - seconds: längste Wartezeit.
+    ///   - condition: Bedingung.
+    /// - Returns: `true`, wenn die Bedingung innerhalb der Zeit eintrat.
+    static func wait(_ seconds: Double = 5, until condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while !condition() {
+            if Date() > deadline {
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return true
+    }
+
+    @Test("Der Schalter gilt sofort und steht in den Einstellungen des Geräts; die Stufe ist fest die höchste")
     func settings() async throws {
         let root = Support.emptyDirectory()
         let defaults = Support.defaults()
         let clock = ManualClock()
         let model = Self.model(root: root, device: "iPad-AAAA0001", defaults: defaults, clock: clock)
-        #expect(!model.isLogEnabled && model.level == .highest)
+        #expect(!model.isLogEnabled && model.files.settings.level == .highest)
         model.setLogEnabled(true)
         #expect(model.isLogEnabled && model.log.isEnabled && defaults.bool(forKey: SyncSetup.logKey))
         #expect(SyncSetup.isLogEnabled(defaults: defaults, now: clock.date))
         model.setLogEnabled(false)
         #expect(!model.isLogEnabled && !model.log.isEnabled && !SyncSetup.isLogEnabled(defaults: defaults, now: clock.date))
-        model.setLevel(.coordinated)
-        #expect(model.level == .coordinated && model.files.settings.level == .coordinated)
-        #expect(SyncSetup.level(defaults: defaults) == .coordinated)
-        for level in RefreshLevel.allCases {
-            #expect(!SyncProbeModel.name(of: level).isEmpty)
-        }
-        #expect(Set(RefreshLevel.allCases.map(SyncProbeModel.name)).count == RefreshLevel.allCases.count)
         #expect(SyncProbeModel.text(for: nil) == String(localized: "nicht gesehen"))
+        #expect(SyncProbeModel.text(for: nil, wait: 15).contains("15"), "was erst die Nachschau zeigt, steht mit der Wartezeit da")
+        #expect(SyncProbeModel.text(for: .coordinated, wait: 15).contains("1"), "die Stufe geht vor")
         #expect(SyncProbeModel.text(for: .plain) == String(localized: "ohne Auffrischen"))
         #expect(SyncProbeModel.text(for: .presented).contains("2"))
         try await Support.remove(root)
@@ -421,9 +467,21 @@ struct SyncProbeTests {
         let padDefaults = Support.defaults()
         let pad = Self.model(root: root, device: "iPad-AAAA0001", defaults: padDefaults, clock: clock)
         let phone = Self.model(root: root, device: "iPhone-BBBB0002", defaults: Support.defaults(), clock: clock, isProviderInvolved: false)
+        SyncProbeModel.followUpSecond = .milliseconds(20)
+        defer { SyncProbeModel.followUpSecond = .seconds(1) }
 
+        // Die erste Suche sieht nichts; die Probe kommt, während die Suche auf ihre Nachschau wartet.
+        let searching = Task { await pad.search() }
+        #expect(await Self.wait { pad.findings == [] && pad.followUpIn != nil }, "das Ergebnis des Durchgangs steht sofort da, die Nachschau ist angekündigt")
+        Support.render(NavigationStack { SyncProbeView(sync: pad) })
         await pad.search()
-        #expect(pad.findings == [] && pad.failure == nil)
+        #expect(pad.isBusy, "eine zweite Suche beginnt nicht, solange die erste läuft")
+        try SyncProbe(files: phone.files, log: phone.log).write(now: clock.date)
+        await searching.value
+        #expect(!pad.isBusy && pad.followUpIn == nil && pad.failure == nil)
+        let late = try #require(pad.findings?.first)
+        #expect(late.counter == 1 && late.folder == nil && late.folderWait != nil && late.fileWait != nil && late.deepWait != nil && late.changedWait != nil)
+        Support.render(NavigationStack { SyncProbeView(sync: pad) })
         #expect(pad.isLogEnabled, "die Prüfung schaltet das Protokoll ein")
         #expect(SyncSetup.isLogEnabled(defaults: padDefaults, now: clock.date.addingTimeInterval(23 * 3600)))
         #expect(!SyncSetup.isLogEnabled(defaults: padDefaults, now: clock.date.addingTimeInterval(25 * 3600)), "nach 24 Stunden endet es von selbst")
@@ -431,10 +489,11 @@ struct SyncProbeTests {
 
         await phone.write()
         await phone.write()
-        #expect(phone.writtenCounter == 2 && phone.failure == nil && !phone.isBusy)
+        #expect(phone.writtenCounter == 3 && phone.failure == nil && !phone.isBusy)
         await pad.search()
         let finding = try #require(pad.findings?.first)
-        #expect(pad.findings?.count == 1 && finding.device == "iPhone-BBBB0002" && finding.counter == 2)
+        #expect(pad.findings?.count == 1 && finding.device == "iPhone-BBBB0002" && finding.counter == 3)
+        #expect(finding.folderWait == nil && finding.changedWait == nil, "was der Durchgang schon zeigt, bekommt keine Wartezeit")
         #expect(finding.folder == .plain && finding.file == .plain && finding.deep == .plain && finding.changed == .plain, "ohne Anbieter ist alles sofort da")
 
         Support.render(NavigationStack { SyncProbeView(sync: pad) })
@@ -476,16 +535,14 @@ struct SyncProbeTests {
         defaults.set(now.addingTimeInterval(60), forKey: SyncSetup.logUntilKey)
         #expect(SyncSetup.isLogEnabled(defaults: defaults, now: now))
         #expect(!SyncSetup.isLogEnabled(defaults: defaults, now: now.addingTimeInterval(61)))
-        #expect(SyncSetup.level(defaults: defaults) == .highest)
-        defaults.set(2, forKey: SyncSetup.levelKey)
-        #expect(SyncSetup.level(defaults: defaults) == .presented)
-        defaults.set(99, forKey: SyncSetup.levelKey)
-        #expect(SyncSetup.level(defaults: defaults) == .highest)
+        // Die im Testbuild 0.3.2 wählbare Stufe gilt nicht mehr; ihr Eintrag wird abgeräumt.
+        defaults.set(1, forKey: SyncSetup.retiredLevelKey)
 
         let root = Support.emptyDirectory()
         for kind in [StorageLocation.Kind.appDocuments, .custom] {
             let files = SyncSetup.files(for: StorageLocation(root: root, kind: kind), defaults: defaults, now: now)
             #expect(files.log?.isEnabled == true && files.settings.level == .highest)
+            #expect(defaults.object(forKey: SyncSetup.retiredLevelKey) == nil)
             #expect(try files.listing(of: root) != nil)
         }
         // Das Lesezeichen wird höchstens alle 30 Sekunden neu aufgelöst; ohne Lesezeichen gar nicht.

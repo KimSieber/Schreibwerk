@@ -699,6 +699,59 @@ struct SyncLogTests {
         #expect(events.contains { $0.kind == "proben-ergebnis" && ($0.detail ?? "").contains("neuer Ordner: Stufe 2") })
         #expect(events.contains { $0.kind == "proben-suchen" && $0.result == "nichts gesehen" })
     }
+
+    @Test("Abgleichprüfung: Was ein Auffrischen erst verzögert bringt, zeigt die Nachschau mit der Wartezeit (Testabend)")
+    func probeFollowUp() throws {
+        let both = ProviderStorage()
+        both.double.respondsFrom = .coordinated
+        let ownLog = SyncLog(root: both.local.root, device: device("iPad-A"), isEnabled: true)
+        let own = SyncProbe(files: FileAccess(backend: both.double, settings: both.settings).rooted(at: both.local.root), log: ownLog)
+        let other = SyncProbe(
+            files: FileAccess().rooted(at: both.remote.root), log: SyncLog(root: both.remote.root, device: device("iPhone-B"), isEnabled: true)
+        )
+        // Der Durchgang durch die Stufen sieht nichts: Der Anbieter liefert in diesem Augenblick nicht.
+        try other.write(now: T.at(1))
+        both.sync()
+        both.double.refreshArrives = false
+        var findings = own.search()
+        #expect(findings.isEmpty)
+        findings = ProbeFinding.merged(findings, with: own.look(waited: 5), waited: 5)
+        #expect(findings.isEmpty, "auch die erste Nachschau sieht noch nichts")
+        // Später ist die Probe da: Das Ergebnis nennt die Wartezeit statt einer Stufe.
+        both.double.refreshArrives = true
+        let sights = own.look(waited: 15)
+        #expect(sights == [ProbeSight(device: "iPhone-B", counter: 1, hasFolder: true, hasFile: true, hasDeep: true, hasChanged: true)])
+        findings = ProbeFinding.merged(findings, with: sights, waited: 15)
+        var expected = ProbeFinding(device: "iPhone-B", counter: 1)
+        expected.folderWait = 15
+        expected.fileWait = 15
+        expected.deepWait = 15
+        expected.changedWait = 15
+        #expect(findings == [expected])
+        #expect(ProbeFinding.merged(findings, with: own.look(waited: 30), waited: 30) == [expected], "eine spätere Nachschau ändert die Wartezeit nicht")
+
+        // Eine jüngere Probe, die erst die Nachschau zeigt, ersetzt das Ergebnis der älteren.
+        let old = ProbeFinding(device: "iPhone-B", counter: 1, folder: .plain, file: .plain, deep: .plain, changed: .plain)
+        let newer = old.adding(ProbeSight(device: "iPhone-B", counter: 2, hasFolder: true, hasFile: false, hasDeep: false, hasChanged: true), waited: 5)
+        #expect(newer.counter == 2 && newer.folder == nil && newer.folderWait == 5 && newer.fileWait == nil && newer.changedWait == 5)
+        let complete = newer.adding(ProbeSight(device: "iPhone-B", counter: 2, hasFolder: true, hasFile: true, hasDeep: true, hasChanged: true), waited: 15)
+        #expect(complete.folderWait == 5 && complete.fileWait == 15 && complete.deepWait == 15)
+        // Ein älterer Blick (der Anbieter zeigt kurz wieder weniger) ändert nichts; was schon in einer Stufe gesehen war, bekommt keine Wartezeit.
+        #expect(complete.adding(ProbeSight(device: "iPhone-B", counter: 1, hasFolder: true), waited: 30) == complete)
+        #expect(old.adding(ProbeSight(device: "iPhone-B", counter: 1, hasFolder: true, hasFile: true, hasDeep: true, hasChanged: true), waited: 5) == old)
+
+        own.record(findings)
+        let file = try #require(try FileManager.default.contentsOfDirectory(atPath: ownLog.deviceDirectory.path).first)
+        let events = SyncLog.read(ownLog.deviceDirectory.appendingPathComponent(file)).events
+        #expect(events.filter { $0.kind == "proben-nachschau" }.count == 3)
+        #expect(events.contains { $0.kind == "proben-nachschau" && $0.result == "nichts gesehen" && $0.detail == "nach 5 s Wartezeit" })
+        #expect(events.contains { $0.kind == "proben-ergebnis" && ($0.detail ?? "").contains("neuer Ordner: nach 15 s") })
+        var partly = old
+        partly.deep = nil
+        own.record([partly])
+        let later = SyncLog.read(ownLog.deviceDirectory.appendingPathComponent(file)).events
+        #expect(later.contains { ($0.detail ?? "").contains("neuer Ordner: Stufe 0") && ($0.detail ?? "").contains("tiefer Unterordner: nicht gesehen") })
+    }
 }
 
 @Suite("Leseweg: bei Bedarf, im Blick und reihum")

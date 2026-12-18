@@ -544,9 +544,13 @@ extension SchreibwerkUITests {
         XCTAssertTrue(files.fileExists(atPath: probes.appendingPathComponent(folder + "/tief/probe.txt").path))
         shot("53-Abgleichpruefung")
 
-        // „Proben suchen“: zuerst gibt es kein anderes Gerät, dann eines (von außen angelegt).
+        // „Proben suchen“: Zuerst gibt es kein anderes Gerät. Die Suche sieht danach noch eine halbe Minute lang
+        // mehrmals nach; in dieser Zeit erscheint die Probe eines anderen Geräts (von außen angelegt).
         tap(app.buttons["sync.probe.search"])
         XCTAssertTrue(element("sync.probe.none").waitForExistence(timeout: 30), "Ohne anderes Gerät wird nichts gefunden")
+        let busy = element("sync.probe.busy")
+        XCTAssertTrue(waitUntil { busy.exists && busy.label.contains("noch einmal nach") }, "Die Suche kündigt die Nachschau an")
+        XCTAssertFalse(app.buttons["sync.probe.search"].isEnabled, "Solange gesucht wird, ruht der Knopf")
         let other = "iPhone-TEST0002"
         let deep = probes.appendingPathComponent(other + "-3/tief", isDirectory: true)
         try files.createDirectory(at: deep, withIntermediateDirectories: true)
@@ -554,19 +558,19 @@ extension SchreibwerkUITests {
         try content.write(to: deep.appendingPathComponent("probe.txt"))
         try content.write(to: deep.deletingLastPathComponent().appendingPathComponent("probe.txt"))
         try content.write(to: probes.appendingPathComponent(other + ".zaehler.txt"))
-        tap(app.buttons["sync.probe.search"])
         let finding = element("sync.probe.finding." + other)
-        XCTAssertTrue(finding.waitForExistence(timeout: 30), "Die Probe des anderen Geräts wird gefunden")
+        XCTAssertTrue(finding.waitForExistence(timeout: 45), "Die Nachschau findet die Probe, die inzwischen gekommen ist")
+        XCTAssertTrue(finding.label.contains("Probe 3") && finding.label.contains("Sekunden"), "Je Fall steht die Wartezeit: \(finding.label)")
+        XCTAssertTrue(busy.waitForNonExistence(timeout: 45), "Nach der letzten Nachschau ist die Suche beendet")
+        // Eine neue Suche sieht die Probe sofort.
+        tap(app.buttons["sync.probe.search"])
+        XCTAssertTrue(waitUntil(timeout: 30) { finding.exists && finding.label.contains("ohne Auffrischen") }, "Die Probe des anderen Geräts wird gefunden")
         XCTAssertTrue(finding.label.contains("Probe 3"), "Der Zählerstand wird gezeigt: \(finding.label)")
         XCTAssertTrue(finding.label.contains("ohne Auffrischen"), "Je Fall steht die erste Stufe: \(finding.label)")
         XCTAssertFalse(finding.label.contains("nicht gesehen"), "Im Simulator ist alles zu sehen: \(finding.label)")
         shot("54-Abgleichpruefung-Ergebnis")
 
-        // Stufe des Auffrischens im Betrieb; die Wahl bleibt gemerkt.
-        revealInSettings("sync.level")
-        XCTAssertTrue(pickerShows("Stufe 4", in: "sync.level"), "Ausgangswert ist die höchste Stufe")
-        choosePickerValue("Stufe 1: koordiniert lesen", in: "sync.level")
-        XCTAssertTrue(pickerShows("Stufe 1", in: "sync.level"))
+        XCTAssertTrue(busy.waitForNonExistence(timeout: 45), "Die Suche endet nach der letzten Nachschau")
 
         // Zurück: Die Prüfung hat das Protokoll eingeschaltet; es liegt im Ordner dieses Geräts.
         page.buttons.firstMatch.tap()
@@ -579,19 +583,10 @@ extension SchreibwerkUITests {
         XCTAssertEqual(days.count, 1, "Eine Datei je Tag")
         let text = try String(contentsOf: own.appendingPathComponent(try XCTUnwrap(days.first)), encoding: .utf8)
         XCTAssertTrue(text.contains("probe-schreiben") && text.contains("proben-suchen") && text.contains("proben-ergebnis"), "Schreiben und Suchen stehen im Protokoll")
+        XCTAssertTrue(text.contains("proben-nachschau"), "Auch die Nachschau steht im Protokoll")
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(waitUntil { toggle.value as? String == "0" }, "Ausschalten beendet auch die Frist der Prüfung")
 
-        tap(done)
-        XCTAssertTrue(done.waitForNonExistence(timeout: 8))
-        tap(app.buttons["settings.open"])
-        revealInSettings("sync.probe.open")
-        tap(element("sync.probe.open"))
-        revealInSettings("sync.level")
-        XCTAssertTrue(pickerShows("Stufe 1", in: "sync.level"), "Die Stufe ist gemerkt")
-        choosePickerValue("Stufe 4: alle Wege", in: "sync.level")
-        XCTAssertTrue(pickerShows("Stufe 4", in: "sync.level"))
-        page.buttons.firstMatch.tap()
         tap(done)
         XCTAssertTrue(done.waitForNonExistence(timeout: 8))
     }

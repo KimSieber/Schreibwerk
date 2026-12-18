@@ -257,7 +257,7 @@
         },
         {
           "name": "Abgleichprüfung",
-          "wirkung": "öffnet die Seite mit „Probe schreiben“, „Proben suchen“, Ergebnisanzeige und Stufe des Auffrischens",
+          "wirkung": "öffnet die Seite mit „Probe schreiben“, „Proben suchen“ und der Ergebnisanzeige",
           "test": "SchreibwerkUITests.testDialogSyncProbe",
           "kennung": "sync.probe.open"
         },
@@ -269,15 +269,9 @@
         },
         {
           "name": "Abgleichprüfung › Proben suchen",
-          "wirkung": "geht die Stufen des Auffrischens durch und zeigt je anderem Gerät, ab welcher Stufe dessen Probe zu sehen war",
+          "wirkung": "geht die Stufen des Auffrischens durch und zeigt je anderem Gerät, ab welcher Stufe dessen Probe zu sehen war; sieht danach eine halbe Minute lang mehrmals erneut nach und nennt, was erst nach einer Wartezeit kam; solange ruht der Knopf",
           "test": "SchreibwerkUITests.testDialogSyncProbe",
           "kennung": "sync.probe.search"
-        },
-        {
-          "name": "Abgleichprüfung › Auffrischen",
-          "wirkung": "legt die Stufe fest, mit der dieses Gerät Ordner im Betrieb auffrischt; die Wahl bleibt gemerkt",
-          "test": "SchreibwerkUITests.testDialogSyncProbe",
-          "kennung": "sync.level"
         },
         {
           "name": "Über Schreibwerk",
