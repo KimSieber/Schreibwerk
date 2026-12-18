@@ -532,7 +532,7 @@ final class MindSheetView: UIView, UITextViewDelegate {
             view.show(
                 MindNodeView.Content(
                     text: node.text, depth: tree.depth(of: id), colorHex: MindPainter.colorHex(of: id, in: tree),
-                    inkSize: node.inkSize?.cgSize, imageSize: model.images[id].map(MindPainter.displaySize(of:)),
+                    inkSize: node.inkSize?.cgSize, imageSize: model.images[id].map { MindPainter.displaySize(of: $0) },
                     isSelected: id == model.selectedID, isTarget: id == model.drag?.targetID,
                     showsText: id != model.editingID
                 ),
@@ -708,7 +708,7 @@ final class MindSheetView: UIView, UITextViewDelegate {
             field.textContainer.lineFragmentPadding = 0
             // Bild und Handschrift stehen über dem Text: Das Eingabefeld beginnt darunter.
             let above = MindPainter.textOffset(
-                inkSize: model.tree.node(id)?.inkSize?.cgSize, imageSize: model.images[id].map(MindPainter.displaySize(of:))
+                inkSize: model.tree.node(id)?.inkSize?.cgSize, imageSize: model.images[id].map { MindPainter.displaySize(of: $0) }
             )
             field.textContainerInset = UIEdgeInsets(
                 top: padding.height + above, left: padding.width - 3, bottom: padding.height, right: padding.width - 3

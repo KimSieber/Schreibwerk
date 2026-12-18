@@ -186,7 +186,7 @@ enum MindPainter {
     /// - Parameter images: Bilder je Knoten.
     /// - Returns: Größe im Knoten je Knoten.
     static func imageSizes(of images: [UUID: UIImage]) -> [UUID: CGSize] {
-        images.mapValues(displaySize(of:))
+        images.mapValues { displaySize(of: $0) }
     }
 
     /// Größe, in der ein Bild im Knoten gezeigt wird.
@@ -454,7 +454,7 @@ enum MindPainter {
             drawNode(
                 text: node.text, depth: tree.depth(of: id), colorHex: colorHex(of: id, in: tree),
                 inkImage: input.inkImages[id], inkSize: node.inkSize?.cgSize, frame: frame,
-                image: image, imageSize: image.map(displaySize(of:))
+                image: image, imageSize: image.map { displaySize(of: $0) }
             )
             let hidden = tree.hiddenCount(of: id)
             if hidden > 0 {

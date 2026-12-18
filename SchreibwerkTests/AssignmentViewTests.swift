@@ -92,17 +92,20 @@ enum AssignmentSupport {
         return found
     }
 
-    /// `true` für kräftiges Grün (Haken, Vermerk).
+    // Die Zeichen sind gemalt: Fasern unterschiedlicher Deckkraft auf hellem Grund. Erkannt wird deshalb die Farbe,
+    // die überwiegt, nicht nur der satte Ton der vollen Deckkraft.
+
+    /// `true` für erkennbares Grün (Haken, Vermerk).
     static let isGreen: (CGFloat, CGFloat, CGFloat, CGFloat) -> Bool = { red, green, blue, alpha in
-        alpha > 0.8 && green > 0.45 && red < 0.3 && blue < 0.4
+        alpha > 0.8 && green > red + 0.2 && green > blue + 0.1
     }
-    /// `true` für kräftiges Rot (eigener Auftrag).
+    /// `true` für erkennbares Rot (eigener Auftrag).
     static let isRed: (CGFloat, CGFloat, CGFloat, CGFloat) -> Bool = { red, green, blue, alpha in
-        alpha > 0.8 && red > 0.7 && green < 0.3 && blue < 0.3
+        alpha > 0.8 && red > green + 0.25 && red > blue + 0.25
     }
-    /// `true` für kräftiges Blau (Delegation).
+    /// `true` für erkennbares Blau (Delegation).
     static let isBlue: (CGFloat, CGFloat, CGFloat, CGFloat) -> Bool = { red, green, blue, alpha in
-        alpha > 0.8 && blue > 0.7 && red < 0.25 && green < 0.5
+        alpha > 0.8 && blue > red + 0.25 && blue > green + 0.15
     }
 }
 

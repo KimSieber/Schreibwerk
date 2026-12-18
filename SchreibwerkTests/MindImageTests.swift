@@ -269,7 +269,7 @@ struct MindImageTests {
         // Derselbe Inhalt mit anderem Bild zeichnet neu; ohne Bild verschwindet es.
         view.show(view.content, inkImage: nil, image: nil)
         #expect(view.image == nil)
-        sheet.refresh()
+        sheet.refresh(force: true)
         #expect(view.image != nil)
 
         // Tippen: Das Eingabefeld beginnt unter dem Bild.

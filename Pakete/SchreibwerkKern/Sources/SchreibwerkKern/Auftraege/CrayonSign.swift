@@ -251,9 +251,15 @@ public enum CrayonSign {
         let length = max(hypot(to.x - from.x, to.y - from.y), 0.0001)
         let normal = CGPoint(x: -(to.y - from.y) / length, y: (to.x - from.x) / length)
         return (0...steps).map { step in
+            // Anfang und Ende genau, nicht gerechnet: Linien, die sich treffen sollen, treffen sich.
+            guard step > 0 else {
+                return from
+            }
+            guard step < steps else {
+                return to
+            }
             let part = Double(step) / Double(steps)
-            let isEnd = step == 0 || step == steps
-            let off = isEnd ? 0 : sin(part * Double.pi) * bow + random.around(wobble / 3)
+            let off = sin(part * Double.pi) * bow + random.around(wobble / 3)
             return CGPoint(x: from.x + (to.x - from.x) * part + normal.x * off, y: from.y + (to.y - from.y) * part + normal.y * off)
         }
     }
