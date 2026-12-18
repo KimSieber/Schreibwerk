@@ -2,7 +2,7 @@
 
 Stand: 18.12.2026. Version 0.4 „Abgleich zwischen Geräten, Testbefunde und Wünsche aus dem Test von 0.3“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.4_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert.
 
-**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend. `v0.3.3` – Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29). `v0.3.4` – eigene Auswahl und Symbol per Tipp (SW-39, SW-38).
+**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend. `v0.3.3` – Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29). `v0.3.4` – eigene Auswahl und Symbol per Tipp (SW-39, SW-38). `v0.3.5` – Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37).
 **In Arbeit:** die weiteren Schritte in der Reihenfolge des Auftrags.
 **Noch offen:** ob der neue Leseweg auf echten Geräten hinter einem Dateianbieter das Erwartete tut. Das kann kein Simulator zeigen; es klärt der Testabend mit Build 11, ausgewertet werden die Abgleichprotokolle (Schritt `0.3.7`).
 
@@ -15,7 +15,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.3.2` | Leseweg mit Auffrischen und drei Zuständen, „Wird geladen …“ statt leerer Inhalte, kein Schreiben bei unvollständigem Stand, laufender Abgleich der Bibliothek, des Whiteboards und der Mindmap, Abgleichprotokoll, Abgleichprüfung, Nachbildung eines Dateianbieters | fertig, Build 11 |
 | `v0.3.3` | Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29): Vermerk des gezeichneten Stands für Vorschaubilder, Leisten als Rand der Anzeige, neue Reihenfolge der Stiftleiste mit Kürzen ins Menü „Mehr“, Stifte durch Halten und Verschieben umordnen | fertig |
 | `v0.3.4` | Eigene Auswahl mit Rahmen und Griffen (verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, einfügen, löschen), Symbol per Tipp setzen (SW-38, SW-39) | fertig |
-| `v0.3.5` | Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37) | offen |
+| `v0.3.5` | Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37) | fertig |
 | `v0.3.6` | Eigene Vorlagen aus einem Ordner (SW-35) | offen |
 | `v0.3.7` | Abgleich fertigstellen nach Auswertung der Protokolle (SW-8, SW-34) | wartet auf den Testabend |
 | `v0.4` | Abschluss | offen |
@@ -326,7 +326,14 @@ Die Gegenprobe `altversion_pruefen.sh` legt beide in die Ablage und belegt mit d
 
 ### Tests
 
-@@TESTS035@@
+Prüflauf vom 18.12.2026 auf „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“, bestanden:
+
+- **Einzeltests:** 627 (271 Kern, 14 Erscheinungsbild, 342 App), alle bestanden.
+- **Oberflächentests:** 52, auf dem iPad alle bestanden; auf dem iPhone 42 bestanden und 10 übersprungen (was den Stift braucht).
+- **Abdeckung:** 98,6 % (iPad-Simulator, 31 289 von 31 733 Zeilen) und 96,8 % (iPhone-Simulator), 133 Dateien, keine unter 90 %; 3946 Funktionen, 8 ohne Aufruf, alle 8 begründet ausgenommen (unverändert gegenüber 0.3.4).
+- **Statische Prüfungen:** Dokumentationsprüfung 0 Lücken, Textprüfung (368 von 368) und Dialogverzeichnis in Ordnung, Gegenprobe zum Dateiformat gegen die Marken `v0.2` und `v0.3` bestanden – mit `einband.jpg` und dem Bild am Knoten –, Release-Archiv ohne Warnung.
+- **Miniatur, gemessen** im Prüflauf an einer erzeugten Fläche mit 400 Kacheln und 24 000 Strichen (Einzeltest `largeBoard`, iPad-Simulator): erste Miniatur der ganzen Fläche 2,74 s, längste Pause des Hauptfadens dabei 46 ms, nach der Änderung einer einzelnen Kachel 0,12 s. Die übrigen Werte des Whiteboards bleiben im Rahmen von 0.3: Öffnen 1,50 s, Verschieben 0,06 s je Schritt.
+- **11-Zoll-iPad** (zusätzlich, weil Leisten und Blätter betroffen sind): `testCoverImage`, `testMindNodeImage`, `testRecognizedTextInNote` und `testRecognizedTextOnBoard` bestanden. Dort zeigte sich, dass ein Menü an der Leiste des Knotens die Bildschirmtastatur ruft; die Auswahl „Bild“ ist deshalb ein Popover (siehe oben).
 
 ## Entscheidungen zur Bestätigung
 
