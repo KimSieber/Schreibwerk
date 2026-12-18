@@ -227,7 +227,11 @@ struct OwnSketchSection: View {
     /// Überschrift „Eigene Vorlagen“, darunter Rubriken oder Meldung und die Knöpfe zum Ordner.
     var body: some View {
         VStack(alignment: .leading, spacing: WerkSpacing.xLarge) {
-            Label("Eigene Vorlagen", systemImage: "folder")
+            Label {
+                Text("Eigene Vorlagen")
+            } icon: {
+                Image(systemName: "folder").accessibilityHidden(true)
+            }
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("sketch.own.header")
@@ -266,7 +270,7 @@ struct OwnSketchSection: View {
                 Label {
                     Text(verbatim: category.name)
                 } icon: {
-                    Image(systemName: "folder")
+                    Image(systemName: "folder").accessibilityHidden(true)
                 }
                 .font(.headline)
                 Text(SketchBrowserView.summary(count: category.templates.count, practiced: practiced))

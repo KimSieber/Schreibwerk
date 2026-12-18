@@ -177,7 +177,12 @@ extension SchreibwerkUITests {
 
         // Einstellungen: Der Ordner steht dort; entfernen, Wahl abbrechen, erneut wählen.
         showSidebar()
-        tap(app.buttons["settings.open"])
+        let done = app.buttons["settings.done"]
+        for _ in 0 ..< 3 where !done.exists {
+            // Der erste Tipp kann nur die Suche beenden.
+            tap(app.buttons["settings.open"])
+            _ = done.waitForExistence(timeout: 4)
+        }
         let location = element("sketch.own.location")
         scrollUntilShown(location)
         XCTAssertTrue(waitUntil(timeout: 10) { location.exists && location.label.contains(name) }, "Die Einstellungen nennen den Ordner")

@@ -216,9 +216,12 @@ struct SketchBrowserView: View {
     /// - Parameters:
     ///   - count: Zahl der Vorlagen.
     ///   - practiced: Zahl der geübten Vorlagen.
-    /// - Returns: z. B. „16 Vorlagen, 3 geübt“.
+    /// - Returns: z. B. „16 Vorlagen, 3 geübt“; bei einer einzigen Vorlage „1 Vorlage, 0 geübt“.
     static func summary(count: Int, practiced: Int) -> String {
-        String(localized: "\(String(count)) Vorlagen, \(String(practiced)) geübt")
+        if count == 1 {
+            return String(localized: "1 Vorlage, \(String(practiced)) geübt")
+        }
+        return String(localized: "\(String(count)) Vorlagen, \(String(practiced)) geübt")
     }
 
     /// Vorlagen, die zum Suchtext passen – eingebaute und darunter eigene –, oder der Hinweis, dass es keine gibt.
@@ -237,7 +240,11 @@ struct SketchBrowserView: View {
                     }
                 }
                 if !ownResults.isEmpty {
-                    Label("Eigene Vorlagen", systemImage: "folder")
+                    Label {
+                        Text("Eigene Vorlagen")
+                    } icon: {
+                        Image(systemName: "folder").accessibilityHidden(true)
+                    }
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("sketch.own.header")

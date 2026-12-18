@@ -81,6 +81,16 @@
         }
       }
     },
+    "1 Vorlage, %@ geübt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 template, %@ practiced"
+          }
+        }
+      }
+    },
     "A4 hoch": {
       "localizations": {
         "en": {

@@ -335,6 +335,50 @@ Prüflauf vom 18.12.2026 auf „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“
 - **Miniatur, gemessen** im Prüflauf an einer erzeugten Fläche mit 400 Kacheln und 24 000 Strichen (Einzeltest `largeBoard`, iPad-Simulator): erste Miniatur der ganzen Fläche 2,74 s, längste Pause des Hauptfadens dabei 46 ms, nach der Änderung einer einzelnen Kachel 0,12 s. Die übrigen Werte des Whiteboards bleiben im Rahmen von 0.3: Öffnen 1,50 s, Verschieben 0,06 s je Schritt.
 - **11-Zoll-iPad** (zusätzlich, weil Leisten und Blätter betroffen sind): `testCoverImage`, `testMindNodeImage`, `testRecognizedTextInNote` und `testRecognizedTextOnBoard` bestanden. Dort zeigte sich, dass ein Menü an der Leiste des Knotens die Bildschirmtastatur ruft; die Auswahl „Bild“ ist deshalb ein Popover (siehe oben).
 
+## Schritt 0.3.6 – eigene Vorlagen aus einem Ordner (SW-35)
+
+„Zeichnen lernen“ zeigt unter den eingebauten Gruppen eigene Rubriken aus einem Ordner, den der Nutzer wählt. Die eingebauten Vorlagen bleiben unverändert; Schreibwerk liefert weiterhin keine fremden Bilder mit.
+
+### Ordner
+
+„Ordner für eigene Vorlagen wählen“ steht in „Zeichnen lernen“ unter den eingebauten Gruppen und in den Einstellungen (Abschnitt „Zeichnen lernen“); beide öffnen die Ordnerwahl des Systems. Der Ordner ist unabhängig vom Ablageordner und wird je Gerät als Lesezeichen gemerkt (`OwnTemplateFolder`), nicht in der Ablage. „Ordner entfernen“ vergisst ihn; der Ordner und seine Bilder bleiben unberührt, ebenso der Übungsstand. Aus dem Ordner wird nur gelesen.
+
+- Jeder Unterordner ist eine Rubrik, jedes Bild darin eine Vorlage mit dem Dateinamen ohne Endung als Namen (JPEG, PNG, HEIC).
+- Bilder direkt im Ordner bilden eine Rubrik mit dem Namen des Ordners.
+- Tiefere Ebenen, versteckte Einträge und andere Dateien werden übergangen; Rubriken ohne Bild erscheinen nicht.
+- Die Rubriken stehen unter der Überschrift „Eigene Vorlagen“ unter den eingebauten, nach Namen sortiert (Zahlen im Namen zählen als Zahlen), mit Ordnerzeichen und – für die Bedienungshilfen – als „Eigene Rubrik“ benannt.
+
+### Lesen
+
+Gelesen wird über den Leseweg der Ablage (`FileAccess`, Abschnitt 3 des Auftrags): Der Ordner und jeder Unterordner werden vor dem Auflisten aufgefrischt. Ist etwas noch nicht geladen, steht „Wird geladen …“ da und es wird selbsttätig erneut versucht; ein schon gelesener Stand bleibt dabei stehen. Eine leere Liste gibt es nur, wenn der Ordner aufgefrischt und wirklich leer ist („Der Ordner … enthält keine Bilder.“). Neu gelesen wird beim Öffnen von „Zeichnen lernen“, beim Öffnen der Einstellungen und beim Ziehen nach unten – in der Übersicht und in der Rubrik. Ist der Ordner nicht erreichbar, steht eine Meldung da; die eingebauten Vorlagen bleiben nutzbar.
+
+Den Leser stellt der Kern (`OwnTemplateReader`): Er kennt keine Oberfläche und ist gegen die Nachbildung eines Dateianbieters geprüft.
+
+### Vorschaubilder
+
+Das Raster zeigt verkleinerte Vorschaubilder (längste Seite 360 Bildpunkte). Sie entstehen beim ersten Zeigen außerhalb des Hauptfadens, werden beim Entschlüsseln verkleinert – das volle Bild liegt dabei nie im Speicher – und liegen im Zwischenspeicher des Geräts (`Caches/EigeneVorlagen`), nicht in der Ablage und nicht im Ordner des Nutzers. Der Schlüssel eines Vorschaubilds enthält Größe und Änderungsdatum der Bilddatei: Ein geändertes Bild bekommt ein neues Vorschaubild, und was es im Ordner nicht mehr gibt, wird aus dem Zwischenspeicher entfernt. Eine Datei, die kein lesbares Bild ist, trägt ein Zeichen statt eines Bilds.
+
+### Üben
+
+Eine eigene Vorlage hat zwei Arten des Übens; „Schritt für Schritt“ gibt es nicht, weil ein Bild keine Striche hat.
+
+- **Durchpausen:** Das Bild liegt blass und eingepasst unter dem Zeichenfeld; ein Regler stellt seine Deckkraft ein (10 bis 80 %, anfangs 30 %).
+- **Frei üben:** leeres Zeichenfeld neben dem Bild.
+
+„Leeren“ räumt das Feld zum Wiederholen, „Geübt“ zählt, „In eine Notiz übernehmen“ legt die eigene Zeichnung – nicht das Bild – als lose Notiz mit dem Namen der Vorlage ab. Leiste und Menü „Mehr“ sind dieselben wie bei den eingebauten Vorlagen (`SketchPracticeBar`). Zum Üben wird das Bild auf höchstens 2048 Bildpunkte verkleinert geladen.
+
+Der Übungsstand liegt wie bei den eingebauten Vorlagen in der Ablage unter `Zeichnen/<Kennung>.json` und gleicht zwischen den Geräten ab. Die Kennung entsteht aus Rubrik und Dateiname ohne Endung (`eigen` und 32 Zeichen eines Streuwerts): Sie ist auf jedem Gerät gleich, wenn dort derselbe Ordner gewählt ist, und bleibt, wenn der Ordner entfernt und neu gewählt wird.
+
+Die Suche in „Zeichnen lernen“ findet eigene Vorlagen nach Name und Rubrik; sie stehen unter den Treffern der eingebauten. Als Symbol einfügen lassen sich eigene Vorlagen nicht – die Auswahl der Symbole zeigt nur die eingebauten.
+
+### Dateiformat
+
+Unverändert. Der Übungsstand eigener Vorlagen nutzt die vorhandene Datei `Zeichnen/<Kennung>.json`. Ordner, Lesezeichen und Vorschaubilder liegen außerhalb der Ablage.
+
+### Tests
+
+@@TESTS036@@
+
 ## Entscheidungen zur Bestätigung
 
 Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ oder wo vom Wortlaut abgewichen wurde, steht hier der gewählte Weg und die verworfene Alternative. Maßstab ist die Entscheidungsregel: Stabilität, Funktionalität, Bedienbarkeit.
@@ -405,6 +449,19 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 53. **„Rückgängig“ trägt die Bilddaten.** Ein entferntes oder ersetztes Bild liegt bis zum Schließen der Mindmap im Speicher der Rückgängig-Folge. *Verworfen:* die Datei bis dahin in der Ablage belassen – ein anderes Gerät sähe ein Bild, das hier schon entfernt ist.
 54. **Die Gliederung nennt ein Bild als „[Bild]“.** *Verworfen:* das Bild in der Gliederung auslassen – ein Knoten nur mit Bild erschiene dort leer.
 
+### Schritt 0.3.6
+
+55. **Die Kennung einer eigenen Vorlage ist ein Streuwert aus Rubrik und Name ohne Endung.** Sie muss als Dateiname des Übungsstands taugen (nur a–z und Ziffern, höchstens 40 Zeichen), auf jedem Gerät gleich sein und beliebige Namen vertragen. Umlaute werden vorher vereinheitlicht, weil Dateisysteme sie verschieden zerlegt liefern. *Verworfen:* der Name selbst, auf erlaubte Zeichen gekürzt – „Bär“ und „Bar“ oder zwei lange Namen fielen zusammen und teilten sich den Übungsstand.
+56. **Dasselbe Bild in anderem Dateiformat ist dieselbe Vorlage.** Die Endung geht nicht in die Kennung ein; liegen `Katze.png` und `Katze.jpg` nebeneinander, erscheint eine Vorlage. *Verworfen:* zwei Vorlagen mit gleichem Namen im Raster.
+57. **Ein Unterordner mit dem Namen des Ordners und die Bilder direkt im Ordner bilden eine Rubrik.** *Verworfen:* zwei gleichnamige Rubriken – nicht zu unterscheiden.
+58. **Eigene Rubriken stehen unter einer Überschrift „Eigene Vorlagen“ und tragen ein Ordnerzeichen.** So sind sie als eigene erkennbar, ohne die Karten anders zu bauen. *Verworfen:* eine eigene Farbe der Karten – Farbe allein unterscheidet für die Bedienungshilfen nichts.
+59. **Der Ordner für eigene Vorlagen schreibt kein Abgleichprotokoll.** Das Protokoll gehört in die Ablage; der Ordner wird nur gelesen. Die Stufe des Auffrischens ist dieselbe wie für die Ablage. *Verworfen:* Protokollzeilen in den Ordner des Nutzers schreiben – aus ihm wird nie geschrieben.
+60. **Vorschaubilder liegen im Zwischenspeicher des Geräts und werden beim Entschlüsseln verkleinert.** Das System darf sie jederzeit löschen; sie entstehen dann neu. *Verworfen:* Vorschaubilder in der Ablage (fremde Bilder gehören nicht dorthin) oder neben den Bildern (der Ordner wird nur gelesen); ebenso das volle Bild laden und dann verkleinern – ein Ordner mit vielen großen Fotos sprengte den Speicher.
+61. **Fehler der Ordnerwahl stehen als Text unter den Knöpfen, nicht in einem Hinweisfenster.** Ein Ordner, der sich nicht merken lässt, ist selten und verlangt keine Bestätigung. *Verworfen:* ein weiterer Hinweis – er ließe sich im Simulator nicht auslösen und bliebe ungeprüft.
+62. **Die Deckkraft beim Durchpausen gilt für die laufende Übung** und beginnt jedes Mal bei 30 %. *Verworfen:* je Vorlage merken – das wäre ein weiterer Wert in der Ablage oder je Gerät, für einen Regler, der mit einem Griff gestellt ist.
+63. **Ist der Ordner nicht erreichbar, bleibt er gewählt.** Die Meldung nennt ihn, „Ordner entfernen“ und die erneute Wahl stehen daneben; ist er wieder da (Laufwerk, Anbieter), erscheinen die Rubriken beim nächsten Lesen. *Verworfen:* das Lesezeichen selbsttätig verwerfen.
+64. **Leiste und Menü der Übung sind für eingebaute und eigene Vorlagen ein Baustein.** „Geübt“, „In eine Notiz übernehmen“ und „Übungsstand zurücksetzen“ verhalten sich gleich. *Verworfen:* eine zweite, gleich aussehende Leiste – zwei Stellen für dieselbe Regel.
+
 ## Bekannte Grenzen
 
 - **Der Abgleich ist auf echten Geräten ungeprüft.** Alles in Schritt 0.3.2 ist im Simulator, gegen die Nachbildung und auf dem Mac geprüft; ob die Hebel hinter einem echten Dateianbieter wirken, zeigt der Testabend.
@@ -419,6 +476,9 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 - **Einbandbild und Bild im Knoten bei einer älteren Version:** Version 0.3 zeigt sie nicht und lässt die Dateien liegen. Löscht 0.3 einen Knoten, bleibt sein Bild als Datei zurück; 0.4 übergeht es.
 - **Erkannter Text des Whiteboards** folgt der Reihenfolge der Kacheln, nicht einer Lesereihenfolge (Entscheidung 45).
 - **Die Miniatur der kleinen Übersicht** zeigt den abgelegten Stand; sie folgt einer Änderung mit etwa einer Sekunde Abstand und nie während des Schreibens.
+- **Eigene Vorlagen gelten je Gerät.** Der Ordner wird auf jedem Gerät gewählt; der Übungsstand gleicht ab und findet die Vorlage wieder, wenn Rubrik und Name übereinstimmen. Wird ein Bild oder eine Rubrik umbenannt, beginnt sein Übungsstand neu.
+- **Eigene Vorlagen haben kein „Schritt für Schritt“ und lassen sich nicht als Symbol einfügen** – ein Bild hat keine Striche.
+- **Nur eine Ordnerebene; JPEG, PNG und HEIC.** Tiefere Ordner und andere Formate werden übergangen.
 
 ## Prüfliste für echte Geräte
 
@@ -439,3 +499,6 @@ Zusätzlich zur Prüfliste aus der Entwicklungsdokumentation 0.3:
 - Miniatur (0.3.5): auf einem großen Whiteboard mit echter Handschrift schreiben, verschieben und zoomen – die Übersicht folgt kurz nach dem Absetzen und bremst nicht; Mindmap mit vielen Knoten.
 - Gemalte Auftragszeichen (0.3.5): Zeichen am Seitenrand, in der Auftragsliste, in der Seitenübersicht und im PDF vergleichen – dieselbe Gestalt; Tippfläche wie bisher.
 - Bild im Knoten (0.3.5): Bild setzen, ersetzen, entfernen, „Rückgängig“; Knoten mit Bild löschen; zweites Gerät zeigt das Bild; PDF und Gliederung („[Bild]“).
+- Eigene Vorlagen (0.3.6): einen Ordner beim Cloud-Anbieter mit Unterordnern und Bildern wählen (JPEG, PNG, HEIC, auch große Fotos) – auf iPad und iPhone; Rubriken und Vorschaubilder erscheinen, „Wird geladen …“ verschwindet von selbst; auf dem anderen Gerät ein Bild in den Ordner legen und nach unten ziehen.
+- Durchpausen mit dem Apple Pencil, Deckkraft stellen; Frei üben; „Geübt“ erscheint auf dem zweiten Gerät, wenn dort derselbe Ordner gewählt ist; „In eine Notiz übernehmen“.
+- Ordner nicht erreichbar (Anbieter abgemeldet, Flugmodus bei nicht geladenem Ordner): Meldung, die eingebauten Vorlagen bleiben nutzbar; „Ordner entfernen“ in „Zeichnen lernen“ und in den Einstellungen.

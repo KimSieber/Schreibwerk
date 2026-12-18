@@ -422,16 +422,18 @@ struct OwnSketchTests {
             sketches.searchText = text
             await Support.renderAndWait(NavigationStack { SketchBrowserView(library: library, sketches: sketches, own: own) }, milliseconds: 300)
         }
-        #expect(own.results("haus").map(\.title) == ["Haus"] && !sketches.results.isEmpty)
+        sketches.searchText = "haus"
+        #expect(own.results("haus").map(\.title) == ["Haus"])
+        #expect(!sketches.results.isEmpty)
+        #expect(own.results("gibtesnicht").isEmpty)
         sketches.searchText = ""
 
         // Üben: beide Arten, breit und schmal; ein unlesbares Bild.
         for size in [CGSize(width: 820, height: 1180), phone] {
             await Support.renderAndWait(NavigationStack { OwnPracticeView(template: cat, own: own, sketches: sketches, library: library) }, size: size, milliseconds: 400)
         }
-        await Support.renderAndWait(
-            NavigationStack { OwnPracticeView(template: try template("Kaputt", in: own), own: own, sketches: sketches, library: library) }, milliseconds: 400
-        )
+        let broken = try template("Kaputt", in: own)
+        await Support.renderAndWait(NavigationStack { OwnPracticeView(template: broken, own: own, sketches: sketches, library: library) }, milliseconds: 400)
 
         // Einstellungen: Ort des Ordners und die Knöpfe.
         let app = AppModel(arguments: [StorageLocationResolver.uiTestArgument, "keep"], defaults: fixture.defaults)

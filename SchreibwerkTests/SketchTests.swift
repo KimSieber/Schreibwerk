@@ -322,6 +322,7 @@ struct SketchTests {
         Support.render(SketchPickerSheet(catalog: SketchCatalog(templates: [])) { picked.append($0.id) }, size: CGSize(width: 390, height: 700))
         #expect(picked.isEmpty)
         #expect(SketchBrowserView.summary(count: 16, practiced: 3) == "16 Vorlagen, 3 geübt")
+        #expect(SketchBrowserView.summary(count: 1, practiced: 0) == "1 Vorlage, 0 geübt")
 
         for size in [CGSize(width: 820, height: 1180), CGSize(width: 390, height: 800)] {
             await Support.renderAndWait(NavigationStack { SketchPracticeView(template: house, sketches: sketches, library: library) }, size: size, milliseconds: 300)

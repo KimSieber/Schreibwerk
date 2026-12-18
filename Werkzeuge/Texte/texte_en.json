@@ -309,6 +309,7 @@
   "eingeklappt, %@ verborgen": "collapsed, %@ hidden",
   "%@ Striche": "%@ strokes",
   "%@ Vorlagen, %@ geübt": "%@ templates, %@ practiced",
+  "1 Vorlage, %@ geübt": "1 template, %@ practiced",
   "%@-mal geübt": "Practiced %@ times",
   "Ablaufen lassen": "Play",
   "Alle Striche sind gezeichnet. Leere das Feld, um zu wiederholen.": "All strokes are drawn. Clear the field to repeat.",
