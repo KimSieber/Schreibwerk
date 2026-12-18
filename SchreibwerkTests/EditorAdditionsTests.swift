@@ -559,10 +559,19 @@ struct PaletteViewTests {
             toolbox.update { $0.addPen(kind: .pencil) }
         }
         let ids = toolbox.state.pens.map(\.id)
-        #expect(PenMove.steps(for: 0, pitch: 44) == 0)
-        #expect(PenMove.steps(for: 21, pitch: 44) == 0, "vor der Mitte des Nachbarn bleibt der Stift")
-        #expect(PenMove.steps(for: 23, pitch: 44) == 1)
-        #expect(PenMove.steps(for: -70, pitch: 44) == -2)
+        let row = PenRow(button: 40, gap: 4, count: 4)
+        #expect(row.slot(at: 0) == 0)
+        #expect(row.slot(at: 41.9) == 0, "die Lücke teilen sich die Nachbarn")
+        #expect(row.slot(at: 42) == 1)
+        #expect(row.slot(at: 108) == 2)
+        #expect(row.slot(at: -30) == 0, "vor der Reihe gilt ihr Anfang")
+        #expect(row.slot(at: 900) == 3, "hinter der Reihe gilt ihr Ende")
+        #expect(PenRow(button: 40, gap: 4, count: 0).slot(at: 50) == 0)
+        #expect(row.center(of: 0) == 20)
+        #expect(row.center(of: 2) == 108)
+        #expect(row.grip(of: 30, at: 0) == 10)
+        #expect(row.grip(of: 100, at: 0) == 20, "höchstens eine halbe Knopfbreite")
+        #expect(row.grip(of: 0, at: 2) == -20)
 
         #expect(PenMove(toolbox: toolbox, penID: ids[0], step: 2).performCounting() == 2)
         #expect(toolbox.state.pens.map(\.id) == [ids[1], ids[2], ids[0], ids[3]])

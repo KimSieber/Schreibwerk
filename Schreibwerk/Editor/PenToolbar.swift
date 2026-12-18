@@ -17,6 +17,7 @@
 //  - `PenToolbarOverflow`: die Einträge des Menüs „Mehr“ für alles, was in
 //    der Leiste keinen Platz hat.
 //  - `PenMove`: verschiebt einen Stift in der Reihenfolge.
+//  - `PenRow`: Plätze der Stifte und Lage des Fingers.
 //  - `PenTap`, `PenTapMemory`: Tipp auf einen Stift, je Berührung einmal.
 //  - `PenEditor`: Einstellungen des gewählten Stifts (Art, Farbe, Stärke).
 //  - `EraserEditor`: Einstellungen des Radierers.
@@ -63,6 +64,8 @@ struct PenToolbar: View {
     static let tapPause = 0.25
     /// Weg in Punkt, bis zu dem ein gehaltener Stift als nicht bewegt gilt.
     static let stillDistance: CGFloat = 8
+    /// Name des Koordinatenraums der Reihe der Stifte.
+    static let penSpace = "pen.row"
 
     /// Die eine Stelle für die Rechnung „was hat Platz“: teilt die Knöpfe auf Leiste und Menü „Mehr“ auf.
     ///
@@ -107,6 +110,8 @@ struct PenToolbar: View {
     @State private var dragOffset: CGFloat = 0
     /// Plätze, um die der gehaltene Stift schon gewandert ist.
     @State private var dragSteps = 0
+    /// Abstand des Fingers von der Mitte des gehaltenen Stifts beim Anheben.
+    @State private var dragGrip: CGFloat?
     /// `true`, sobald der gehaltene Stift merklich bewegt wurde.
     @State private var didMoveWhileHeld = false
     /// Stift, auf dem gerade ein Finger liegt; fällt zurück, sobald die Berührung endet oder abgebrochen wird.
@@ -126,9 +131,12 @@ struct PenToolbar: View {
         let state = toolbox.state
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: WerkSpacing.xSmall) {
-                ForEach(Array(state.pens.enumerated()), id: \.element.id) { index, pen in
-                    penButton(pen, index: index, state: state)
+                HStack(spacing: WerkSpacing.xSmall) {
+                    ForEach(Array(state.pens.enumerated()), id: \.element.id) { index, pen in
+                        penButton(pen, index: index, state: state)
+                    }
                 }
+                .coordinateSpace(.named(Self.penSpace))
                 addPenMenu(state)
                 ForEach(1...3, id: \.self) { group in
                     let items = layout.visible.filter { $0.group == group }
@@ -247,14 +255,14 @@ struct PenToolbar: View {
         // Eine zweite Geste nur für den Tipp verzögert das Anheben des gehaltenen Stifts und scheidet deshalb aus.
         .highPriorityGesture(
             LongPressGesture(minimumDuration: Self.holdDuration)
-                .sequenced(before: DragGesture(minimumDistance: 0))
+                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.penSpace)))
                 .updating($pressingPen) { _, pressing, _ in
                     pressing = pen.id
                 }
                 .onChanged { value in
                     if case .second(true, let drag) = value {
                         didReachHold = true
-                        dragPen(pen.id, translation: drag?.translation.width ?? 0)
+                        dragPen(pen.id, fingerX: drag?.location.x, translation: drag?.translation.width ?? 0)
                     }
                 }
                 .onEnded { _ in
@@ -274,25 +282,37 @@ struct PenToolbar: View {
         }
     }
 
-    /// Führt den gehaltenen Stift mit dem Finger und tauscht ihn mit dem Nachbarn, sobald er dessen Mitte erreicht.
+    /// Führt den gehaltenen Stift mit dem Finger: Er wandert auf den Platz, über dem der Finger liegt.
+    ///
+    /// Maßgeblich ist die Lage des Fingers in der Reihe der Stifte, nicht der Weg seit dem Anheben: Wird das
+    /// Halten verspätet erkannt, während der Finger schon unterwegs ist, kommt der Stift trotzdem dort an.
     ///
     /// - Parameters:
     ///   - penID: gehaltener Stift.
+    ///   - fingerX: Lage des Fingers in der Reihe der Stifte; `nil`, solange nur gehalten wird.
     ///   - translation: waagerechter Weg des Fingers seit dem Halten.
-    private func dragPen(_ penID: UUID, translation: CGFloat) {
+    private func dragPen(_ penID: UUID, fingerX: CGFloat?, translation: CGFloat) {
         if draggedPen != penID {
             draggedPen = penID
             dragSteps = 0
+            dragGrip = nil
         }
-        let pitch = buttonSize + WerkSpacing.xSmall
-        let moved = PenMove.steps(for: translation, pitch: pitch) - dragSteps
-        if moved != 0 {
+        guard let fingerX, let index = toolbox.state.pens.firstIndex(where: { $0.id == penID }) else {
+            return
+        }
+        let row = PenRow(button: buttonSize, gap: WerkSpacing.xSmall, count: toolbox.state.pens.count)
+        let grip = dragGrip ?? row.grip(of: fingerX, at: index)
+        dragGrip = grip
+        let target = row.slot(at: fingerX)
+        var place = index
+        if target != index {
             let done = withAnimation(WerkAnimation.standard) {
-                PenMove(toolbox: toolbox, penID: penID, step: moved).performCounting()
+                PenMove(toolbox: toolbox, penID: penID, step: target - index).performCounting()
             }
-            dragSteps += done
+            dragSteps += abs(done)
+            place = index + done
         }
-        dragOffset = translation - CGFloat(dragSteps) * pitch
+        dragOffset = fingerX - grip - row.center(of: place)
         if abs(translation) >= Self.stillDistance {
             didMoveWhileHeld = true
         }
@@ -322,6 +342,7 @@ struct PenToolbar: View {
             dragOffset = 0
         }
         dragSteps = 0
+        dragGrip = nil
         didMoveWhileHeld = false
         return wasStill
     }
@@ -597,16 +618,6 @@ struct PenMove {
     /// Plätze nach rechts (positiv) oder links (negativ).
     let step: Int
 
-    /// Rechnet den Weg des Fingers in ganze Plätze um.
-    ///
-    /// - Parameters:
-    ///   - translation: Weg seit dem Halten in Punkt.
-    ///   - pitch: Abstand zweier Plätze.
-    /// - Returns: Plätze; gewechselt wird, sobald die Mitte des Nachbarn erreicht ist.
-    static func steps(for translation: CGFloat, pitch: CGFloat) -> Int {
-        Int((translation / pitch).rounded())
-    }
-
     /// Verschiebt den Stift, soweit die Leiste reicht.
     ///
     /// - Returns: Plätze, um die er tatsächlich gewandert ist.
@@ -627,6 +638,43 @@ struct PenMove {
     /// Verschiebt den Stift (Aktion der Bedienungshilfen).
     func perform() {
         performCounting()
+    }
+}
+
+/// Reihe der Stifte in der Leiste: rechnet zwischen der Lage des Fingers und den Plätzen um.
+struct PenRow {
+    /// Breite eines Knopfs.
+    let button: CGFloat
+    /// Abstand zweier Knöpfe.
+    let gap: CGFloat
+    /// Zahl der Stifte.
+    let count: Int
+
+    /// Platz, über dem der Finger liegt.
+    ///
+    /// - Parameter x: Lage des Fingers, gemessen vom Anfang der Reihe.
+    /// - Returns: Platz; die Lücke zwischen zwei Knöpfen teilen sich die Nachbarn, außerhalb der Reihe gilt ihr Ende.
+    func slot(at x: CGFloat) -> Int {
+        let slot = Int(((x + gap / 2) / (button + gap)).rounded(.down))
+        return min(max(slot, 0), max(count - 1, 0))
+    }
+
+    /// Mitte eines Platzes.
+    ///
+    /// - Parameter slot: Platz.
+    /// - Returns: Lage der Mitte, gemessen vom Anfang der Reihe.
+    func center(of slot: Int) -> CGFloat {
+        CGFloat(slot) * (button + gap) + button / 2
+    }
+
+    /// Abstand des Fingers von der Mitte des gehaltenen Stifts.
+    ///
+    /// - Parameters:
+    ///   - x: Lage des Fingers.
+    ///   - slot: Platz des gehaltenen Stifts.
+    /// - Returns: Abstand, höchstens eine halbe Knopfbreite – der Finger lag beim Halten auf dem Knopf.
+    func grip(of x: CGFloat, at slot: Int) -> CGFloat {
+        min(max(x - center(of: slot), -button / 2), button / 2)
     }
 }
 
