@@ -38,10 +38,19 @@ extension SchreibwerkUITests {
         tap(app.buttons["page.add"])
         XCTAssertTrue(waitUntil(timeout: 10) { (try? self.writeRecognizedText("Hallo Welt")) == 2 }, "Das Notizbuch hat zwei Seiten in der Ablage")
         let more = app.buttons["editor.more"]
-        tap(more)
-        tap(app.buttons["editor.recognized"])
         let text = element("recognized.text")
-        XCTAssertTrue(text.waitForExistence(timeout: 15), "Das Blatt zeigt den erkannten Text der Seite")
+        // Die Erkennung der App kann für die noch leere Seite gerade selbst einen (leeren) Text ablegen und den von außen
+        // geschriebenen ersetzen. Dann wird er erneut geschrieben und das Blatt noch einmal geöffnet.
+        for attempt in 1...3 {
+            tap(more)
+            tap(app.buttons["editor.recognized"])
+            if text.waitForExistence(timeout: attempt == 3 ? 15 : 8) {
+                break
+            }
+            tap(app.buttons["recognized.done"])
+            try writeRecognizedText("Hallo Welt")
+        }
+        XCTAssertTrue(text.waitForExistence(timeout: 2), "Das Blatt zeigt den erkannten Text der Seite")
         XCTAssertEqual(text.label, "Hallo Welt")
         XCTAssertFalse(app.staticTexts["Seite 2"].exists, "Für die einzelne Seite steht keine Seitennummer")
         shot("105-Erkannter-Text")
