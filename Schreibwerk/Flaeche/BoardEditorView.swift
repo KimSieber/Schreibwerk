@@ -8,6 +8,7 @@
 //  Geändert: 15.12.2026 (v0.2.6: Einfügen › Symbol; „Rückgängig“ und „Wiederholen“ auch auf dem iPhone)
 //  Geändert: 17.12.2026 (v0.3.2: Abdeckung „Wird geladen …“, Prüfung in Abständen, woanders gelöscht;
 //  v0.3.3: Knöpfe der Stiftleiste ohne Platz stehen im Menü „Mehr“)
+//  Geändert: 18.12.2026 (v0.3.4: Hinweis „Tippe auf die Stelle …“ beim Einfügen eines Symbols)
 //
 //  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
 //  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
@@ -233,6 +234,11 @@ struct BoardEditorView: View {
                     PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn, layout: toolbarLayout)
                         .padding(.top, WerkSpacing.regular)
                 }
+                if proxy.isPlacingSymbol {
+                    // Dialog: hinweis.symbol
+                    PlacementHint(proxy: proxy)
+                        .padding(.top, isReadOnly ? WerkSpacing.regular : 0)
+                }
                 Spacer(minLength: 0)
                 if isMinimapShown, model.isLoaded {
                     HStack {
@@ -431,11 +437,11 @@ struct BoardEditorView: View {
         }
     }
 
-    /// Fügt ein Symbol aus „Zeichnen lernen“ in Farbe und Stärke des gewählten Stifts ein.
+    /// Wartet mit einem Symbol aus „Zeichnen lernen“ auf den Tipp, der seinen Ort bestimmt; es bekommt Farbe und Stärke des gewählten Stifts.
     ///
     /// - Parameter template: gewählte Vorlage.
     private func insertSymbol(_ template: SketchTemplate) {
-        proxy.insertSketch(template, pen: toolbox.state.selectedPen)
+        proxy.beginPlacing(template, pen: toolbox.state.selectedPen)
     }
 
     /// Bindung für den Hintergrund der Fläche.

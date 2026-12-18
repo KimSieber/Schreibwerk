@@ -9,6 +9,7 @@
 //  v0.2.4: Der Zugang gilt für Blatt und Fläche – `CanvasSurface`)
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ einfügen)
 //  Geändert: 16.12.2026 (v0.3.1: Eingabe beenden, Auswahl behalten – `endTyping`); 17.12.2026 (v0.3.3: Höhe der Leisten)
+//  Geändert: 18.12.2026 (v0.3.4: Symbol einfügen wartet auf einen Tipp – `beginPlacing`, `cancelPlacing`, `isPlacingSymbol`)
 //
 //  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
 //  - `CanvasSurface`: was Stiftleiste, Stiftpalette und Leisten von einer
@@ -53,12 +54,16 @@ protocol CanvasSurface: AnyObject {
     ///   - attachment: Dateiname des Bilds im Anhangsordner.
     func insertImage(_ image: UIImage, attachment: String)
 
-    /// Fügt in der Mitte des sichtbaren Ausschnitts eine Vorlage als echte Striche ein – ein Schritt der Rückgängig-Folge.
+    /// Wartet mit einer Vorlage auf einen Tipp und fügt sie dort als echte Striche ein – ein Schritt der Rückgängig-Folge.
     ///
     /// - Parameters:
     ///   - template: Vorlage aus „Zeichnen lernen“.
     ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
-    func insertSketch(_ template: SketchTemplate, pen: PenPreset)
+    ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
+    func beginPlacing(_ template: SketchTemplate, pen: PenPreset, done: @escaping (Bool) -> Void)
+
+    /// Beendet das Warten auf einen Tipp, ohne etwas einzufügen.
+    func cancelPlacing()
 }
 
 extension PageCanvasView: CanvasSurface {}
@@ -86,6 +91,8 @@ final class CanvasProxy {
     private(set) var ringAnchor: RingAnchor?
     /// Auftrag, dessen Fenster offen ist.
     var openedAssignment: OpenedAssignment?
+    /// `true`, solange ein Symbol auf den Tipp wartet, der seinen Ort bestimmt.
+    private(set) var isPlacingSymbol = false
 
     /// Stelle eines langen Drucks.
     struct RingAnchor: Equatable {
@@ -178,14 +185,26 @@ final class CanvasProxy {
         surface?.insertImage(image, attachment: attachment)
     }
 
-    /// Fügt eine Vorlage aus „Zeichnen lernen“ als Striche ein.
+    /// Wartet mit einer Vorlage aus „Zeichnen lernen“ auf einen Tipp; dort wird sie als Striche eingefügt (SW-38).
     ///
     /// - Parameters:
     ///   - template: Vorlage.
     ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
-    func insertSketch(_ template: SketchTemplate, pen: PenPreset) {
-        surface?.insertSketch(template, pen: pen)
-        refresh()
+    func beginPlacing(_ template: SketchTemplate, pen: PenPreset) {
+        guard let surface else {
+            return
+        }
+        closeRing()
+        surface.beginPlacing(template, pen: pen) { [weak self] _ in
+            self?.isPlacingSymbol = false
+            self?.refresh()
+        }
+        isPlacingSymbol = true
+    }
+
+    /// Beendet das Warten auf einen Tipp, ohne etwas einzufügen.
+    func cancelPlacing() {
+        surface?.cancelPlacing()
     }
 
     /// Ändert das gewählte Element.

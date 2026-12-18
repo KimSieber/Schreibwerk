@@ -8,6 +8,7 @@
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ als Striche einfügen)
 //  Geändert: 16.12.2026 (v0.3.1: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen)
 //  Geändert: 17.12.2026 (v0.3.3: Leisten zählen als Rand der Anzeige, SW-31; das Blatt als eigenes Element)
+//  Geändert: 18.12.2026 (v0.3.4: eigene Auswahl von Handschrift mit Rahmen und Griffen statt des Lassos von PencilKit; ein Symbol wartet auf den Tipp, der seinen Ort bestimmt)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -256,6 +257,12 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private(set) var lensWindow: CGRect?
     /// Fenster der Lupe beim Beginn des Ziehens.
     private var lensDragStart: CGRect?
+    /// Eigene Auswahl von Handschrift und Einfügen eines Symbols an der getippten Stelle.
+    let selection = InkSelectionController()
+    /// Wirklicher Stand der Zeichnung, solange die Fläche beim Ziehen an einer Auswahl eine Vorschau zeigt.
+    private var previewBase: PKDrawing?
+    /// `true`, wenn beim letzten Blick ein Symbol auf einen Tipp wartete.
+    private var wasPlacing = false
 
     /// Höhe, die Stiftleiste und Trefferleiste am oberen Rand der Fläche verdecken.
     ///
@@ -392,6 +399,10 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         assignmentsView.delegate = self
         canvas.addSubview(assignmentsView)
         canvas.addSubview(marksView)
+        selection.attach(to: self)
+        selection.isForeign = { [weak self] view in
+            self?.claimsTouch(view) ?? false
+        }
 
         let observer = TouchObserver(target: nil, action: nil)
         observer.cancelsTouchesInView = false
@@ -414,7 +425,10 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// Die PencilKit-Fläche gibt ihre Unteransichten nicht an die
     /// Bedienungshilfen weiter; deshalb nennt diese Ansicht sie selbst.
     override var accessibilityElements: [Any]? {
-        get { [underlay, canvas] + elementsView.accessibleViews + assignmentsView.signViews + (lensFrameView.isHidden ? [] : [lensFrameView]) }
+        get {
+            [underlay, canvas] + elementsView.accessibleViews + assignmentsView.signViews + (lensFrameView.isHidden ? [] : [lensFrameView])
+                + selection.accessibleViews
+        }
         set {}
     }
 
@@ -490,6 +504,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         revealedFrame = nil
         underlay.paperStyle = background == nil ? paperStyle : .blank
         underlay.backgroundImage = background
+        previewBase = nil
+        selection.reset()
         isSettingDrawing = true
         canvas.drawing = drawing
         isSettingDrawing = false
@@ -540,24 +556,57 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.tool = InkMapping.tool(for: state)
         canvas.drawingPolicy = state.isFingerDrawingOn ? .anyInput : .pencilOnly
         canvas.isRulerActive = isRulerOn && state.activeTool == .pen && !isReadOnly
-        canvas.drawingGestureRecognizer.isEnabled = !isReadOnly && state.activeTool != .elements
-        let editsElements = isReadOnly || state.activeTool == .elements
-        elementsView.isEditingEnabled = editsElements
+        // Ein anderes Werkzeug beendet die Auswahl; ein wartendes Symbol wartet weiter.
+        selection.clear()
+        updateInput()
+    }
+
+    /// Sperrt oder erlaubt Zeichnen, Auswahllinie und das Bearbeiten von Textfeldern und Bildern nach Werkzeug und Zustand der Auswahl.
+    ///
+    /// Verarbeitung: Gezeichnet wird mit Stift und Radierer. Mit dem Lasso
+    /// zeichnet die eigene Auswahllinie. Solange ein Symbol auf einen Tipp
+    /// wartet, wird weder gezeichnet noch ein Element bedient – der Tipp
+    /// setzt nur das Symbol.
+    private func updateInput() {
+        guard let tool = appliedTool else {
+            return
+        }
+        let active = tool.state.activeTool
+        let isPlacing = selection.isPlacing
+        canvas.drawingGestureRecognizer.isEnabled = !tool.isReadOnly && active != .elements && active != .lasso && !isPlacing
+        selection.allowsFingers = tool.state.isFingerDrawingOn
+        selection.isLassoOn = !tool.isReadOnly && active == .lasso && !isPlacing
+        let editsElements = (tool.isReadOnly || active == .elements) && !isPlacing
+        if elementsView.isEditingEnabled != editsElements {
+            elementsView.isEditingEnabled = editsElements
+        }
         if editsElements {
-            enableElementEditing()
+            canvas.bringSubviewToFront(elementsView)
         } else {
             canvas.insertSubview(elementsView, aboveSubview: underlay)
         }
         raiseOverlays()
     }
 
-    /// Legt die Zeichen der Aufträge, darüber die Fundstellen der Suche und – solange er zu sehen ist – den Rahmen der Lupe über alles andere auf der Seite.
+    /// Legt die Zeichen der Aufträge, darüber die Fundstellen der Suche, – solange er zu sehen ist – den Rahmen der Lupe und zuoberst die Auswahl über alles andere auf der Seite.
     private func raiseOverlays() {
         canvas.bringSubviewToFront(assignmentsView)
         canvas.bringSubviewToFront(marksView)
         if !lensFrameView.isHidden {
             canvas.bringSubviewToFront(lensFrameView)
         }
+        selection.overlays.forEach(canvas.bringSubviewToFront)
+    }
+
+    /// Prüft, ob eine Ansicht der Seite Berührungen für sich beansprucht, sodass dort keine Auswahllinie beginnt.
+    ///
+    /// - Parameter view: Ansicht, die die Berührung trifft.
+    /// - Returns: `true` für das Zeichen eines Auftrags und den Rahmen der Lupe.
+    func claimsTouch(_ view: UIView?) -> Bool {
+        guard let view else {
+            return false
+        }
+        return view.isDescendant(of: assignmentsView) || view.isDescendant(of: lensFrameView)
     }
 
     // MARK: - Textfelder und Bilder
@@ -707,25 +756,26 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         elementsView.add(.image(frame: frame, attachment: attachment), image: image, editing: false)
     }
 
-    /// Fügt in der Mitte des sichtbaren Ausschnitts eine Vorlage als echte Striche ein.
+    /// Wartet mit einem Symbol auf einen Tipp; der Tipp setzt seine Mitte (SW-38).
     ///
-    /// Verarbeitung: Die Striche kommen in einem Schritt hinzu; „Rückgängig“
-    /// nimmt das ganze Symbol zurück. Danach sind es Striche wie Handschrift.
+    /// Verarbeitung: Solange gewartet wird, wird nicht gezeichnet. Das Symbol
+    /// kommt als echte Striche in einem Schritt hinzu – „Rückgängig“ nimmt
+    /// es ganz zurück – und erscheint ausgewählt im Rahmen, sodass sich Lage
+    /// und Größe sofort ändern lassen.
     ///
     /// - Parameters:
     ///   - template: Vorlage aus „Zeichnen lernen“.
     ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
-    func insertSketch(_ template: SketchTemplate, pen: PenPreset) {
-        let side = min(SketchInk.symbolSide, pageSize.width, pageSize.height)
-        let center = visibleCenter
-        let frame = PageFrame(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side).clamped(to: PageSize(pageSize))
-        let strokes = SketchInk.strokes(of: template, in: frame.cgRect, pen: pen)
-        guard !strokes.isEmpty else {
-            return
-        }
-        var drawing = canvas.drawing
-        drawing.strokes.append(contentsOf: strokes)
-        setDrawing(drawing, undoingTo: canvas.drawing)
+    ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
+    func beginPlacing(_ template: SketchTemplate, pen: PenPreset, done: @escaping (Bool) -> Void) {
+        elementsView.endEditing(true)
+        elementsView.select(nil)
+        selection.beginPlacing(template, pen: pen, done: done)
+    }
+
+    /// Beendet das Warten auf einen Tipp, ohne ein Symbol einzufügen.
+    func cancelPlacing() {
+        selection.cancelPlacing()
     }
 
     /// Gibt geänderte Elemente weiter.
@@ -830,6 +880,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         let vertical = max((visibleHeight - content.height) / 2, Self.margin)
         canvas.contentInset = UIEdgeInsets(top: vertical + topCover, left: horizontal, bottom: vertical + bottomCover, right: horizontal)
         layoutLensFrame()
+        selection.layout()
     }
 
     /// Zeichnet das Blatt in der zur Zoomstufe passenden Auflösung neu.
@@ -868,7 +919,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
 
     /// `true`, wenn gerade keine Eingabe läuft und die letzte lange genug zurückliegt.
     var isIdle: Bool {
-        !hasActiveTouch && !isUsingTool && mirror?.isBusy != true && uptime - lastActivity >= Self.quietTime
+        !hasActiveTouch && !isUsingTool && !selection.isDragging && mirror?.isBusy != true && uptime - lastActivity >= Self.quietTime
     }
 
     /// Führt eine Aktion aus, sobald auf der Fläche nicht geschrieben wird.
@@ -921,6 +972,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         endedWithHold = false
         canvas.undoManager?.removeAllActions()
         mirror?.sheetDidShow(drawing)
+        selection.revalidate()
     }
 
     /// PencilKit beginnt, ein Werkzeug zu führen.
@@ -959,6 +1011,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             didLongPress = false
             guard touchCount <= 1 else {
                 touchStart = nil
+                // Zwei Finger verschieben die Fläche; eine begonnene Auswahllinie endet.
+                selection.cancelTrace()
                 return
             }
             touchStart = (point, time)
@@ -982,6 +1036,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             endedWithHold = holdTracker.ended(time: time) && !didLongPress
             if let start = touchStart, !didLongPress, time - start.time <= Self.tapDuration,
                max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y)) <= Self.tapDistance {
+                selection.tap(at: point)
                 delegate?.pageCanvasDidTap(self)
             }
             touchStart = nil
@@ -1013,8 +1068,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     ///
     /// Der lange Druck gilt mit den Stiften und dem Radierer und beim Ansehen
     /// (iPhone), nicht mit dem Lasso und nicht im Modus „Textfelder und Bilder“;
-    /// nur auf dem Blatt, nicht auf einem Textfeld oder Bild, nicht auf dem Zeichen eines Auftrags
-    /// und nicht auf dem Rand des Rahmens der Lupe.
+    /// nur auf dem Blatt, nicht auf einem Textfeld oder Bild, nicht auf dem Zeichen eines Auftrags,
+    /// nicht auf dem Rand des Rahmens der Lupe, nicht auf einer Auswahl und nicht, solange ein Symbol auf einen Tipp wartet.
     ///
     /// - Parameter point: Ort in der Fläche.
     /// - Returns: `true`, wenn dort ein langer Druck möglich ist.
@@ -1023,6 +1078,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             return false
         }
         guard tool.isReadOnly || tool.state.activeTool == .pen || tool.state.activeTool == .eraser else {
+            return false
+        }
+        guard !selection.isPlacing, !selection.covers(point) else {
             return false
         }
         let onPage = pagePoint(for: point)
@@ -1137,6 +1195,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             return
         }
         lastActivity = uptime
+        // Wer schreibt oder radiert, arbeitet nicht mehr an der Auswahl.
+        selection.clear()
         let count = canvasView.drawing.strokes.count
         let strokeAdded = count == knownStrokeCount + 1
         knownStrokeCount = count
@@ -1172,6 +1232,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     ///   - drawing: neue Zeichnung.
     ///   - previous: Zeichnung, zu der „Rückgängig“ zurückkehrt.
     func setDrawing(_ drawing: PKDrawing, undoingTo previous: PKDrawing) {
+        // Wird während des Ziehens an einer Auswahl etwas zurückgenommen, endet das Ziehen zuerst; sonst stünde die Vorschau als Stand da.
+        selection.interrupt()
         canvas.undoManager?.registerUndo(withTarget: self) { target in
             target.setDrawing(previous, undoingTo: drawing)
         }
@@ -1180,6 +1242,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         isSettingDrawing = false
         knownStrokeCount = drawing.strokes.count
         mirror?.sheetDidShow(drawing)
+        selection.revalidate()
         delegate?.pageCanvasDrawingDidChange(self)
     }
 
@@ -1348,6 +1411,69 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     func reportPencil(_ gesture: PencilGestureKind, isEnded: Bool) {
         if isEnded {
             delegate?.pageCanvas(self, didReceive: gesture)
+        }
+    }
+}
+
+extension PageCanvasView: InkSelectionHost {
+    /// PencilKit-Fläche des Blatts.
+    var inkCanvas: PKCanvasView {
+        canvas
+    }
+
+    /// Striche der Seite; während einer Vorschau der wirkliche Stand.
+    var inkStrokes: [PKStroke] {
+        (previewBase ?? canvas.drawing).strokes
+    }
+
+    /// Eine Auswahl bleibt auf dem Blatt.
+    var inkLimits: CGRect {
+        CGRect(origin: .zero, size: pageSize)
+    }
+
+    /// Höhe, die Stiftleiste und Trefferleiste am oberen Rand verdecken.
+    var inkCoveredTop: CGFloat {
+        topCover + safeAreaInsets.top
+    }
+
+    /// Zeigt während des Ziehens an einer Auswahl die Seite ohne die gezogenen Striche – ohne Schritt für „Rückgängig“ und ohne Meldung.
+    ///
+    /// - Parameter strokes: Striche der Vorschau; `nil` zeigt wieder den wirklichen Stand.
+    func previewInk(_ strokes: [PKStroke]?) {
+        let shown: PKDrawing
+        if let strokes {
+            previewBase = previewBase ?? canvas.drawing
+            shown = PKDrawing(strokes: strokes)
+        } else if let base = previewBase {
+            previewBase = nil
+            shown = base
+        } else {
+            return
+        }
+        isSettingDrawing = true
+        canvas.drawing = shown
+        isSettingDrawing = false
+    }
+
+    /// Ersetzt die Striche der Seite nach einer Handlung an der Auswahl – ein Schritt für „Rückgängig“.
+    ///
+    /// - Parameter strokes: neue Striche.
+    func commitInk(_ strokes: [PKStroke]) {
+        let previous = previewBase ?? canvas.drawing
+        previewBase = nil
+        setDrawing(PKDrawing(strokes: strokes), undoingTo: previous)
+    }
+
+    /// Auswahl oder Warten auf einen Tipp haben sich geändert.
+    ///
+    /// Zeichnen und Elemente werden nur neu gesperrt oder erlaubt, wenn das Warten auf einen Tipp beginnt oder endet;
+    /// sonst bleibt ein gerade eingefügtes Textfeld bedienbar.
+    func inkSelectionDidChange() {
+        if selection.isPlacing != wasPlacing {
+            wasPlacing = selection.isPlacing
+            updateInput()
+        } else {
+            raiseOverlays()
         }
     }
 }

@@ -2,7 +2,9 @@
   "hinweis": "Verzeichnis aller Dialoge der App. Geprüft von Werkzeuge/Pruefung/dialoge_pruefen.py; Aufbau siehe dort.",
   "eigeneDialoge": [
     "PenRing",
-    "AssignmentChoice"
+    "AssignmentChoice",
+    "PlacementHint",
+    "InkSelectionBar"
   ],
   "dialoge": [
     {
@@ -1705,7 +1707,7 @@
       "bedienelemente": [
         {
           "name": "Vorlage (Kachel)",
-          "wirkung": "fügt die Vorlage als echte Striche in Farbe und Stärke des gewählten Stifts in die Mitte des Ausschnitts ein – ein Schritt für „Rückgängig“ – und schließt das Blatt",
+          "wirkung": "schließt das Blatt; die App wartet danach auf den Tipp, der den Ort des Symbols bestimmt (Hinweis „hinweis.symbol“)",
           "test": "SchreibwerkUITests.testSketchSymbolInNote",
           "kennung": "sketch.pick."
         },
@@ -1737,7 +1739,7 @@
       "bedienelemente": [
         {
           "name": "Vorlage (Kachel)",
-          "wirkung": "fügt die Vorlage als echte Striche in Farbe und Stärke des gewählten Stifts in die Mitte des Ausschnitts ein – ein Schritt für „Rückgängig“ – und schließt das Blatt",
+          "wirkung": "schließt das Blatt; die App wartet danach auf den Tipp, der den Ort des Symbols bestimmt (Hinweis „hinweis.symbol“)",
           "test": "SchreibwerkUITests.testSketchSymbolOnBoard",
           "kennung": "sketch.pick."
         },
@@ -1798,6 +1800,70 @@
           "wirkung": "schließt den Hinweis",
           "test": "SchreibwerkUITests.testDialogSketch",
           "kennung": "OK"
+        }
+      ]
+    },
+    {
+      "id": "hinweis.symbol",
+      "art": "Eigener Dialog",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Wahl einer Vorlage im Blatt „Symbol einfügen“ – in Notiz, Whiteboard und Mindmap, auf iPad und iPhone",
+      "bedienelemente": [
+        {
+          "name": "Tipp auf die Zeichenfläche",
+          "wirkung": "fügt das Symbol mit seiner Mitte an der getippten Stelle als echte Striche in Farbe und Stärke des gewählten Stifts ein – ein Schritt für „Rückgängig“; es erscheint ausgewählt im Rahmen, der Hinweis verschwindet",
+          "test": "SchreibwerkUITests.testSketchSymbolInNote",
+          "kennung": "symbol.hint"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "beendet das Warten, ohne etwas einzufügen",
+          "test": "SchreibwerkUITests.testSketchSymbolInNote",
+          "kennung": "symbol.cancel"
+        }
+      ]
+    },
+    {
+      "id": "auswahl.leiste",
+      "art": "Eigener Dialog",
+      "datei": "Schreibwerk/Editor/InkSelectionController.swift",
+      "ausloeser": "Auswahl von Handschrift (Lasso: Auswahllinie oder Tipp auf einen Strich; eingefügtes Symbol; Eingefügtes aus der Zwischenablage) – die Leiste steht am Rahmen; ohne Auswahl bietet ein Tipp mit dem Lasso auf eine freie Stelle „Einfügen“ an",
+      "bedienelemente": [
+        {
+          "name": "Duplizieren",
+          "wirkung": "legt eine Kopie der Auswahl versetzt daneben und wählt sie aus – ein Schritt für „Rückgängig“",
+          "test": "SchreibwerkUITests.testSelectionInNote",
+          "kennung": "selection.duplicate"
+        },
+        {
+          "name": "Kopieren",
+          "wirkung": "legt die Auswahl als Zeichnung und als Bild in die Zwischenablage; die Auswahl bleibt",
+          "test": "SchreibwerkUITests.testSelectionInNote",
+          "kennung": "selection.copy"
+        },
+        {
+          "name": "Ausschneiden",
+          "wirkung": "legt die Auswahl in die Zwischenablage und entfernt sie – ein Schritt für „Rückgängig“",
+          "test": "SchreibwerkUITests.testSelectionInNote",
+          "kennung": "selection.cut"
+        },
+        {
+          "name": "Löschen",
+          "wirkung": "entfernt die ausgewählten Striche – ein Schritt für „Rückgängig“",
+          "test": "SchreibwerkUITests.testSelectionInNote",
+          "kennung": "selection.delete"
+        },
+        {
+          "name": "Einfügen",
+          "wirkung": "fügt die Handschrift der Zwischenablage mit ihrer Mitte an der getippten Stelle ein und wählt sie aus – ein Schritt für „Rückgängig“",
+          "test": "SchreibwerkUITests.testSelectionInNote",
+          "kennung": "selection.paste"
+        },
+        {
+          "name": "Tipp daneben",
+          "wirkung": "beendet die Auswahl oder nimmt das Angebot „Einfügen“ zurück; nichts ändert sich",
+          "test": "SchreibwerkUITests.testSelectionInNote",
+          "kennung": "selection.frame"
         }
       ]
     }

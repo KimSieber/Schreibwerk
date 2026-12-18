@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 14.12.2026 (v0.1.6)
+//  Geändert: 18.12.2026 (v0.3.4: Mit dem Lasso wird im Schreibstreifen nicht geschrieben)
 //
 //  Zweck: Schreibfläche der Lupenleiste. Sie zeigt das Fenster der Lupe
 //  vergrößert – Papier, PDF-Hintergrund, Textfelder, Bilder und Zeichen
@@ -324,16 +325,17 @@ final class LensStripView: UIView, PKCanvasViewDelegate, PageDrawingMirror {
         for pane in panes {
             pane.canvas.tool = InkMapping.tool(for: state)
             pane.canvas.drawingPolicy = state.isFingerDrawingOn ? .anyInput : .pencilOnly
-            pane.canvas.drawingGestureRecognizer.isEnabled = state.activeTool != .elements
+            // Mit dem Lasso wird auf dem Blatt ausgewählt, nicht im Streifen.
+            pane.canvas.drawingGestureRecognizer.isEnabled = state.activeTool != .elements && state.activeTool != .lasso
         }
     }
 
     /// Prüft, ob eine Berührung im Streifen schreibt.
     ///
     /// - Parameter touchType: Finger oder Stift.
-    /// - Returns: `true` für den Stift; für den Finger nur, wenn das Schreiben mit dem Finger eingeschaltet ist. Nie im Modus „Textfelder und Bilder“.
+    /// - Returns: `true` für den Stift; für den Finger nur, wenn das Schreiben mit dem Finger eingeschaltet ist. Nie im Modus „Textfelder und Bilder“ und nie mit dem Lasso.
     func canDraw(with touchType: UITouch.TouchType) -> Bool {
-        guard let state = appliedState, state.activeTool != .elements else {
+        guard let state = appliedState, state.activeTool != .elements, state.activeTool != .lasso else {
             return false
         }
         return touchType == .pencil || state.isFingerDrawingOn

@@ -3,13 +3,14 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.6)
+//  Geändert: 18.12.2026 (v0.3.4: Einfügen eines Symbols → InkSelectionViewTests)
 //
 //  Zweck: Prüft den Bereich „Zeichnen lernen“ in der App: die Vorlagen
 //  aus den Ressourcen (vollständig, im Zeichenfeld, beide Sprachen), die
 //  Umrechnung in echte Striche, den Zustand (Suche, Übungsstand, Ablegen
-//  als lose Notiz), den Ablauf einer Übung, das Einfügen eines Symbols in
-//  Blatt und Fläche als ein Schritt der Rückgängig-Folge und den Aufbau
-//  der Ansichten.
+//  als lose Notiz), den Ablauf einer Übung und den Aufbau der Ansichten.
+//  Das Einfügen eines Symbols an der getippten Stelle prüft seit 0.3.4
+//  `InkSelectionViewTests`.
 //
 //  Abhängigkeiten: Testing, SwiftUI, PencilKit, SchreibwerkKern,
 //  Schreibwerk, TestSupport, BoardSupport.
@@ -248,71 +249,6 @@ struct SketchTests {
         #expect(!single.isPlaying && !single.canStepForward && single.step == 1)
         single.stepForward()
         #expect(single.step == 1)
-    }
-
-    @Test("Symbol auf dem Blatt: echte Striche in der Mitte des Ausschnitts, ein Schritt der Rückgängig-Folge")
-    func insertOnPage() throws {
-        let view = PageCanvasView(frame: CGRect(x: 0, y: 0, width: 800, height: 1000))
-        let window = Support.host(view)
-        defer { window.isHidden = true }
-        view.load(pageSize: PaperFormat.a4Portrait.size, paperStyle: .blank, background: nil, drawing: PKDrawing(strokes: [line(700)]))
-        let pen = ToolboxState.standard().selectedPen
-        let house = try template("haus")
-        let proxy = CanvasProxy()
-        proxy.view = view
-        proxy.insertSketch(house, pen: pen)
-        #expect(view.canvas.drawing.strokes.count == 1 + house.strokes.count)
-        let added = view.canvas.drawing.strokes.suffix(house.strokes.count).reduce(CGRect.null) { $0.union($1.renderBounds) }
-        let center = view.visibleCenter
-        #expect(abs(added.midX - center.x) < SketchInk.symbolSide / 2 && abs(added.midY - center.y) < SketchInk.symbolSide / 2)
-        #expect(added.width <= SketchInk.symbolSide + 12 && CGRect(origin: .zero, size: view.pageSize).insetBy(dx: -6, dy: -6).contains(added))
-        #expect(proxy.canUndo)
-        proxy.undo()
-        #expect(view.canvas.drawing.strokes.count == 1, "Rückgängig nimmt das ganze Symbol zurück")
-        proxy.redo()
-        #expect(view.canvas.drawing.strokes.count == 1 + house.strokes.count)
-
-        // Eine Vorlage ohne Striche fügt nichts ein; ohne Fläche geschieht nichts.
-        view.insertSketch(SketchTemplate(id: "leer", group: .shapes, name: SketchText(de: "a", en: "b"), strokes: []), pen: pen)
-        #expect(view.canvas.drawing.strokes.count == 1 + house.strokes.count)
-        CanvasProxy().insertSketch(house, pen: pen)
-    }
-
-    @Test("Symbol auf der Fläche (Whiteboard, Mindmap): Striche in der Mitte des Ausschnitts, ein Schritt der Rückgängig-Folge")
-    func insertOnBoard() throws {
-        let (view, recorder, window) = BoardSupport.canvas()
-        defer { window.isHidden = true }
-        let pen = ToolboxState.standard().selectedPen
-        let house = try template("haus")
-        view.insertSketch(house, pen: pen)
-        #expect(view.canvas.drawing.strokes.count == house.strokes.count)
-        #expect(view.history.undoSteps.count == 1 && !recorder.changedTiles.isEmpty)
-        let bounds = BoardInk.toBoard(view.canvas.drawing.strokes).reduce(CGRect.null) { $0.union($1.renderBounds) }
-        #expect(abs(bounds.midX - view.camera.center.x) < SketchInk.symbolSide / 2 && abs(bounds.midY - view.camera.center.y) < SketchInk.symbolSide / 2)
-        view.insertSketch(try template("kreis"), pen: pen)
-        #expect(view.canvas.drawing.strokes.count == house.strokes.count + 1 && view.history.undoSteps.count == 2)
-        view.undo()
-        #expect(view.canvas.drawing.strokes.count == house.strokes.count)
-        view.undo()
-        #expect(view.canvas.drawing.strokes.isEmpty)
-        view.insertSketch(SketchTemplate(id: "leer", group: .shapes, name: SketchText(de: "a", en: "b"), strokes: []), pen: pen)
-        #expect(view.history.undoSteps.isEmpty)
-    }
-
-    @Test("Symbol in der Mindmap: Es rückt neben die Knoten, statt unter dem Thema zu verschwinden")
-    func insertBesideNodes() async throws {
-        let stage = try await MindStage()
-        defer { stage.window.isHidden = true }
-        let view = stage.view
-        let topic = try #require(stage.mind.frame(of: stage.root))
-        #expect(topic.contains(view.camera.center), "das Thema steht in der Mitte des Ausschnitts")
-        view.insertSketch(try template("haus"), pen: ToolboxState.standard().selectedPen)
-        let bounds = BoardInk.toBoard(view.canvas.drawing.strokes).reduce(CGRect.null) { $0.union($1.renderBounds) }
-        #expect(!bounds.isNull && !bounds.intersects(topic), "das Symbol liegt nicht auf dem Thema")
-        #expect(bounds.minY > topic.maxY && abs(bounds.midX - topic.midX) < SketchInk.symbolSide / 2, "es steht darunter")
-        #expect(view.canUndo)
-        view.undo()
-        #expect(view.canvas.drawing.strokes.isEmpty)
     }
 
     @Test("Zeichenfeld: Die Zeichnung folgt dem Feld und das Feld der Zeichnung; die Zahl der Striche wird genannt")

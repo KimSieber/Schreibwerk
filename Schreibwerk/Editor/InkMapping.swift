@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 18.12.2026 (v0.3.4: Das Lasso ist eine eigene Auswahl; PencilKit bekommt dafür kein Werkzeug mehr)
 //
 //  Zweck: Übersetzt den Zustand der Stiftleiste (Kern) in Werkzeuge von
 //  PencilKit – Stiftart in Tinte, Stärke als Anteil in die zulässige
@@ -89,18 +90,17 @@ nonisolated enum InkMapping {
     /// Werkzeug der Zeichenfläche zum Zustand der Stiftleiste.
     ///
     /// - Parameter state: Zustand der Stiftleiste.
-    /// - Returns: Stift, Radierer oder Lasso. Im Modus „Textfelder und Bilder“
-    ///   bleibt der Stift gesetzt; das Zeichnen ist dann gesperrt.
+    /// - Returns: Stift oder Radierer. Im Modus „Textfelder und Bilder“ und mit dem
+    ///   Lasso bleibt der Stift gesetzt; das Zeichnen ist dann gesperrt – die
+    ///   Auswahllinie zeichnet Schreibwerk selbst (`InkSelectionController`).
     static func tool(for state: ToolboxState) -> PKTool {
         switch state.activeTool {
-        case .pen, .elements:
+        case .pen, .elements, .lasso:
             return inkingTool(for: state.selectedPen)
         case .eraser:
             return state.eraserMode == .stroke
                 ? PKEraserTool(.vector)
                 : PKEraserTool(.fixedWidthBitmap, width: eraserWidth(state.eraserWidth))
-        case .lasso:
-            return PKLassoTool()
         }
     }
 }

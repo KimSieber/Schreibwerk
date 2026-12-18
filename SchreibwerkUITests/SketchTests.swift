@@ -3,12 +3,15 @@
 //  SchreibwerkUITests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.6)
+//  Geändert: 18.12.2026 (v0.3.4: Ein Symbol wartet auf den Tipp, der seinen
+//  Ort bestimmt, und erscheint ausgewählt im Rahmen – SW-38)
 //
 //  Zweck: Oberflächentests des Bereichs „Zeichnen lernen“: Gruppe und
 //  Vorlage öffnen, Schritte vor und zurück und von selbst, durchpausen,
 //  frei üben, als geübt markieren, Zeichnung als lose Notiz ablegen,
 //  Suche nach Namen; Symbol in eine Notiz, ein Whiteboard und eine
-//  Mindmap einfügen; die Dialoge des Bereichs.
+//  Mindmap einfügen (Hinweis mit „Abbrechen“, Tipp setzt den Ort, Rahmen
+//  zum Verschieben und Vergrößern); die Dialoge des Bereichs.
 //
 //  Abhängigkeiten: XCTest, SchreibwerkUITests (Hilfen), DialogSupport,
 //  BoardTests, MindTests.
@@ -84,10 +87,16 @@ extension SchreibwerkUITests {
         }
     }
 
-    /// Öffnet über „Einfügen › Symbol“ die Auswahl und wählt ein Symbol.
+    /// Zeichenfläche des geöffneten Dokuments: das Blatt einer Notiz oder die Fläche von Whiteboard und Mindmap.
+    var openCanvas: XCUIElement {
+        let sheet = element("editor.canvas")
+        return sheet.exists ? sheet : element("board.canvas")
+    }
+
+    /// Öffnet über „Einfügen › Symbol“ die Auswahl und wählt ein Symbol; danach wartet die App auf den Tipp, der seinen Ort bestimmt.
     ///
     /// - Parameter template: Kennung der Vorlage.
-    func insertSymbol(_ template: String) {
+    func pickSymbol(_ template: String) {
         tap(app.buttons["editor.insert"])
         tap(app.buttons["insert.symbol"])
         XCTAssertTrue(app.buttons["sketch.pick.cancel"].waitForExistence(timeout: 8), "Die Auswahl der Symbole öffnet sich nicht")
@@ -96,6 +105,60 @@ extension SchreibwerkUITests {
         XCTAssertTrue(tile.exists, "Das Symbol \(template) fehlt in der Auswahl")
         tile.tap()
         XCTAssertTrue(app.buttons["sketch.pick.cancel"].waitForNonExistence(timeout: 8), "Nach der Wahl schließt sich die Auswahl")
+        XCTAssertTrue(app.staticTexts["symbol.hint"].waitForExistence(timeout: 8), "Nach der Wahl sagt ein Hinweis, dass die App auf einen Tipp wartet")
+        XCTAssertTrue(app.buttons["symbol.cancel"].exists, "Der Hinweis bietet „Abbrechen“")
+    }
+
+    /// Wählt ein Symbol und setzt es mit einem Tipp auf die Fläche (SW-38); es erscheint ausgewählt im Rahmen.
+    ///
+    /// - Parameters:
+    ///   - template: Kennung der Vorlage.
+    ///   - offset: Ort des Tipps als Anteil der Zeichenfläche.
+    func insertSymbol(_ template: String, at offset: CGVector = CGVector(dx: 0.5, dy: 0.62)) {
+        pickSymbol(template)
+        openCanvas.coordinate(withNormalizedOffset: offset).tap()
+        XCTAssertTrue(app.staticTexts["symbol.hint"].waitForNonExistence(timeout: 8), "Nach dem Tipp verschwindet der Hinweis")
+        XCTAssertTrue(element("selection.frame").waitForExistence(timeout: 8), "Das Symbol erscheint ausgewählt im Rahmen")
+    }
+
+    /// Zieht am Rahmen der Auswahl: erst verschieben, dann an der unteren rechten Ecke vergrößern.
+    ///
+    /// - Returns: Rahmen nach beiden Zügen.
+    @discardableResult
+    func moveAndResizeSelection() -> CGRect {
+        let frame = element("selection.frame")
+        let before = frame.frame
+        let middle = frame.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.2, thenDragTo: middle.withOffset(CGVector(dx: 60, dy: 40)))
+        XCTAssertTrue(
+            waitUntil { abs(frame.frame.minX - before.minX - 60) < 15 && abs(frame.frame.minY - before.minY - 40) < 15 },
+            "Ziehen im Rahmen verschiebt die Auswahl (vorher \(before), nachher \(frame.frame))"
+        )
+        let moved = frame.frame
+        let corner = frame.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+        corner.press(forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: 50, dy: 50)))
+        XCTAssertTrue(
+            waitUntil { frame.frame.width > moved.width + 25 && frame.frame.height > moved.height + 25 },
+            "Der Eckgriff ändert die Größe (vorher \(moved), nachher \(frame.frame))"
+        )
+        let grown = frame.frame
+        XCTAssertEqual(grown.width / grown.height, moved.width / moved.height, accuracy: 0.08, "Das Seitenverhältnis bleibt")
+        XCTAssertEqual(grown.minX, moved.minX, accuracy: 6, "Die gegenüberliegende Ecke steht")
+        return grown
+    }
+
+    /// Tippt „Rückgängig“, bis nichts mehr zurückzunehmen ist.
+    ///
+    /// - Returns: Anzahl der zurückgenommenen Schritte (höchstens 20).
+    func undoAll() -> Int {
+        let undo = app.buttons["editor.undo"]
+        var steps = 0
+        while undo.isEnabled, steps < 20 {
+            undo.tap()
+            steps += 1
+            _ = waitUntil(timeout: 1) { !undo.isEnabled }
+        }
+        return steps
     }
 
     /// Prüft die Auswahl der Symbole: Abbrechen, Wegwischen, Suche nach Namen.
@@ -129,6 +192,17 @@ extension SchreibwerkUITests {
         XCTAssertFalse(app.buttons["sketch.pick.kreis"].exists, "Was nicht passt, ist ausgeblendet")
         bulb.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 8))
+
+        // Die App wartet auf den Tipp; „Abbrechen“ im Hinweis fügt nichts ein.
+        let hint = app.staticTexts["symbol.hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 8), "Nach der Wahl wartet die App auf einen Tipp")
+        XCTAssertFalse(undo.isEnabled, "Vor dem Tipp ist nichts eingefügt")
+        shot("93-Symbol-wartet-auf-Tipp")
+        tap(app.buttons["symbol.cancel"])
+        XCTAssertTrue(hint.waitForNonExistence(timeout: 8), "„Abbrechen“ beendet das Warten")
+        XCTAssertFalse(undo.isEnabled, "„Abbrechen“ fügt nichts ein")
+
+        insertSymbol("gluehbirne")
         XCTAssertTrue(waitUntil { undo.isEnabled }, "Das Symbol ist eingefügt")
     }
 
@@ -288,9 +362,14 @@ extension SchreibwerkUITests {
         checkSymbolPicker()
         undo.tap()
         XCTAssertTrue(waitUntil { !undo.isEnabled }, "„Rückgängig“ nimmt das ganze Symbol in einem Schritt zurück")
-        insertSymbol("stern")
+        XCTAssertTrue(element("selection.frame").waitForNonExistence(timeout: 8), "Mit dem Symbol verschwindet sein Rahmen")
+        insertSymbol("stern", at: CGVector(dx: 0.4, dy: 0.5))
         XCTAssertTrue(waitUntil { undo.isEnabled })
         shot("97-Symbol-in-der-Notiz")
+        // Lage und Größe lassen sich sofort ändern – auch auf dem iPhone, und ohne dass dabei gezeichnet wird.
+        moveAndResizeSelection()
+        XCTAssertEqual(undoAll(), 3, "Einfügen, Verschieben und Größe ändern sind je ein Schritt; mehr ist nicht entstanden")
+        insertSymbol("stern", at: CGVector(dx: 0.4, dy: 0.5))
         leaveEditor()
         let page = try noteFolders()[0].appendingPathComponent("Seiten", isDirectory: true)
         let drawings = (FileManager.default.enumerator(at: page, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
@@ -309,15 +388,16 @@ extension SchreibwerkUITests {
         insertSymbol("haus")
         XCTAssertTrue(waitUntil { undo.isEnabled })
         shot("98-Symbol-auf-dem-Whiteboard")
+        moveAndResizeSelection()
         let folder = try boardFolder()
         XCTAssertTrue(waitUntil(timeout: 10) { !self.boardTiles(in: folder).isEmpty }, "Die Striche des Symbols liegen in den Kacheln der Fläche")
     }
 
-    /// Symbol in eine Mindmap einfügen: Striche auf der Fläche neben den Knoten, ein Schritt zurück.
+    /// Symbol in eine Mindmap einfügen: Striche auf der Fläche an der getippten Stelle, ein Schritt zurück.
     func testSketchSymbolInMindmap() throws {
         _ = openNewMindmap("Symbolplan")
         let undo = app.buttons["editor.undo"]
-        insertSymbol("gluehbirne")
+        insertSymbol("gluehbirne", at: CGVector(dx: 0.5, dy: 0.72))
         XCTAssertTrue(waitUntil { undo.isEnabled }, "Das Symbol ist eingefügt")
         shot("99-Symbol-in-der-Mindmap")
         let folder = try boardFolder()

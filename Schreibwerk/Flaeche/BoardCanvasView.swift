@@ -7,6 +7,7 @@
 //  Rückgängig-Folge für Handschrift und Knoten)
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ als Striche einfügen)
 //  Geändert: 16.12.2026 (v0.3.1: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen)
+//  Geändert: 18.12.2026 (v0.3.4: eigene Auswahl von Handschrift mit Rahmen und Griffen, auch über Kachelgrenzen; ein Symbol wartet auf den Tipp, der seinen Ort bestimmt)
 //
 //  Zweck: Zeichenfläche eines Whiteboards – eine Fläche ohne Seitengrenzen.
 //  Verbindet die PencilKit-Fläche (Schreiben, Radieren, Lasso, Lineal,
@@ -369,6 +370,10 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     private var pendingCamera: BoardCamera?
     /// Kleinste Zoomstufe, die das Modell zulässt.
     private(set) var minimumZoom = CGFloat(BoardCamera.overviewZoom)
+    /// Eigene Auswahl von Handschrift und Einfügen eines Symbols an der getippten Stelle.
+    let selection = InkSelectionController()
+    /// `true`, wenn beim letzten Blick ein Symbol auf einen Tipp wartete.
+    private var wasPlacing = false
 
     /// Werkzeugeinstellung, wie sie zuletzt auf die Fläche gesetzt wurde.
     private struct AppliedTool: Equatable {
@@ -424,6 +429,10 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         canvas.insertSubview(elementsView, at: 0)
         marksView.bounds = sheet
         canvas.addSubview(marksView)
+        selection.attach(to: self)
+        selection.isForeign = { [weak self] view in
+            self?.belongsToElement(view) ?? false
+        }
 
         let observer = TouchObserver(target: nil, action: nil)
         observer.cancelsTouchesInView = false
@@ -444,7 +453,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
 
     /// Elemente für Bedienungshilfen: die Zeichenfläche, die Textfelder und Bilder und die Knoten einer Mindmap.
     override var accessibilityElements: [Any]? {
-        get { [canvas] + elementsView.accessibleViews + (mindView?.accessibleViews ?? []) }
+        get { [canvas] + elementsView.accessibleViews + (mindView?.accessibleViews ?? []) + selection.accessibleViews }
         set {}
     }
 
@@ -474,7 +483,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             self?.canvas.zoomScale ?? 1
         }
         recognizer.isForeign = { [weak self] touch in
-            self?.belongsToElement(touch.view) ?? false
+            self?.keepsFromNodes(touch.view) ?? false
         }
         canvas.addGestureRecognizer(recognizer)
         orderSheets()
@@ -494,7 +503,15 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         return view.isDescendant(of: elementsView)
     }
 
-    /// Ordnet die Ebenen über der Handschrift: Knoten, darüber – im Bearbeitungsmodus – Textfelder und Bilder, zuoberst die Fundstellen.
+    /// Prüft, ob eine Berührung nicht an die Knoten der Mindmap gehen darf.
+    ///
+    /// - Parameter view: Ansicht, die die Berührung getroffen hat.
+    /// - Returns: `true` für ein bedienbares Textfeld oder Bild, für Rahmen und Leiste einer Auswahl und solange ein Symbol auf einen Tipp wartet.
+    func keepsFromNodes(_ view: UIView?) -> Bool {
+        belongsToElement(view) || selection.isPlacing || selection.owns(view)
+    }
+
+    /// Ordnet die Ebenen über der Handschrift: Knoten, darüber – im Bearbeitungsmodus – Textfelder und Bilder, dann die Fundstellen, zuoberst die Auswahl.
     private func orderSheets() {
         if let mindView {
             canvas.bringSubviewToFront(mindView)
@@ -503,6 +520,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             }
         }
         canvas.bringSubviewToFront(marksView)
+        selection.overlays.forEach(canvas.bringSubviewToFront)
     }
 
     /// Merkt eine Änderung an den Knoten als Schritt der Rückgängig-Folge.
@@ -697,6 +715,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             sheet.transform = CGAffineTransform(scaleX: zoom, y: zoom)
             sheet.center = CGPoint(x: side / 2, y: side / 2)
         }
+        selection.layout()
         updateBackdrop()
     }
 
@@ -771,9 +790,27 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         canvas.tool = InkMapping.tool(for: state)
         canvas.drawingPolicy = state.isFingerDrawingOn ? .anyInput : .pencilOnly
         canvas.isRulerActive = isRulerOn && state.activeTool == .pen && !isReadOnly
-        canvas.drawingGestureRecognizer.isEnabled = !isReadOnly && state.activeTool != .elements
-        let editsElements = isReadOnly || state.activeTool == .elements
-        elementsView.isEditingEnabled = editsElements
+        // Ein anderes Werkzeug beendet die Auswahl; ein wartendes Symbol wartet weiter.
+        selection.clear()
+        updateInput()
+    }
+
+    /// Sperrt oder erlaubt Zeichnen, Auswahllinie und das Bearbeiten von Textfeldern und Bildern nach Werkzeug und Zustand der Auswahl.
+    ///
+    /// Solange ein Symbol auf einen Tipp wartet, wird weder gezeichnet noch ein Element bedient – der Tipp setzt nur das Symbol.
+    private func updateInput() {
+        guard let tool = appliedTool else {
+            return
+        }
+        let active = tool.state.activeTool
+        let isPlacing = selection.isPlacing
+        canvas.drawingGestureRecognizer.isEnabled = !tool.isReadOnly && active != .elements && active != .lasso && !isPlacing
+        selection.allowsFingers = tool.state.isFingerDrawingOn
+        selection.isLassoOn = !tool.isReadOnly && active == .lasso && !isPlacing
+        let editsElements = (tool.isReadOnly || active == .elements) && !isPlacing
+        if elementsView.isEditingEnabled != editsElements {
+            elementsView.isEditingEnabled = editsElements
+        }
         if editsElements {
             canvas.bringSubviewToFront(elementsView)
         } else {
@@ -843,24 +880,26 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         elementsView.add(.image(frame: frame, attachment: attachment), image: image, editing: false)
     }
 
-    /// Fügt in der Mitte des sichtbaren Ausschnitts eine Vorlage als echte Striche ein.
+    /// Wartet mit einem Symbol auf einen Tipp; der Tipp setzt seine Mitte (SW-38).
     ///
-    /// Verarbeitung: Die Striche kommen wie vom Nutzer gezeichnet hinzu und
-    /// werden ein Schritt der Rückgängig-Folge der Fläche. In einer Mindmap
-    /// rückt das Symbol neben die Knoten, die es sonst verdecken würden.
+    /// Verarbeitung: Solange gewartet wird, wird nicht gezeichnet, und ein
+    /// Tipp auf einen Knoten der Mindmap wählt ihn nicht aus. Das Symbol kommt
+    /// wie vom Nutzer gezeichnet hinzu – ein Schritt der Rückgängig-Folge der
+    /// Fläche – und erscheint ausgewählt im Rahmen.
     ///
     /// - Parameters:
     ///   - template: Vorlage aus „Zeichnen lernen“.
     ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
-    func insertSketch(_ template: SketchTemplate, pen: PenPreset) {
-        let centered = centeredFrame(of: CGSize(width: SketchInk.symbolSide, height: SketchInk.symbolSide)).cgRect
-        let nodes = mindView?.model.map { Array($0.layout.frames.values) } ?? []
-        let frame = elementsView.limited(SketchGeometry.freePlace(for: centered, avoiding: nodes)).cgRect
-        let strokes = SketchInk.strokes(of: template, in: frame, pen: pen)
-        guard !strokes.isEmpty else {
-            return
-        }
-        setStrokesAsUserChange(BoardInk.toBoard(canvas.drawing.strokes) + strokes)
+    ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
+    func beginPlacing(_ template: SketchTemplate, pen: PenPreset, done: @escaping (Bool) -> Void) {
+        elementsView.endEditing(true)
+        elementsView.select(nil)
+        selection.beginPlacing(template, pen: pen, done: done)
+    }
+
+    /// Beendet das Warten auf einen Tipp, ohne ein Symbol einzufügen.
+    func cancelPlacing() {
+        selection.cancelPlacing()
     }
 
     /// Gibt geänderte Elemente weiter.
@@ -898,6 +937,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     private func setStrokes(_ strokes: [PKStroke], _ marks: [BoardInk.Mark]) {
         knownStrokes = strokes
         knownMarks = marks
+        selection.interrupt()
+        selection.revalidate()
         guard batchDepth == 0 else {
             needsCanvasUpdate = true
             return
@@ -1028,7 +1069,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         let state = canvas.drawingGestureRecognizer.state
         let isDrawing = isUsingTool || state == .began || state == .changed
         let isMoving = canvas.isDragging || canvas.isZooming || canvas.isDecelerating
-        return !isDrawing && (!hasActiveTouch || isMoving) && uptime - lastActivity >= Self.quietTime
+        return !isDrawing && !selection.isDragging && (!hasActiveTouch || isMoving) && uptime - lastActivity >= Self.quietTime
     }
 
     /// Führt eine Änderung aus, sobald nicht geschrieben wird – sie würde einen begonnenen Strich sonst abbrechen.
@@ -1099,6 +1140,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             didLongPress = false
             guard touchCount <= 1 else {
                 touchStart = nil
+                // Zwei Finger verschieben die Fläche; eine begonnene Auswahllinie endet.
+                selection.cancelTrace()
                 return
             }
             touchStart = (point, time)
@@ -1121,6 +1164,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             endedWithHold = holdTracker.ended(time: time) && !didLongPress
             if let start = touchStart, !didLongPress, time - start.time <= Self.tapDuration,
                max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y)) <= Self.tapDistance {
+                selection.tap(at: point)
                 delegate?.boardCanvasDidTap(self)
             }
             touchStart = nil
@@ -1155,6 +1199,9 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     /// - Returns: `true`, wenn dort ein langer Druck möglich ist.
     func canLongPress(at point: CGPoint) -> Bool {
         guard let tool = appliedTool, !tool.isReadOnly, tool.state.activeTool == .pen || tool.state.activeTool == .eraser else {
+            return false
+        }
+        guard !selection.isPlacing, !selection.covers(point) else {
             return false
         }
         let onBoard = boardPoint(for: point)
@@ -1212,6 +1259,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             return
         }
         lastActivity = uptime
+        // Wer schreibt oder radiert, arbeitet nicht mehr an der Auswahl.
+        selection.clear()
         let held = endedWithHold
         endedWithHold = false
         guard let step = adoptDrawing() else {
@@ -1261,10 +1310,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     ///
     /// - Parameter strokes: neue Striche in Flächenkoordinaten; ersetzt alle gezeigten.
     func setStrokesAsUserChange(_ strokes: [PKStroke]) {
-        isSettingDrawing = true
-        canvas.drawing = PKDrawing(strokes: BoardInk.toCanvas(strokes))
-        isSettingDrawing = false
-        adoptDrawing()
+        commitInk(BoardInk.toCanvas(strokes))
     }
 
     // MARK: - Rückgängig
@@ -1347,6 +1393,60 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     func reportPencil(_ gesture: PencilGestureKind, isEnded: Bool) {
         if isEnded {
             delegate?.boardCanvas(self, didReceive: gesture)
+        }
+    }
+}
+
+extension BoardCanvasView: InkSelectionHost {
+    /// PencilKit-Fläche.
+    var inkCanvas: PKCanvasView {
+        canvas
+    }
+
+    /// Striche, die die Fläche zeigt; während einer Vorschau der wirkliche Stand.
+    var inkStrokes: [PKStroke] {
+        knownStrokes
+    }
+
+    /// Eine Auswahl bleibt auf der Fläche.
+    var inkLimits: CGRect {
+        CGRect(x: 0, y: 0, width: BoardInk.extent, height: BoardInk.extent)
+    }
+
+    /// Höhe, die die Stiftleiste am oberen Rand verdeckt.
+    var inkCoveredTop: CGFloat {
+        CGFloat(coveredEdges.top)
+    }
+
+    /// Zeigt während des Ziehens an einer Auswahl die Fläche ohne die gezogenen Striche – der bekannte Stand bleibt, es entsteht kein Schritt.
+    ///
+    /// - Parameter strokes: Striche der Vorschau; `nil` zeigt wieder den bekannten Stand.
+    func previewInk(_ strokes: [PKStroke]?) {
+        isSettingDrawing = true
+        canvas.drawing = PKDrawing(strokes: strokes ?? knownStrokes)
+        isSettingDrawing = false
+        canvas.boardUndoManager.removeAllActions()
+    }
+
+    /// Ersetzt die gezeigten Striche so, als hätte der Nutzer sie geändert: Der Unterschied zum bekannten Stand wird ein Schritt der Rückgängig-Folge.
+    ///
+    /// - Parameter strokes: neue Striche in den Koordinaten der PencilKit-Fläche.
+    func commitInk(_ strokes: [PKStroke]) {
+        isSettingDrawing = true
+        canvas.drawing = PKDrawing(strokes: strokes)
+        isSettingDrawing = false
+        adoptDrawing()
+    }
+
+    /// Auswahl oder Warten auf einen Tipp haben sich geändert.
+    ///
+    /// Zeichnen und Elemente werden nur neu gesperrt oder erlaubt, wenn das Warten auf einen Tipp beginnt oder endet.
+    func inkSelectionDidChange() {
+        if selection.isPlacing != wasPlacing {
+            wasPlacing = selection.isPlacing
+            updateInput()
+        } else {
+            orderSheets()
         }
     }
 }

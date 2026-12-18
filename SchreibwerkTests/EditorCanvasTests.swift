@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 14.12.2026 (v0.1.6: Aufzeichnung der Meldungen zur Lupe)
 //  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst; v0.3.3: Leisten als Rand der Anzeige)
+//  Geändert: 18.12.2026 (v0.3.4: Das Lasso ist kein Werkzeug von PencilKit mehr)
 //
 //  Zweck: Prüft die Bausteine des Editors unterhalb der Oberfläche –
 //  Übersetzung der Stiftleiste in PencilKit-Werkzeuge, Speicherung der
@@ -163,7 +164,7 @@ struct InkMappingTests {
         state.select(.elements)
         #expect(InkMapping.tool(for: state) is PKInkingTool)
         state.select(.lasso)
-        #expect(InkMapping.tool(for: state) is PKLassoTool)
+        #expect(InkMapping.tool(for: state) is PKInkingTool, "die Auswahllinie zeichnet Schreibwerk selbst")
         state.select(.eraser)
         #expect((InkMapping.tool(for: state) as? PKEraserTool)?.eraserType == .vector)
         state.eraserMode = .pixel
@@ -294,7 +295,7 @@ struct PageCanvasViewTests {
         #expect(!view.isShapeAssistOn)
         state.select(.lasso)
         view.apply(state, isRulerOn: false, isReadOnly: false)
-        #expect(view.canvas.tool is PKLassoTool)
+        #expect(view.canvas.tool is PKInkingTool && !view.canvas.drawingGestureRecognizer.isEnabled && view.selection.isLassoOn)
         state.select(.elements)
         view.apply(state, isRulerOn: false, isReadOnly: false)
         #expect(!view.canvas.drawingGestureRecognizer.isEnabled)

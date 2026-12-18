@@ -421,6 +421,16 @@
         }
       }
     },
+    "Ausschneiden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cut"
+          }
+        }
+      }
+    },
     "Ausschnitt im belegten Bereich": {
       "localizations": {
         "en": {
@@ -437,6 +447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "View beside the used area"
+          }
+        }
+      }
+    },
+    "Auswahl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selection"
           }
         }
       }
@@ -1587,6 +1607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No template found"
+          }
+        }
+      }
+    },
+    "Kopieren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
           }
         }
       }
@@ -3017,6 +3047,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Highlighter"
+          }
+        }
+      }
+    },
+    "Tippe auf die Stelle, an der das Symbol liegen soll.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap where the symbol should go."
           }
         }
       }

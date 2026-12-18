@@ -7,13 +7,17 @@
 //  Auftragsliste des Notizbuchs vor der ersten Seite; Textfelder nutzen
 //  den ganzen Farbspeicher der Stifte, ein langer Druck ersetzt eine Farbe)
 //  Geändert: 16.12.2026 (v0.3.1: Farbauswahl am Textfeld beendet die Eingabe)
+//  Geändert: 18.12.2026 (v0.3.4: Hinweis, solange ein Symbol auf den Tipp
+//  wartet, der seinen Ort bestimmt – SW-38)
 //
-//  Zweck: Leisten am unteren Rand des Editors.
+//  Zweck: Leisten am unteren Rand des Editors und der Hinweis am oberen Rand.
 //  - `PageBar`: zur ersten Seite (im Notizbuch die Auftragsliste), vorige
 //    und nächste Seite, zur letzten Seite, Seitenzahl (öffnet die
 //    Übersicht) und neue Seite.
 //  - `ElementBar`: Einstellungen des gewählten Textfelds (Schriftgröße,
 //    Farbe) und Löschen des gewählten Elements.
+//  - `PlacementHint`: sagt, dass ein gewähltes Symbol auf einen Tipp
+//    wartet, und bietet „Abbrechen“.
 //
 //  Abhängigkeiten: SwiftUI, SchreibwerkKern, WerkDesign, NoteEditorModel,
 //  PageCanvas (CanvasProxy), PenToolbar (ColorDots), InkMapping.
@@ -288,5 +292,35 @@ struct ElementBar: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text(title))
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Hinweis am oberen Rand, solange ein Symbol auf den Tipp wartet, der seinen Ort bestimmt.
+struct PlacementHint: View {
+    /// Zugang zur Zeichenfläche.
+    let proxy: CanvasProxy
+
+    /// Hinweistext und „Abbrechen“.
+    var body: some View {
+        HStack(spacing: WerkSpacing.regular) {
+            Image(systemName: "hand.tap")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text("Tippe auf die Stelle, an der das Symbol liegen soll.")
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("symbol.hint")
+            Button("Abbrechen") {
+                proxy.cancelPlacing()
+            }
+            .font(.subheadline.weight(.semibold))
+            .accessibilityIdentifier("symbol.cancel")
+        }
+        .padding(.horizontal, WerkSpacing.large)
+        .padding(.vertical, WerkSpacing.small)
+        .background(WerkTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        .padding(.horizontal, WerkSpacing.large)
     }
 }

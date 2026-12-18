@@ -346,5 +346,9 @@
   "Geänderte Datei": "Changed file",
   "Blatt": "Sheet",
   "Nach links": "Move Left",
-  "Nach rechts": "Move Right"
+  "Nach rechts": "Move Right",
+  "Auswahl": "Selection",
+  "Kopieren": "Copy",
+  "Ausschneiden": "Cut",
+  "Tippe auf die Stelle, an der das Symbol liegen soll.": "Tap where the symbol should go."
 }

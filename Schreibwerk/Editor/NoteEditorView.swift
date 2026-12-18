@@ -10,7 +10,7 @@
 //  Leiste oder Raster statt als Blatt); 14.12.2026 (v0.1.5: Fenster
 //  für Aufträge; v0.1.6: Lupenleiste unter dem Blatt); 15.12.2026
 //  (v0.2.1: laufende Eingabe übernommen, Bildauswahl benannt; v0.2.6:
-//  Symbol einfügen, Rückgängig am iPhone); 17.12.2026 (v0.3.2: „Wird geladen …“; v0.3.3: Leisten als Rand, Menü „Mehr“)
+//  Symbol einfügen, Rückgängig am iPhone); 17.12.2026 (v0.3.2: „Wird geladen …“; v0.3.3: Leisten als Rand, Menü „Mehr“); 18.12.2026 (v0.3.4: Hinweis beim Einfügen eines Symbols)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
@@ -306,6 +306,12 @@ struct NoteEditorView: View {
         .sheet(item: $exportedFile) { file in
             ActivityView(items: [file.url])
         }
+        .onChange(of: isSheetCovered) { _, isCovered in
+            // Unter der Seitenübersicht oder der Auftragsliste lässt sich kein Ort antippen.
+            if isCovered {
+                proxy.cancelPlacing()
+            }
+        }
         .onChange(of: model.currentPageID) { _, _ in
             proxy.openedAssignment = nil
             proxy.closeRing()
@@ -421,6 +427,11 @@ struct NoteEditorView: View {
                         SearchMarkBar(model: model)
                             .padding(.top, isReadOnly ? WerkSpacing.regular : 0)
                     }
+                    if proxy.isPlacingSymbol, !isSheetCovered {
+                        // Dialog: hinweis.symbol
+                        PlacementHint(proxy: proxy)
+                            .padding(.top, isReadOnly && !model.search.isOpen ? WerkSpacing.regular : 0)
+                    }
                 }
                 // Die Leisten am oberen Rand zählen als Rand der Anzeige: Das Blatt beginnt darunter (SW-31).
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
@@ -534,11 +545,11 @@ struct NoteEditorView: View {
         .accessibilityIdentifier("editor.search")
     }
 
-    /// Fügt ein Symbol aus „Zeichnen lernen“ in Farbe und Stärke des gewählten Stifts ein.
+    /// Wartet mit einem Symbol aus „Zeichnen lernen“ auf den Tipp, der seinen Ort bestimmt; es bekommt Farbe und Stärke des gewählten Stifts.
     ///
     /// - Parameter template: gewählte Vorlage.
     private func insertSymbol(_ template: SketchTemplate) {
-        proxy.insertSketch(template, pen: toolbox.state.selectedPen)
+        proxy.beginPlacing(template, pen: toolbox.state.selectedPen)
     }
 
     /// Aufteilung der Stiftleiste für die Breite des Editors: was in der Leiste steht und was im Menü „Mehr“.
