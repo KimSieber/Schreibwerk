@@ -2,8 +2,9 @@
 
 Stand: 18.12.2026. Version 0.4 „Abgleich zwischen Geräten, Testbefunde und Wünsche aus dem Test von 0.3“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.4_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert.
 
-**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend. `v0.3.3` – Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29). `v0.3.4` – eigene Auswahl und Symbol per Tipp (SW-39, SW-38). `v0.3.5` – Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37).
-**In Arbeit:** die weiteren Schritte in der Reihenfolge des Auftrags.
+**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend. `v0.3.3` – Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29). `v0.3.4` – eigene Auswahl und Symbol per Tipp (SW-39, SW-38). `v0.3.5` – Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37). `v0.3.6` – eigene Vorlagen aus einem Ordner (SW-35).
+**Der Durchgang endet hier mit einem abnahmefähigen Stand (Marke `v0.3.6`).** Bis zum Ende von Schritt `0.3.6` lagen in der Ablage keine Abgleichprotokolle vom Testabend (`Werkzeuge/Pruefung/protokolle_pruefen.py` meldet: kein Ordner `Protokoll`). Der Auftrag sieht für diesen Fall das Ende des Durchgangs vor.
+**Es fehlt:** Schritt `0.3.7` (Abgleich fertigstellen nach Auswertung der Protokolle, SW-8, SW-34) und der Abschluss `0.4` (Version und Build erhöhen, `CLAUDE.md` und Gesamtkonzept fortschreiben, Prüfliste für echte Geräte abschließen). Version und Build stehen weiter bei 0.3.2 und 11. Fortgesetzt wird mit dem Satz „Protokolle liegen vor, Auftrag 0.4 fortsetzen“.
 **Noch offen:** ob der neue Leseweg auf echten Geräten hinter einem Dateianbieter das Erwartete tut. Das kann kein Simulator zeigen; es klärt der Testabend mit Build 11, ausgewertet werden die Abgleichprotokolle (Schritt `0.3.7`).
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
@@ -16,9 +17,9 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.3.3` | Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29): Vermerk des gezeichneten Stands für Vorschaubilder, Leisten als Rand der Anzeige, neue Reihenfolge der Stiftleiste mit Kürzen ins Menü „Mehr“, Stifte durch Halten und Verschieben umordnen | fertig |
 | `v0.3.4` | Eigene Auswahl mit Rahmen und Griffen (verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, einfügen, löschen), Symbol per Tipp setzen (SW-38, SW-39) | fertig |
 | `v0.3.5` | Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37) | fertig |
-| `v0.3.6` | Eigene Vorlagen aus einem Ordner (SW-35) | offen |
+| `v0.3.6` | Eigene Vorlagen aus einem Ordner (SW-35) | fertig |
 | `v0.3.7` | Abgleich fertigstellen nach Auswertung der Protokolle (SW-8, SW-34) | wartet auf den Testabend |
-| `v0.4` | Abschluss | offen |
+| `v0.4` | Abschluss | offen, nach `v0.3.7` |
 
 ## Schritt 0.3.2 – Leseweg, Abgleichprotokoll und Abgleichprüfung
 
@@ -377,7 +378,15 @@ Unverändert. Der Übungsstand eigener Vorlagen nutzt die vorhandene Datei `Zeic
 
 ### Tests
 
-@@TESTS036@@
+Prüflauf vom 18.12.2026 auf „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“, bestanden:
+
+- **Einzeltests:** 640 (275 Kern, 14 Erscheinungsbild, 351 App), alle bestanden.
+- **Oberflächentests:** 53, auf dem iPad alle bestanden; auf dem iPhone 43 bestanden und 10 übersprungen (was den Stift braucht). Neu ist `testOwnTemplates`; er läuft auf iPad und iPhone.
+- **Abdeckung:** 98,6 % (iPad-Simulator, 32 679 von 33 142 Zeilen) und 96,9 % (iPhone-Simulator), 137 Dateien, keine unter 90 %; 4100 Funktionen, 8 ohne Aufruf, alle 8 begründet ausgenommen (unverändert gegenüber 0.3.5).
+- **Statische Prüfungen:** Dokumentationsprüfung 0 Lücken (2817 Funktionen), Textprüfung (384 von 384) und Dialogverzeichnis in Ordnung (61 Dialogstellen, 64 Dialoge, 259 Bedienelemente, 5 Ausnahmen), Vorlagenprüfung 94 Vorlagen ohne Beanstandung, Gegenprobe zum Dateiformat gegen die Marken `v0.2` und `v0.3` bestanden, Release-Archiv ohne Warnung.
+- **11-Zoll-iPad** (zusätzlich, weil Einstellungen und ein Blatt betroffen sind): `testOwnTemplates`, `testSketching` und `testDialogSettings` bestanden.
+- **Ein Prüflauf davor bestand nicht – festgehalten, weil die Ursache nicht gefunden ist:** Auf dem iPhone-Simulator scheiterten sechs Erwartungen in den Einzeltests, zwei davon in älteren Tests der Seitenübersicht mit „noch nicht geladen“ nach genau fünf Sekunden – der Frist für koordiniertes Lesen. Das Lesen stockte also einmal für mehrere Sekunden, beginnend während des Ansichtstests der eigenen Vorlagen. Zehn Wiederholungen (vier vollständige Läufe der Einzeltests auf dem iPhone, sechs Läufe der betroffenen Tests unter gleichzeitiger Last auf dem iPad) und der hier genannte Prüflauf waren fehlerfrei; im Laden der Vorschaubilder fand sich nichts, was den Hauptfaden oder die Koordination anhält. Gewertet wird das als einmaliges Stocken des Simulators, nicht als belegter Fehler der App – ausgeschlossen ist ein Fehler damit nicht. Der Ansichtstest der eigenen Vorlagen wartet seither auf den Zustand (Vorschaubild vorhanden, Bild als unlesbar erkannt) statt eine feste Frist lang.
+- **Ein Oberflächentest war im selben Lauf rot, Ursache im Test:** `testRecognizedTextOnBoard` legt den erkannten Text von außen in die Ablage; die Erkennung im Hintergrund hatte ihn einmal überschrieben. Der Test legt den Text jetzt so lange ab, bis er zwei Sekunden stehen bleibt. Die App ist unverändert.
 
 ## Entscheidungen zur Bestätigung
 
