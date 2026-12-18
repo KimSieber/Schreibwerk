@@ -1816,6 +1816,26 @@
       ]
     },
     {
+      "id": "zeichnen.eigene.ordnerwahl",
+      "art": "Dateiauswahl",
+      "datei": "Schreibwerk/Zeichnen/OwnSketchViews.swift",
+      "ausloeser": "Zeichnen lernen › „Ordner für eigene Vorlagen wählen“; ebenso Einstellungen › Zeichnen lernen",
+      "bedienelemente": [
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt die Ordnerwahl; es bleibt beim bisherigen Ordner bzw. ohne Ordner",
+          "test": "SchreibwerkUITests.testOwnTemplates",
+          "kennung": "cancelFilePicker"
+        },
+        {
+          "name": "Ordner öffnen",
+          "wirkung": "merkt den Ordner je Gerät und liest ihn: Unterordner werden Rubriken, Bilder Vorlagen",
+          "test": "SchreibwerkUITests.testOwnTemplates",
+          "kennung": "openLocalFolder"
+        }
+      ]
+    },
+    {
       "id": "hinweis.symbol",
       "art": "Eigener Dialog",
       "datei": "Schreibwerk/Editor/NoteEditorView.swift",
