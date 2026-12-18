@@ -2,7 +2,7 @@
 
 Stand: 18.12.2026. Version 0.4 „Abgleich zwischen Geräten, Testbefunde und Wünsche aus dem Test von 0.3“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.4_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert.
 
-**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend. `v0.3.3` – Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29).
+**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend. `v0.3.3` – Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29). `v0.3.4` – eigene Auswahl und Symbol per Tipp (SW-39, SW-38).
 **In Arbeit:** die weiteren Schritte in der Reihenfolge des Auftrags.
 **Noch offen:** ob der neue Leseweg auf echten Geräten hinter einem Dateianbieter das Erwartete tut. Das kann kein Simulator zeigen; es klärt der Testabend mit Build 11, ausgewertet werden die Abgleichprotokolle (Schritt `0.3.7`).
 
@@ -262,7 +262,13 @@ Unverändert. Die Auswahl ändert nur Striche in den vorhandenen Dateien.
 
 ### Tests
 
-@@TESTS034@@
+Prüflauf vom 18.12.2026 auf „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“, bestanden:
+
+- **Einzeltests:** 598 (262 Kern, 14 Erscheinungsbild, 322 App), alle bestanden.
+- **Oberflächentests:** 48, auf dem iPad alle bestanden; auf dem iPhone 38 bestanden und 10 übersprungen (was den Stift braucht).
+- **Abdeckung:** 98,6 % (iPad-Simulator, 29 498 von 29 909 Zeilen) und 96,8 % (iPhone-Simulator), 128 Dateien, keine unter 90 %; 3752 Funktionen, 8 ohne Aufruf, alle 8 begründet ausgenommen.
+- **Statische Prüfungen:** Dokumentationsprüfung 0 Lücken, Textprüfung und Dialogverzeichnis in Ordnung, Gegenprobe zum Dateiformat gegen die Marken `v0.2` und `v0.3` bestanden, Release-Archiv ohne Warnung.
+- **11-Zoll-iPad** (zusätzlich, weil Leisten betroffen sind): `testPenReorder`, `testSketchSymbolInNote`, `testSelectionInNote` und `testSelectionOnBoard` bestanden.
 
 ## Entscheidungen zur Bestätigung
 
