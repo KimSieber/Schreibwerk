@@ -86,10 +86,20 @@ extension SchreibwerkUITests {
                 FileManager.default.fileExists(atPath: folder.appendingPathComponent("Kacheln/\($0.x)_\($0.y)/text.txt").path)
             }
         }
-        for tile in boardTiles(in: folder) {
-            let url = folder.appendingPathComponent("Kacheln/\(tile.x)_\(tile.y)/text.txt")
-            try Data("Tafeltext".utf8).write(to: url, options: .atomic)
+        // Zwei Durchgänge der Erkennung können sich überschneiden; der spätere überschriebe den Text noch einmal.
+        // Deshalb gilt er erst, wenn er zwei Sekunden lang stehen geblieben ist.
+        var isSettled = false
+        for _ in 0 ..< 8 where !isSettled {
+            for tile in boardTiles(in: folder) {
+                let url = folder.appendingPathComponent("Kacheln/\(tile.x)_\(tile.y)/text.txt")
+                try Data("Tafeltext".utf8).write(to: url, options: .atomic)
+            }
+            Thread.sleep(forTimeInterval: 2)
+            isSettled = boardTiles(in: folder).allSatisfy {
+                (try? String(contentsOf: folder.appendingPathComponent("Kacheln/\($0.x)_\($0.y)/text.txt"), encoding: .utf8)) == "Tafeltext"
+            }
         }
+        XCTAssertTrue(isSettled, "Der von außen abgelegte Text bleibt stehen")
         tap(app.buttons["editor.more"])
         tap(app.buttons["board.recognized"])
         let text = element("recognized.text")

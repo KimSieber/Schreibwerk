@@ -410,6 +410,11 @@ struct OwnSketchTests {
         await Support.renderAndWait(NavigationStack { SketchBrowserView(library: library, sketches: sketches, own: own) }, milliseconds: 500)
         await Support.renderAndWait(OwnSketchSection(own: own, sketches: sketches) { opened.append($0.name) }, size: phone, milliseconds: 300)
         await Support.renderAndWait(NavigationStack { OwnCategoryView(name: "Tiere", own: own, sketches: sketches, library: library) }, milliseconds: 500)
+        // Die Kacheln laden ihre Vorschaubilder im Hintergrund; unter Last dauert das länger als das Zeichnen der Ansicht.
+        let broken = try template("Kaputt", in: own)
+        for _ in 0 ..< 100 where own.thumbnail(of: cat) == nil || !own.isBroken(broken) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         #expect(own.thumbnail(of: cat) != nil, "die Kachel lädt ihr Vorschaubild")
         #expect(own.isBroken(try template("Kaputt", in: own)))
         Support.render(OwnTile(template: cat, own: own, practiced: 2), size: CGSize(width: 160, height: 220))
@@ -432,7 +437,6 @@ struct OwnSketchTests {
         for size in [CGSize(width: 820, height: 1180), phone] {
             await Support.renderAndWait(NavigationStack { OwnPracticeView(template: cat, own: own, sketches: sketches, library: library) }, size: size, milliseconds: 400)
         }
-        let broken = try template("Kaputt", in: own)
         await Support.renderAndWait(NavigationStack { OwnPracticeView(template: broken, own: own, sketches: sketches, library: library) }, milliseconds: 400)
 
         // Einstellungen: Ort des Ordners und die Knöpfe.
