@@ -820,6 +820,7 @@ struct InkSelectionViewTests {
         #expect(abs(bounds.midX - spot.x) < SketchInk.symbolSide / 4 && abs(bounds.midY - spot.y) < SketchInk.symbolSide / 4)
         #expect(!view.keepsFromNodes(view.canvas) && view.keepsFromNodes(view.selection.frameView), "der Rahmen der Auswahl gehört nicht den Knoten")
         #expect(view.canvas.subviews.last === view.selection.bar)
+        #expect(view.selection.isForeign?(view.canvas) == false, "die Fläche selbst ist kein Textfeld und kein Bild")
         #expect(view.canUndo)
         view.undo()
         #expect(view.knownStrokes.isEmpty)
@@ -834,6 +835,13 @@ struct InkSelectionViewTests {
         state.select(.lasso)
         strip.apply(state)
         #expect(!strip.canDraw(with: .pencil) && !strip.canDraw(with: .direct))
+    }
+
+    @Test("Rahmen, Leiste und Lassospur lassen sich nicht aus einem Archiv laden")
+    func archive() {
+        #expect(InkSelectionFrameView(coder: NSCoder()) == nil)
+        #expect(InkSelectionBar(coder: NSCoder()) == nil)
+        #expect(LassoTraceView(coder: NSCoder()) == nil)
     }
 }
 
