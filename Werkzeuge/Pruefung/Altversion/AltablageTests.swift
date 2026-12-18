@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 17.12.2026 (v0.3.2: auch für die Marke v0.3; Abgleichprotokoll und Proben bleiben unberührt)
+//  Geändert: 18.12.2026 (v0.3.5: Einbandbild und Bild eines Knotens bleiben unberührt)
 //
 //  Zweck: Mittlerer Schritt der Gegenprobe zum Dateiformat. Die Datei wird
 //  von `Werkzeuge/Pruefung/altversion_pruefen.sh` in die Tests des Kerns
@@ -106,6 +107,10 @@ struct AltablageTests {
             #expect(snapshot(of: boards) == before)
         }
         #expect(snapshot(of: logs) == logged)
+
+        // Zusätzliche Dateien seit 0.3.5 (Einbandbild im Ordner der Notiz): unberührt, obwohl die Notiz umbenannt und dupliziert wurde.
+        let cover = root.appendingPathComponent("Notizen/11111111-1111-4111-8111-111111111111/einband.jpg")
+        #expect((try? Data(contentsOf: cover)) == Data("einband".utf8), "das Einbandbild wurde nicht geändert oder gelöscht")
 
         try Data().write(to: root.appendingPathComponent("altversion-fertig"))
     }

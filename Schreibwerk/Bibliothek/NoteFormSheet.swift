@@ -6,9 +6,10 @@
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboard – Farbe und Hintergrund statt
 //  Einband und Papier)
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap anlegen und bearbeiten)
+//  Geändert: 18.12.2026 (v0.3.5: Einbandbild wählen und entfernen, SW-28)
 //
 //  Zweck: Blatt zum Anlegen und Bearbeiten einer Notiz – Titel,
-//  Einbandfarbe (nur Notizbuch), Papier (Lineatur und Format) und Ordner.
+//  Einbandfarbe und Einbandbild (nur Notizbuch), Papier und Ordner.
 //  Beim Bearbeiten gilt das Papier für neue Seiten; bestehende Seiten
 //  behalten ihres. Ein Whiteboard hat stattdessen eine Farbe für seine
 //  Karte und einen Hintergrund (blank, Punkte, Karos).
@@ -19,6 +20,7 @@
 
 import SchreibwerkKern
 import SwiftUI
+import UIKit
 import WerkDesign
 
 /// Blatt zum Anlegen oder Bearbeiten einer Notiz.
@@ -50,6 +52,26 @@ struct NoteFormSheet: View {
     @State private var folderID: UUID?
     /// `true`, solange gespeichert wird.
     @State private var isSaving = false
+    /// Was mit dem Einbandbild geschehen soll.
+    @State private var cover = CoverChoice.unchanged
+    /// Einbandbild, wie es das Formular zeigt.
+    @State private var coverImage: UIImage?
+    /// `true` öffnet die Bildauswahl.
+    @State private var isPhotoPickerShown = false
+    /// `true` öffnet die Dateiauswahl.
+    @State private var isFileImporterShown = false
+    /// `true`, solange der Hinweis zu einem unlesbaren Bild offen ist.
+    @State private var isCoverErrorShown = false
+
+    /// Änderung am Einbandbild, die beim Sichern gilt.
+    enum CoverChoice: Equatable {
+        /// Das Bild bleibt, wie es ist.
+        case unchanged
+        /// Neues Bild (JPEG, schon verkleinert).
+        case chosen(Data)
+        /// Das Bild wird entfernt.
+        case removed
+    }
 
     /// Legt das Blatt an und füllt die Felder vor.
     ///
@@ -134,6 +156,7 @@ struct NoteFormSheet: View {
                 if kind == .notebook {
                     Section("Einband") {
                         SwatchGrid(selection: $swatch)
+                        coverRows
                     }
                     .werkCardRowBackground()
                 }
@@ -166,6 +189,19 @@ struct NoteFormSheet: View {
                 .werkCardRowBackground()
             }
             .werkBackground()
+            .imageSource(isPhotoPickerShown: $isPhotoPickerShown, isFileImporterShown: $isFileImporterShown, onPick: coverPicked)
+            // Dialog: formular.hinweis.einbandbild
+            .alert("Hinweis", isPresented: $isCoverErrorShown) {
+                Button("OK", role: .cancel) {}
+                    .accessibilityIdentifier("note.form.cover.error.ok")
+            } message: {
+                Text("Diese Datei ist kein Bild, das Schreibwerk lesen kann.")
+            }
+            .task {
+                if case .edit(let note) = mode, note.kind == .notebook {
+                    coverImage = await NotebookCover.load(note.id, service: model.service)
+                }
+            }
             .navigationTitle(Text(verbatim: heading))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -184,6 +220,70 @@ struct NoteFormSheet: View {
                 }
             }
         }
+    }
+
+    /// Zeilen zum Einbandbild: Vorschau des Einbands, „Bild wählen“ (Fotos oder Dateien) und „Bild entfernen“.
+    @ViewBuilder private var coverRows: some View {
+        if let coverImage {
+            NotebookCover(note: previewNote, preview: coverImage)
+                .frame(height: 150)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("note.form.cover.preview")
+        }
+        // Dialog: formular.menue.einbandbild
+        Menu {
+            Button {
+                isPhotoPickerShown = true
+            } label: {
+                Label("Foto", systemImage: "photo")
+            }
+            .accessibilityIdentifier("note.form.cover.photo")
+            Button {
+                isFileImporterShown = true
+            } label: {
+                Label("Bild aus Dateien", systemImage: "folder")
+            }
+            .accessibilityIdentifier("note.form.cover.file")
+        } label: {
+            Label("Bild wählen", systemImage: "photo.badge.plus")
+        }
+        .accessibilityIdentifier("note.form.cover.choose")
+        if coverImage != nil {
+            Button(role: .destructive) {
+                cover = .removed
+                coverImage = nil
+            } label: {
+                Label("Bild entfernen", systemImage: "trash")
+            }
+            .accessibilityIdentifier("note.form.cover.remove")
+        }
+    }
+
+    /// Notizbuch mit den Angaben des Formulars – für die Vorschau des Einbands.
+    private var previewNote: NoteMetadata {
+        var note: NoteMetadata
+        switch mode {
+        case .edit(let existing):
+            note = existing
+        case .create(let kind):
+            note = NoteMetadata(kind: kind, title: "", coverColorHex: swatch.rawValue, createdAt: Date(), modifiedAt: Date())
+        }
+        note.coverColorHex = swatch.rawValue
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        note.title = trimmed.isEmpty ? model.resolvedTitle(note.title, kind: kind) : trimmed
+        return note
+    }
+
+    /// Übernimmt ein gewähltes Bild als Einbandbild: verkleinert auf höchstens 1024 Bildpunkte an der langen Seite.
+    ///
+    /// - Parameter data: gewählte Bilddaten oder `nil`, wenn sich das Gewählte nicht lesen ließ.
+    private func coverPicked(_ data: Data?) {
+        guard let data, let prepared = PickedImage.prepared(data, longestSide: PickedImage.coverSide), let image = UIImage(data: prepared) else {
+            isCoverErrorShown = true
+            return
+        }
+        cover = .chosen(prepared)
+        coverImage = image
     }
 
     /// Abschnitt „Papier“ mit Lineatur und Format (Notizbuch und lose Notiz).
@@ -218,8 +318,18 @@ struct NoteFormSheet: View {
         Task {
             switch mode {
             case .create(let kind):
-                await model.createNote(kind: kind, title: title, coverColorHex: swatch.rawValue, paper: paper, folderID: folderID)
+                var picked: Data?
+                if case .chosen(let data) = cover, kind == .notebook {
+                    picked = data
+                }
+                await model.createNote(kind: kind, title: title, coverColorHex: swatch.rawValue, paper: paper, folderID: folderID, cover: picked)
             case .edit(let note):
+                // Erst das Bild, dann die Beschreibung: Mit deren neuem Stand laden die Karten – auch auf anderen Geräten – das Bild neu.
+                switch cover {
+                case .chosen(let data): await model.setCover(data, for: note.id)
+                case .removed: await model.setCover(nil, for: note.id)
+                case .unchanged: break
+                }
                 await model.updateNote(note.id, title: title, coverColorHex: swatch.rawValue, paper: paper, folderID: folderID)
             }
             dismiss()

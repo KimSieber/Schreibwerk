@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap in der Ablage der Gegenprobe)
 //  Geändert: 15.12.2026 (v0.2.6: Übungsstand des Bereichs „Zeichnen lernen“ in der Ablage der Gegenprobe)
 //  Geändert: 17.12.2026 (v0.3.2: Abgleichprotokoll und Proben in der Ablage der Gegenprobe; Gegenprobe auch mit der Marke v0.3)
+//  Geändert: 18.12.2026 (v0.3.5: Einbandbild und Bild eines Knotens in der Ablage der Gegenprobe)
 //
 //  Zweck: Beleg, wie eine ältere Version eine Ablage mit den Dokumentarten
 //  von 0.3 und den zusätzlichen Dateien von 0.4 (`Protokoll/`) behandelt (Auftrag 0.3, Abschnitt 1, Dateiformat). Die Tests
@@ -88,6 +89,8 @@ struct BoardCompatTests {
         try store.saveNote(note)
         let page = try store.addPage(to: note.id, now: T.at(3)).page
         try store.saveDrawing(Data("seite".utf8), noteID: note.id, pageID: page.id)
+        // Einbandbild (seit 0.3.5): zusätzliche Datei im Ordner der Notiz.
+        try store.saveCoverImage(Data("einband".utf8), noteID: note.id)
 
         let board = NoteMetadata(
             id: Fixture.board, kind: .whiteboard, title: "Tafel", coverColorHex: "#1D9E75", folderID: Fixture.folder,
@@ -151,6 +154,8 @@ struct BoardCompatTests {
         #expect(try store.prepare(now: T.at(100)).formatVersion == StorageFormat.current)
         let library = try store.loadLibrary()
         #expect(library.unreadable.isEmpty)
+        // Einbandbild: Die ältere Version hat das Notizbuch umbenannt und dupliziert; das Bild liegt unverändert da.
+        #expect(try store.loadCoverImage(noteID: Fixture.note) == Data("einband".utf8))
         // Abgleichprotokoll: Tagesdatei, Probe und Konfliktkopie liegen unverändert da; die Bibliothek zeigt davon nichts.
         let logs = root.appendingPathComponent(SyncLog.directoryName, isDirectory: true)
         let logged = snapshot(of: logs)

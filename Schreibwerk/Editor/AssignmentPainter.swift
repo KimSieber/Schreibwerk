@@ -3,14 +3,17 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.5)
+//  Geändert: 18.12.2026 (v0.3.5: Zeichen in gemalter Form, SW-36)
 //
 //  Zweck: Zeichnet die Zeichen der Aufträge – eigener Auftrag als rotes
 //  „A“ im Kreis, Delegation als blaues „A“ im Quadrat, bei Erledigten
 //  ein großer grüner Haken darüber und darunter der Erledigungsvermerk
-//  in kleiner grüner Schrift. Zeichenfläche, Vorschau, PDF-Export und die
-//  Listen nutzen dieselbe Zeichnung.
+//  in kleiner grüner Schrift. Die Zeichen sehen aus wie mit einem dicken
+//  Buntstift von Hand gemalt. Zeichenfläche, Auftragsliste als Seite,
+//  Miniatur, PDF-Export und die Listen nutzen dieselbe Zeichnung.
 //
-//  Abgrenzung: Wo die Zeichen stehen, bestimmt `AssignmentLayout` im Kern.
+//  Abgrenzung: Wo die Zeichen stehen, bestimmt `AssignmentLayout` im Kern;
+//  die Gestalt der gemalten Linien rechnet `CrayonSign` im Kern.
 //
 //  Abhängigkeiten: UIKit, SwiftUI, SchreibwerkKern.
 //
@@ -72,24 +75,29 @@ enum AssignmentPainter {
         return path
     }
 
-    /// Zeichnet ein Zeichen in den aktuellen Kontext.
+    /// Kennungen für Zeichen ohne Auftrag (Knöpfe der Auswahl): je Art eine feste Gestalt.
+    static let sampleIDs: [AssignmentKind: UUID] = [
+        .own: UUID(uuidString: "5C4A1E0B-0000-4000-8000-000000000001") ?? UUID(),
+        .delegation: UUID(uuidString: "5C4A1E0B-0000-4000-8000-000000000002") ?? UUID()
+    ]
+
+    /// Zeichnet ein Zeichen in gemalter Form in den aktuellen Kontext.
+    ///
+    /// Verarbeitung: heller Grund in der Form des Zeichens, darüber Umriss
+    /// und Buchstabe als Fasern unterschiedlicher Deckkraft (`CrayonSign`),
+    /// bei Erledigten der Haken auf hellem Grund.
     ///
     /// - Parameters:
     ///   - kind: eigener Auftrag oder Delegation.
     ///   - isDone: `true` zeichnet den Haken darüber.
     ///   - rect: Rahmen des Zeichens.
-    static func drawSign(kind: AssignmentKind, isDone: Bool, in rect: CGRect) {
+    ///   - id: Kennung des Auftrags; sie legt die Gestalt der Linien fest. Ohne Kennung gilt eine feste Gestalt je Art.
+    static func drawSign(kind: AssignmentKind, isDone: Bool, in rect: CGRect, id: UUID? = nil) {
         let color = color(for: kind)
-        let outline = outline(for: kind, in: rect)
         UIColor.white.withAlphaComponent(0.94).setFill()
-        outline.fill()
-        color.setStroke()
-        outline.lineWidth = lineWidth(for: rect)
-        outline.stroke()
-        let font = UIFont.systemFont(ofSize: rect.height * 0.64, weight: .bold)
-        let letter = NSAttributedString(string: "A", attributes: [.font: font, .foregroundColor: color])
-        let size = letter.size()
-        letter.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
+        outline(for: kind, in: rect).fill()
+        let fibres = CrayonSign.fibres(kind: kind, isDone: isDone, in: rect, id: id ?? sampleIDs[kind] ?? UUID())
+        stroke(fibres.filter { $0.part != .check }, color: color)
         guard isDone else {
             return
         }
@@ -97,9 +105,28 @@ enum AssignmentPainter {
         UIColor.white.withAlphaComponent(0.9).setStroke()
         check.lineWidth = rect.width * 0.26
         check.stroke()
-        doneColor.setStroke()
-        check.lineWidth = rect.width * 0.16
-        check.stroke()
+        stroke(fibres.filter { $0.part == .check }, color: doneColor)
+    }
+
+    /// Zieht Fasern als Linien mit runden Enden.
+    ///
+    /// - Parameters:
+    ///   - fibres: Fasern in Koordinaten des Kontexts.
+    ///   - color: Farbe; die Deckkraft bringt jede Faser mit.
+    static func stroke(_ fibres: [CrayonFibre], color: UIColor) {
+        for fibre in fibres {
+            guard let first = fibre.points.first else {
+                continue
+            }
+            let path = UIBezierPath()
+            path.move(to: first)
+            fibre.points.dropFirst().forEach(path.addLine)
+            path.lineWidth = fibre.width
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            color.withAlphaComponent(fibre.opacity).setStroke()
+            path.stroke()
+        }
     }
 
     /// Schriftmerkmale des Erledigungsvermerks.
@@ -146,7 +173,7 @@ enum AssignmentPainter {
     ///   - assignment: Auftrag.
     ///   - placement: Lage von Zeichen und Vermerk.
     static func draw(_ assignment: Assignment, placement: AssignmentPlacement) {
-        drawSign(kind: assignment.kind, isDone: assignment.isDone, in: placement.sign.cgRect)
+        drawSign(kind: assignment.kind, isDone: assignment.isDone, in: placement.sign.cgRect, id: assignment.id)
         if let note = placement.note {
             drawNote(assignment.shownCompletionNote, in: note.cgRect)
         }
@@ -170,6 +197,8 @@ struct AssignmentSign: View {
     var isDone = false
     /// Durchmesser bzw. Kantenlänge in Punkt.
     var size: CGFloat = 22
+    /// Kennung des Auftrags, dessen Zeichen gezeigt wird; `nil` für ein Zeichen ohne Auftrag.
+    var id: UUID?
 
     /// Zeichen in der gewünschten Größe mit Platz für den Haken.
     var body: some View {
@@ -177,7 +206,7 @@ struct AssignmentSign: View {
         Canvas { context, _ in
             context.withCGContext { cgContext in
                 UIGraphicsPushContext(cgContext)
-                AssignmentPainter.drawSign(kind: kind, isDone: isDone, in: CGRect(x: margin, y: margin, width: size, height: size))
+                AssignmentPainter.drawSign(kind: kind, isDone: isDone, in: CGRect(x: margin, y: margin, width: size, height: size), id: id)
                 UIGraphicsPopContext()
             }
         }

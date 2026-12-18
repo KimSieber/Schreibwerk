@@ -69,6 +69,8 @@ final class LibraryModel {
     private(set) var searchHits: [UUID: SearchHit]?
     /// Zeitpunkt, zu dem zuletzt Vorschaubilder nachgezeichnet wurden; die Karten laden ihre Vorschau danach neu.
     private(set) var previewStamp = Date.distantPast
+    /// Zählt die Änderungen an Einbandbildern; die Karten laden ihr Bild danach neu.
+    private(set) var coverRevision = 0
     /// Laufende Hintergrundarbeit: Vorschaubilder nachzeichnen, Text für die Suche erkennen.
     private var indexTask: Task<Void, Never>?
 
@@ -399,7 +401,9 @@ final class LibraryModel {
     ///   - folderID: Ordner oder `nil`.
     /// - Returns: neue Notiz oder `nil` bei einem Fehler.
     @discardableResult
-    func createNote(kind: NoteKind, title: String, coverColorHex: String, paper: PaperSettings, folderID: UUID?) async -> NoteMetadata? {
+    func createNote(
+        kind: NoteKind, title: String, coverColorHex: String, paper: PaperSettings, folderID: UUID?, cover: Data? = nil
+    ) async -> NoteMetadata? {
         let finalTitle = resolvedTitle(title, kind: kind)
         let time = now()
         let note = await run { store in
@@ -413,12 +417,36 @@ final class LibraryModel {
                     kind: kind, title: finalTitle, coverColorHex: coverColorHex, background: paper.style.boardStyle, folderID: folderID, now: time
                 )
             }
-            return try store.createNote(kind: kind, title: finalTitle, coverColorHex: coverColorHex, paper: paper, folderID: folderID, now: time)
+            let note = try store.createNote(kind: kind, title: finalTitle, coverColorHex: coverColorHex, paper: paper, folderID: folderID, now: time)
+            // Das Einbandbild liegt schon da, wenn die Karte zum ersten Mal erscheint.
+            if let cover {
+                try store.saveCoverImage(cover, noteID: note.id)
+            }
+            return note
         }
         if let note {
             snapshot.upsert(note)
         }
         return note
+    }
+
+    /// Legt das Einbandbild eines Notizbuchs ab, ersetzt oder entfernt es (SW-28).
+    ///
+    /// - Parameters:
+    ///   - data: Bilddaten (JPEG, schon verkleinert); `nil` entfernt das Bild.
+    ///   - id: Kennung des Notizbuchs.
+    func setCover(_ data: Data?, for id: UUID) async {
+        let done: Bool? = await run { store in
+            if let data {
+                try store.saveCoverImage(data, noteID: id)
+            } else {
+                try store.removeCoverImage(noteID: id)
+            }
+            return true
+        }
+        if done == true {
+            coverRevision += 1
+        }
     }
 
     /// Ändert Titel, Einbandfarbe, Papier für neue Seiten und Ordner einer Notiz.

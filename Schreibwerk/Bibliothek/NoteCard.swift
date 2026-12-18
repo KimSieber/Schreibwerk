@@ -7,6 +7,7 @@
 //  Seite, nicht das der Notiz)
 //  Geändert: 15.12.2026 (v0.2.4: Karte des Whiteboards)
 //  Geändert: 17.12.2026 (v0.3.2: Miniatur unterscheidet „fehlt“ von „noch nicht geladen“)
+//  Geändert: 18.12.2026 (v0.3.5: Einbandbild des Notizbuchs, SW-28)
 //
 //  Zweck: Karte einer Notiz im Raster – Notizbücher als farbiger Einband
 //  mit Titel, lose Notizen als Blatt mit der Vorschau ihrer ersten Seite;
@@ -32,13 +33,15 @@ struct NoteCard: View {
     let service: LibraryService
     /// Zeitpunkt, zu dem zuletzt Vorschaubilder nachgezeichnet wurden.
     var previewStamp = Date.distantPast
+    /// Zählerstand der Änderungen an Einbandbildern.
+    var coverRevision = 0
 
     /// Einband bzw. Blatt, darunter Titel, Datum und Fundstelle.
     var body: some View {
         VStack(spacing: WerkSpacing.regular) {
             Group {
                 if note.kind == .notebook {
-                    NotebookCover(note: note)
+                    NotebookCover(note: note, stamp: CoverStamp(modified: max(note.modifiedAt, previewStamp), revision: coverRevision), service: service)
                 } else if note.kind.isBoard {
                     BoardCover(note: note, stamp: max(note.modifiedAt, previewStamp), service: service)
                 } else {
@@ -72,14 +75,39 @@ struct NoteCard: View {
     }
 }
 
-/// Einband eines Notizbuchs: farbige Fläche mit Buchrücken und Titelschild.
+/// Stand, an dem ein Einband erkennt, dass er sein Bild neu laden muss.
+struct CoverStamp: Hashable {
+    /// Stand der Notiz bzw. Zeitpunkt des letzten Abgleichs.
+    let modified: Date
+    /// Zählerstand der Änderungen an Einbandbildern auf diesem Gerät.
+    let revision: Int
+}
+
+/// Einband eines Notizbuchs: farbige Fläche mit Buchrücken und Titelschild, darüber – wenn gewählt – das Einbandbild.
 struct NotebookCover: View {
+    /// Anteil der Einbandhöhe, den das Bild einnimmt.
+    static let imageShare: CGFloat = 0.5
+
     /// Notizbuch.
     let note: NoteMetadata
+    /// Stand des Notizbuchs; ändert er sich, wird das Einbandbild neu geladen. `nil` = es wird kein Bild geladen.
+    var stamp: CoverStamp?
+    /// Zugriff auf die Ablage; `nil` = es wird kein Bild geladen.
+    var service: LibraryService?
+    /// Bild, das statt des abgelegten gezeigt wird (Vorschau im Formular).
+    var preview: UIImage?
+
+    /// Geladenes Einbandbild.
+    @State private var image: UIImage?
 
     /// Farbwert des Einbands; unbekannte Werte fallen auf Blau zurück.
     private var rgb: UInt32 {
         WerkPalette.value(fromHex: note.coverColorHex) ?? WerkSwatch.blue.rgb
+    }
+
+    /// Bild, das der Einband zeigt.
+    private var shownImage: UIImage? {
+        preview ?? image
     }
 
     /// Einband im Hochformat 3:4.
@@ -89,23 +117,59 @@ struct NotebookCover: View {
             Rectangle()
                 .fill(Color.black.opacity(0.18))
                 .frame(width: 12)
-            VStack(spacing: WerkSpacing.xSmall) {
-                Text(verbatim: note.title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WerkTheme.readableForeground(on: rgb))
-                    .lineLimit(3)
-                    .multilineTextAlignment(.center)
-                Text(verbatim: "\(note.pageIDs.count)")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(WerkTheme.readableForeground(on: rgb).opacity(0.75))
-                    .accessibilityHidden(true)
+            GeometryReader { proxy in
+                VStack(spacing: WerkSpacing.small) {
+                    if let shownImage {
+                        // Festes Feld über dem Titel: Das Bild füllt es und wird beschnitten.
+                        Color.clear
+                            .frame(height: proxy.size.height * Self.imageShare)
+                            .overlay {
+                                Image(uiImage: shownImage)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: WerkCornerRadius.small, style: .continuous))
+                            .accessibilityElement()
+                            .accessibilityLabel(Text("Einbandbild"))
+                            .accessibilityAddTraits(.isImage)
+                            .accessibilityIdentifier("cover.image")
+                    }
+                    VStack(spacing: WerkSpacing.xSmall) {
+                        Text(verbatim: note.title)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(WerkTheme.readableForeground(on: rgb))
+                            .lineLimit(shownImage == nil ? 3 : 2)
+                            .multilineTextAlignment(.center)
+                        Text(verbatim: "\(note.pageIDs.count)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(WerkTheme.readableForeground(on: rgb).opacity(0.75))
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .padding(.leading, 12 + WerkSpacing.regular)
+                .padding(.trailing, WerkSpacing.regular)
+                .padding(.vertical, shownImage == nil ? 0 : WerkSpacing.regular)
             }
-            .padding(.leading, 12 + WerkSpacing.regular)
-            .padding(.trailing, WerkSpacing.regular)
-            .frame(maxWidth: .infinity)
         }
         .aspectRatio(3.0 / 4.0, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: WerkCornerRadius.medium, style: .continuous))
+        .task(id: stamp) {
+            if let service, stamp != nil {
+                image = await NotebookCover.load(note.id, service: service)
+            }
+        }
+    }
+
+    /// Lädt das Einbandbild eines Notizbuchs.
+    ///
+    /// - Parameters:
+    ///   - noteID: Kennung des Notizbuchs.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: Bild oder `nil`, wenn es keines gibt oder es noch nicht geladen ist.
+    static func load(_ noteID: UUID, service: LibraryService) async -> UIImage? {
+        let data = try? await service.perform { try $0.loadCoverImage(noteID: noteID) }
+        return data.flatMap { UIImage(data: $0) }
     }
 }
 

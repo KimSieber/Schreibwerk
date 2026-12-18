@@ -1,0 +1,113 @@
+//
+//  CoverTests.swift
+//  SchreibwerkTests
+//  Autor: Kim Sieber (erstellt mit Claude)
+//  Erstellt: 18.12.2026 (v0.3.5)
+//
+//  Zweck: Tests zum Einbandbild eines Notizbuchs (SW-28) – Verkleinern
+//  gewählter Bilder, Übernahme aus der Dateiauswahl, Ablegen und Entfernen
+//  über die Bibliothek, Laden und Zeichnen des Einbands.
+//
+//  Abhängigkeiten: Testing, UIKit, SwiftUI, SchreibwerkKern, Support.
+//
+
+import SchreibwerkKern
+import SwiftUI
+import Testing
+import UIKit
+@testable import Schreibwerk
+
+@Suite("Einbandbild und gewählte Bilder")
+@MainActor
+struct CoverTests {
+    /// Erzeugt ein einfarbiges Bild.
+    ///
+    /// - Parameters:
+    ///   - width: Breite in Bildpunkten.
+    ///   - height: Höhe in Bildpunkten.
+    /// - Returns: PNG-Daten.
+    static func sample(width: CGFloat, height: CGFloat) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return image.pngData() ?? Data()
+    }
+
+    @Test("Gewähltes Bild: verkleinert auf die größte Seitenlänge, Seitenverhältnis bleibt, Kleines bleibt klein, kein Bild ergibt nichts")
+    func prepared() throws {
+        #expect(PickedImage.fitted(CGSize(width: 3000, height: 1500), longestSide: 1024) == CGSize(width: 1024, height: 512))
+        #expect(PickedImage.fitted(CGSize(width: 500, height: 2000), longestSide: 512) == CGSize(width: 128, height: 512))
+        #expect(PickedImage.fitted(CGSize(width: 300, height: 200), longestSide: 1024) == CGSize(width: 300, height: 200))
+        #expect(PickedImage.fitted(.zero, longestSide: 1024) == .zero)
+
+        let large = try #require(PickedImage.prepared(Self.sample(width: 3000, height: 1500), longestSide: PickedImage.coverSide))
+        let image = try #require(UIImage(data: large))
+        #expect(image.size.width * image.scale == 1024 && image.size.height * image.scale == 512)
+        #expect(large.prefix(2) == Data([0xFF, 0xD8]), "abgelegt wird JPEG")
+        let small = try #require(PickedImage.prepared(Self.sample(width: 120, height: 80), longestSide: PickedImage.nodeSide))
+        #expect(UIImage(data: small)?.size == CGSize(width: 120, height: 80))
+        #expect(PickedImage.prepared(Data("kein Bild".utf8), longestSide: 1024) == nil)
+    }
+
+    @Test("Dateiauswahl: liefert die Daten der gewählten Datei; unlesbar ergibt „nichts“, Abbrechen meldet nichts")
+    func filePicked() throws {
+        var picked: [Data?] = []
+        let picker = ImageSourcePicker(isPhotoPickerShown: .constant(false), isFileImporterShown: .constant(false)) { picked.append($0) }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Einband-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.sample(width: 40, height: 30).write(to: url)
+        picker.filePicked(.success(url))
+        picker.filePicked(.success(url.appendingPathExtension("fehlt")))
+        picker.filePicked(.failure(CocoaError(.userCancelled)))
+        #expect(picked.count == 2 && picked[0] != nil && picked[1] == nil)
+        Support.render(Color.clear.imageSource(isPhotoPickerShown: .constant(false), isFileImporterShown: .constant(false)) { _ in })
+    }
+
+    @Test("Bibliothek: Notizbuch mit Einbandbild anlegen, Bild ersetzen und entfernen; die Karten laden danach neu")
+    func library() async throws {
+        let (model, root) = Support.library()
+        await model.reload()
+        let cover = try #require(PickedImage.prepared(Self.sample(width: 200, height: 100), longestSide: PickedImage.coverSide))
+        let created = await model.createNote(kind: .notebook, title: "Heft", coverColorHex: "#378ADD", paper: .standard, folderID: nil, cover: cover)
+        let note = try #require(created)
+        let store = LibraryStore(root: root)
+        #expect(try store.loadCoverImage(noteID: note.id) == cover)
+        #expect(await NotebookCover.load(note.id, service: model.service)?.size == CGSize(width: 200, height: 100))
+        #expect(model.coverRevision == 0)
+
+        let other = try #require(PickedImage.prepared(Self.sample(width: 90, height: 90), longestSide: PickedImage.coverSide))
+        await model.setCover(other, for: note.id)
+        #expect(try store.loadCoverImage(noteID: note.id) == other)
+        #expect(model.coverRevision == 1)
+        await model.setCover(nil, for: note.id)
+        #expect(try store.loadCoverImage(noteID: note.id) == nil)
+        #expect(model.coverRevision == 2)
+        #expect(await NotebookCover.load(note.id, service: model.service) == nil)
+
+        await model.setCover(other, for: UUID())
+        #expect(model.coverRevision == 2 && model.errorMessage != nil, "ein Bild für ein Notizbuch, das es nicht gibt, wird gemeldet")
+    }
+
+    @Test("Einband: zeichnet mit und ohne Bild; das Formular zeigt die Zeilen zum Einbandbild")
+    func cover() async throws {
+        let (model, _) = Support.library()
+        await model.reload()
+        let data = try #require(PickedImage.prepared(Self.sample(width: 300, height: 400), longestSide: PickedImage.coverSide))
+        let created = await model.createNote(kind: .notebook, title: "Reise", coverColorHex: "#1D9E75", paper: .standard, folderID: nil, cover: data)
+        let note = try #require(created)
+        let image = try #require(UIImage(data: data))
+        Support.render(NotebookCover(note: note), size: CGSize(width: 150, height: 200))
+        Support.render(NotebookCover(note: note, preview: image), size: CGSize(width: 150, height: 200))
+        Support.render(
+            NotebookCover(note: note, stamp: CoverStamp(modified: note.modifiedAt, revision: 0), service: model.service),
+            size: CGSize(width: 150, height: 200)
+        )
+        Support.render(NoteCard(note: note, hit: nil, service: model.service, coverRevision: 1), size: CGSize(width: 180, height: 300))
+        Support.render(NoteFormSheet(model: model, mode: .edit(note)))
+        #expect(CoverStamp(modified: note.modifiedAt, revision: 0) != CoverStamp(modified: note.modifiedAt, revision: 1))
+        #expect(NoteFormSheet.CoverChoice.chosen(data) != .removed && NoteFormSheet.CoverChoice.unchanged == .unchanged)
+    }
+}

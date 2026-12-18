@@ -1866,6 +1866,85 @@
           "kennung": "selection.frame"
         }
       ]
+    },
+    {
+      "id": "formular.menue.einbandbild",
+      "art": "Menü",
+      "datei": "Schreibwerk/Bibliothek/NoteFormSheet.swift",
+      "ausloeser": "Formular des Notizbuchs › „Bild wählen“",
+      "bedienelemente": [
+        {
+          "name": "Foto",
+          "wirkung": "öffnet die Bildauswahl des Systems",
+          "test": "SchreibwerkUITests.testCoverImage",
+          "kennung": "note.form.cover.photo"
+        },
+        {
+          "name": "Bild aus Dateien",
+          "wirkung": "öffnet die Dateiauswahl des Systems",
+          "test": "SchreibwerkUITests.testCoverImage",
+          "kennung": "note.form.cover.file"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "das Einbandbild bleibt, wie es ist",
+          "test": "SchreibwerkUITests.testCoverImage",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "formular.hinweis.einbandbild",
+      "art": "Hinweis",
+      "datei": "Schreibwerk/Bibliothek/NoteFormSheet.swift",
+      "ausloeser": "Das gewählte Bild lässt sich nicht lesen",
+      "bedienelemente": [
+        {
+          "name": "OK",
+          "wirkung": "schließt den Hinweis; das Einbandbild bleibt, wie es ist",
+          "test": "SchreibwerkUITests.testCoverImage",
+          "kennung": "note.form.cover.error.ok"
+        }
+      ]
+    },
+    {
+      "id": "bild.bildauswahl",
+      "art": "Bildauswahl",
+      "datei": "Schreibwerk/Dienste/PickedImage.swift",
+      "ausloeser": "Formular des Notizbuchs › „Bild wählen“ › „Foto“; Leiste am Knoten der Mindmap › „Bild“ › „Foto“",
+      "bedienelemente": [
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt die Bildauswahl, nichts wird übernommen",
+          "test": "SchreibwerkUITests.testCoverImage",
+          "kennung": "Cancel"
+        },
+        {
+          "name": "Bild wählen",
+          "wirkung": "übernimmt das Bild als Einbandbild bzw. in den Knoten",
+          "ausnahme": "Die Bildauswahl läuft in einem eigenen Prozess des Systems; das Raster der Bilder meldet der Simulator dem Testwerkzeug nicht (iPad) bzw. erst hinter einer Einführung des Systems (iPhone). Belegt sind Öffnen und „Abbrechen“; die Übernahme eines Bildes ist über „Bild aus Dateien“ und in den Einzeltests belegt. Steht in der Prüfliste für echte Geräte."
+        }
+      ]
+    },
+    {
+      "id": "bild.dateiauswahl",
+      "art": "Dateiauswahl",
+      "datei": "Schreibwerk/Dienste/PickedImage.swift",
+      "ausloeser": "Formular des Notizbuchs › „Bild wählen“ › „Bild aus Dateien“; Leiste am Knoten der Mindmap › „Bild“ › „Bild aus Dateien“",
+      "bedienelemente": [
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt die Dateiauswahl, nichts wird übernommen",
+          "test": "SchreibwerkUITests.testCoverImage",
+          "kennung": "cancelFilePicker"
+        },
+        {
+          "name": "Datei wählen",
+          "wirkung": "übernimmt das Bild als Einbandbild bzw. in den Knoten",
+          "test": "SchreibwerkUITests.testCoverImage",
+          "kennung": "tapLocalFile"
+        }
+      ]
     }
   ]
 }

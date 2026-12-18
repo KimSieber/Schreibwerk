@@ -551,6 +551,26 @@
         }
       }
     },
+    "Bild entfernen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Image"
+          }
+        }
+      }
+    },
+    "Bild wählen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Image"
+          }
+        }
+      }
+    },
     "Blanko": {
       "localizations": {
         "en": {
@@ -1017,6 +1037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cover"
+          }
+        }
+      }
+    },
+    "Einbandbild": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover image"
           }
         }
       }

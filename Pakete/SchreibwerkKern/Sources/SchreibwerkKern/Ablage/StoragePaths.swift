@@ -60,6 +60,8 @@ public struct StoragePaths: Sendable {
     public static let layoutFile = "rahmen.json"
     /// Vorschaubild einer Seite.
     public static let previewFile = "vorschau.jpg"
+    /// Dateiname des Einbandbilds eines Notizbuchs (seit 0.4).
+    public static let coverFile = "einband.jpg"
     /// Ordner mit allen Flächen (Whiteboards; seit 0.3 – ältere Versionen übergehen den Ordner).
     public static let boardsDirectory = "Flaechen"
     /// Beschreibung einer Fläche.
@@ -118,6 +120,14 @@ public struct StoragePaths: Sendable {
     /// - Returns: Pfad des Notizordners.
     public func note(_ id: UUID) -> URL {
         notes.appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    /// Einbandbild eines Notizbuchs (seit 0.4).
+    ///
+    /// - Parameter id: Kennung der Notiz.
+    /// - Returns: Pfad der Bilddatei im Ordner der Notiz.
+    public func coverImage(_ id: UUID) -> URL {
+        note(id).appendingPathComponent(Self.coverFile, isDirectory: false)
     }
 
     /// Beschreibungsdatei einer Notiz.

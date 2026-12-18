@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.5)
+//  Geändert: 18.12.2026 (v0.3.5: Zeichen mit der Kennung des Auftrags, SW-36)
 //
 //  Zweck: Listen der Aufträge einer Notiz – „Aufträge“ und
 //  „Delegationen“ in einer Ansicht mit Umschalter, Filter offen (Vorgabe),
@@ -222,7 +223,7 @@ struct AssignmentListView: View {
                 onOpen(entry)
             } label: {
                 HStack(spacing: WerkSpacing.large) {
-                    AssignmentSign(kind: assignment.kind, isDone: assignment.isDone, size: 24)
+                    AssignmentSign(kind: assignment.kind, isDone: assignment.isDone, size: 24, id: assignment.id)
                     VStack(alignment: .leading, spacing: WerkSpacing.tiny) {
                         Text(verbatim: Self.title(of: assignment))
                             .font(.body)

@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.3)
+//  Geändert: 18.12.2026 (v0.3.5: Zeichen mit der Kennung des Auftrags, SW-36)
 //
 //  Zweck: Zeichnet eine Seite der Auftragsliste, die im Notizbuch vor der
 //  ersten Seite steht – auf dem Papier des Notizbuchs, die Schrift auf
@@ -208,7 +209,7 @@ enum AssignmentBookPainter {
     ///   - layout: Lage der Zeilen.
     private static func drawEntry(_ entry: AssignmentEntry, row: Int, layout: AssignmentBookLayout) {
         let text = text(for: entry)
-        AssignmentPainter.drawSign(kind: entry.assignment.kind, isDone: entry.assignment.isDone, in: layout.signFrame(row: row))
+        AssignmentPainter.drawSign(kind: entry.assignment.kind, isDone: entry.assignment.isDone, in: layout.signFrame(row: row), id: entry.assignment.id)
         drawLine(text.title, font: font(size: 15), color: inkColor, x: layout.textMinX, baseline: layout.baseline(row: row, line: 0), maxX: layout.textMaxX)
         let detail = font(size: 11.5)
         let baseline = layout.baseline(row: row, line: 1)

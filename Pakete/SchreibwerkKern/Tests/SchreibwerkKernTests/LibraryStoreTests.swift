@@ -181,6 +181,30 @@ struct LibraryStoreTests {
         #expect(throws: StorageError.self) { try temp.store.duplicateNote(UUID(), title: "x", now: T.at(4)) }
     }
 
+    @Test("Einbandbild: zusätzliche Datei im Ordner der Notiz; ablegen, ersetzen, entfernen, Duplizieren nimmt es mit")
+    func coverImage() throws {
+        let temp = TempStorage()
+        try temp.store.prepare(now: T.at(0))
+        let note = try temp.store.createNote(kind: .notebook, title: "Heft", coverColorHex: "#378ADD", now: T.at(1))
+        #expect(try temp.store.loadCoverImage(noteID: note.id) == nil)
+        try temp.store.removeCoverImage(noteID: note.id)
+        try temp.store.saveCoverImage(Data("bild".utf8), noteID: note.id)
+        #expect(try temp.store.loadCoverImage(noteID: note.id) == Data("bild".utf8))
+        #expect(temp.store.paths.coverImage(note.id).lastPathComponent == "einband.jpg")
+        #expect(temp.store.paths.coverImage(note.id).deletingLastPathComponent().path == temp.store.paths.note(note.id).path)
+        #expect(try temp.store.loadNote(note.id) == note, "die Beschreibung der Notiz bleibt unverändert")
+        try temp.store.saveCoverImage(Data("anderes".utf8), noteID: note.id)
+        #expect(try temp.store.loadCoverImage(noteID: note.id) == Data("anderes".utf8))
+
+        let copy = try temp.store.duplicateNote(note.id, title: "Kopie", now: T.at(2))
+        #expect(try temp.store.loadCoverImage(noteID: copy.id) == Data("anderes".utf8))
+        try temp.store.removeCoverImage(noteID: note.id)
+        #expect(try temp.store.loadCoverImage(noteID: note.id) == nil)
+        #expect(try temp.store.loadCoverImage(noteID: copy.id) == Data("anderes".utf8), "die Kopie behält ihr Bild")
+        #expect(try temp.store.loadLibrary().unreadable.isEmpty)
+        #expect(throws: StorageError.self) { try temp.store.saveCoverImage(Data([1]), noteID: UUID()) }
+    }
+
     @Test("Seiten hinzufügen, verschieben, duplizieren, entfernen")
     func pages() throws {
         let temp = TempStorage()

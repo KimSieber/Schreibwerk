@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.5)
+//  Geändert: 18.12.2026 (v0.3.5: Zeichen mit der Kennung des Auftrags, SW-36)
 //
 //  Zweck: Kleines Fenster eines Auftrags – Datum (wählbar, nicht
 //  Pflicht), Notiz, bei Delegationen der Empfänger mit Vorschlägen aus
@@ -148,7 +149,7 @@ struct AssignmentWindow: View {
             .accessibilityIdentifier("assignment.cancel")
             Spacer()
             HStack(spacing: WerkSpacing.regular) {
-                AssignmentSign(kind: assignment.kind, isDone: draft.isDone, size: 20)
+                AssignmentSign(kind: assignment.kind, isDone: draft.isDone, size: 20, id: assignment.id)
                 Text(verbatim: title)
                     .font(.headline)
             }
