@@ -270,6 +270,64 @@ Prüflauf vom 18.12.2026 auf „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“
 - **Statische Prüfungen:** Dokumentationsprüfung 0 Lücken, Textprüfung und Dialogverzeichnis in Ordnung, Gegenprobe zum Dateiformat gegen die Marken `v0.2` und `v0.3` bestanden, Release-Archiv ohne Warnung.
 - **11-Zoll-iPad** (zusätzlich, weil Leisten betroffen sind): `testPenReorder`, `testSketchSymbolInNote`, `testSelectionInNote` und `testSelectionOnBoard` bestanden.
 
+## Schritt 0.3.5 – Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten
+
+Fünf Wünsche aus dem Test von 0.3 (Abschnitte 8.1 bis 8.5 des Auftrags). Zwei davon bringen neue Dateien in die Ablage; beide sind zusätzliche Dateien neben vorhandenen, die Formatversion bleibt 1.
+
+### Einbandbild (SW-28)
+
+Das Formular eines Notizbuchs hat die Zeilen „Bild wählen“ (aus Fotos oder aus Dateien) und – wenn ein Bild gesetzt ist – „Bild entfernen“; darüber steht der Einband als Vorschau. Das Bild wird auf höchstens 1024 Bildpunkte an der langen Seite verkleinert, auf weißen Grund gelegt und als `einband.jpg` im Ordner der Notiz abgelegt – erst mit „Sichern“ des Formulars, „Abbrechen“ lässt alles beim Alten. Die Beschreibung der Notiz (`notiz.json`) bleibt unverändert: Ein Einbandbild hat das Notizbuch, wenn die Datei da ist. „Duplizieren“ nimmt das Bild mit, weil der ganze Ordner kopiert wird.
+
+Auf der Karte in der Bibliothek steht das Bild in einem festen Feld im oberen Teil des Einbands; es füllt das Feld und wird an den Rändern beschnitten. Buchrücken, Einbandfarbe, Titel und Seitenzahl bleiben. Der Titel steht darunter auf der Einbandfarbe, nicht auf dem Bild – so bleibt er bei jedem Bild lesbar, in heller wie in dunkler Darstellung (ein Einzeltest zeichnet den Einband in beiden und vergleicht Bildfeld, Einbandfarbe und Titel; die helle Darstellung ist zusätzlich am Bildschirmfoto des Oberflächentests angesehen). Lose Notizen, Whiteboards und Mindmaps haben kein Einbandbild; ihr Formular zeigt die Zeilen nicht.
+
+Die Auswahl eines einzelnen Bilds aus Fotos oder Dateien ist ein eigener Baustein (`ImageSourcePicker` in `PickedImage.swift`); ihn nutzt auch das Bild im Knoten. Eine Datei, die kein Bild ist, führt zum Hinweis „Diese Datei ist kein Bild, das Schreibwerk lesen kann.“
+
+### Erkannter Text (SW-32)
+
+Im Menü „Mehr“ der Notiz und des Whiteboards steht „Erkannter Text“. Das Blatt zeigt, was die Handschrifterkennung für die Suche abgelegt hat (`text.txt`), als auswählbaren Text, mit „Kopieren“ und „Neu erkennen“. In der Notiz schaltet ein Umschalter zwischen „Diese Seite“ und „Ganze Notiz“; für die ganze Notiz stehen die Seiten mit ihrer Seitenzahl als Überschrift untereinander, und so wird auch kopiert. Auf dem Whiteboard gilt immer die ganze Fläche, Kachel für Kachel von oben nach unten und von links nach rechts. Die Mindmap hat das Blatt nicht – sie hat die Gliederung.
+
+Liegt für eine Seite noch kein Text vor, steht dort „Für diese Handschrift liegt noch kein erkannter Text vor.“; eine Seite ohne Schrift nennt „Kein Text erkannt.“ Während erkannt wird, steht „Wird erkannt …“ da, und ein Fortschritt zeigt, wie weit die Erkennung ist. „Neu erkennen“ verwirft den abgelegten Text der gezeigten Seiten und erkennt neu – derselbe Weg wie die Erkennung im Hintergrund (`SearchIndexer`), also mit denselben Dateien als Ergebnis (`text.txt`, `rahmen.json`). Auf der Auftragsliste (erste Seite des Notizbuchs) ist der Eintrag ausgegraut: Sie ist keine Seite der Ablage.
+
+### Übersicht als Miniatur (SW-33)
+
+Die kleine Übersicht von Whiteboard und Mindmap zeigt den Inhalt verkleinert statt einer getönten Fläche: Handschrift, Textfelder, Bilder, Knoten und Verbindungen. `BoardMiniature` hält je Kachel ein verkleinertes Bild der Handschrift und setzt daraus, aus den Elementen und – in der Mindmap – aus den Knoten ein Bild von höchstens 320 × 200 Bildpunkten zusammen.
+
+- **Leistung:** Neu gezeichnet wird nur die Kachel, deren abgelegter Stand sich geändert hat; alle anderen kommen aus dem Speicher. Die Kacheln werden außerhalb des Hauptfadens gezeichnet, eine nach der anderen. Der Maßstab ist eine Zweierpotenz (1/2 bis 1/64), damit er sich beim Wachsen der Fläche selten ändert und die gehaltenen Bilder gültig bleiben.
+- **Nie während des Schreibens:** Die Miniatur entsteht 0,9 Sekunden nach dem Speichern, nach dem Öffnen und nach übernommenen Änderungen eines anderen Geräts. Ruht der Stift nicht, wird sie verschoben.
+- **Gemessen** an einer erzeugten Fläche mit 400 Kacheln (Einzeltest `largeBoard`): erste Miniatur, längste Pause des Hauptfadens und die Zeit nach der Änderung einer einzelnen Kachel – Werte unter „Tests“.
+
+Solange noch keine Miniatur vorliegt, zeigt die Übersicht wie bisher die getönte Fläche des belegten Bereichs.
+
+### Gemalte Auftragszeichen (SW-36)
+
+Die Zeichen der Aufträge – „A“ im Kreis, „A“ im Quadrat, der Haken der Erledigten – sehen aus wie mit einem dicken Buntstift von Hand gemalt: leicht unregelmäßige Linien aus mehreren dünnen Fasern unterschiedlicher Deckkraft. Die Gestalt rechnet der Kern (`CrayonSign`) in einem Einheitsquadrat; `AssignmentPainter` zeichnet sie für Blatt, Auftragsliste als Seite, Miniatur, PDF und Listen. Farben, Größe und Lage der Zeichen sind unverändert, ebenso die Dateien der Aufträge.
+
+Die Unregelmäßigkeit stammt aus der Kennung des Auftrags: Dasselbe Zeichen sieht bei jedem Zeichnen, auf jedem Gerät und in jeder Größe gleich aus und flackert nicht, wenn die Ansicht neu zeichnet.
+
+### Bild im Knoten der Mindmap (SW-37)
+
+Die Leiste am gewählten Knoten hat „Bild“ (aus Fotos oder aus Dateien) und, wenn der Knoten ein Bild hat, „Bild entfernen“. Das Bild steht über dem Text oder der Handschrift des Knotens, höchstens 160 Punkt breit und 200 Punkt hoch; die Anordnung rechnet mit der größeren Knotengröße. Es liegt als `Knoten/<UUID>.jpg` neben der Datei des Knotens, verkleinert auf höchstens 512 Bildpunkte. Die Beschreibung des Knotens (`<UUID>.json`) bleibt unverändert.
+
+- Löschen eines Knotens entfernt sein Bild mit; „Rückgängig“ bringt Knoten und Bild zurück. Setzen und Entfernen eines Bilds sind eigene Schritte der Rückgängig-Folge.
+- Zusammenführen: Haben zwei Geräte das Bild desselben Knotens geändert, gilt das mit dem jüngeren Änderungsdatum der Datei; Konfliktkopien werden entfernt.
+- Vorschaubild und PDF zeigen das Bild; die Gliederung nennt es als „[Bild]“ in der Zeile des Knotens.
+- Die Bedienungshilfen nennen einen Knoten mit Bild „mit Bild“.
+
+### Dateiformat
+
+Zwei zusätzliche Dateien, Formatversion weiter 1:
+
+```
+<Ablage>/Notizen/<UUID>/einband.jpg           Einbandbild eines Notizbuchs (seit 0.4)
+<Ablage>/Flaechen/<UUID>/Knoten/<UUID>.jpg    Bild eines Knotens der Mindmap (seit 0.4)
+```
+
+Die Gegenprobe `altversion_pruefen.sh` legt beide in die Ablage und belegt mit dem Kern der Marken `v0.2` und `v0.3`, dass die älteren Versionen sie übergehen, die übrigen Daten unverändert lesen und beim Schreiben nichts beschädigen.
+
+### Tests
+
+@@TESTS035@@
+
 ## Entscheidungen zur Bestätigung
 
 Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ oder wo vom Wortlaut abgewichen wurde, steht hier der gewählte Weg und die verworfene Alternative. Maßstab ist die Entscheidungsregel: Stabilität, Funktionalität, Bedienbarkeit.
@@ -321,6 +379,25 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 37. **Die Größe folgt dem Weg entlang der Diagonale.** *Verworfen:* der größere der beiden Anteile (waagerecht oder senkrecht) – damit ließ sich eine flache Auswahl nicht verkleinern, weil der senkrechte Anteil beim Ziehen entlang der langen Seite stehen bleibt.
 38. **Die Mindestgröße zwingt nichts größer.** Ein gerader Strich ist flacher als die Mindestgröße der kurzen Seite; für ihn gilt die Grenze an der langen Seite. *Verworfen:* die kurze Seite immer auf die Mindestgröße bringen – ein dünner Strich wäre beim ersten Ziehen auf ein Vielfaches gewachsen (im ersten Testlauf so gesehen).
 
+### Schritt 0.3.5
+
+39. **Das Einbandbild steht in einem festen Feld über dem Titel, nicht hinter ihm.** Der Titel bleibt auf der Einbandfarbe und damit bei jedem Bild lesbar, in heller wie in dunkler Darstellung. *Verworfen:* das Bild über den ganzen Einband mit dem Titel darauf – auf unruhigen oder hellen Bildern wäre der Titel nur mit einem abdunkelnden Streifen lesbar, der das Bild wieder verdeckt.
+40. **Das Einbandbild wird mit dem Formular gesichert.** „Bild wählen“ und „Bild entfernen“ wirken erst mit „Sichern“; „Abbrechen“ lässt das Notizbuch unverändert. *Verworfen:* sofort schreiben – das Formular hätte dann zwei Arten von Feldern, und ein Abbruch ließe ein halb geändertes Notizbuch zurück.
+41. **Das Einbandbild ist eine Datei, kein Feld der Beschreibung.** Vorhanden ist es, wenn `einband.jpg` da ist; `notiz.json` bleibt unverändert. *Verworfen:* ein Verweis in `notiz.json` – ein zusätzliches Feld in einer vorhandenen Datei, das ältere Versionen beim Schreiben verlören.
+42. **Bild aus Fotos oder aus Dateien.** Beide Quellen stehen am Einband und am Knoten zur Wahl, über denselben Baustein. *Verworfen:* nur die Fotomediathek – Bilder aus einem Cloud-Ordner wären nicht erreichbar.
+43. **„Erkannter Text“ der ganzen Notiz nennt die Seitenzahl über jedem Abschnitt, auch in der Kopie.** *Verworfen:* fortlaufender Text ohne Seitenbezug – zur Kontrolle der Erkennung muss sich eine Stelle wiederfinden lassen.
+44. **„Neu erkennen“ gilt für das Gezeigte** – die Seite oder, bei „Ganze Notiz“, alle Seiten; auf dem Whiteboard alle Kacheln. *Verworfen:* immer alles – bei einem langen Notizbuch dauerte das für die Kontrolle einer Seite unnötig lange.
+45. **Auf dem Whiteboard steht der erkannte Text Kachel für Kachel, zeilenweise von oben links.** Eine Lesereihenfolge kennt eine freie Fläche nicht; die Kachelfolge ist nachvollziehbar und stabil. *Verworfen:* eine Sortierung nach der Lage einzelner Wörter über Kachelgrenzen hinweg – sie verspräche eine Ordnung, die es auf einer freien Fläche nicht gibt.
+46. **Die Miniatur entsteht aus dem abgelegten Stand, je Kachel, außerhalb des Hauptfadens.** Nur geänderte Kacheln werden neu gezeichnet; der Maßstab ist eine Zweierpotenz. *Verworfen:* die sichtbare Zeichenfläche abbilden (zeigt nur den geladenen Ausschnitt) und die ganze Fläche in einem Zug zeichnen (bremst große Flächen, was der Auftrag ausschließt).
+47. **Die Miniatur wartet 0,9 Sekunden nach dem Speichern und weicht dem Stift.** Schreibt jemand, wird sie verschoben. *Verworfen:* bei jeder Änderung sofort neu zeichnen.
+48. **Die Gestalt eines gemalten Zeichens folgt aus der Kennung des Auftrags.** Es sieht überall und jedes Mal gleich aus. *Verworfen:* echter Zufall je Zeichnen – das Zeichen würde bei jedem Neuzeichnen flackern, und Blatt, Miniatur und PDF zeigten verschiedene Formen.
+49. **Gemalte Zeichen werden gerechnet, nicht als Bilddateien mitgeliefert.** Sie bleiben in jeder Größe scharf, im PDF als Linien. *Verworfen:* gemalte Bilder als Ressourcen – unscharf in der Vergrößerung und nicht einfärbbar.
+50. **Das Bild eines Knotens ist eine Datei neben dem Knoten, kein Feld seiner Beschreibung** – aus demselben Grund wie beim Einband (Entscheidung 41). Ein Bild ohne Knoten (etwa nach einem Löschen durch eine ältere Version) wird übergangen.
+51. **Höchstens 160 Punkt breit und 200 Punkt hoch.** Die Breite gibt der Auftrag vor; die Höhe ist begrenzt, damit ein Hochformat den Ast nicht auseinanderzieht. *Verworfen:* nur die Breite begrenzen.
+52. **Beim Zusammenführen gilt das jüngere Bild.** Ein Bild lässt sich nicht teilweise zusammenführen; maßgeblich ist das Änderungsdatum der Datei. *Verworfen:* beide behalten – ein Knoten hat genau ein Bild.
+53. **„Rückgängig“ trägt die Bilddaten.** Ein entferntes oder ersetztes Bild liegt bis zum Schließen der Mindmap im Speicher der Rückgängig-Folge. *Verworfen:* die Datei bis dahin in der Ablage belassen – ein anderes Gerät sähe ein Bild, das hier schon entfernt ist.
+54. **Die Gliederung nennt ein Bild als „[Bild]“.** *Verworfen:* das Bild in der Gliederung auslassen – ein Knoten nur mit Bild erschiene dort leer.
+
 ## Bekannte Grenzen
 
 - **Der Abgleich ist auf echten Geräten ungeprüft.** Alles in Schritt 0.3.2 ist im Simulator, gegen die Nachbildung und auf dem Mac geprüft; ob die Hebel hinter einem echten Dateianbieter wirken, zeigt der Testabend.
@@ -332,6 +409,9 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 - **Auswahl in eine andere App ziehen** geht mit der eigenen Auswahl nicht mehr (Entscheidung 31); „Kopieren“ legt Zeichnung und Bild in die Zwischenablage.
 - **Auswahl auf dem iPhone** gibt es nur am eben eingefügten Symbol (Entscheidung 34).
 - **Auf dem Whiteboard kann die kleine Übersicht einen Griff der Auswahl verdecken,** wenn die Auswahl unten rechts liegt; die Fläche lässt sich verschieben.
+- **Einbandbild und Bild im Knoten bei einer älteren Version:** Version 0.3 zeigt sie nicht und lässt die Dateien liegen. Löscht 0.3 einen Knoten, bleibt sein Bild als Datei zurück; 0.4 übergeht es.
+- **Erkannter Text des Whiteboards** folgt der Reihenfolge der Kacheln, nicht einer Lesereihenfolge (Entscheidung 45).
+- **Die Miniatur der kleinen Übersicht** zeigt den abgelegten Stand; sie folgt einer Änderung mit etwa einer Sekunde Abstand und nie während des Schreibens.
 
 ## Prüfliste für echte Geräte
 
@@ -347,3 +427,8 @@ Zusätzlich zur Prüfliste aus der Entwicklungsdokumentation 0.3:
 - Auswahl (0.3.4): mit dem Apple Pencil eine Auswahllinie ziehen, auch eng um einzelne Wörter; verschieben, an jedem Eckgriff die Größe ändern, Strichstärke am Bildschirm vergleichen; duplizieren, kopieren, ausschneiden, löschen, an getippter Stelle einfügen; jeweils „Rückgängig“. Dasselbe auf dem Whiteboard über eine Kachelgrenze und in der Mindmap neben Knoten.
 - Kopierte Handschrift in einer anderen App einfügen (Notizen, Freeform).
 - Symbol wählen, Hinweis lesen, „Abbrechen“; Symbol per Tipp setzen, sofort verschieben und in der Größe ändern – in Notiz, Whiteboard und Mindmap, auf iPad und iPhone.
+- Einbandbild (0.3.5): Bild aus Fotos und aus Dateien wählen, auch ein Hochformat und ein sehr großes Foto; Einband in heller und dunkler Darstellung ansehen; „Bild entfernen“; Notizbuch duplizieren; auf dem zweiten Gerät erscheint das Bild.
+- Erkannter Text (0.3.5): eine Seite mit echter Handschrift – Text lesen, auswählen, kopieren und in einer anderen App einfügen; „Neu erkennen“; „Ganze Notiz“ mit mehreren Seiten; dasselbe auf einem Whiteboard.
+- Miniatur (0.3.5): auf einem großen Whiteboard mit echter Handschrift schreiben, verschieben und zoomen – die Übersicht folgt kurz nach dem Absetzen und bremst nicht; Mindmap mit vielen Knoten.
+- Gemalte Auftragszeichen (0.3.5): Zeichen am Seitenrand, in der Auftragsliste, in der Seitenübersicht und im PDF vergleichen – dieselbe Gestalt; Tippfläche wie bisher.
+- Bild im Knoten (0.3.5): Bild setzen, ersetzen, entfernen, „Rückgängig“; Knoten mit Bild löschen; zweites Gerät zeigt das Bild; PDF und Gliederung („[Bild]“).

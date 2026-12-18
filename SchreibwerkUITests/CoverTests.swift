@@ -44,8 +44,17 @@ extension SchreibwerkUITests {
         let remove = app.buttons["note.form.cover.remove"]
         XCTAssertFalse(remove.exists, "Ohne Bild gibt es „Bild entfernen“ nicht")
 
+        // Mit dem Ende der Eingabe verschwindet die Tastatur, und das Blatt rückt an seinen Platz: erst dann wird getippt.
+        let chooser = app.buttons["note.form.cover.choose"]
+        var lastFrame = CGRect.null
+        XCTAssertTrue(waitUntil(timeout: 10) {
+            let frame = chooser.frame
+            defer { lastFrame = frame }
+            return frame == lastFrame && !self.app.keyboards.firstMatch.exists
+        }, "Das Formular kommt nicht zur Ruhe")
+
         // Menü „Bild wählen“: ohne Auswahl schließen.
-        tap(app.buttons["note.form.cover.choose"])
+        tap(chooser)
         XCTAssertTrue(app.buttons["note.form.cover.photo"].waitForExistence(timeout: 8))
         dismissWithoutChoice(app.buttons["note.form.cover.photo"])
 
@@ -63,7 +72,8 @@ extension SchreibwerkUITests {
         XCTAssertFalse(preview.exists)
         chooseCoverSource("note.form.cover.file")
         tapLocalFile("Schreibwerk-Kaputt")
-        let errorOK = app.buttons["note.form.cover.error.ok"]
+        // Der Hinweis nennt seinen Knopf zweimal (Knopf und Fläche darum): Gemeint ist der erste Treffer.
+        let errorOK = app.buttons["note.form.cover.error.ok"].firstMatch
         XCTAssertTrue(errorOK.waitForExistence(timeout: 20), "Eine Datei, die kein Bild ist, führt zu einem Hinweis")
         errorOK.tap()
         XCTAssertFalse(preview.exists)

@@ -45,8 +45,13 @@ extension SchreibwerkUITests {
         typeIntoMindNode("Hafen")
         endMindTyping(on: canvas)
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindTexts(in: folder) == ["Hafen", "Reise"] })
-        selectMindNode("Hafen")
+        // Der Knoten bleibt nach der Eingabe gewählt; ein weiterer Tipp auf ihn begänne wieder mit dem Tippen.
         let node = mindNode("Hafen")
+        if !node.isSelected {
+            selectMindNode("Hafen")
+        }
+        XCTAssertTrue(app.buttons["mind.image"].waitForExistence(timeout: 5), "Die Leiste des Knotens zeigt „Bild“")
+        XCTAssertFalse(element("mind.editor").exists, "Es wird nicht mehr getippt")
         let plain = node.frame.size
         let nodeFile = try XCTUnwrap(mindNode("Hafen", in: folder)?["id"] as? String)
         let description = folder.appendingPathComponent("Knoten/\(nodeFile).json")
@@ -57,6 +62,10 @@ extension SchreibwerkUITests {
         XCTAssertTrue(app.buttons["mind.image.file"].exists)
         XCTAssertFalse(app.buttons["mind.image.remove"].exists, "Ohne Bild gibt es „Bild entfernen“ nicht")
         dismissWithoutChoice(app.buttons["mind.image.photo"])
+        // Der Tipp daneben trifft die Fläche und hebt die Auswahl auf.
+        if !node.isSelected {
+            selectMindNode("Hafen")
+        }
 
         // „Foto“: Die Bildauswahl öffnet sich; „Abbrechen“ wählt nichts.
         chooseMindImage("mind.image.photo")

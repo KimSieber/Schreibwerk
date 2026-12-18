@@ -221,7 +221,8 @@ extension SchreibwerkUITests {
     ///   - line: Zeile des Aufrufers.
     func cancelFilePicker(file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(waitUntil(timeout: 30) { isFilePickerOpen }, "Die Dateiauswahl erscheint nicht", file: file, line: line)
-        let cancel = app.buttons["Abbrechen"].firstMatch
+        // Liegt die Auswahl über einem Formular, gibt es zwei „Abbrechen“: Gemeint ist das der Auswahl, nicht das des Formulars.
+        let cancel = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Abbrechen", "form.cancel")).firstMatch
         let more = app.buttons["TopOverflowBarButtonItem"].firstMatch
         XCTAssertTrue(waitUntil(timeout: 8) { cancel.exists || more.exists }, "Die Leiste der Dateiauswahl fehlt", file: file, line: line)
         // Die Auswahl des Systems übergeht den Tipp auf „Mehr“ gelegentlich, solange sie noch einblendet;

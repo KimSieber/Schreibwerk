@@ -79,6 +79,13 @@ extension SchreibwerkUITests {
             draw(on: canvas, (CGVector(dx: 0.3, dy: 0.4), CGVector(dx: 0.6, dy: 0.4)))
         }
         XCTAssertTrue(waitUntil(timeout: 15) { !self.boardTiles(in: folder).isEmpty }, "Der Strich liegt in einer Kachel")
+        // Die Erkennung im Hintergrund legt für die neue Kachel selbst einen Text ab; erst danach wird er von außen ersetzt,
+        // sonst überschriebe sie ihn.
+        _ = waitUntil(timeout: 30) {
+            self.boardTiles(in: folder).allSatisfy {
+                FileManager.default.fileExists(atPath: folder.appendingPathComponent("Kacheln/\($0.x)_\($0.y)/text.txt").path)
+            }
+        }
         for tile in boardTiles(in: folder) {
             let url = folder.appendingPathComponent("Kacheln/\(tile.x)_\(tile.y)/text.txt")
             try Data("Tafeltext".utf8).write(to: url, options: .atomic)
@@ -93,7 +100,7 @@ extension SchreibwerkUITests {
         tap(copy)
         XCTAssertTrue(waitForLabel("Kopiert", of: copy))
         tap(app.buttons["recognized.again"])
-        XCTAssertTrue(waitUntil(timeout: 40) { !self.element("recognized.progress").exists && !text.label.contains("Tafeltext") || self.element("recognized.none").exists },
+        XCTAssertTrue(waitUntil(timeout: 40) { self.element("recognized.none").exists || (!self.element("recognized.progress").exists && text.exists && !text.label.contains("Tafeltext")) },
                       "„Neu erkennen“ ersetzt den abgelegten Text durch das Ergebnis der Erkennung")
         tap(app.buttons["recognized.done"])
         XCTAssertTrue(copy.waitForNonExistence(timeout: 8))

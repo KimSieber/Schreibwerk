@@ -110,4 +110,38 @@ struct CoverTests {
         #expect(CoverStamp(modified: note.modifiedAt, revision: 0) != CoverStamp(modified: note.modifiedAt, revision: 1))
         #expect(NoteFormSheet.CoverChoice.chosen(data) != .removed && NoteFormSheet.CoverChoice.unchanged == .unchanged)
     }
+
+    @Test("Einband in heller und dunkler Darstellung: Bild im Feld, Titel hell auf der Einbandfarbe – in beiden gleich")
+    func schemes() throws {
+        let data = try #require(PickedImage.prepared(Self.sample(width: 300, height: 400), longestSide: PickedImage.coverSide))
+        let picture = try #require(UIImage(data: data))
+        let note = NoteMetadata(kind: .notebook, title: "Reise", coverColorHex: "#1D9E75", createdAt: Date(), modifiedAt: Date(), pageIDs: [UUID()])
+        var images: [ColorScheme: UIImage] = [:]
+        for scheme in [ColorScheme.light, ColorScheme.dark] {
+            let renderer = ImageRenderer(
+                content: NotebookCover(note: note, preview: picture).frame(width: 150, height: 200).environment(\.colorScheme, scheme)
+            )
+            renderer.scale = 1
+            let image = try #require(renderer.uiImage)
+            images[scheme] = image
+        }
+        let light = try #require(images[.light]), dark = try #require(images[.dark])
+        for image in [light, dark] {
+            // Einbandfarbe neben dem Titel, unverändert in beiden Darstellungen.
+            let ground = AssignmentSupport.pixel(image, x: 140, y: 150)
+            #expect(abs(ground.red - 0.114) < 0.05 && abs(ground.green - 0.62) < 0.05 && abs(ground.blue - 0.46) < 0.05)
+            // Der Titel steht hell auf der Einbandfarbe, nicht auf dem Bild.
+            let whitish = (112..<190).reduce(0) { sum, y in
+                sum + (30..<140).filter { x in
+                    let pixel = AssignmentSupport.pixel(image, x: x, y: y)
+                    return pixel.red > 0.85 && pixel.green > 0.9 && pixel.blue > 0.85
+                }.count
+            }
+            #expect(whitish > 40, "helle Bildpunkte des Titels: \(whitish)")
+        }
+        let centreLight = AssignmentSupport.pixel(light, x: 82, y: 60), centreDark = AssignmentSupport.pixel(dark, x: 82, y: 60)
+        #expect(centreLight == centreDark, "das Bild sieht in beiden Darstellungen gleich aus")
+        let groundLight = AssignmentSupport.pixel(light, x: 140, y: 150), groundDark = AssignmentSupport.pixel(dark, x: 140, y: 150)
+        #expect(groundLight == groundDark)
+    }
 }

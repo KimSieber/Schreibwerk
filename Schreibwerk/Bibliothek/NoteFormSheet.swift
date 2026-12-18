@@ -245,7 +245,10 @@ struct NoteFormSheet: View {
             }
             .accessibilityIdentifier("note.form.cover.file")
         } label: {
+            // Die ganze Zeile öffnet das Menü, nicht nur die Beschriftung.
             Label("Bild wählen", systemImage: "photo.badge.plus")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .accessibilityIdentifier("note.form.cover.choose")
         if coverImage != nil {
