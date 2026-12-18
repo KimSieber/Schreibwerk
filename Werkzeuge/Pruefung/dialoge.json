@@ -2015,6 +2015,38 @@
           "kennung": "recognized.done"
         }
       ]
+    },
+    {
+      "id": "mindmap.menue.bild",
+      "art": "Menü",
+      "datei": "Schreibwerk/Mindmap/MindBar.swift",
+      "ausloeser": "Leiste am gewählten Knoten › „Bild“",
+      "bedienelemente": [
+        {
+          "name": "Foto",
+          "wirkung": "öffnet die Bildauswahl des Systems",
+          "test": "SchreibwerkUITests.testMindNodeImage",
+          "kennung": "mind.image.photo"
+        },
+        {
+          "name": "Bild aus Dateien",
+          "wirkung": "öffnet die Dateiauswahl des Systems; das gewählte Bild steht verkleinert im Knoten über dem Text",
+          "test": "SchreibwerkUITests.testMindNodeImage",
+          "kennung": "mind.image.file"
+        },
+        {
+          "name": "Bild entfernen (nur bei einem Knoten mit Bild)",
+          "wirkung": "nimmt das Bild aus dem Knoten und löscht seine Datei",
+          "test": "SchreibwerkUITests.testMindNodeImage",
+          "kennung": "mind.image.remove"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "der Knoten bleibt, wie er ist",
+          "test": "SchreibwerkUITests.testMindNodeImage",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
     }
   ]
 }

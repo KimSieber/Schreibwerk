@@ -1,6 +1,7 @@
 {
   "%@ Kopie": "%@ copy",
   "%@-fach": "%@×",
+  "[Bild]": "[Image]",
   "A4 hoch": "A4 portrait",
   "A4 quer": "A4 landscape",
   "A5 hoch": "A5 portrait",
@@ -27,6 +28,7 @@
   "Beim Öffnen fragt Schreibwerk nach Touch ID, ersatzweise nach dem Gerätecode. Gilt nur für dieses Gerät.": "When opened, Schreibwerk asks for Touch ID or, alternatively, the device passcode. Applies to this device only.",
   "Beim Öffnen fragt Schreibwerk nach dem Gerätecode. Gilt nur für dieses Gerät.": "When opened, Schreibwerk asks for the device passcode. Applies to this device only.",
   "Bernstein": "Amber",
+  "Bild": "Image",
   "Bild aus Dateien": "Image from Files",
   "Bild entfernen": "Remove Image",
   "Bild wählen": "Choose Image",
@@ -120,6 +122,7 @@
   "Löschen": "Delete",
   "Magenta": "Magenta",
   "Marine": "Navy",
+  "mit Bild": "with image",
   "Mit dem Finger zeichnen": "Draw with Finger",
   "Nach 1 Minute": "After 1 Minute",
   "Nach 5 Minuten": "After 5 Minutes",

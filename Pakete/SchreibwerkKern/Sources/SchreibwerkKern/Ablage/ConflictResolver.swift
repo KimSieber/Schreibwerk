@@ -7,6 +7,7 @@
 //  Geändert: 15.12.2026 (v0.2.5: Konfliktkopien der Knoten einer Mindmap)
 //  Geändert: 15.12.2026 (v0.2.6: Übungsstände des Bereichs „Zeichnen lernen“)
 //  Geändert: 17.12.2026 (v0.3.2: liest über den aufgefrischten Leseweg)
+//  Geändert: 18.12.2026 (v0.3.5: Bild am Knoten – Konfliktkopien nach jüngerem Stand)
 //
 //  Zweck: Erkennt Konfliktkopien, die ein Cloud-Anbieter beim Abgleich
 //  anlegt, und führt sie mit der eigentlichen Datei zusammen.
@@ -270,7 +271,7 @@ public struct ConflictResolver: Sendable {
     /// Löst die Konfliktkopien der Knoten einer Mindmap auf.
     ///
     /// Verarbeitung: Knoten je Datei nach jüngerem Stand; die Handschrift eines
-    /// Knotens strichweise. Der erkannte Text ist aus der Handschrift abgeleitet:
+    /// Knotens strichweise; das Bild eines Knotens nach jüngerem Stand der Datei. Der erkannte Text ist aus der Handschrift abgeleitet:
     /// Kopien davon werden gelöscht, und nach einer Zusammenführung der
     /// Handschrift entsteht er neu.
     ///
@@ -296,6 +297,35 @@ public struct ConflictResolver: Sendable {
             if inkChanged {
                 try store.files.remove(directory.appendingPathComponent(text))
             }
+            try keepNewestCopy(of: id.uuidString + StoragePaths.nodeImageSuffix, in: directory, names: names, &report)
+        }
+    }
+
+    /// Löst die Konfliktkopien einer Datei auf, die sich nicht zusammenführen lässt (ein Bild): Es bleibt der jüngste Stand.
+    ///
+    /// Verarbeitung: Ist eine Kopie jünger als die eigentliche Datei – oder
+    /// fehlt diese –, tritt ihr Inhalt an deren Stelle. Danach werden die
+    /// Kopien gelöscht. Ist eine Kopie noch nicht geladen, endet der
+    /// Durchgang mit `StorageError.notLoaded`; der nächste holt es nach.
+    ///
+    /// - Parameters:
+    ///   - file: Name der eigentlichen Datei.
+    ///   - directory: Ordner.
+    ///   - names: Namen der Einträge des Ordners.
+    ///   - report: Zähler, der fortgeschrieben wird.
+    /// - Throws: Fehler des Dateisystems.
+    func keepNewestCopy(of file: String, in directory: URL, names: [String], _ report: inout Report) throws {
+        let target = directory.appendingPathComponent(file)
+        for copyName in ConflictNaming.conflictCopies(of: file, in: names).sorted() {
+            let copy = directory.appendingPathComponent(copyName)
+            if let data = try store.files.readIfPresent(copy), let copied = store.files.stamp(copy) {
+                let current = store.files.stamp(target)
+                if current.map({ copied.modified > $0.modified }) ?? true {
+                    try store.files.write(data, to: target)
+                }
+            }
+            try store.files.remove(copy)
+            report.resolved += 1
         }
     }
 

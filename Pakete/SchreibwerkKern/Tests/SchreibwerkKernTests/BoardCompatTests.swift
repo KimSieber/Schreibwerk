@@ -122,6 +122,7 @@ struct BoardCompatTests {
         try store.saveMindNode(node, boardID: map.id)
         try store.saveMindInk(Data("knotenschrift".utf8), nodeID: node.id, boardID: map.id)
         try store.saveMindInkText("Schrift", nodeID: node.id, boardID: map.id)
+        try store.saveMindImage(Data("knotenbild".utf8), nodeID: node.id, boardID: map.id)
         node.text = "Erster Punkt, geändert"
         node.modifiedAt = T.at(8)
         try store.files.write(
@@ -197,7 +198,8 @@ struct BoardCompatTests {
         #expect(before.node(Fixture.node)?.text == (isMerged ? "Erster Punkt, geändert" : "Erster Punkt") && before.node(Fixture.node)?.colorHex == "#378ADD")
         #expect(try store.loadMindInk(nodeID: Fixture.node, boardID: map.id) == Data("knotenschrift".utf8))
         #expect(store.loadMindInkText(nodeID: Fixture.node, boardID: map.id) == "Schrift")
-        #expect(try store.files.entryNames(in: store.paths.mindNodes(map.id)).count == (isMerged ? 4 : 5), "die Konfliktkopie des Knotens liegt noch da")
+        #expect(try store.loadMindImage(nodeID: Fixture.node, boardID: map.id) == Data("knotenbild".utf8), "das Bild des Knotens ist unversehrt")
+        #expect(try store.files.entryNames(in: store.paths.mindNodes(map.id)).count == (isMerged ? 5 : 6), "die Konfliktkopie des Knotens liegt noch da")
 
         // Zeichnen lernen: Übungsstand und Konfliktkopie sind unversehrt.
         #expect(try store.files.entryNames(in: store.paths.practice) == (isMerged ? ["haus.json"] : ["haus 2.json", "haus.json"]))

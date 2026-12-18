@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
 //  Geändert: 17.12.2026 (v0.3.2: Knoten anderer Geräte übernehmen; Schreiben nur, wenn es die Mindmap noch gibt)
+//  Geändert: 18.12.2026 (v0.3.5: Bild im Knoten als zusätzliche Datei – laden, setzen, entfernen, Rückgängig, Abgleich, SW-37)
 //
 //  Zweck: Zustand der Knoten einer geöffneten Mindmap – Baum, Anordnung,
 //  Auswahl, Texteingabe, Verschieben und Umhängen, Handschrift der
@@ -43,12 +44,22 @@ struct MindStep {
         let after: PKDrawing?
     }
 
+    /// Bild eines Knotens vor und nach dem Schritt.
+    struct ImageChange: Equatable {
+        /// Bilddaten davor; `nil` = kein Bild.
+        let before: Data?
+        /// Bilddaten danach; `nil` = kein Bild.
+        let after: Data?
+    }
+
     /// Kennung des Schritts – so erkennt die Zeichenfläche, ob er noch der jüngste ist.
     let id: UUID
     /// Stand der Knoten davor und danach.
     var change: MindChange
     /// Handschrift der Knoten davor und danach, soweit der Schritt sie ändert.
     var inks: [UUID: InkChange]
+    /// Bilder der Knoten davor und danach, soweit der Schritt sie ändert.
+    var images: [UUID: ImageChange]
 
     /// Legt einen Schritt an.
     ///
@@ -56,10 +67,12 @@ struct MindStep {
     ///   - id: Kennung des Schritts.
     ///   - change: Stand der Knoten davor und danach.
     ///   - inks: Handschrift der Knoten davor und danach.
-    init(id: UUID = UUID(), change: MindChange, inks: [UUID: InkChange] = [:]) {
+    ///   - images: Bilder der Knoten davor und danach.
+    init(id: UUID = UUID(), change: MindChange, inks: [UUID: InkChange] = [:], images: [UUID: ImageChange] = [:]) {
         self.id = id
         self.change = change
         self.inks = inks
+        self.images = images
     }
 }
 
@@ -76,6 +89,8 @@ final class MindModel {
         let inkTexts: [UUID: String]
         /// Knoten, in denen ein Suchwort vorkommt.
         let matches: [UUID]
+        /// Bilddaten je Knoten mit Bild.
+        var images: [UUID: Data] = [:]
     }
 
     /// Laufendes Verschieben eines Knotens.
@@ -98,6 +113,8 @@ final class MindModel {
         let change: MindChange
         /// Handschrift je Knoten; `nil` als Wert entfernt sie.
         let inks: [UUID: Data?]
+        /// Bild je Knoten; `nil` als Wert entfernt es.
+        let images: [UUID: Data?]
     }
 
     /// Kleinste Bewegung in Bildschirmpunkten, ab der eine Berührung den Knoten verschiebt.
@@ -143,6 +160,10 @@ final class MindModel {
     @ObservationIgnored private(set) var inkImages: [UUID: UIImage] = [:]
     /// Erkannter Text der Handschrift je Knoten.
     @ObservationIgnored private(set) var inkTexts: [UUID: String] = [:]
+    /// Bilder der Knoten.
+    @ObservationIgnored private(set) var images: [UUID: UIImage] = [:]
+    /// Daten der Bilder, wie sie in der Ablage liegen – für Speichern, Rückgängig und den Vergleich beim Abgleich.
+    @ObservationIgnored private(set) var imageData: [UUID: Data] = [:]
     /// Knoten, in denen beim Öffnen ein Suchwort vorkam.
     @ObservationIgnored private(set) var matches: [UUID] = []
     /// Eben angelegter Knoten, dessen erste Eingabe noch läuft, mit dem Schritt seines Anlegens.
@@ -182,7 +203,10 @@ final class MindModel {
         self.now = now
         let tree = MindTree(rootID: board.id, title: board.title, nodes: loaded.nodes, now: now())
         self.tree = tree
-        layout = MindLayout(tree: tree, sizes: MindPainter.sizes(of: tree))
+        let pictures = Self.pictures(loaded.images, in: tree)
+        layout = MindLayout(tree: tree, sizes: MindPainter.sizes(of: tree, imageSizes: MindPainter.imageSizes(of: pictures.images)))
+        images = pictures.images
+        imageData = pictures.data
         inkTexts = loaded.inkTexts
         matches = loaded.matches
         for (id, data) in loaded.inks where tree.node(id)?.hasInk == true {
@@ -221,8 +245,39 @@ final class MindModel {
                 continue
             }
         }
+        var images: [UUID: Data] = [:]
+        let known = Set(nodes.map(\.id)).union([boardID])
+        for id in ((try? store.mindImageIDs(boardID)) ?? []) where known.contains(id) {
+            do {
+                images[id] = try store.loadMindImage(nodeID: id, boardID: boardID)
+            } catch where StorageError.isNotLoaded(error) {
+                throw error
+            } catch {
+                continue
+            }
+        }
         let texts = store.mindInkTexts(boardID)
-        return Loaded(nodes: nodes, inks: inks, inkTexts: texts, matches: NoteSearch.nodeMatches(for: terms, nodes: nodes, inkTexts: texts))
+        return Loaded(
+            nodes: nodes, inks: inks, inkTexts: texts, matches: NoteSearch.nodeMatches(for: terms, nodes: nodes, inkTexts: texts), images: images
+        )
+    }
+
+    /// Liest die Bilder der Knoten eines Baums aus ihren Daten.
+    ///
+    /// - Parameters:
+    ///   - data: Bilddaten je Knoten.
+    ///   - tree: Baum; Bilder zu unbekannten Knoten und unlesbare Daten werden übergangen.
+    /// - Returns: Bilder und ihre Daten je Knoten.
+    private static func pictures(_ data: [UUID: Data], in tree: MindTree) -> (images: [UUID: UIImage], data: [UUID: Data]) {
+        var images: [UUID: UIImage] = [:]
+        var kept: [UUID: Data] = [:]
+        for (id, bytes) in data where tree.node(id) != nil {
+            if let image = UIImage(data: bytes) {
+                images[id] = image
+                kept[id] = bytes
+            }
+        }
+        return (images, kept)
     }
 
     // MARK: - Abfragen
@@ -335,12 +390,18 @@ final class MindModel {
 
     /// Die Mindmap als gegliederter Text, je Ebene um einen Tabulator eingerückt.
     var outline: String {
-        MindOutline.text(of: tree, inkText: inkTexts, placeholder: String(localized: "(Handschrift)"))
+        MindOutline.text(
+            of: tree, inkText: inkTexts, placeholder: String(localized: "(Handschrift)"),
+            imageIDs: Set(images.keys), imageMark: String(localized: "[Bild]")
+        )
     }
 
     /// Was zum Zeichnen der Mindmap in Vorschaubild und PDF nötig ist.
     var renderInput: MindRenderInput {
-        MindRenderInput(tree: tree, layout: MindLayout(tree: tree, sizes: MindPainter.sizes(of: tree)), inkImages: inkImages)
+        MindRenderInput(
+            tree: tree, layout: MindLayout(tree: tree, sizes: MindPainter.sizes(of: tree, imageSizes: MindPainter.imageSizes(of: images))),
+            inkImages: inkImages, images: images
+        )
     }
 
     // MARK: - Speichern
@@ -372,10 +433,10 @@ final class MindModel {
         await save()
     }
 
-    /// Reiht alle Knoten samt Handschrift erneut zum Schreiben ein – gebraucht, wenn die Mindmap woanders gelöscht, hier aber gerade geändert wurde.
+    /// Reiht alle Knoten samt Handschrift und Bildern erneut zum Schreiben ein – gebraucht, wenn die Mindmap woanders gelöscht, hier aber gerade geändert wurde.
     func rewriteAll() {
         let entries = tree.nodes.values.sorted { $0.id.uuidString < $1.id.uuidString }.map { MindChange.Entry(id: $0.id, before: nil, after: $0) }
-        enqueue(MindChange(entries: entries), inks: Self.data(of: inks.mapValues { Optional($0) }))
+        enqueue(MindChange(entries: entries), inks: Self.data(of: inks.mapValues { Optional($0) }), images: imageData.mapValues { Optional($0) })
     }
 
     /// Reiht eine Änderung zum Schreiben ein und stößt das Speichern an.
@@ -383,11 +444,12 @@ final class MindModel {
     /// - Parameters:
     ///   - change: geänderte und gelöschte Knoten.
     ///   - inks: Handschrift je Knoten; `nil` als Wert entfernt sie.
-    private func enqueue(_ change: MindChange, inks: [UUID: Data?] = [:]) {
-        guard !change.isEmpty || !inks.isEmpty else {
+    ///   - images: Bild je Knoten; `nil` als Wert entfernt es.
+    private func enqueue(_ change: MindChange, inks: [UUID: Data?] = [:], images: [UUID: Data?] = [:]) {
+        guard !change.isEmpty || !inks.isEmpty || !images.isEmpty else {
             return
         }
-        pending.append(Pending(change: change, inks: inks))
+        pending.append(Pending(change: change, inks: inks, images: images))
         Task { await save() }
     }
 
@@ -411,10 +473,14 @@ final class MindModel {
         while let next = pending.first {
             let change = next.change
             let inks = next.inks
+            let images = next.images
             let done: Bool? = await run { store in
                 try store.saveMindChange(change, boardID: id)
                 for (nodeID, data) in inks {
                     try store.saveMindInk(data, nodeID: nodeID, boardID: id)
+                }
+                for (nodeID, data) in images {
+                    try store.saveMindImage(data, nodeID: nodeID, boardID: id)
                 }
                 return true
             }
@@ -458,9 +524,14 @@ final class MindModel {
             return false
         }
         let title = tree.root.text
-        guard tree.adopt(loaded.nodes, keeping: [], title: title, now: now()) else {
+        // Ein Bild ist eine eigene Datei: Es kann sich ändern, ohne dass sich ein Knoten ändert.
+        let nodesChanged = tree.adopt(loaded.nodes, keeping: [], title: title, now: now())
+        let pictures = Self.pictures(loaded.images, in: tree)
+        guard nodesChanged || pictures.data != imageData else {
             return false
         }
+        images = pictures.images
+        imageData = pictures.data
         inks = [:]
         inkImages = [:]
         for (nodeID, data) in loaded.inks where tree.node(nodeID)?.hasInk == true {
@@ -483,7 +554,7 @@ final class MindModel {
     /// Ordnet die Knoten neu an und meldet der Knotenebene, dass sie neu zeigen muss.
     private func relayout() {
         let draft = editingID.map { (id: $0, text: self.draft) }
-        layout = MindLayout(tree: tree, sizes: MindPainter.sizes(of: tree, draft: draft))
+        layout = MindLayout(tree: tree, sizes: MindPainter.sizes(of: tree, draft: draft, imageSizes: MindPainter.imageSizes(of: images)))
         version += 1
     }
 
@@ -513,17 +584,20 @@ final class MindModel {
     ///   - inks: geänderte Handschrift je Knoten.
     /// - Returns: gemerkter Schritt oder `nil`, wenn sich nichts geändert hat.
     @discardableResult
-    private func commit(_ change: MindChange?, inks: [UUID: MindStep.InkChange] = [:]) -> MindStep? {
-        guard change != nil || !inks.isEmpty else {
+    private func commit(_ change: MindChange?, inks: [UUID: MindStep.InkChange] = [:], images: [UUID: MindStep.ImageChange] = [:]) -> MindStep? {
+        guard change != nil || !inks.isEmpty || !images.isEmpty else {
             return nil
         }
-        let step = MindStep(change: change ?? MindChange(), inks: inks)
+        let step = MindStep(change: change ?? MindChange(), inks: inks, images: images)
         for (id, ink) in inks {
             setInkLocally(ink.after, of: id)
         }
+        for (id, image) in images {
+            setImageLocally(image.after, of: id)
+        }
         relayout()
         record(step)
-        enqueue(step.change, inks: Self.data(of: inks.mapValues(\.after)))
+        enqueue(step.change, inks: Self.data(of: inks.mapValues(\.after)), images: images.mapValues(\.after))
         onChange()
         return step
     }
@@ -545,11 +619,19 @@ final class MindModel {
                 changed[id] = drawing
             }
         }
+        var pictures: [UUID: Data?] = [:]
+        for (id, image) in step.images {
+            let data = isUndo ? image.before : image.after
+            setImageLocally(data, of: id)
+            if tree.node(id) != nil {
+                pictures[id] = data
+            }
+        }
         if let selectedID, tree.node(selectedID) == nil {
             self.selectedID = nil
         }
         relayout()
-        enqueue(applied, inks: Self.data(of: changed))
+        enqueue(applied, inks: Self.data(of: changed), images: pictures)
         onChange()
     }
 
@@ -808,15 +890,25 @@ final class MindModel {
                 removedInks[nodeID] = MindStep.InkChange(before: drawing, after: nil)
             }
         }
+        var removedImages: [UUID: MindStep.ImageChange] = [:]
+        for nodeID in tree.subtreeIDs(of: id) {
+            if let data = imageData[nodeID] {
+                removedImages[nodeID] = MindStep.ImageChange(before: data, after: nil)
+            }
+        }
         guard let change = tree.remove(id, now: now()) else {
             return
         }
         for nodeID in removedInks.keys {
             setInkLocally(nil, of: nodeID)
         }
+        // Die Datei des Bilds verschwindet in der Ablage mit dem Knoten; „Rückgängig“ schreibt sie aus dem Schritt zurück.
+        for nodeID in removedImages.keys {
+            setImageLocally(nil, of: nodeID)
+        }
         selectedID = parent
         relayout()
-        record(MindStep(change: change, inks: removedInks))
+        record(MindStep(change: change, inks: removedInks, images: removedImages))
         enqueue(change)
         onChange()
     }
@@ -855,6 +947,64 @@ final class MindModel {
         }
         let size = after.map { MindVector(MindPainter.inkDisplaySize(for: $0.bounds.size)) }
         commit(tree.setInkSize(size, of: id, now: now()), inks: [id: MindStep.InkChange(before: before, after: after)])
+    }
+
+    // MARK: - Bild
+
+    /// `true`, wenn der gewählte Knoten ein Bild trägt.
+    var selectedHasImage: Bool {
+        selectedID.map { imageData[$0] != nil } ?? false
+    }
+
+    /// Hält das Bild eines Knotens im Speicher fest, ohne zu schreiben.
+    ///
+    /// - Parameters:
+    ///   - data: Bilddaten oder `nil` für „kein Bild“; unlesbare Daten gelten als kein Bild.
+    ///   - id: Kennung des Knotens.
+    private func setImageLocally(_ data: Data?, of id: UUID) {
+        let image = data.flatMap { UIImage(data: $0) }
+        images[id] = image
+        imageData[id] = image == nil ? nil : data
+    }
+
+    /// Setzt oder entfernt das Bild eines Knotens – ein Schritt der Rückgängig-Folge.
+    ///
+    /// - Parameters:
+    ///   - data: Bilddaten, schon verkleinert (JPEG); `nil` entfernt das Bild.
+    ///   - id: Kennung des Knotens.
+    func setImage(_ data: Data?, of id: UUID) {
+        guard tree.node(id) != nil else {
+            return
+        }
+        endEditing()
+        let before = imageData[id]
+        guard before != data else {
+            return
+        }
+        commit(nil, images: [id: MindStep.ImageChange(before: before, after: data)])
+    }
+
+    /// Übernimmt ein in Fotos oder Dateien gewähltes Bild für den gewählten Knoten.
+    ///
+    /// Das Bild wird verkleinert (höchstens 512 Bildpunkte an der langen Seite) und nicht in Originalgröße abgelegt.
+    ///
+    /// - Parameter data: gewählte Bilddaten; `nil`, wenn sich das Gewählte nicht lesen ließ.
+    func imagePicked(_ data: Data?) {
+        guard let id = selectedID else {
+            return
+        }
+        guard let data, let prepared = PickedImage.prepared(data, longestSide: PickedImage.nodeSide) else {
+            onError(String(localized: "Diese Datei ist kein Bild, das Schreibwerk lesen kann."))
+            return
+        }
+        setImage(prepared, of: id)
+    }
+
+    /// Entfernt das Bild des gewählten Knotens.
+    func removeImage() {
+        if let id = selectedID {
+            setImage(nil, of: id)
+        }
     }
 
     // MARK: - Verschieben und Umhängen

@@ -541,6 +541,16 @@
         }
       }
     },
+    "Bild": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image"
+          }
+        }
+      }
+    },
     "Bild aus Dateien": {
       "localizations": {
         "en": {
@@ -3521,6 +3531,16 @@
         }
       }
     },
+    "[Bild]": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Image]"
+          }
+        }
+      }
+    },
     "ab Stufe %@": {
       "localizations": {
         "en": {
@@ -3537,6 +3557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "collapsed, %@ hidden"
+          }
+        }
+      }
+    },
+    "mit Bild": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "with image"
           }
         }
       }

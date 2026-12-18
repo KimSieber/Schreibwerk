@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
+//  Geändert: 18.12.2026 (v0.3.5: Vermerk für das Bild eines Knotens im gegliederten Text)
 //
 //  Zweck: Anordnung einer Mindmap auf der Fläche.
 //  - `MindLayout`: Rahmen aller sichtbaren Knoten. Das Thema steht in der
@@ -343,15 +344,23 @@ public enum MindOutline {
     ///   - node: Knoten.
     ///   - inkText: erkannter Text der Handschrift je Knoten.
     ///   - placeholder: Text für einen Knoten, dessen Handschrift (noch) nicht erkannt ist.
-    /// - Returns: Zeile ohne Zeilenumbruch; für einen leeren Knoten ein Gedankenstrich.
-    public static func line(of node: MindNode, inkText: [UUID: String], placeholder: String) -> String {
-        for candidate in [node.text, inkText[node.id] ?? ""] {
+    ///   - imageMark: Vermerk für das Bild des Knotens, z. B. „[Bild]“; `nil`, wenn der Knoten kein Bild hat.
+    /// - Returns: Zeile ohne Zeilenumbruch; ein Bild steht als Vermerk vor dem Text; für einen leeren Knoten ohne Bild ein Gedankenstrich.
+    public static func line(of node: MindNode, inkText: [UUID: String], placeholder: String, imageMark: String? = nil) -> String {
+        var body: String?
+        for candidate in [node.text, inkText[node.id] ?? ""] where body == nil {
             let words = candidate.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             if !words.isEmpty {
-                return words.joined(separator: " ")
+                body = words.joined(separator: " ")
             }
         }
-        return node.hasInk ? placeholder : emptyLine
+        if body == nil, node.hasInk {
+            body = placeholder
+        }
+        guard let imageMark else {
+            return body ?? emptyLine
+        }
+        return body.map { imageMark + " " + $0 } ?? imageMark
     }
 
     /// Gliedert einen Ast als Text: je Knoten eine Zeile, je Ebene eine Einrückung; auch eingeklappte Äste stehen darin.
@@ -361,8 +370,12 @@ public enum MindOutline {
     ///   - id: oberster Knoten; `nil` für die ganze Mindmap.
     ///   - inkText: erkannter Text der Handschrift je Knoten.
     ///   - placeholder: Text für einen Knoten, dessen Handschrift (noch) nicht erkannt ist.
+    ///   - imageIDs: Knoten mit Bild.
+    ///   - imageMark: Vermerk für ein Bild, z. B. „[Bild]“.
     /// - Returns: Text mit einer Zeile je Knoten; leer bei unbekannter Kennung.
-    public static func text(of tree: MindTree, from id: UUID? = nil, inkText: [UUID: String] = [:], placeholder: String) -> String {
+    public static func text(
+        of tree: MindTree, from id: UUID? = nil, inkText: [UUID: String] = [:], placeholder: String, imageIDs: Set<UUID> = [], imageMark: String = ""
+    ) -> String {
         let top = id ?? tree.rootID
         let base = tree.depth(of: top)
         return tree.subtreeIDs(of: top).compactMap { key -> String? in
@@ -370,7 +383,8 @@ public enum MindOutline {
                 return nil
             }
             let level = max(tree.depth(of: key) - base, 0)
-            return String(repeating: indent, count: level) + line(of: node, inkText: inkText, placeholder: placeholder)
+            return String(repeating: indent, count: level)
+                + line(of: node, inkText: inkText, placeholder: placeholder, imageMark: imageIDs.contains(key) ? imageMark : nil)
         }
         .joined(separator: "\n")
     }

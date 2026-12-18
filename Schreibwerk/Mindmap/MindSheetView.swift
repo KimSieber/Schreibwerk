@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
+//  Geändert: 18.12.2026 (v0.3.5: Bild im Knoten, SW-37)
 //
 //  Zweck: Knotenebene der Zeichenfläche einer Mindmap. Sie liegt über der
 //  Handschrift, zeigt Verbindungen, Knoten und Zähler eingeklappter Äste,
@@ -41,6 +42,8 @@ final class MindNodeView: UIView {
         var colorHex = MindPainter.neutralHex
         /// Größe, in der die Handschrift gezeigt wird, oder `nil`.
         var inkSize: CGSize?
+        /// Größe, in der das Bild gezeigt wird, oder `nil`.
+        var imageSize: CGSize?
         /// `true`, wenn der Knoten gewählt ist.
         var isSelected = false
         /// `true`, wenn sich der gezogene Ast an diesen Knoten hängen lässt.
@@ -63,6 +66,8 @@ final class MindNodeView: UIView {
     private(set) var content = Content()
     /// Bild der Handschrift.
     private(set) var inkImage: UIImage?
+    /// Bild des Knotens oder `nil`.
+    private(set) var image: UIImage?
 
     /// Legt die Ansicht eines Knotens an.
     ///
@@ -90,12 +95,14 @@ final class MindNodeView: UIView {
     /// - Parameters:
     ///   - content: Inhalt.
     ///   - inkImage: Bild der Handschrift oder `nil`.
-    func show(_ content: Content, inkImage: UIImage?) {
-        guard content != self.content || inkImage !== self.inkImage else {
+    ///   - image: Bild des Knotens oder `nil`.
+    func show(_ content: Content, inkImage: UIImage?, image: UIImage? = nil) {
+        guard content != self.content || inkImage !== self.inkImage || image !== self.image else {
             return
         }
         self.content = content
         self.inkImage = inkImage
+        self.image = image
         setNeedsDisplay()
     }
 
@@ -106,7 +113,7 @@ final class MindNodeView: UIView {
         let frame = bounds.insetBy(dx: Self.margin, dy: Self.margin)
         MindPainter.drawNode(
             text: content.text, depth: content.depth, colorHex: content.colorHex, inkImage: inkImage, inkSize: content.inkSize,
-            frame: frame, showsText: content.showsText
+            frame: frame, showsText: content.showsText, image: image, imageSize: content.imageSize
         )
         guard content.isSelected || content.isTarget else {
             return
@@ -525,10 +532,11 @@ final class MindSheetView: UIView, UITextViewDelegate {
             view.show(
                 MindNodeView.Content(
                     text: node.text, depth: tree.depth(of: id), colorHex: MindPainter.colorHex(of: id, in: tree),
-                    inkSize: node.inkSize?.cgSize, isSelected: id == model.selectedID, isTarget: id == model.drag?.targetID,
+                    inkSize: node.inkSize?.cgSize, imageSize: model.images[id].map(MindPainter.displaySize(of:)),
+                    isSelected: id == model.selectedID, isTarget: id == model.drag?.targetID,
                     showsText: id != model.editingID
                 ),
-                inkImage: model.inkImages[id]
+                inkImage: model.inkImages[id], image: model.images[id]
             )
             describe(view, node: node, model: model)
         }
@@ -564,15 +572,22 @@ final class MindSheetView: UIView, UITextViewDelegate {
     ///   - model: Zustand der Knoten.
     private func describe(_ view: MindNodeView, node: MindNode, model: MindModel) {
         let text = node.trimmedText
+        let hasImage = model.images[node.id] != nil
         if !text.isEmpty {
             view.accessibilityLabel = text
         } else if node.hasInk {
             view.accessibilityLabel = model.inkTexts[node.id] ?? String(localized: "Handschrift")
+        } else if hasImage {
+            view.accessibilityLabel = String(localized: "Bild")
         } else {
             view.accessibilityLabel = MindPainter.placeholder
         }
         let hidden = model.tree.hiddenCount(of: node.id)
-        view.accessibilityValue = hidden > 0 ? String(localized: "eingeklappt, \(String(hidden)) verborgen") : nil
+        let parts = [
+            hasImage && view.accessibilityLabel != String(localized: "Bild") ? String(localized: "mit Bild") : nil,
+            hidden > 0 ? String(localized: "eingeklappt, \(String(hidden)) verborgen") : nil
+        ].compactMap { $0 }
+        view.accessibilityValue = parts.isEmpty ? nil : parts.joined(separator: ", ")
         view.accessibilityTraits = node.id == model.selectedID ? [.button, .selected] : .button
     }
 
@@ -691,7 +706,13 @@ final class MindSheetView: UIView, UITextViewDelegate {
             field.backgroundColor = .clear
             field.isScrollEnabled = false
             field.textContainer.lineFragmentPadding = 0
-            field.textContainerInset = UIEdgeInsets(top: padding.height, left: padding.width - 3, bottom: padding.height, right: padding.width - 3)
+            // Bild und Handschrift stehen über dem Text: Das Eingabefeld beginnt darunter.
+            let above = MindPainter.textOffset(
+                inkSize: model.tree.node(id)?.inkSize?.cgSize, imageSize: model.images[id].map(MindPainter.displaySize(of:))
+            )
+            field.textContainerInset = UIEdgeInsets(
+                top: padding.height + above, left: padding.width - 3, bottom: padding.height, right: padding.width - 3
+            )
             field.font = MindPainter.font(depth: depth)
             field.textAlignment = .center
             let colorHex = MindPainter.colorHex(of: id, in: model.tree)

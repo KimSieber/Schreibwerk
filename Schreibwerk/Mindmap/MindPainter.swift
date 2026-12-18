@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
+//  Geändert: 18.12.2026 (v0.3.5: Bild im Knoten über dem Text, SW-37)
 //
 //  Zweck: Misst und zeichnet die Knoten und Verbindungen einer Mindmap.
 //  Derselbe Zeichner dient der Zeichenfläche, dem Vorschaubild und dem
@@ -33,6 +34,8 @@ struct MindRenderInput {
     let layout: MindLayout
     /// Bilder der Handschrift je Knoten.
     let inkImages: [UUID: UIImage]
+    /// Bilder der Knoten (SW-37).
+    var images: [UUID: UIImage] = [:]
 }
 
 /// Misst und zeichnet Knoten und Verbindungen.
@@ -53,6 +56,12 @@ enum MindPainter {
     static let minimumSize = CGSize(width: 64, height: 40)
     /// Abstand zwischen Handschrift und Text in einem Knoten.
     static let inkTextGap: CGFloat = 4
+    /// Größte Fläche, die das Bild eines Knotens einnimmt.
+    static let maximumImageSize = CGSize(width: 160, height: 200)
+    /// Abstand zwischen dem Bild und dem, was darunter steht.
+    static let imageGap: CGFloat = 6
+    /// Rundung der Ecken des Bilds.
+    static let imageCornerRadius: CGFloat = 6
     /// Halbmesser des Zählers an einem eingeklappten Knoten.
     static let badgeRadius: CGFloat = 12
     /// Abstand des Zählers vom Knoten.
@@ -163,12 +172,58 @@ enum MindPainter {
         return CGSize(width: max((drawn.width * factor).rounded(.up), 1), height: max((drawn.height * factor).rounded(.up), 1))
     }
 
+    /// Größe, in der das Bild eines Knotens gezeigt wird: höchstens 160 Punkt breit und 200 Punkt hoch, nie vergrößert.
+    ///
+    /// - Parameter image: Größe des Bilds in Bildpunkten.
+    /// - Returns: Größe im Knoten, Seitenverhältnis erhalten.
+    static func imageDisplaySize(for image: CGSize) -> CGSize {
+        let factor = min(1, maximumImageSize.width / max(image.width, 1), maximumImageSize.height / max(image.height, 1))
+        return CGSize(width: max((image.width * factor).rounded(.up), 1), height: max((image.height * factor).rounded(.up), 1))
+    }
+
+    /// Größen, in denen die Bilder der Knoten gezeigt werden.
+    ///
+    /// - Parameter images: Bilder je Knoten.
+    /// - Returns: Größe im Knoten je Knoten.
+    static func imageSizes(of images: [UUID: UIImage]) -> [UUID: CGSize] {
+        images.mapValues(displaySize(of:))
+    }
+
+    /// Größe, in der ein Bild im Knoten gezeigt wird.
+    ///
+    /// - Parameter image: Bild des Knotens.
+    /// - Returns: Größe im Knoten.
+    static func displaySize(of image: UIImage) -> CGSize {
+        imageDisplaySize(for: CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale))
+    }
+
+    /// Text, für den im Knoten Platz bleibt.
+    ///
+    /// - Parameters:
+    ///   - text: Text des Knotens.
+    ///   - hasOther: `true`, wenn der Knoten Handschrift oder ein Bild hat – dann braucht er keinen Platzhalter.
+    ///   - isEditing: `true`, solange der Text getippt wird: Auch ohne Text bleibt eine Zeile frei.
+    /// - Returns: Text und ob er ein Platzhalter ist; `nil`, wenn kein Platz für Text gebraucht wird.
+    static func placedText(_ text: String, hasOther: Bool, isEditing: Bool) -> (text: String, isPlaceholder: Bool)? {
+        shownText(text, hasInk: hasOther) ?? (isEditing ? (" ", true) : nil)
+    }
+
+    /// Abstand vom oberen Innenrand eines Knotens bis zu seinem Text: Platz für Bild und Handschrift darüber.
+    ///
+    /// - Parameters:
+    ///   - inkSize: Größe, in der die Handschrift gezeigt wird, oder `nil`.
+    ///   - imageSize: Größe, in der das Bild gezeigt wird, oder `nil`.
+    /// - Returns: Abstand in Punkt; 0 für einen Knoten nur mit Text.
+    static func textOffset(inkSize: CGSize?, imageSize: CGSize?) -> CGFloat {
+        (imageSize.map { $0.height + imageGap } ?? 0) + (inkSize.map { $0.height + inkTextGap } ?? 0)
+    }
+
     /// Text, den ein Knoten zeigt.
     ///
     /// - Parameters:
     ///   - text: Text des Knotens.
-    ///   - hasInk: `true`, wenn der Knoten Handschrift trägt.
-    /// - Returns: der Text ohne Leerraum am Rand; der Platzhalter, wenn der Knoten weder Text noch Handschrift hat; `nil`, wenn nur Handschrift zu zeigen ist.
+    ///   - hasInk: `true`, wenn der Knoten Handschrift oder ein Bild trägt.
+    /// - Returns: der Text ohne Leerraum am Rand; der Platzhalter, wenn der Knoten weder Text noch Handschrift noch Bild hat; `nil`, wenn kein Text zu zeigen ist.
     static func shownText(_ text: String, hasInk: Bool) -> (text: String, isPlaceholder: Bool)? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
@@ -183,13 +238,19 @@ enum MindPainter {
     ///   - text: Text des Knotens.
     ///   - depth: Ebene des Knotens.
     ///   - inkSize: Größe, in der die Handschrift gezeigt wird, oder `nil`.
+    ///   - imageSize: Größe, in der das Bild gezeigt wird, oder `nil`.
+    ///   - isEditing: `true`, solange der Text getippt wird: Dann bleibt immer eine Zeile für das Eingabefeld frei.
     /// - Returns: Größe mit Innenabstand, mindestens `minimumSize`.
-    static func size(text: String, depth: Int, inkSize: CGSize?) -> CGSize {
+    static func size(text: String, depth: Int, inkSize: CGSize?, imageSize: CGSize? = nil, isEditing: Bool = false) -> CGSize {
         var content = inkSize ?? .zero
-        if let shown = shownText(text, hasInk: inkSize != nil) {
+        if let shown = placedText(text, hasOther: inkSize != nil || imageSize != nil, isEditing: isEditing) {
             let needed = textSize(shown.text, depth: depth)
             content.width = max(content.width, needed.width)
             content.height += (inkSize == nil ? 0 : inkTextGap) + needed.height
+        }
+        if let imageSize {
+            content.width = max(content.width, imageSize.width)
+            content.height += imageSize.height + (content.height > 0 ? imageGap : 0)
         }
         let padding = padding(depth: depth)
         return CGSize(
@@ -203,12 +264,16 @@ enum MindPainter {
     /// - Parameters:
     ///   - tree: Baum.
     ///   - draft: Knoten, dessen Text gerade getippt wird, mit dem getippten Text; `nil` ohne Eingabe.
+    ///   - imageSizes: Größe, in der das Bild gezeigt wird, je Knoten mit Bild.
     /// - Returns: Größe je Knoten.
-    static func sizes(of tree: MindTree, draft: (id: UUID, text: String)? = nil) -> [UUID: CGSize] {
+    static func sizes(of tree: MindTree, draft: (id: UUID, text: String)? = nil, imageSizes: [UUID: CGSize] = [:]) -> [UUID: CGSize] {
         var result: [UUID: CGSize] = [:]
         for node in tree.nodes.values {
             let text = draft?.id == node.id ? (draft?.text ?? "") : node.text
-            result[node.id] = size(text: text, depth: tree.depth(of: node.id), inkSize: node.inkSize?.cgSize)
+            result[node.id] = size(
+                text: text, depth: tree.depth(of: node.id), inkSize: node.inkSize?.cgSize, imageSize: imageSizes[node.id],
+                isEditing: draft?.id == node.id
+            )
         }
         return result
     }
@@ -251,8 +316,11 @@ enum MindPainter {
     ///   - inkSize: Größe, in der die Handschrift gezeigt wird, oder `nil`.
     ///   - frame: Rahmen des Knotens.
     ///   - showsText: `false` lässt den Text weg – solange er getippt wird, zeigt ihn das Eingabefeld.
+    ///   - image: Bild des Knotens oder `nil`.
+    ///   - imageSize: Größe, in der das Bild gezeigt wird, oder `nil`.
     static func drawNode(
-        text: String, depth: Int, colorHex: String, inkImage: UIImage?, inkSize: CGSize?, frame: CGRect, showsText: Bool = true
+        text: String, depth: Int, colorHex: String, inkImage: UIImage?, inkSize: CGSize?, frame: CGRect, showsText: Bool = true,
+        image: UIImage? = nil, imageSize: CGSize? = nil
     ) {
         let color = color(hex: colorHex)
         let lineWidth: CGFloat = depth == 1 ? 2 : 1.5
@@ -278,11 +346,25 @@ enum MindPainter {
             path.stroke()
         }
 
-        let shown = showsText ? shownText(text, hasInk: inkSize != nil) : nil
-        let needed = shown.map { textSize($0.text, depth: depth) } ?? .zero
+        // Beim Tippen zeigt das Eingabefeld den Text; sein Platz bleibt frei, damit Bild und Handschrift nicht springen.
+        let placed = placedText(text, hasOther: inkSize != nil || imageSize != nil, isEditing: !showsText)
+        let shown = showsText ? placed : nil
+        let needed = placed.map { textSize($0.text, depth: depth) } ?? .zero
         let inkHeight = inkSize?.height ?? 0
-        let gap = inkSize != nil && shown != nil ? inkTextGap : 0
-        var top = frame.midY - (inkHeight + gap + needed.height) / 2
+        let gap = inkSize != nil && placed != nil ? inkTextGap : 0
+        let below = inkHeight + gap + needed.height
+        let imageHeight = imageSize.map { $0.height + (below > 0 ? imageGap : 0) } ?? 0
+        var top = frame.midY - (imageHeight + below) / 2
+        if let imageSize {
+            let spot = CGRect(x: frame.midX - imageSize.width / 2, y: top, width: imageSize.width, height: imageSize.height)
+            if let context = UIGraphicsGetCurrentContext() {
+                context.saveGState()
+                UIBezierPath(roundedRect: spot, cornerRadius: imageCornerRadius).addClip()
+                image?.draw(in: spot)
+                context.restoreGState()
+            }
+            top += imageHeight
+        }
         if let inkSize {
             inkImage?.draw(in: CGRect(x: frame.midX - inkSize.width / 2, y: top, width: inkSize.width, height: inkSize.height))
             top += inkSize.height + gap
@@ -368,9 +450,11 @@ enum MindPainter {
             guard let node = tree.node(id), let frame = input.layout.frames[id] else {
                 continue
             }
+            let image = input.images[id]
             drawNode(
                 text: node.text, depth: tree.depth(of: id), colorHex: colorHex(of: id, in: tree),
-                inkImage: input.inkImages[id], inkSize: node.inkSize?.cgSize, frame: frame
+                inkImage: input.inkImages[id], inkSize: node.inkSize?.cgSize, frame: frame,
+                image: image, imageSize: image.map(displaySize(of:))
             )
             let hidden = tree.hiddenCount(of: id)
             if hidden > 0 {

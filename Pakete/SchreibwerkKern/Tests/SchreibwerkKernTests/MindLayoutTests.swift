@@ -255,7 +255,7 @@ struct MindLayoutTests {
     }
 
     @Test("Gegliederter Text: eine Zeile je Knoten, Einrückung je Ebene, auch eingeklappte Äste")
-    func outline() {
+    func outline() throws {
         var tree = MindSupport.sample()
         _ = tree.setText("Erste Zeile\n  zweite Zeile \n", of: id(3), now: MindSupport.time(1))
         _ = tree.setText("   ", of: id(4), now: MindSupport.time(1))
@@ -269,5 +269,13 @@ struct MindLayoutTests {
         #expect(written == "Thema\n\tK1\n\t\tErste Zeile zweite Zeile\n\t\t\tvon Hand geschrieben\n\t\t(Handschrift)\n\tK2", "noch nicht erkannte Handschrift")
         #expect(MindOutline.text(of: tree, from: id(3), placeholder: "?") == "Erste Zeile zweite Zeile\n\t?")
         #expect(MindOutline.text(of: tree, from: id(99), placeholder: "?").isEmpty)
+        // Bild am Knoten (SW-37): als Vermerk vor dem Text; ein Knoten nur mit Bild steht als Vermerk allein.
+        _ = tree.setInkSize(nil, of: id(4), now: MindSupport.time(4))
+        let pictured = MindOutline.text(
+            of: tree, inkText: [id(5): "von Hand\ngeschrieben"], placeholder: "(Handschrift)", imageIDs: [id(1), id(4), id(5), id(99)], imageMark: "[Bild]"
+        )
+        #expect(pictured == "Thema\n\t[Bild] K1\n\t\tErste Zeile zweite Zeile\n\t\t\t[Bild] von Hand geschrieben\n\t\t[Bild]\n\tK2")
+        _ = tree.setInkSize(MindVector(x: 80, y: 30), of: id(4), now: MindSupport.time(5))
+        #expect(MindOutline.line(of: try #require(tree.node(id(4))), inkText: [:], placeholder: "(Handschrift)", imageMark: "[Bild]") == "[Bild] (Handschrift)")
     }
 }

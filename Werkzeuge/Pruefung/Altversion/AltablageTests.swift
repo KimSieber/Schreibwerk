@@ -111,6 +111,9 @@ struct AltablageTests {
         // Zusätzliche Dateien seit 0.3.5 (Einbandbild im Ordner der Notiz): unberührt, obwohl die Notiz umbenannt und dupliziert wurde.
         let cover = root.appendingPathComponent("Notizen/11111111-1111-4111-8111-111111111111/einband.jpg")
         #expect((try? Data(contentsOf: cover)) == Data("einband".utf8), "das Einbandbild wurde nicht geändert oder gelöscht")
+        // Bild eines Knotens der Mindmap (zusätzliche Datei neben dem Knoten): unberührt.
+        let picture = root.appendingPathComponent("Flaechen/55555555-5555-4555-8555-555555555555/Knoten/66666666-6666-4666-8666-666666666666.jpg")
+        #expect((try? Data(contentsOf: picture)) == Data("knotenbild".utf8), "das Bild des Knotens wurde nicht geändert oder gelöscht")
 
         try Data().write(to: root.appendingPathComponent("altversion-fertig"))
     }

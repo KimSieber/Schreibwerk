@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
 //  Geändert: 17.12.2026 (v0.3.2: Leseweg mit „noch nicht geladen“)
+//  Geändert: 18.12.2026 (v0.3.5: Bild am Knoten als zusätzliche Datei, SW-37)
 //
 //  Zweck: Liest und schreibt die Knoten einer Mindmap. Die Mindmap ist
 //  eine Fläche (`Flaechen/<UUID>/`, siehe BoardStore) mit dem zusätzlichen
@@ -95,14 +96,14 @@ public extension LibraryStore {
         try files.write(try StorageCoding.encode(node), to: paths.mindNode(node.id, StoragePaths.nodeSuffix, boardID))
     }
 
-    /// Löscht einen Knoten samt Handschrift und erkanntem Text.
+    /// Löscht einen Knoten samt Handschrift, erkanntem Text und Bild.
     ///
     /// - Parameters:
     ///   - nodeID: Kennung des Knotens.
     ///   - boardID: Kennung der Fläche.
     /// - Throws: Fehler des Dateisystems.
     func removeMindNode(_ nodeID: UUID, boardID: UUID) throws {
-        for suffix in [StoragePaths.nodeSuffix, StoragePaths.nodeInkSuffix, StoragePaths.nodeTextSuffix] {
+        for suffix in [StoragePaths.nodeSuffix, StoragePaths.nodeInkSuffix, StoragePaths.nodeTextSuffix, StoragePaths.nodeImageSuffix] {
             try files.remove(paths.mindNode(nodeID, suffix, boardID))
         }
     }
@@ -204,6 +205,46 @@ public extension LibraryStore {
             }
         }
         return result
+    }
+
+    // MARK: - Bild
+
+    /// Kennungen der Knoten, neben denen ein Bild liegt.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Kennungen, sortiert; Konfliktkopien zählen nicht.
+    /// - Throws: Fehler des Dateisystems; `StorageError.notLoaded`, wenn der Ordner noch nicht geladen ist.
+    func mindImageIDs(_ boardID: UUID) throws -> [UUID] {
+        try files.entryNames(in: paths.mindNodes(boardID)).sorted().compactMap { name in
+            name.hasSuffix(StoragePaths.nodeImageSuffix) ? UUID(uuidString: String(name.dropLast(StoragePaths.nodeImageSuffix.count))) : nil
+        }
+    }
+
+    /// Liest das Bild eines Knotens.
+    ///
+    /// - Parameters:
+    ///   - nodeID: Kennung des Knotens.
+    ///   - boardID: Kennung der Fläche.
+    /// - Returns: Bilddaten (JPEG) oder `nil`, wenn der Knoten kein Bild hat.
+    /// - Throws: Fehler des Dateisystems; `StorageError.notLoaded`, wenn das Bild noch nicht geladen ist.
+    func loadMindImage(nodeID: UUID, boardID: UUID) throws -> Data? {
+        try files.readIfPresent(paths.mindNode(nodeID, StoragePaths.nodeImageSuffix, boardID))
+    }
+
+    /// Schreibt das Bild eines Knotens als zusätzliche Datei neben den Knoten; die Beschreibung des Knotens bleibt unverändert.
+    ///
+    /// - Parameters:
+    ///   - data: Bilddaten (JPEG, schon verkleinert); `nil` entfernt das Bild.
+    ///   - nodeID: Kennung des Knotens.
+    ///   - boardID: Kennung der Fläche.
+    /// - Throws: Fehler des Dateisystems.
+    func saveMindImage(_ data: Data?, nodeID: UUID, boardID: UUID) throws {
+        let url = paths.mindNode(nodeID, StoragePaths.nodeImageSuffix, boardID)
+        if let data {
+            try files.write(data, to: url)
+        } else {
+            try files.remove(url)
+        }
     }
 
     // MARK: - Suche

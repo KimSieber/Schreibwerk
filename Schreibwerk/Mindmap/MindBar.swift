@@ -3,11 +3,13 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
+//  Geändert: 18.12.2026 (v0.3.5: Menü „Bild“ am Knoten, SW-37)
 //
 //  Zweck: Bedienelemente der Mindmap über der Zeichenfläche.
 //
 //  - `MindBar`: Leiste am gewählten Knoten – Unterpunkt, Nachbarpunkt,
-//    Text bearbeiten, Handschrift (iPad), Farbe, ein-/ausklappen, löschen.
+//    Text bearbeiten, Handschrift (iPad), Bild (Fotos oder Dateien, Bild
+//    entfernen), Farbe, ein-/ausklappen, löschen.
 //  - `MindColorPanel`: Farbwahl eines Knotens (Kennfarben, zurücksetzen).
 //  - `MindInkPad`: Schreibfeld für die Handschrift eines Knotens.
 //  - `MindInkCanvas`: PencilKit-Fläche des Schreibfelds.
@@ -27,6 +29,11 @@ struct MindBar: View {
     let mind: MindModel
     /// `true`, wenn Knoten Handschrift bekommen können (iPad).
     let canWrite: Bool
+
+    /// `true` öffnet die Bildauswahl für das Bild des Knotens.
+    @State private var isPhotoPickerShown = false
+    /// `true` öffnet die Dateiauswahl für das Bild des Knotens.
+    @State private var isFileImporterShown = false
 
     /// Farbwahl offen; der Zustand liegt beim Modell, damit die Fläche den Tipp erkennt, der sie schließt.
     private var isColorShown: Binding<Bool> {
@@ -56,6 +63,7 @@ struct MindBar: View {
                     mind.inkPadID = mind.selectedID
                 }
             }
+            imageMenu
             barButton("Farbe", systemImage: "paintpalette", identifier: "mind.color") {
                 mind.setColorShown(true)
             }
@@ -93,6 +101,42 @@ struct MindBar: View {
         .background(WerkTheme.card, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
         .padding(.horizontal, WerkSpacing.regular)
+        .imageSource(isPhotoPickerShown: $isPhotoPickerShown, isFileImporterShown: $isFileImporterShown, onPick: mind.imagePicked)
+    }
+
+    /// Menü „Bild“: Bild aus Fotos oder Dateien wählen, vorhandenes Bild entfernen.
+    private var imageMenu: some View {
+        // Dialog: mindmap.menue.bild
+        Menu {
+            Button {
+                mind.endEditing()
+                isPhotoPickerShown = true
+            } label: {
+                Label("Foto", systemImage: "photo")
+            }
+            .accessibilityIdentifier("mind.image.photo")
+            Button {
+                mind.endEditing()
+                isFileImporterShown = true
+            } label: {
+                Label("Bild aus Dateien", systemImage: "folder")
+            }
+            .accessibilityIdentifier("mind.image.file")
+            if mind.selectedHasImage {
+                Button(role: .destructive, action: mind.removeImage) {
+                    Label("Bild entfernen", systemImage: "trash")
+                }
+                .accessibilityIdentifier("mind.image.remove")
+            }
+        } label: {
+            Image(systemName: "photo")
+                .font(.system(size: 16, weight: .medium))
+                .frame(width: 40, height: 38)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Bild"))
+        .accessibilityIdentifier("mind.image")
     }
 
     /// Knopf der Leiste.

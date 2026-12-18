@@ -80,6 +80,8 @@ public struct StoragePaths: Sendable {
     public static let nodeInkSuffix = ".data"
     /// Endung des erkannten Texts zur Handschrift eines Knotens.
     public static let nodeTextSuffix = ".txt"
+    /// Endung des Bilds eines Knotens (seit 0.4).
+    public static let nodeImageSuffix = ".jpg"
 
     /// Wurzelordner der Ablage.
     public let root: URL

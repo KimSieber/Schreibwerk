@@ -254,6 +254,61 @@ struct MindStoreTests {
         #expect(try resolver.resolveAll(now: T.at(22)).resolved == 0)
     }
 
+    @Test("Bild am Knoten: zusätzliche Datei neben dem Knoten; Löschen des Knotens entfernt sie; Konfliktkopien nach jüngerem Stand")
+    func nodeImage() throws {
+        let storage = TempStorage()
+        let store = storage.store
+        try store.prepare(now: T.at(0))
+        let map = try store.createMindmap(title: "Thema", coverColorHex: "#333333", now: T.at(1))
+        let directory = store.paths.mindNodes(map.id)
+        let one = MindSupport.id(1), two = MindSupport.id(2), three = MindSupport.id(3)
+        let node = MindNode(id: one, parentID: map.id, text: "mit Bild", modifiedAt: T.at(2))
+        try store.saveMindNode(node, boardID: map.id)
+        try store.saveMindNode(MindNode(id: two, parentID: map.id, text: "zweiter", modifiedAt: T.at(2)), boardID: map.id)
+        let before = try Data(contentsOf: directory.appendingPathComponent(one.uuidString + ".json"))
+        #expect(try store.loadMindImage(nodeID: one, boardID: map.id) == nil)
+        #expect(try store.mindImageIDs(map.id).isEmpty)
+
+        // Schreiben: Die Beschreibung des Knotens bleibt Byte für Byte, wie sie war.
+        try store.saveMindImage(Data("bild".utf8), nodeID: one, boardID: map.id)
+        #expect(try store.loadMindImage(nodeID: one, boardID: map.id) == Data("bild".utf8))
+        #expect(try store.mindImageIDs(map.id) == [one])
+        #expect(try Data(contentsOf: directory.appendingPathComponent(one.uuidString + ".json")) == before)
+        #expect(try store.loadMindNodes(map.id).count == 3, "das Bild zählt nicht als Knoten")
+        #expect(try store.boardStamps(map.id)["Knoten/" + one.uuidString + ".jpg"] != nil, "der Abgleich bemerkt das Bild")
+
+        // Konfliktkopien: Die jüngere Kopie gewinnt, die ältere wird verworfen; eine Kopie ohne eigentliche Datei wird zur Datei.
+        let resolver = ConflictResolver(store: store, mergeDrawings: Self.mergeLines)
+        let own = directory.appendingPathComponent(one.uuidString + ".jpg")
+        try FileManager.default.setAttributes([.modificationDate: T.at(100)], ofItemAtPath: own.path)
+        let older = directory.appendingPathComponent(one.uuidString + " 2.jpg")
+        storage.writeRaw("alt", to: older)
+        try FileManager.default.setAttributes([.modificationDate: T.at(50)], ofItemAtPath: older.path)
+        #expect(try resolver.resolveAll(now: T.at(200)).resolved == 1)
+        #expect(try store.loadMindImage(nodeID: one, boardID: map.id) == Data("bild".utf8), "die ältere Kopie ändert nichts")
+        let newer = directory.appendingPathComponent(one.uuidString + " (Konfliktkopie).jpg")
+        storage.writeRaw("neu", to: newer)
+        try FileManager.default.setAttributes([.modificationDate: T.at(150)], ofItemAtPath: newer.path)
+        storage.writeRaw("fremd", to: directory.appendingPathComponent(two.uuidString + " 2.jpg"))
+        #expect(try resolver.resolveAll(now: T.at(201)).resolved == 2)
+        #expect(try store.loadMindImage(nodeID: one, boardID: map.id) == Data("neu".utf8), "die jüngere Kopie gewinnt")
+        #expect(try store.loadMindImage(nodeID: two, boardID: map.id) == Data("fremd".utf8), "nur als Kopie vorhanden: wird zur Datei")
+        #expect(try store.mindImageIDs(map.id) == [one, two])
+        #expect(try resolver.resolveAll(now: T.at(202)).resolved == 0)
+
+        // Entfernen und Löschen des Knotens.
+        try store.saveMindImage(nil, nodeID: two, boardID: map.id)
+        #expect(try store.loadMindImage(nodeID: two, boardID: map.id) == nil)
+        try store.saveMindChange(MindChange(entries: [MindChange.Entry(id: one, before: node, after: nil)]), boardID: map.id)
+        #expect(try store.mindImageIDs(map.id).isEmpty, "mit dem Knoten verschwindet sein Bild")
+        #expect(try store.loadMindImage(nodeID: three, boardID: map.id) == nil)
+
+        // Duplizieren nimmt das Bild mit.
+        try store.saveMindImage(Data("bleibt".utf8), nodeID: two, boardID: map.id)
+        let copy = try store.duplicateNote(map.id, title: "Kopie", now: T.at(300))
+        #expect(try store.mindImageIDs(copy.id) == [two])
+    }
+
     @Test("Suche: Text und erkannte Handschrift der Knoten; Fundstelle ist der Knoten")
     func search() throws {
         let storage = TempStorage()
