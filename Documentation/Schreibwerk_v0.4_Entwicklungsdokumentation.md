@@ -478,7 +478,12 @@ Prüflauf vom 19.12.2026 auf „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“
 
 ### Tests
 
-@@TESTS04@@
+Prüflauf vom 19.12.2026 mit Version 0.4, Build 12, auf „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“, im ersten Anlauf bestanden:
+
+- **Einzeltests:** 643 (277 Kern, 14 Erscheinungsbild, 352 App), alle bestanden.
+- **Oberflächentests:** 53, auf dem iPad alle bestanden; auf dem iPhone 43 bestanden und 10 übersprungen (was den Stift braucht).
+- **Abdeckung:** 98,6 % (iPad-Simulator, 32 760 von 33 227 Zeilen) und 96,9 % (iPhone-Simulator), 137 Dateien, keine unter 90 %; 4111 Funktionen, 8 ohne Aufruf, alle 8 begründet ausgenommen.
+- **Statische Prüfungen:** Dokumentationsprüfung 0 Lücken (2825 Funktionen), Textprüfung (378 von 378) und Dialogverzeichnis in Ordnung (61 Dialogstellen, 64 Dialoge, 258 Bedienelemente, 5 Ausnahmen), Vorlagenprüfung 94 Vorlagen ohne Beanstandung, Gegenprobe zum Dateiformat gegen die Marken `v0.2` und `v0.3` bestanden, Release-Archiv ohne Warnung.
 
 ## Entscheidungen zur Bestätigung
 
