@@ -1,11 +1,10 @@
 # Schreibwerk v0.4 – Entwicklungsdokumentation
 
-Stand: 18.12.2026. Version 0.4 „Abgleich zwischen Geräten, Testbefunde und Wünsche aus dem Test von 0.3“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.4_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert.
+Stand: 19.12.2026. Version 0.4 „Abgleich zwischen Geräten, Testbefunde und Wünsche aus dem Test von 0.3“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.4_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert.
 
-**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend. `v0.3.3` – Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29). `v0.3.4` – eigene Auswahl und Symbol per Tipp (SW-39, SW-38). `v0.3.5` – Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37). `v0.3.6` – eigene Vorlagen aus einem Ordner (SW-35).
-**Der Durchgang endet hier mit einem abnahmefähigen Stand (Marke `v0.3.6`).** Bis zum Ende von Schritt `0.3.6` lagen in der Ablage keine Abgleichprotokolle vom Testabend (`Werkzeuge/Pruefung/protokolle_pruefen.py` meldet: kein Ordner `Protokoll`). Der Auftrag sieht für diesen Fall das Ende des Durchgangs vor.
-**Es fehlt:** Schritt `0.3.7` (Abgleich fertigstellen nach Auswertung der Protokolle, SW-8, SW-34) und der Abschluss `0.4` (Version und Build erhöhen, `CLAUDE.md` und Gesamtkonzept fortschreiben, Prüfliste für echte Geräte abschließen). Version und Build stehen weiter bei 0.3.2 und 11. Fortgesetzt wird mit dem Satz „Protokolle liegen vor, Auftrag 0.4 fortsetzen“.
-**Noch offen:** ob der neue Leseweg auf echten Geräten hinter einem Dateianbieter das Erwartete tut. Das kann kein Simulator zeigen; es klärt der Testabend mit Build 11, ausgewertet werden die Abgleichprotokolle (Schritt `0.3.7`).
+**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend. `v0.3.3` – Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29). `v0.3.4` – eigene Auswahl und Symbol per Tipp (SW-39, SW-38). `v0.3.5` – Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37). `v0.3.6` – eigene Vorlagen aus einem Ordner (SW-35). `v0.3.7` – Auswertung des Testabends vom 18.12.2026 und Fertigstellung des Abgleichs (SW-8, SW-34).
+**Es fehlt:** der Abschluss `0.4` (Version und Build erhöhen, `CLAUDE.md` und Gesamtkonzept fortschreiben). Version und Build stehen weiter bei 0.3.2 und 11.
+**Noch offen:** Der Abgleich ist am Testabend im Betrieb belegt, in einem Fall aber nicht – dass ein auf dem iPhone neu angelegtes Dokument auf dem iPad von selbst erscheint. SW-8 und SW-34 gelten deshalb nicht als erledigt (Schritt 0.3.7).
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
@@ -18,7 +17,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.3.4` | Eigene Auswahl mit Rahmen und Griffen (verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, einfügen, löschen), Symbol per Tipp setzen (SW-38, SW-39) | fertig |
 | `v0.3.5` | Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37) | fertig |
 | `v0.3.6` | Eigene Vorlagen aus einem Ordner (SW-35) | fertig |
-| `v0.3.7` | Abgleich fertigstellen nach Auswertung der Protokolle (SW-8, SW-34) | wartet auf den Testabend |
+| `v0.3.7` | Abgleich fertigstellen nach Auswertung der Protokolle (SW-8, SW-34) | fertig; ein Fall des Abgleichs unbelegt |
 | `v0.4` | Abschluss | offen, nach `v0.3.7` |
 
 ## Schritt 0.3.2 – Leseweg, Abgleichprotokoll und Abgleichprüfung
@@ -458,7 +457,17 @@ Der erste Prüflauf dieses Schritts meldete eine Funktion ohne Aufruf: die Abfra
 
 ### Tests
 
-@@TESTS037@@
+Prüflauf vom 19.12.2026 auf „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“, bestanden:
+
+- **Einzeltests:** 643 (277 Kern, 14 Erscheinungsbild, 352 App), alle bestanden. Neu: die Schleife beim Zusammenführen (`ownPageChangeSettles` – gegen den Stand von `v0.3.6` scheitert er wie am Testabend beobachtet, mit der Behebung besteht er), Zeitpunkte in ganzen Sekunden, Nachschau der Proben (auch mit mehreren Geräten), die Abfrage der Fläche nach einem gewählten Element.
+- **Oberflächentests:** 53, auf dem iPad alle bestanden; auf dem iPhone 43 bestanden und 10 übersprungen (was den Stift braucht). `testDialogSyncProbe` belegt die Nachschau mit einer von außen nachgelegten Probe.
+- **Abdeckung:** 98,6 % (iPad-Simulator, 32 759 von 33 227 Zeilen) und 96,9 % (iPhone-Simulator), 137 Dateien, keine unter 90 %; 4111 Funktionen, 8 ohne Aufruf, alle 8 begründet ausgenommen (unverändert).
+- **Statische Prüfungen:** Dokumentationsprüfung 0 Lücken (2825 Funktionen), Textprüfung (378 von 378) und Dialogverzeichnis in Ordnung (61 Dialogstellen, 64 Dialoge, 258 Bedienelemente, 5 Ausnahmen), Vorlagenprüfung 94 Vorlagen ohne Beanstandung, Gegenprobe zum Dateiformat gegen die Marken `v0.2` und `v0.3` bestanden, Release-Archiv ohne Warnung.
+- **11-Zoll-iPad** (zusätzlich, weil die Abgleichprüfung und die Einstellungen betroffen sind): `testDialogSyncProbe` und `testDialogSettings` bestanden.
+- **Drei Prüfläufe davor bestanden nicht:**
+  - Erster Lauf: zwei Funktionen der Nachschau und die Abfrage der Fläche ohne Aufruf (siehe Nebenbefund; durch Tests belegt), dazu `testNoteSearch` auf dem iPad mit einem verschluckten Anschlag der Löschtaste (Test geändert, App unverändert).
+  - Zweiter Lauf: `testRecognizedTextInNote` auf dem iPhone – die Erkennung der App hatte den von außen abgelegten Text der leeren Seite ersetzt. Der Test schreibt ihn in diesem Fall erneut und öffnet das Blatt noch einmal; die App ist unverändert.
+  - Dritter Lauf: **das Stocken des Lesens aus Schritt 0.3.6 trat ein zweites Mal auf.** Wieder auf dem iPhone-Simulator, wieder beginnend im Ansichtstest der eigenen Vorlagen: sieben Erwartungen in vier Einzeltests scheiterten, drei davon in der Seitenübersicht mit „noch nicht geladen“ nach genau fünf Sekunden. Der Lauf danach, mit unverändertem Quelltext, bestand. Die Ursache ist weiterhin nicht gefunden. Zwei Vorkommen in rund einem Dutzend Läufen sprechen gegen einen reinen Zufall des Simulators; möglich ist, dass ein koordinierter Lesezugriff auf einen Ordner wartet, solange ein angemeldeter Beobachter nicht antwortet. Die App fängt ein solches Stocken ab – der Zugriff endet nach fünf Sekunden als „noch nicht geladen“, gezeigt wird „Wird geladen …“, und es wird erneut versucht; geschrieben wird dabei nichts. Der Punkt steht bei den bekannten Grenzen und in der Prüfliste.
 
 ## Entscheidungen zur Bestätigung
 
@@ -564,6 +573,7 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 - **Notiz ohne einen einzigen Seitenordner:** bleibt bei „Wird geladen …“ (Entscheidung 4). Abhilfe: die Notiz in den Papierkorb legen oder die Seitenordner wiederherstellen.
 - **Woanders gelöschtes und hier weiter geändertes Whiteboard:** Erhalten bleibt, was auf diesem Gerät geladen war (Entscheidung 8).
 - **Tiefe Ordner, die gerade nicht gezeigt werden,** werden reihum aufgefrischt; eine Änderung dort (andere Seite, entfernte Kachel) kann bis zu 30 Sekunden länger brauchen. Beim Blättern oder Verschieben des Ausschnitts wird der Ordner sofort aufgefrischt.
+- **Stocken des Lesens, Ursache nicht gefunden:** In zwei Prüfläufen (Schritte 0.3.6 und 0.3.7) stockte im iPhone-Simulator der koordinierte Lesezugriff für mehrere Sekunden, beide Male beginnend im Ansichtstest der eigenen Vorlagen. Die App fängt das ab („Wird geladen …“, erneuter Versuch nach höchstens fünf Sekunden, kein Schreiben). Ob es auf echten Geräten vorkommt, ist ungeprüft.
 - **Umzug der Ablage:** Das Abgleichprotokoll zieht nicht mit um.
 - **Auswahl in eine andere App ziehen** geht mit der eigenen Auswahl nicht mehr (Entscheidung 31); „Kopieren“ legt Zeichnung und Bild in die Zwischenablage.
 - **Auswahl auf dem iPhone** gibt es nur am eben eingefügten Symbol (Entscheidung 34).
@@ -599,4 +609,5 @@ Zusätzlich zur Prüfliste aus der Entwicklungsdokumentation 0.3:
 - Bild im Knoten (0.3.5): Bild setzen, ersetzen, entfernen, „Rückgängig“; Knoten mit Bild löschen; zweites Gerät zeigt das Bild; PDF und Gliederung („[Bild]“).
 - Eigene Vorlagen (0.3.6): einen Ordner beim Cloud-Anbieter mit Unterordnern und Bildern wählen (JPEG, PNG, HEIC, auch große Fotos) – auf iPad und iPhone; Rubriken und Vorschaubilder erscheinen, „Wird geladen …“ verschwindet von selbst; auf dem anderen Gerät ein Bild in den Ordner legen und nach unten ziehen.
 - Durchpausen mit dem Apple Pencil, Deckkraft stellen; Frei üben; „Geübt“ erscheint auf dem zweiten Gerät, wenn dort derselbe Ordner gewählt ist; „In eine Notiz übernehmen“.
+- Eigene Vorlagen und Lesen: „Zeichnen lernen“ mit gewähltem Ordner öffnen, eine Rubrik ansehen, zurück in die Bibliothek und eine Notiz öffnen – nichts bleibt länger als einen Augenblick bei „Wird geladen …“ stehen (in zwei Prüfläufen stockte das Lesen im Simulator an dieser Stelle).
 - Ordner nicht erreichbar (Anbieter abgemeldet, Flugmodus bei nicht geladenem Ordner): Meldung, die eingebauten Vorlagen bleiben nutzbar; „Ordner entfernen“ in „Zeichnen lernen“ und in den Einstellungen.
