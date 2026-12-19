@@ -2,9 +2,9 @@
 
 Stand: 19.12.2026. Version 0.4 „Abgleich zwischen Geräten, Testbefunde und Wünsche aus dem Test von 0.3“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.4_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert.
 
-**Fertig und markiert:** `v0.3.2` (Version 0.3.2, Build 11) – Leseweg, Abgleichprotokoll und Abgleichprüfung. Das ist der Testbuild für den Testabend. `v0.3.3` – Fehler und Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29). `v0.3.4` – eigene Auswahl und Symbol per Tipp (SW-39, SW-38). `v0.3.5` – Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37). `v0.3.6` – eigene Vorlagen aus einem Ordner (SW-35). `v0.3.7` – Auswertung des Testabends vom 18.12.2026 und Fertigstellung des Abgleichs (SW-8, SW-34).
-**Es fehlt:** der Abschluss `0.4` (Version und Build erhöhen, `CLAUDE.md` und Gesamtkonzept fortschreiben). Version und Build stehen weiter bei 0.3.2 und 11.
-**Noch offen:** Der Abgleich ist am Testabend im Betrieb belegt, in einem Fall aber nicht – dass ein auf dem iPhone neu angelegtes Dokument auf dem iPad von selbst erscheint. SW-8 und SW-34 gelten deshalb nicht als erledigt (Schritt 0.3.7).
+**Version 0.4 ist abgeschlossen** (Marke `v0.4`, Build 12). Alle Zwischenschritte des Auftrags sind umgesetzt, im Simulator auf iPad und iPhone geprüft und markiert: `v0.3.2` (Build 11, der Testbuild) bis `v0.3.7`.
+**Was fertig ist:** der neue Leseweg mit Abgleichprotokoll und Abgleichprüfung (SW-8, SW-34), die Fehler und die Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29), die eigene Auswahl und das Symbol per Tipp (SW-39, SW-38), die fünf Wünsche (SW-28, SW-32, SW-33, SW-36, SW-37), die eigenen Vorlagen (SW-35) und die Auswertung des Testabends vom 18.12.2026.
+**Was offen ist:** Der Abgleich ist am Testabend im Betrieb belegt, aber **in einem Fall nicht**: dass ein auf dem iPhone neu angelegtes Dokument auf dem iPad von selbst erscheint. SW-8 und SW-34 gelten deshalb nicht als erledigt (Schritt 0.3.7, Entscheidung 71). Build 12 ist auf echten Geräten nicht getestet; alles nach dem Testbuild – Schritte 0.3.3 bis 0.3.7 – kennt nur den Simulator. Die Prüfliste am Ende beginnt mit dem offenen Fall.
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
@@ -18,7 +18,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.3.5` | Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten (SW-28, SW-32, SW-33, SW-36, SW-37) | fertig |
 | `v0.3.6` | Eigene Vorlagen aus einem Ordner (SW-35) | fertig |
 | `v0.3.7` | Abgleich fertigstellen nach Auswertung der Protokolle (SW-8, SW-34) | fertig; ein Fall des Abgleichs unbelegt |
-| `v0.4` | Abschluss | offen, nach `v0.3.7` |
+| `v0.4` | Abschluss: Version 0.4, Build 12; Gesamtkonzept und Arbeitsgrundlage fortgeschrieben | fertig, Build 12 |
 
 ## Schritt 0.3.2 – Leseweg, Abgleichprotokoll und Abgleichprüfung
 
@@ -468,6 +468,17 @@ Prüflauf vom 19.12.2026 auf „iPad Pro 13-inch (M5)“ und „iPhone 18 Pro“
   - Erster Lauf: zwei Funktionen der Nachschau und die Abfrage der Fläche ohne Aufruf (siehe Nebenbefund; durch Tests belegt), dazu `testNoteSearch` auf dem iPad mit einem verschluckten Anschlag der Löschtaste (Test geändert, App unverändert).
   - Zweiter Lauf: `testRecognizedTextInNote` auf dem iPhone – die Erkennung der App hatte den von außen abgelegten Text der leeren Seite ersetzt. Der Test schreibt ihn in diesem Fall erneut und öffnet das Blatt noch einmal; die App ist unverändert.
   - Dritter Lauf: **das Stocken des Lesens aus Schritt 0.3.6 trat ein zweites Mal auf.** Wieder auf dem iPhone-Simulator, wieder beginnend im Ansichtstest der eigenen Vorlagen: sieben Erwartungen in vier Einzeltests scheiterten, drei davon in der Seitenübersicht mit „noch nicht geladen“ nach genau fünf Sekunden. Der Lauf danach, mit unverändertem Quelltext, bestand. Die Ursache ist weiterhin nicht gefunden. Zwei Vorkommen in rund einem Dutzend Läufen sprechen gegen einen reinen Zufall des Simulators; möglich ist, dass ein koordinierter Lesezugriff auf einen Ordner wartet, solange ein angemeldeter Beobachter nicht antwortet. Die App fängt ein solches Stocken ab – der Zugriff endet nach fünf Sekunden als „noch nicht geladen“, gezeigt wird „Wird geladen …“, und es wird erneut versucht; geschrieben wird dabei nichts. Der Punkt steht bei den bekannten Grenzen und in der Prüfliste.
+
+## Abschluss 0.4
+
+- **Version und Build:** `MARKETING_VERSION` 0.4, `CURRENT_PROJECT_VERSION` 12. Die Zwischenschritte 0.3.3 bis 0.3.7 trugen weiter 0.3.2 und 11.
+- **Fortgeschrieben:** das Gesamtkonzept (Umfang 0.4, Leseweg mit drei Zuständen, Abgleichprotokoll und -prüfung, eigene Auswahl, Dateiformat mit `Protokoll/`, `einband.jpg` und Bild am Knoten, Ordner für eigene Vorlagen, Versionstabelle, bekannte Grenzen) und die Arbeitsgrundlage `CLAUDE.md` (Entwicklungsstand, „Nicht geprüft“, „Wo was steht“).
+- **Quelltext:** gegenüber `v0.3.7` unverändert.
+- **Hochladen nach TestFlight** ist nicht Teil dieses Durchgangs.
+
+### Tests
+
+@@TESTS04@@
 
 ## Entscheidungen zur Bestätigung
 

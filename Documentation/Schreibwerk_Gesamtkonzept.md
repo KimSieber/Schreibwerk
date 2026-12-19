@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.3 (16.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.4 (18.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -43,14 +43,24 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 - Zeichnen lernen: 94 eigene Vorlagen in sechs Gruppen zum Nachzeichnen – Schritt für Schritt, Durchpausen, Frei üben; Übungsstand je Vorlage; dieselben Vorlagen als Symbole zum Einfügen in Notizen, Whiteboards und Mindmaps
 - iPhone: Whiteboards ansehen und mit Textfeldern und Bildern ergänzen, Mindmaps mit Textknoten vollständig bedienen, Zeichnen lernen mit dem Finger
 
-### 2.4 Spätere Versionen (eingeplant)
+### 2.4 Version 0.4 – Abgleich zwischen Geräten, Testbefunde und Wünsche aus dem Test von 0.3
 
-Stand der Planung: 16.12.2026.
+- Abgleich zwischen Geräten: neuer Leseweg der Ablage (Ordner werden vor dem Lesen aufgefrischt; „vorhanden“, „fehlt“ und „noch nicht geladen“ werden unterschieden), „Wird geladen …“ statt leerer Inhalte, kein Schreiben auf einen unvollständigen Stand; Bibliothek, Whiteboard und Mindmap gleichen laufend ab wie die geöffnete Notiz
+- Abgleichprotokoll in der Ablage und Abgleichprüfung in den Einstellungen, als Werkzeug für die Fehlersuche hinter einem Cloud-Anbieter
+- Fehler aus dem Test von 0.3 behoben: leere Miniatur in der Seitenübersicht, Blatt unter der Stiftleiste
+- Stiftleiste in neuer Reihenfolge (Lupe vor dem Radierer, Lineal vor der Schnellauswahl), bei Platzmangel von rechts ins Menü „Mehr“; Stifte durch Halten und Verschieben umordnen
+- Eigene Auswahl von Handschrift mit Rahmen und Griffen: verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, einfügen, löschen; ein Symbol erscheint an der getippten Stelle
+- Bild auf dem Einband des Notizbuchs; erkannten Text ansehen und kopieren; kleine Übersicht als Miniatur des Inhalts; Zeichen der Aufträge in gemalter Form; Bild im Knoten der Mindmap
+- Zeichnen lernen: eigene Vorlagen aus einem frei gewählten Ordner (Unterordner als Rubriken, Bilder als Vorlagen) zum Durchpausen und freien Üben
+
+### 2.5 Spätere Versionen (eingeplant)
+
+Stand der Planung: 18.12.2026.
 
 | Version | Inhalt |
 |---|---|
-| 0.4 | Abgleich zwischen Geräten: Änderungen anderer Geräte kommen auf echten Geräten in Bibliothek und geöffneter Notiz an. Dazu die Befunde aus dem Test von 0.3: leere Miniatur auf dem iPhone, Blatt unter der Stiftleiste. Wünsche: neue Reihenfolge der Stiftleiste (Lupe vor dem Radierer, Lineal vor der Schnellauswahl, bei Platzmangel von rechts ins Menü „Mehr“), Bild auf dem Einband, Reihenfolge der Stifte ändern, erkannten Text der Handschrift ansehen und kopieren, Miniaturansicht in der Übersicht der Mindmap, Bild im Knoten der Mindmap, eigene Bildersammlung in „Zeichnen lernen“, Zeichen der Aufträge in gemalter Form, Ort eines Symbols beim Einfügen wählen, Größe einer Auswahl ändern |
-| später | Zeichenblatt mit Ebenen, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
+| zuerst | Abnahme von 0.4 auf echten Geräten; der Abgleich ist in einem Fall noch nicht belegt (Abschnitt 7) |
+| später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
 
 Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs nach Vorbild, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
 
@@ -98,9 +108,16 @@ Folgen für das Format:
 - **Neues kommt als weitere Datei hinzu.** Seit 0.2 liegen neben der Seite die Rahmen der erkannten Wörter (`rahmen.json`) und bei der Seite je Auftrag eine Datei (`Auftraege/<UUID>.json`). Die Formatversion bleibt 1: Eine ältere App übergeht diese Dateien und lässt sie unberührt.
 - **Geschrieben wird nur über den bekannten Stand.** Der Editor merkt sich Änderungszeit und Größe der gelesenen Dateien; hat ein anderes Gerät inzwischen geschrieben, wird zusammengeführt statt überschrieben.
 - **Neue Dokumentarten liegen in eigenen Ordnern (seit 0.3).** Whiteboards und Mindmaps stehen unter `Flaechen/<UUID>/`: die Beschreibung (`flaeche.json`), die Handschrift in Kacheln von 1024 Punkt (`Kacheln/<x>_<y>/`), Textfelder und Bilder je Element eine Datei (`Elemente/`), Anhänge, Vorschaubild; bei der Mindmap dazu je Knoten eine Datei samt Handschrift und erkanntem Text (`Knoten/`). Der Übungsstand von „Zeichnen lernen“ liegt je Vorlage als eine Datei unter `Zeichnen/`. Nichts Vorhandenes hat Aufbau oder Bedeutung geändert.
-- **Ältere Versionen beschädigen nichts.** Eine Gegenprobe in jedem Prüflauf lässt den Kern der Version 0.2 eine Ablage mit Whiteboard, Mindmap und Übungsstand öffnen, ändern und aufräumen: Er übergeht die neuen Ordner und lässt jede Datei darin unberührt. Die Formatversion bleibt deshalb 1.
+- **Ältere Versionen beschädigen nichts.** Eine Gegenprobe in jedem Prüflauf lässt den Kern der Versionen 0.2 und 0.3 eine Ablage mit allem Neuen öffnen, ändern und aufräumen: Er übergeht, was er nicht kennt, und lässt jede dieser Dateien unberührt. Die Formatversion bleibt deshalb 1.
+- **Neu in 0.4, wieder nur als zusätzliche Dateien:** das Abgleichprotokoll unter `Protokoll/<Gerätekennung>/<Tag>.log` und die Proben der Abgleichprüfung unter `Protokoll/Proben/`; das Einbandbild eines Notizbuchs (`einband.jpg` im Ordner der Notiz); das Bild eines Knotens der Mindmap (`Knoten/<UUID>.jpg`).
+- **Zeitpunkte stehen in ganzen Sekunden in den Dateien; die Beschreibungen führen sie auch im Speicher so (seit 0.4).** Sonst hält der Abgleich den eigenen, gerade geschriebenen Stand für den eines anderen Geräts.
+- **Außerhalb der Ablage, je Gerät:** der Ordner für eigene Vorlagen von „Zeichnen lernen“ (gemerkt als Lesezeichen; Schreibwerk liest dort nur) und die Vorschaubilder dieser Vorlagen (Zwischenspeicher des Geräts). In der Ablage liegt nur der Übungsstand.
 
-Das Format im Einzelnen beschreibt die Entwicklungsdokumentation der Version, die es einführt (0.0.2; Ergänzungen in 0.2 und 0.3).
+Das Format im Einzelnen beschreibt die Entwicklungsdokumentation der Version, die es einführt (0.0.2; Ergänzungen in 0.2, 0.3 und 0.4).
+
+**Leseweg der Ablage (seit 0.4).** Ein Cloud-Anbieter der Dateien-App frischt die lokale Kopie eines Ordners nicht von selbst auf; eine App, die nur liest, sieht dann einen alten Stand. Deshalb liest Schreibwerk ausschließlich über einen Dateizugriff (`FileAccess`), der Ordner vor dem Auflisten auffrischt – mit allen Mitteln, die das System anbietet, zusammen (koordinierter Lesezugriff, angemeldeter Beobachter, ausdrückliches Anfordern, erneutes Auflösen des Lesezeichens). Aufgefrischt wird bei Bedarf, für das, was gerade gezeigt wird, bei jedem Durchgang und für den Rest reihum. Drei Zustände werden unterschieden: Ein Eintrag ist **vorhanden**, er **fehlt** – das darf nur gesagt werden, wenn der Ordner darüber aufgefrischt ist – oder er ist **noch nicht geladen**. Der dritte Zustand führt zu „Wird geladen …“ und einem erneuten Versuch, nie zu leerem Inhalt und nie zu einem Schreiben.
+
+**Abgleichprotokoll und Abgleichprüfung (seit 0.4).** Auf Wunsch hält jedes Gerät in seinem eigenen Ordner der Ablage fest, was es beim Auffrischen und Lesen gesehen und beim Übernehmen entschieden hat – Dateinamen, keine Inhalte. Die Abgleichprüfung schreibt Proben und sucht die des anderen Geräts, Stufe für Stufe und nach Wartezeiten erneut; so lässt sich hinter jedem Anbieter messen, was ankommt. Für Tests bildet der Kern einen Anbieter nach (`ProviderDouble`), der Änderungen erst nach einem Auffrischen, verzögert oder als Platzhalter liefert.
 
 ### 4.5 Stifteingabe
 
@@ -140,7 +157,9 @@ Whiteboard und Mindmap teilen sich eine Fläche ohne Seitengrenzen. Ihr Aufbau:
 
 Die Regeln liegen im Kern: Kacheln und Zuordnung der Striche (`BoardGrid`, `BoardTiling`), Ausschnitt (`BoardCamera`), Baum und Anordnung der Mindmap, Katalog und Geometrie der Vorlagen. Ein Strich wird an einer Kachelgrenze nicht zerschnitten; er gehört zur Kachel seines ersten Punkts. Die Mindmap ordnet ihre Knoten selbst an, von Hand verschobene Äste behalten ihren Platz. Die Vorlagen zum Zeichnen sind für dieses Projekt neu gezeichnet, bestehen aus Grundformen und liegen als Daten in der App; als Symbol eingefügt werden sie zu echten Strichen des gewählten Stifts und sind ein Schritt der Rückgängig-Folge.
 
-Der Abgleich der geöffneten Notiz (`NoteWatcher`, `NoteSync`) ist in 0.3 unverändert und wird von den neuen Dokumentarten nicht benutzt: Sie beobachten ihren Ordner nicht laufend, führen aber beim Speichern, beim Nachladen und über Konfliktkopien zusammen.
+Seit 0.4 gleichen Whiteboard und Mindmap laufend ab wie die geöffnete Notiz: ein Beobachter auf dem Ordner und ein Vergleich der Stände alle 4 Sekunden; fremde Striche erscheinen erst in einer Schreibpause, eigene ungespeicherte Änderungen gehen nie verloren. Die Bibliothek vergleicht alle 10 Sekunden.
+
+Die Auswahl von Handschrift ist seit 0.4 eine eigene (kein Werkzeug von PencilKit): Die Regel, welche Striche eine Auswahllinie trifft, und der Rahmen mit seinen Griffen liegen im Kern (`InkSelection`, `SelectionFrame`); ein Baustein der App bedient Blatt und Fläche gemeinsam.
 
 ### 4.7 iPhone
 
@@ -169,7 +188,7 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 - Jede Datei trägt einen Kopf mit Zweck, Abgrenzung und Abhängigkeiten; jede Funktion ist beschrieben.
 - Automatische Tests decken jede Funktion ab; verlangt sind mindestens 90 % der Codezeilen insgesamt und in jeder einzelnen Datei, und jede Funktion muss in einem Test laufen (Ausnahmen einzeln mit Begründung). Kernlogik entsteht testgetrieben; Ansichten werden über Oberflächentests geprüft, die zugleich Bildschirmfotos liefern.
 - Ein Verzeichnis führt jeden Dialog mit allen Bedienelementen und dem Oberflächentest, der sie belegt; ein Werkzeug vergleicht es mit dem Quelltext.
-- Eine Gegenprobe mit dem Kern der Version 0.2 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt.
+- Eine Gegenprobe mit dem Kern der Versionen 0.2 und 0.3 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt.
 - Jede Version hat eine Entwicklungsdokumentation mit den Änderungen.
 - `Werkzeuge/Doku/doku_pruefen.py` prüft Dateiköpfe und Funktionsbeschreibungen, `Werkzeuge/Texte/texte_pruefen.py` die Vollständigkeit der Übersetzungen.
 - Geprüft wird auf iPad- und iPhone-Simulator. Das Schreibgefühl mit dem Apple Pencil (Druck, Neigung, Gesten am Stift) und der Abgleich über einen Cloud-Ordner lassen sich nur auf echten Geräten beurteilen und sind Teil des manuellen Tests.
@@ -200,19 +219,31 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 | 0.2.6 | Zeichnen lernen |
 | 0.3 | Gesamtprüfung und Abschluss der Dokumentation |
 | 0.3.1 | Nachtrag: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen; die Farbauswahl am Textfeld blendet die Tastatur aus (Build 10) |
+| 0.3.2 | Leseweg der Ablage mit Auffrischen und drei Zuständen, laufender Abgleich von Bibliothek, Whiteboard und Mindmap, Abgleichprotokoll, Abgleichprüfung (Build 11, Testbuild) |
+| 0.3.3 | Fehler aus dem Test von 0.3 (Miniatur, Blatt unter der Leiste), Stiftleiste neu geordnet, Stifte umordnen |
+| 0.3.4 | Eigene Auswahl mit Größenänderung, Symbol per Tipp |
+| 0.3.5 | Einbandbild, erkannter Text, Übersicht als Miniatur, gemalte Auftragszeichen, Bild im Knoten |
+| 0.3.6 | Zeichnen lernen: eigene Vorlagen aus einem Ordner |
+| 0.3.7 | Auswertung des Testabends: fester Leseweg, Nachschau in der Abgleichprüfung, Schleife beim Zusammenführen behoben |
+| 0.4 | Gesamtprüfung und Abschluss der Dokumentation (Build 12) |
 
-## 7. Bekannte Grenzen der Version 0.3
+## 7. Bekannte Grenzen der Version 0.4
 
-- Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen. Das gilt besonders für die Lupenleiste (Weiterschreiben im Feld, Handballen, Tempo bei vollen Seiten), für den langen Druck mit dem Stift, für das Schreiben auf Whiteboard und Mindmap und für das Üben in „Zeichnen lernen“.
-- **Der Abgleich zwischen Geräten ist nicht funktionsfähig.** Im Test von 0.2 (15.12.2026) kam eine Änderung vom anderen Gerät in der geöffneten Notiz nicht an, weder auf vorhandenen noch auf neuen Seiten. Im Test von 0.3 (16.12.2026) erschien ein auf dem iPhone angelegtes Notizbuch auf dem iPad auch nach einem Neustart der App nicht, obwohl es beim Cloud-Anbieter lag; erst die erneute Wahl desselben Ordners in den Einstellungen brachte es. Version 0.3 hat am Abgleich nichts geändert; Analyse und Behebung sind für Version 0.4 eingeplant. Für die neuen Dokumentarten – Whiteboard, Mindmap, Übungsstand – ist der Abgleich zwischen echten Geräten ungeprüft.
-- Befunde aus dem Test von 0.3 auf echten Geräten, eingeplant für 0.4: Auf dem iPhone zeigt die Seitenübersicht eine beschriebene Seite weiter leer. Die Stiftleiste überdeckt im Notizbuch den oberen Rand des Blatts, und das Blatt lässt sich nicht darunter hervorschieben. Die Lupe steht nur bei ausreichend Platz in der Stiftleiste, sonst im Menü „Mehr“; das ist gewünscht, die Reihenfolge der Leiste wird in 0.4 geändert.
-- Whiteboard und Mindmap beobachten ihren Ordner nicht laufend. Änderungen anderer Geräte erscheinen beim Nachladen, beim nächsten Speichern (dann wird zusammengeführt), wenn die App wieder nach vorn kommt (Mindmap) und nach dem erneuten Öffnen.
-- Der Abgleich über einen Cloud-Ordner hängt vom Anbieter ab; geprüft ist das Zusammenführen von Konfliktkopien im Simulator, nicht das Verhalten einzelner Anbieter.
-- In der Handschrift wird das ganze erkannte Wort hervorgehoben, nicht der Teil, der zum Suchwort passt. Seiten aus älteren Ablagen werden dafür im Hintergrund nacherkannt.
+- Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen. Das gilt besonders für die Lupenleiste, für den langen Druck mit dem Stift, für das Schreiben auf Whiteboard und Mindmap, für die Auswahllinie und ihre Griffe und für das Üben in „Zeichnen lernen“.
+- **Abgleich zwischen Geräten – belegt ist nur, was der Testabend vom 18.12.2026 zeigte** (ein iPad, ein iPhone, ein Cloud-Anbieter, Testbuild 0.3.2): Änderungen an einem geöffneten Dokument kamen in beiden Richtungen nach 2 bis 9 Sekunden an; neue Dokumente des iPads erschienen auf dem iPhone nach 11 bis 33 Sekunden; ein Whiteboard zeigte beim ersten Öffnen seinen Inhalt. **Nicht belegt** ist, dass ein auf dem iPhone neu angelegtes Dokument auf dem iPad von selbst erscheint – die einzige Probe dazu sah nichts. Der Abgleich gilt deshalb nicht als behoben. Ungeprüft zwischen zwei Geräten sind Mindmap, Aufträge, Übungsstand, Einbandbild und Bild im Knoten, andere Anbieter und mehr als zwei Geräte.
+- Der Anbieter liefert verzögert: Ein Auffrischen stößt ihn an, das Neue steht erst beim nächsten Durchgang da. Unmittelbar nach dem Aufwachen eines Geräts kann die Bibliothek für 10 bis 20 Sekunden den alten Stand zeigen. Den Transport selbst bestimmt der Anbieter.
+- Haben zwei Geräte dieselbe Seite offen, erkennen beide ihren Text; dabei können kurzlebige Konfliktkopien der abgeleiteten Dateien entstehen, die beim nächsten Lesen aufgelöst werden.
+- In zwei Prüfläufen stockte im iPhone-Simulator der Lesezugriff für mehrere Sekunden; die Ursache ist nicht gefunden. Die App fängt das ab („Wird geladen …“, erneuter Versuch, kein Schreiben); ob es auf echten Geräten vorkommt, ist ungeprüft.
+- Eine Notiz, von deren Seiten keine einzige in der Ablage liegt, bleibt bei „Wird geladen …“. Wird ein Whiteboard woanders gelöscht und hier weiter geändert, bleibt erhalten, was auf diesem Gerät geladen war.
+- Eine Auswahl lässt sich nicht mehr in eine andere App ziehen; „Kopieren“ legt Zeichnung und Bild in die Zwischenablage. Auf dem iPhone gibt es die Auswahl nur am eben eingefügten Symbol.
+- Eigene Vorlagen gelten je Gerät (der Ordner wird auf jedem Gerät gewählt), haben kein „Schritt für Schritt“ und lassen sich nicht als Symbol einfügen; gelesen werden eine Ordnerebene und die Formate JPEG, PNG und HEIC. Wird ein Bild oder eine Rubrik umbenannt, beginnt sein Übungsstand neu.
+- Der erkannte Text eines Whiteboards folgt der Reihenfolge der Kacheln, nicht einer Lesereihenfolge. Die Miniatur der kleinen Übersicht folgt einer Änderung mit etwa einer Sekunde Abstand.
+- Einbandbild und Bild im Knoten zeigt eine ältere Version nicht; sie lässt die Dateien liegen.
+- In der Handschrift wird das ganze erkannte Wort hervorgehoben, nicht der Teil, der zum Suchwort passt.
 - Die Lupenleiste gibt es nur auf dem iPad und nur auf dem Blatt. Im Streifen sind Textfelder, Bilder und Aufträge zu sehen, aber nicht zu bedienen; das Lineal wirkt nur auf dem Blatt. Aufträge gibt es auf Whiteboard und Mindmap nicht.
-- Die Leistung des Whiteboards ist mit einer erzeugten Fläche im Simulator gemessen, nicht mit echter Handschrift auf echten Geräten. Sehr große Flächen werden im PDF verkleinert.
+- Die Leistung von Whiteboard und Miniatur ist mit einer erzeugten Fläche im Simulator gemessen, nicht mit echter Handschrift auf echten Geräten. Sehr große Flächen werden im PDF verkleinert.
 - Die selbsttätige Anordnung der Mindmap berücksichtigt freie Handschrift, Textfelder, Bilder und von Hand verschobene Äste nicht; Knoten können darüber zu liegen kommen.
-- Zeichnen lernen bewertet nicht; „Geübt“ setzt der Nutzer selbst. Symbole werden in fester Größe eingefügt. Die Güte der Vorlagen ist am Übersichtsbogen und im Simulator geprüft, nicht mit dem Apple Pencil.
-- Die zuletzt gezeigte Seite, der zuletzt gezeigte Ausschnitt und der Farbspeicher gelten je Gerät.
-- Die Sperre schützt den Blick in die App, nicht die Dateien in der Ablage.
-- Alle Grenzen im Einzelnen und die Prüfliste für echte Geräte stehen am Ende der Entwicklungsdokumentation 0.3.
+- Zeichnen lernen bewertet nicht; „Geübt“ setzt der Nutzer selbst.
+- Die zuletzt gezeigte Seite, der zuletzt gezeigte Ausschnitt, der Farbspeicher, die Stiftleiste und der Ordner für eigene Vorlagen gelten je Gerät.
+- Die Sperre schützt den Blick in die App, nicht die Dateien in der Ablage. Das Abgleichprotokoll enthält Dateinamen der Ablage, aber keine Inhalte.
+- Alle Grenzen im Einzelnen und die Prüfliste für echte Geräte stehen am Ende der Entwicklungsdokumentation 0.4 (sie ergänzt die Prüfliste aus 0.3).
