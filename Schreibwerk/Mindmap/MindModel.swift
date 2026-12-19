@@ -5,6 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.5)
 //  Geändert: 17.12.2026 (v0.3.2: Knoten anderer Geräte übernehmen; Schreiben nur, wenn es die Mindmap noch gibt)
 //  Geändert: 18.12.2026 (v0.3.5: Bild im Knoten als zusätzliche Datei – laden, setzen, entfernen, Rückgängig, Abgleich, SW-37)
+//  Geändert: 19.12.2026 (v0.4.1: vermerkt entfernte Striche der Handschrift eines Knotens, SW-47)
 //
 //  Zweck: Zustand der Knoten einer geöffneten Mindmap – Baum, Anordnung,
 //  Auswahl, Texteingabe, Verschieben und Umhängen, Handschrift der
@@ -586,6 +587,12 @@ final class MindModel {
     ///   - drawing: Zeichnung oder `nil`.
     ///   - id: Kennung des Knotens.
     private func setInkLocally(_ drawing: PKDrawing?, of id: UUID) {
+        // Vermerk je Gerät, welche Striche der Nutzer aus dem Knoten entfernt oder zurückgeholt hat (SW-47):
+        // Eine Konfliktkopie der Handschrift bringt Entferntes dann nicht zurück.
+        service.store.removalLedger?.note(
+            before: inks[id].map(DrawingMerger.keys) ?? [], after: drawing.map(DrawingMerger.keys) ?? [],
+            document: boardID, unit: RemovalLedger.unit(node: id)
+        )
         inks[id] = drawing
         inkImages[id] = drawing.flatMap { MindPainter.inkImage(of: $0) }
         inkTexts[id] = nil

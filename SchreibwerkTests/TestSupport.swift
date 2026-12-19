@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 17.12.2026 (v0.3.3: Ablage mit Vermerk der Vorschaubilder)
+//  Geändert: 19.12.2026 (v0.4.1: Ablage mit Vermerk entfernter Striche)
 //
 //  Zweck: Hilfen für die Tests der App – leere Ablageordner, eigene
 //  Einstellungen je Test, eine Uhr mit festem Gang und der Aufbau von
@@ -65,7 +66,9 @@ enum Support {
         let root = emptyDirectory()
         let clock = Clock()
         let model = LibraryModel(
-            service: LibraryService(store: LibraryStore(root: root, previewLedger: PreviewLedger(directory: emptyDirectory()))), now: clock.next
+            service: LibraryService(store: LibraryStore(
+                root: root, previewLedger: PreviewLedger(directory: emptyDirectory()), removalLedger: RemovalLedger(directory: emptyDirectory())
+            )), now: clock.next
         )
         return (model, root)
     }

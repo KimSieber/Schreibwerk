@@ -5,18 +5,23 @@
 //  Erstellt: 12.12.2026
 //
 //  Geändert: 13.12.2026 (v0.1.1: Zusammenführen mit gemeinsamem Ausgangsstand)
+//  Geändert: 19.12.2026 (v0.4.1: Was dieses Gerät entfernt hat, kommt durch kein Zusammenführen zurück, SW-47)
 //
 //  Zweck: Führt Stände der Handschrift einer Seite strichweise zusammen.
 //  - Zwei Stände (Konfliktkopie eines Cloud-Anbieters): Striche, die beide
 //    kennen, erscheinen einmal; Striche, die nur einer kennt, bleiben
-//    erhalten. Ein auf einem Gerät radierter Strich kann dadurch wieder
-//    erscheinen – verloren geht aber nichts.
+//    erhalten.
 //  - Drei Stände (geöffnete Notiz, ein anderes Gerät hat gespeichert): Mit
 //    dem gemeinsamen Ausgangsstand lässt sich unterscheiden, wer einen
 //    Strich hinzugefügt, verschoben oder radiert hat. Eigene Änderungen
 //    bleiben immer; fremde kommen hinzu.
+//  - In beiden Fällen gilt: Ein Strich, den der Nutzer auf diesem Gerät
+//    entfernt hat (zurückgenommen, radiert, über die Auswahl gelöscht),
+//    bleibt entfernt, auch wenn ihn der andere Stand noch führt. Welche
+//    das sind, vermerkt der Kern je Gerät (`RemovalLedger`); hier werden
+//    die Merkmale der Striche gebildet (`key`) und angewandt.
 //
-//  Abhängigkeiten: PencilKit.
+//  Abhängigkeiten: PencilKit, UIKit.
 //
 
 import Foundation
@@ -27,19 +32,64 @@ import UIKit
 nonisolated enum DrawingMerger {
     /// Führt zwei Zeichnungen zusammen.
     ///
+    /// Ohne gemeinsamen Ausgangsstand bleibt jeder Strich beider Stände –
+    /// außer denen, die der Nutzer auf diesem Gerät entfernt hat: Die bringt
+    /// auch die Kopie nicht zurück.
+    ///
     /// - Parameters:
     ///   - primary: Daten der eigentlichen Zeichnung.
     ///   - other: Daten der Konfliktkopie.
+    ///   - removed: Merkmale der Striche, die dieses Gerät entfernt hat.
     /// - Returns: Daten der zusammengeführten Zeichnung oder `nil`, wenn
     ///   sich einer der Stände nicht lesen lässt.
-    static func merge(primary: Data, other: Data) -> Data? {
+    static func merge(primary: Data, other: Data, removed: Set<String> = []) -> Data? {
         guard let first = try? PKDrawing(data: primary), let second = try? PKDrawing(data: other) else {
             return nil
         }
         var known = Set(first.strokes.map(key))
         var merged = first
         merged.strokes.append(contentsOf: second.strokes.filter { known.insert(key($0)).inserted })
-        return merged.dataRepresentation()
+        return (dropping(removed, from: merged) ?? merged).dataRepresentation()
+    }
+
+    /// Merkmale aller Striche einer Zeichnung.
+    ///
+    /// - Parameter drawing: Zeichnung.
+    /// - Returns: Menge der Merkmale (`key`); gleiche Striche (Duplikate) zählen einmal.
+    static func keys(_ drawing: PKDrawing) -> Set<String> {
+        Set(drawing.strokes.map(key))
+    }
+
+    /// Merkmale einer Liste von Strichen.
+    ///
+    /// - Parameter strokes: Striche.
+    /// - Returns: Menge der Merkmale (`key`).
+    static func keys(_ strokes: [PKStroke]) -> Set<String> {
+        Set(strokes.map(key))
+    }
+
+    /// Nimmt aus einer Zeichnung heraus, was der Nutzer auf diesem Gerät entfernt hat.
+    ///
+    /// - Parameters:
+    ///   - removed: Merkmale der hier entfernten Striche (`RemovalLedger`).
+    ///   - drawing: Zeichnung, etwa aus der Ablage gelesen.
+    /// - Returns: Zeichnung ohne diese Striche oder `nil`, wenn keiner davon vorkommt.
+    static func dropping(_ removed: Set<String>, from drawing: PKDrawing) -> PKDrawing? {
+        guard !removed.isEmpty else {
+            return nil
+        }
+        let kept = drawing.strokes.filter { !removed.contains(key($0)) }
+        return kept.count == drawing.strokes.count ? nil : PKDrawing(strokes: kept)
+    }
+
+    /// Nimmt aus einer Liste von Strichen heraus, was der Nutzer auf diesem Gerät entfernt hat.
+    ///
+    /// - Parameters:
+    ///   - removed: Merkmale der hier entfernten Striche (`RemovalLedger`).
+    ///   - strokes: Striche, etwa aus der Ablage gelesen.
+    /// - Returns: Striche ohne die entfernten.
+    static func dropping(_ removed: Set<String>, from strokes: [PKStroke]) -> [PKStroke] {
+        removed.isEmpty ? strokes : strokes.filter { !removed.contains(key($0)) }
     }
 
     /// Merkmal, an dem derselbe Strich in zwei Ständen wiedererkannt wird.
@@ -61,7 +111,9 @@ nonisolated enum DrawingMerger {
     /// Verarbeitung je Strich:
     /// - Hier neu oder hier geändert (verschoben, umgefärbt): der eigene Strich bleibt.
     /// - Hier radiert: bleibt radiert, auch wenn das andere Gerät ihn noch führt.
-    /// - Dort neu: kommt hinzu.
+    /// - Dort neu: kommt hinzu – es sei denn, der Nutzer hat genau diesen Strich
+    ///   auf diesem Gerät entfernt (`removed`). Dann führt ihn der fremde Stand
+    ///   nur noch, weil er veraltet ist, und er bleibt entfernt.
     /// - Dort radiert und hier unverändert: verschwindet.
     /// Die Reihenfolge folgt dem fremden Stand; eigene neue Striche liegen obenauf.
     ///
@@ -69,8 +121,9 @@ nonisolated enum DrawingMerger {
     ///   - base: gemeinsamer Ausgangsstand (zuletzt gelesen oder selbst gespeichert).
     ///   - local: eigener Stand, ggf. mit noch nicht gespeicherten Strichen.
     ///   - remote: Stand, den das andere Gerät gespeichert hat.
+    ///   - removed: Merkmale der Striche, die dieses Gerät entfernt hat.
     /// - Returns: zusammengeführte Zeichnung.
-    static func merge(base: PKDrawing, local: PKDrawing, remote: PKDrawing) -> PKDrawing {
+    static func merge(base: PKDrawing, local: PKDrawing, remote: PKDrawing, removed: Set<String> = []) -> PKDrawing {
         let baseByKey = Dictionary(base.strokes.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
         let localByKey = Dictionary(local.strokes.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
         let remoteKeys = Set(remote.strokes.map(key))
@@ -79,7 +132,7 @@ nonisolated enum DrawingMerger {
             let strokeKey = key(stroke)
             if let mine = localByKey[strokeKey] {
                 strokes.append(isUnchanged(mine, since: baseByKey[strokeKey]) ? stroke : mine)
-            } else if baseByKey[strokeKey] == nil {
+            } else if baseByKey[strokeKey] == nil, !removed.contains(strokeKey) {
                 strokes.append(stroke)
             }
         }

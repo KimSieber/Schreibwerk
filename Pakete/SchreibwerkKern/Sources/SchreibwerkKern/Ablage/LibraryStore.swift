@@ -8,6 +8,7 @@
 //  Notizen in der Bibliothek, ihr Inhalt → BoardStore); 17.12.2026 (v0.3.2:
 //  drei Zustände – „noch nicht geladen“ ist weder „fehlt“ noch „unlesbar“;
 //  `prepare` frischt zuerst die Wurzel auf; v0.3.3: Vermerk gezeichneter Vorschaubilder)
+//  Geändert: 19.12.2026 (v0.4.1: führt den Vermerk entfernter Striche des Geräts und verwirft ihn mit der Notiz, SW-47)
 //
 //  Zweck: Liest und schreibt die Ablage – Ordner der Bibliothek, Notizen,
 //  Seiten, Handschrift, erkannten Text, Vorschaubilder und Anhänge.
@@ -81,6 +82,8 @@ public struct LibraryStore: Sendable {
     public let files: FileAccess
     /// Vermerk des Geräts, aus welchem Stand jedes Vorschaubild gezeichnet wurde; ohne ihn werden Zeiten verglichen.
     public let previewLedger: PreviewLedger?
+    /// Vermerk des Geräts, welche Striche der Nutzer hier entfernt hat; ohne ihn gilt beim Zusammenführen nichts als entfernt.
+    public let removalLedger: RemovalLedger?
 
     /// Legt den Zugriff auf eine Ablage an.
     ///
@@ -88,10 +91,12 @@ public struct LibraryStore: Sendable {
     ///   - root: Wurzelordner der Ablage.
     ///   - files: Dateizugriffe.
     ///   - previewLedger: Vermerk des Geräts über gezeichnete Vorschaubilder oder `nil`.
-    public init(root: URL, files: FileAccess = FileAccess(), previewLedger: PreviewLedger? = nil) {
+    ///   - removalLedger: Vermerk des Geräts über hier entfernte Striche oder `nil`.
+    public init(root: URL, files: FileAccess = FileAccess(), previewLedger: PreviewLedger? = nil, removalLedger: RemovalLedger? = nil) {
         self.paths = StoragePaths(root: root)
         self.files = files.rooted(at: root)
         self.previewLedger = previewLedger
+        self.removalLedger = removalLedger
     }
 
     // MARK: - Ablage
@@ -404,6 +409,7 @@ public struct LibraryStore: Sendable {
     public func deleteNote(_ id: UUID) throws {
         try files.remove(paths.note(id))
         try files.remove(paths.board(id))
+        removalLedger?.forget(document: id)
     }
 
     // MARK: - Seiten

@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.5: Mindmap – Knoten zählen zum belegten Bereich, zu Vorschau, Export und Fundstellen)
 //  Geändert: 17.12.2026 (v0.3.2: laufender Abgleich mit anderen Geräten, „noch nicht geladen“, woanders gelöscht)
 //  Geändert: 18.12.2026 (v0.3.5: Miniatur der kleinen Übersicht, kurz nach einer Änderung und nie während des Schreibens)
+//  Geändert: 19.12.2026 (v0.4.1: vermerkt entfernte Striche je Kachel, wendet den Vermerk beim Zusammenführen und Laden an, SW-47)
 //
 //  Zweck: Zustand eines geöffneten Whiteboards – Beschreibung, Verzeichnis
 //  der Kacheln, geladene Kacheln, Textfelder und Bilder, Ausschnitt,
@@ -59,6 +60,9 @@ final class BoardModel {
         /// `true`, sobald die Zeichenfläche die Striche aufgenommen hat.
         var isShown = false
     }
+
+    /// Merkmale der Striche je Kachel, wie die Fläche sie zuletzt zeigte – Vergleichsstand für den Vermerk entfernter Striche.
+    @ObservationIgnored private var shownKeys: [TileID: Set<String>] = [:]
 
     /// Kennung der Fläche.
     let boardID: UUID
@@ -640,6 +644,36 @@ final class BoardModel {
     /// - Parameter tile: Kachel.
     func tileShown(_ tile: TileID) {
         tiles[tile]?.isShown = true
+        shownKeys[tile] = DrawingMerger.keys(strokesOfTile(tile))
+    }
+
+    /// Der Nutzer hat Striche geändert: vermerkt je Gerät, was er dabei entfernt oder zurückgeholt hat (SW-47).
+    ///
+    /// Nur für Änderungen des Nutzers (Schreiben, Radieren, Auswahl, Rückgängig, Wiederholen) – nicht, wenn
+    /// der Stand eines anderen Geräts auf die Fläche kommt. Für eine Kachel, deren abgelegter Inhalt noch nicht
+    /// auf der Fläche ist, gilt nichts als entfernt.
+    ///
+    /// - Parameter changed: Kacheln, deren Inhalt der Nutzer geändert hat.
+    func noteRemovals(in changed: Set<TileID>) {
+        guard let ledger = service.store.removalLedger else {
+            return
+        }
+        for tile in changed {
+            let after = DrawingMerger.keys(strokesOfTile(tile))
+            let before = tiles[tile]?.isShown == true ? shownKeys[tile] ?? [] : []
+            ledger.note(before: before, after: after, document: boardID, unit: RemovalLedger.unit(tile: tile))
+            if tiles[tile]?.isShown == true {
+                shownKeys[tile] = after
+            }
+        }
+    }
+
+    /// Merkmale der Striche, die der Nutzer in einer Kachel auf diesem Gerät entfernt hat.
+    ///
+    /// - Parameter tile: Kachel.
+    /// - Returns: Merkmale; leer ohne Vermerk.
+    func removedStrokeKeys(in tile: TileID) -> Set<String> {
+        service.store.removalLedger?.removed(document: boardID, unit: RemovalLedger.unit(tile: tile)) ?? []
     }
 
     /// Aus der Ablage gelesene Kachel.
@@ -726,6 +760,13 @@ final class BoardModel {
         for item in decoded where tiles[item.tile] == nil {
             // Hat das Speichern die Kachel inzwischen geschrieben, gilt dessen Stand; der hier gelesene ist älter.
             tiles[item.tile] = TileState(base: item.strokes, stamp: item.stamp)
+            // Führt die Ablage einen Strich wieder, den der Nutzer hier entfernt hat, bleibt er entfernt; die Kachel wird neu geschrieben.
+            let shown = DrawingMerger.dropping(removedStrokeKeys(in: item.tile), from: item.strokes)
+            if shown.count != item.strokes.count {
+                logDecision("bereinigt", file: StoragePaths.tilesDirectory + "/" + item.tile.name + "/" + StoragePaths.drawingFile)
+                dirtyTiles.insert(item.tile)
+                scheduleSave()
+            }
             if case .some(.none) = index.tiles[item.tile] {
                 // Der Kachel fehlten die Angaben zu ihrem Inhalt (z. B. nach dem Zusammenführen einer Konfliktkopie): neu ermitteln und schreiben.
                 if let summary = BoardInk.summary(of: item.strokes) {
@@ -736,7 +777,7 @@ final class BoardModel {
                 dirtyTiles.insert(item.tile)
                 scheduleSave()
             }
-            showTile(item.tile, item.strokes)
+            showTile(item.tile, shown)
         }
     }
 
@@ -809,7 +850,10 @@ final class BoardModel {
             if !isShown || current != knownStamp {
                 let remote = (try store.loadTileDrawing(boardID: id, tile: tile)).flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
                 let base = shownBase.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
-                let result = DrawingMerger.merge(base: base, local: (try? PKDrawing(data: localData)) ?? PKDrawing(), remote: remote)
+                let removed = store.removalLedger?.removed(document: id, unit: RemovalLedger.unit(tile: tile)) ?? []
+                let result = DrawingMerger.merge(
+                    base: base, local: (try? PKDrawing(data: localData)) ?? PKDrawing(), remote: remote, removed: removed
+                )
                 content = result.dataRepresentation()
                 summary = BoardInk.summary(of: result.strokes)
                 if !DrawingMerger.isSame(result, (try? PKDrawing(data: localData)) ?? PKDrawing()) {
@@ -1027,7 +1071,7 @@ final class BoardModel {
         let isMind = mind != nil
         let read = try? await service.perform { store -> Remote in
             var report = ConflictResolver.Report()
-            try? ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1) }.resolveBoard(id, &report)
+            try? ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1, removed: $2) }.resolveBoard(id, &report)
             var remote = Remote()
             do {
                 remote.board = try store.loadNote(id)

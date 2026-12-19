@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.1: Bereich und Sortierung bleiben beim
 //  Ordnerwechsel stehen); 17.12.2026 (v0.3.2: Dateizugriff mit Leseweg
 //  und Abgleichprotokoll je Gerät; v0.3.3: Vermerk gezeichneter Vorschaubilder)
+//  Geändert: 19.12.2026 (v0.4.1: Ablage mit Vermerk entfernter Striche in einem Ordner des Geräts, SW-47)
 //
 //  Zweck: Zustand der App als Ganzes – findet beim Start den Ordner der
 //  Ablage, öffnet die Bibliothek und wechselt den Ordner, wenn der Nutzer
@@ -84,6 +85,11 @@ final class AppModel {
         URL.applicationSupportDirectory.appendingPathComponent("Vorschaustand", isDirectory: true)
     }
 
+    /// Ordner des Geräts für den Vermerk, welche Striche der Nutzer hier entfernt hat (nicht in der Ablage).
+    static var removalLedgerDirectory: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("Entfernt", isDirectory: true)
+    }
+
     /// Sucht den Ablageordner und öffnet die Bibliothek.
     func start() async {
         switch StorageLocationResolver.resolve(arguments: arguments, defaults: defaults) {
@@ -103,7 +109,11 @@ final class AppModel {
     private func open(_ location: StorageLocation) async {
         let files = SyncSetup.files(for: location, defaults: defaults, now: Date())
         files.log?.cleanUp()
-        let store = LibraryStore(root: location.root, files: files, previewLedger: PreviewLedger(directory: Self.previewLedgerDirectory))
+        let store = LibraryStore(
+            root: location.root, files: files,
+            previewLedger: PreviewLedger(directory: Self.previewLedgerDirectory),
+            removalLedger: RemovalLedger(directory: Self.removalLedgerDirectory)
+        )
         let model = LibraryModel(service: LibraryService(store: store), defaults: defaults)
         if let library {
             model.adoptViewState(of: library)

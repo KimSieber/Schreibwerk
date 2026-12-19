@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.5: Knotenebene der Mindmap)
 //  Geändert: 17.12.2026 (v0.3.2: übernimmt zusammengeführte Kacheln anderer Geräte in einer Schreibpause)
 //  Geändert: 18.12.2026 (v0.3.5: meldet dem Modell, ob geschrieben wird)
+//  Geändert: 19.12.2026 (v0.4.1: meldet dem Modell entfernte Striche; übernimmt zusammengeführte Stände ohne sie, SW-47)
 //
 //  Zweck: Bindet die Zeichenfläche eines Whiteboards (`BoardCanvasView`)
 //  in SwiftUI ein: übergibt Hintergrund, Elemente, Fundstellen, Werkzeug
@@ -243,7 +244,9 @@ struct BoardCanvas: UIViewRepresentable {
         static func adoptMerged(_ tile: TileID, captured: [PKStroke], merged: [PKStroke], on view: BoardCanvasView, model: BoardModel) {
             let current = PKDrawing(strokes: view.strokes(of: tile))
             let written = PKDrawing(strokes: merged)
-            let result = DrawingMerger.merge(base: PKDrawing(strokes: captured), local: current, remote: written)
+            let result = DrawingMerger.merge(
+                base: PKDrawing(strokes: captured), local: current, remote: written, removed: model.removedStrokeKeys(in: tile)
+            )
             view.replaceTile(tile, with: result.strokes)
             model.tileShown(tile)
             if !DrawingMerger.isSame(result, written) {
@@ -258,6 +261,7 @@ struct BoardCanvas: UIViewRepresentable {
 
         /// Gibt geänderte Striche an das Modell weiter.
         func boardCanvas(_ view: BoardCanvasView, didChangeStrokesIn tiles: Set<TileID>) {
+            model.noteRemovals(in: tiles)
             model.strokesChanged(in: tiles)
             DispatchQueue.main.async { [proxy] in
                 proxy.refresh()

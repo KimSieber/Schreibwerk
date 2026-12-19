@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 17.12.2026 (v0.3.2)
+//  Geändert: 19.12.2026 (v0.4.1: Ablage mit Vermerk entfernter Striche)
 //
 //  Zweck: Prüft, was die App aus dem neuen Leseweg macht: „Wird geladen …“
 //  statt leerer Inhalte, kein Schreiben auf unvollständigem Stand, erneute
@@ -43,7 +44,10 @@ final class ProviderFixture {
     init() throws {
         double = ProviderDouble(root: root)
         log = SyncLog(root: root, device: SyncDevice(id: "iPad-TEST0001", model: "iPad", system: "27.2", version: "0.3.2", build: "11"), isEnabled: true)
-        store = LibraryStore(root: root, files: FileAccess(backend: double, settings: settings, log: log))
+        store = LibraryStore(
+            root: root, files: FileAccess(backend: double, settings: settings, log: log),
+            removalLedger: RemovalLedger(directory: Support.emptyDirectory())
+        )
         service = LibraryService(store: store)
         try store.prepare(now: Date(timeIntervalSince1970: 1_767_225_600))
     }

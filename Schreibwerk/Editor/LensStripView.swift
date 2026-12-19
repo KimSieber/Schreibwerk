@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 14.12.2026 (v0.1.6)
 //  Geändert: 18.12.2026 (v0.3.4: Mit dem Lasso wird im Schreibstreifen nicht geschrieben)
+//  Geändert: 19.12.2026 (v0.4.1: Die Flächen bekommen neu aufgebaute Zeichnungen – zurückgenommene Striche kamen sonst zurück, SW-47)
 //
 //  Zweck: Schreibfläche der Lupenleiste. Sie zeigt das Fenster der Lupe
 //  vergrößert – Papier, PDF-Hintergrund, Textfelder, Bilder und Zeichen
@@ -183,10 +184,16 @@ final class LensPane: UIView {
 
     /// Setzt die Zeichnung vom Programm aus.
     ///
+    /// Die Fläche bekommt die Striche als neu aufgebaute Zeichnung: Nach
+    /// „Rückgängig“ auf dem Blatt ist der neue Stand ein früherer Stand der
+    /// Zeichnung, die diese Fläche selbst weitergeschrieben hat – PencilKit
+    /// brächte die zurückgenommenen Striche mit dem nächsten Strich zurück
+    /// (`PKDrawing.rebuilt`).
+    ///
     /// - Parameter drawing: Zeichnung in Seitenkoordinaten.
     func setDrawing(_ drawing: PKDrawing) {
         isSettingDrawing = true
-        canvas.drawing = drawing
+        canvas.drawing = drawing.rebuilt
         isSettingDrawing = false
         knownStrokeCount = drawing.strokes.count
         isStale = false

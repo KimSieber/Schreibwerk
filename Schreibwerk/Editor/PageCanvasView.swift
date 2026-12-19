@@ -9,6 +9,7 @@
 //  Geändert: 16.12.2026 (v0.3.1: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen)
 //  Geändert: 17.12.2026 (v0.3.3: Leisten zählen als Rand der Anzeige, SW-31; das Blatt als eigenes Element)
 //  Geändert: 18.12.2026 (v0.3.4: eigene Auswahl von Handschrift mit Rahmen und Griffen statt des Lassos von PencilKit; ein Symbol wartet auf den Tipp, der seinen Ort bestimmt)
+//  Geändert: 19.12.2026 (v0.4.1: Laden und Übernehmen setzen eine neu aufgebaute Zeichnung, SW-47)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -507,7 +508,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         previewBase = nil
         selection.reset()
         isSettingDrawing = true
-        canvas.drawing = drawing
+        // Neu aufgebaut: Die Fläche darf nichts aus einem Stand ergänzen, den sie selbst gezeichnet hatte (SW-47).
+        canvas.drawing = drawing.rebuilt
         isSettingDrawing = false
         knownStrokeCount = drawing.strokes.count
         endedWithHold = false
@@ -966,7 +968,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// - Parameter drawing: zusammengeführte Zeichnung.
     func adoptExternalDrawing(_ drawing: PKDrawing) {
         isSettingDrawing = true
-        canvas.drawing = drawing
+        // Neu aufgebaut: Die Fläche darf nichts aus einem Stand ergänzen, den sie selbst gezeichnet hatte (SW-47).
+        canvas.drawing = drawing.rebuilt
         isSettingDrawing = false
         knownStrokeCount = drawing.strokes.count
         endedWithHold = false

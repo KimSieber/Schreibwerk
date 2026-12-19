@@ -9,6 +9,7 @@
 //  v0.2.2: fehlende und veraltete Vorschaubilder werden nachgezeichnet; v0.2.3: Auftragsliste als
 //  erste Seite des Notizbuchs, zuletzt gezeigte Seite je Gerät, Suche in der Notiz)
 //  Geändert: 17.12.2026 (v0.3.2: drei Zustände je Datei, „Wird geladen …“, erneuter Versuch, Entscheidungen im Protokoll)
+//  Geändert: 19.12.2026 (v0.4.1: vermerkt entfernte Striche, wendet den Vermerk beim Zusammenführen und Laden an, SW-47)
 //
 //  Zweck: Zustand und Aktionen einer geöffneten Notiz – lädt Notiz und
 //  Seiten, hält die gezeigte Seite mit Handschrift, speichert Änderungen
@@ -513,6 +514,15 @@ final class NoteEditorModel {
         contentVersion += 1
         layoutTask?.cancel()
         layoutRequestedFor = nil
+        // Führt die Ablage einen Strich wieder, den der Nutzer hier entfernt hat (ein anderes Gerät hat ihn aus
+        // einem veralteten Stand zurückgeschrieben), bleibt er entfernt; der bereinigte Stand wird geschrieben.
+        if let cleaned = DrawingMerger.dropping(removedStrokeKeys, from: drawing) {
+            logDecision("bereinigt", file: StoragePaths.drawingFile, detail: "hier entfernte Striche: \(drawing.strokes.count - cleaned.strokes.count)")
+            drawing = cleaned
+            hasUnsavedDrawing = true
+            isPageDirty = true
+            scheduleSave()
+        }
         await refreshSearchMarks()
     }
 
@@ -586,11 +596,36 @@ final class NoteEditorModel {
             return
         }
         search.clear()
+        noteRemovals(from: self.drawing, to: drawing)
         self.drawing = drawing
         hasUnsavedDrawing = true
         isPageDirty = true
         hasChanges = true
         scheduleSave()
+    }
+
+    /// Vermerkt je Gerät, welche Striche der Nutzer mit einer Änderung entfernt oder zurückgeholt hat (SW-47).
+    ///
+    /// Damit unterscheidet das Zusammenführen später „hier entfernt“ von „dort neu“ (`RemovalLedger`).
+    ///
+    /// - Parameters:
+    ///   - old: Handschrift vor der Änderung.
+    ///   - new: Handschrift nach der Änderung.
+    private func noteRemovals(from old: PKDrawing, to new: PKDrawing) {
+        guard let ledger = service.store.removalLedger, let pageID = currentPageID else {
+            return
+        }
+        ledger.note(before: DrawingMerger.keys(old), after: DrawingMerger.keys(new), document: noteID, unit: RemovalLedger.unit(page: pageID))
+    }
+
+    /// Merkmale der Striche, die der Nutzer auf der gezeigten Seite auf diesem Gerät entfernt hat.
+    ///
+    /// - Returns: Merkmale; leer ohne Vermerk oder ohne gezeigte Seite.
+    private var removedStrokeKeys: Set<String> {
+        guard let ledger = service.store.removalLedger, let pageID = currentPageID else {
+            return []
+        }
+        return ledger.removed(document: noteID, unit: RemovalLedger.unit(page: pageID))
     }
 
     /// Plant das Speichern der Handschrift nach einer kurzen Pause; eine frühere Planung verfällt.
@@ -1431,7 +1466,7 @@ final class NoteEditorModel {
             guard try known.isEmpty || store.noteStamps(id, focus: pageID) != known else {
                 return nil
             }
-            let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1) }
+            let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1, removed: $2) }
             _ = try? resolver.resolveCopies(of: id)
             return try store.diskState(noteID: id, pageID: pageID)
         }
@@ -1774,7 +1809,7 @@ final class NoteEditorModel {
             return
         }
         pendingRemoteDrawing = nil
-        let merged = DrawingMerger.merge(base: baseDrawing, local: drawing, remote: remote)
+        let merged = DrawingMerger.merge(base: baseDrawing, local: drawing, remote: remote, removed: removedStrokeKeys)
         baseDrawing = remote
         let needsDisplay = !DrawingMerger.isSame(merged, drawing)
         logDecision(

@@ -9,6 +9,7 @@
 //  Geändert: 17.12.2026 (v0.3.2: liest über den aufgefrischten Leseweg)
 //  Geändert: 18.12.2026 (v0.3.5: Bild am Knoten – Konfliktkopien nach jüngerem Stand)
 //  Geändert: 18.12.2026 (v0.3.7: Seiten – bleibt vom eigenen Stand nichts, gilt der fremde samt Zeitpunkt)
+//  Geändert: 19.12.2026 (v0.4.1: Handschrift – was dieses Gerät entfernt hat, bringt eine Konfliktkopie nicht zurück, SW-47)
 //
 //  Zweck: Erkennt Konfliktkopien, die ein Cloud-Anbieter beim Abgleich
 //  anlegt, und führt sie mit der eigentlichen Datei zusammen.
@@ -25,6 +26,9 @@
 //    nur der ältere Stand kennt, werden ergänzt.
 //  - Handschrift: Die App führt beide Zeichnungen strichweise zusammen
 //    (hereingereichte Funktion, der Kern wertet Zeichnungen nicht aus).
+//    Sie erfährt dabei, welche Striche der Nutzer auf diesem Gerät
+//    entfernt hat (`RemovalLedger`); die kommen durch die Kopie nicht
+//    zurück.
 //  - Abgeleitete Dateien (erkannter Text, Vorschau): Kopien werden
 //    gelöscht; nach zusammengeführter Handschrift auch die Hauptdateien,
 //    damit die App sie neu erzeugt.
@@ -167,6 +171,8 @@ public enum ConflictMerge {
 public struct ConflictResolver: Sendable {
     /// Führt zwei Zeichnungen zusammen; `nil`, wenn das nicht möglich ist.
     public typealias DrawingMerger = @Sendable (_ primary: Data, _ other: Data) -> Data?
+    /// Führt zwei Zeichnungen zusammen und lässt aus, was dieses Gerät entfernt hat (Merkmale der Striche); `nil`, wenn das nicht möglich ist.
+    public typealias RemovalAwareMerger = @Sendable (_ primary: Data, _ other: Data, _ removed: Set<String>) -> Data?
 
     /// Ergebnis eines Durchlaufs.
     public struct Report: Equatable, Sendable {
@@ -186,8 +192,8 @@ public struct ConflictResolver: Sendable {
 
     /// Ablage, in der aufgelöst wird.
     public let store: LibraryStore
-    /// Zusammenführen zweier Zeichnungen.
-    public let mergeDrawings: DrawingMerger
+    /// Zusammenführen zweier Zeichnungen, in Kenntnis der hier entfernten Striche.
+    public let mergeDrawings: RemovalAwareMerger
 
     /// Legt den Auflöser an.
     ///
@@ -196,7 +202,17 @@ public struct ConflictResolver: Sendable {
     ///   - mergeDrawings: Zusammenführen zweier Zeichnungen (aus der App).
     public init(store: LibraryStore, mergeDrawings: @escaping DrawingMerger) {
         self.store = store
-        self.mergeDrawings = mergeDrawings
+        self.mergeDrawings = { primary, other, _ in mergeDrawings(primary, other) }
+    }
+
+    /// Legt den Auflöser an; das Zusammenführen erfährt, welche Striche dieses Gerät entfernt hat.
+    ///
+    /// - Parameters:
+    ///   - store: Ablage; ihr Vermerk (`removalLedger`) nennt die entfernten Striche.
+    ///   - mergeKnowingRemovals: Zusammenführen zweier Zeichnungen (aus der App).
+    public init(store: LibraryStore, mergeKnowingRemovals: @escaping RemovalAwareMerger) {
+        self.store = store
+        self.mergeDrawings = mergeKnowingRemovals
     }
 
     /// Löst alle Konfliktkopien der Ablage auf.
@@ -294,7 +310,10 @@ public struct ConflictResolver: Sendable {
                 merge: MindNode.merged
             )
             let text = id.uuidString + StoragePaths.nodeTextSuffix
-            let inkChanged = try mergeDrawingCopies(in: directory, names: names, file: id.uuidString + StoragePaths.nodeInkSuffix, &report)
+            let inkChanged = try mergeDrawingCopies(
+                in: directory, names: names, file: id.uuidString + StoragePaths.nodeInkSuffix,
+                document: boardID, unit: RemovalLedger.unit(node: id), &report
+            )
             for copyName in ConflictNaming.conflictCopies(of: text, in: names) {
                 try store.files.remove(directory.appendingPathComponent(copyName))
                 report.resolved += 1
@@ -349,7 +368,7 @@ public struct ConflictResolver: Sendable {
     func resolveTile(boardID: UUID, tile: TileID, _ report: inout Report) throws {
         let directory = store.paths.tile(boardID, tile)
         let names = try store.files.entryNames(in: directory)
-        let drawingChanged = try mergeDrawingCopies(in: directory, names: names, &report)
+        let drawingChanged = try mergeDrawingCopies(in: directory, names: names, document: boardID, unit: RemovalLedger.unit(tile: tile), &report)
         for derived in [StoragePaths.tileFile, StoragePaths.textFile, StoragePaths.layoutFile] {
             for copyName in ConflictNaming.conflictCopies(of: derived, in: names) {
                 try store.files.remove(directory.appendingPathComponent(copyName))
@@ -363,26 +382,33 @@ public struct ConflictResolver: Sendable {
 
     /// Führt die Konfliktkopien einer Zeichnungsdatei strichweise mit ihr zusammen.
     ///
+    /// Was der Nutzer auf diesem Gerät aus der Einheit entfernt hat, kommt dabei nicht zurück.
+    ///
     /// - Parameters:
     ///   - directory: Ordner der Seite, der Kachel oder der Knoten.
     ///   - names: Namen der Einträge des Ordners.
     ///   - file: Name der Zeichnungsdatei.
+    ///   - document: Kennung der Notiz oder Fläche.
+    ///   - unit: Einheit im Vermerk der entfernten Striche (Seite, Kachel, Knoten).
     ///   - report: Zähler, der fortgeschrieben wird.
     /// - Returns: `true`, wenn die Zeichnung dabei geändert wurde.
     /// - Throws: Fehler des Dateisystems.
     func mergeDrawingCopies(
-        in directory: URL, names: [String], file: String = StoragePaths.drawingFile, _ report: inout Report
+        in directory: URL, names: [String], file: String = StoragePaths.drawingFile,
+        document: UUID, unit: String, _ report: inout Report
     ) throws -> Bool {
         let drawing = directory.appendingPathComponent(file)
         var drawingChanged = false
-        for copyName in ConflictNaming.conflictCopies(of: file, in: names) {
+        let copies = ConflictNaming.conflictCopies(of: file, in: names)
+        let removed = copies.isEmpty ? [] : store.removalLedger?.removed(document: document, unit: unit) ?? []
+        for copyName in copies {
             let copy = directory.appendingPathComponent(copyName)
             guard let other = try? store.files.read(copy) else {
                 report.unresolved += 1
                 continue
             }
             if let primary = try store.files.readIfPresent(drawing) {
-                guard let merged = mergeDrawings(primary, other) else {
+                guard let merged = mergeDrawings(primary, other, removed) else {
                     report.unresolved += 1
                     continue
                 }
@@ -471,7 +497,7 @@ public struct ConflictResolver: Sendable {
             merge: ConflictMerge.pages
         )
         let names = try store.files.entryNames(in: directory)
-        let drawingChanged = try mergeDrawingCopies(in: directory, names: names, &report)
+        let drawingChanged = try mergeDrawingCopies(in: directory, names: names, document: noteID, unit: RemovalLedger.unit(page: pageID), &report)
         for derived in [StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.previewFile] {
             for copyName in ConflictNaming.conflictCopies(of: derived, in: names) {
                 try store.files.remove(directory.appendingPathComponent(copyName))

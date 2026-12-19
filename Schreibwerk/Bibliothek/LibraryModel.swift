@@ -7,10 +7,10 @@
 //  Ordnerwechsel auf die neu geöffnete Bibliothek über; v0.2.2: fehlende
 //  Vorschaubilder loser Notizen werden nachgezeichnet; v0.2.3: Merker der
 //  zuletzt gezeigten Seite gelöschter Notizen werden aufgeräumt)
-//  Geändert: 15.12.2026 (v0.2.4: Whiteboards – anlegen, suchen, Weg zum Öffnen, Erkennung je Kachel)
-//  Geändert: 15.12.2026 (v0.2.5: Mindmap anlegen, Handschrift ihrer Knoten erkennen)
+//  Geändert: 15.12.2026 (v0.2.4: Whiteboards – anlegen, suchen, Weg zum Öffnen, Erkennung je Kachel; v0.2.5: Mindmap anlegen, Handschrift ihrer Knoten erkennen)
 //  Geändert: 17.12.2026 (v0.3.2: Bibliothek übernimmt Änderungen anderer Geräte laufend; Einträge „Wird geladen …“)
 //  Geändert: 18.12.2026 (v0.3.7: Abstand des Auffrischens 10 statt 15 Sekunden – nach den Zeiten des Testabends)
+//  Geändert: 19.12.2026 (v0.4.1: Konfliktkopien der Handschrift in Kenntnis der hier entfernten Striche, SW-47)
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
 //  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle
@@ -159,7 +159,7 @@ final class LibraryModel {
         do {
             loaded = try await service.perform { store in
                 try store.prepare(now: time)
-                let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1) }
+                let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1, removed: $2) }
                 _ = try? resolver.resolveAll(now: time)
                 return (try store.loadLibrary(), try? store.libraryStamps())
             }

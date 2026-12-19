@@ -4,11 +4,14 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 18.12.2026 (v0.3.4: Das Lasso ist eine eigene Auswahl; PencilKit bekommt dafür kein Werkzeug mehr)
+//  Geändert: 19.12.2026 (v0.4.1: neu aufgebaute Zeichnung für Flächen, die selbst gezeichnet haben – SW-47)
 //
 //  Zweck: Übersetzt den Zustand der Stiftleiste (Kern) in Werkzeuge von
 //  PencilKit – Stiftart in Tinte, Stärke als Anteil in die zulässige
 //  Breite der Tinte, Hex-Farbe in Systemfarbe – und liefert Symbol und
-//  Anzeigenamen der Stiftarten.
+//  Anzeigenamen der Stiftarten. Dazu die neu aufgebaute Zeichnung
+//  (`PKDrawing.rebuilt`), mit der eine Zeichenfläche auf einen früheren
+//  Stand gesetzt wird.
 //
 //  Abhängigkeiten: PencilKit, UIKit, SchreibwerkKern, WerkDesign.
 //
@@ -17,6 +20,25 @@ import PencilKit
 import SchreibwerkKern
 import UIKit
 import WerkDesign
+
+nonisolated extension PKDrawing {
+    /// Dieselben Striche als neu aufgebaute Zeichnung.
+    ///
+    /// PencilKit führt eine Zeichnung mit ihrer Herkunft: Bekommt eine Fläche,
+    /// die Striche selbst gezeichnet hat, einen früheren Stand derselben
+    /// Zeichnung zugewiesen, gilt der als Fortschreibung – die Fläche zeigt
+    /// ihn zwar, ergänzt aber beim nächsten Strich wieder, was sie selbst
+    /// gezeichnet hatte. So kamen zurückgenommene Striche aus dem
+    /// Schreibstreifen der Lupenleiste zurück (SW-47). Eine neu aufgebaute
+    /// Zeichnung hat keine gemeinsame Herkunft; die Fläche übernimmt sie
+    /// ohne Ergänzung. Die Striche selbst bleiben dieselben (Entstehungszeit,
+    /// Punkte, Tinte), das strichweise Zusammenführen erkennt sie wieder.
+    ///
+    /// - Returns: Zeichnung mit denselben Strichen in derselben Reihenfolge.
+    var rebuilt: PKDrawing {
+        PKDrawing(strokes: strokes)
+    }
+}
 
 /// Übersetzung der Stiftleiste in PencilKit-Werkzeuge.
 nonisolated enum InkMapping {
