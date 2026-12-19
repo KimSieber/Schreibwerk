@@ -326,7 +326,18 @@ extension SchreibwerkUITests {
             // Die Tastatur des Textfelds steht: Ein Tipp in die untere Hälfte träfe ihre Tasten, nicht die App.
             XCTAssertTrue(swatch.waitForExistence(timeout: 8), "Die Farbauswahl fehlt")
             Thread.sleep(forTimeInterval: 0.4)
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.055)).tap()
+            // Daneben heißt: neben dem Fenster der Auswahl. Wo es steht, hängt von der Größe des App-Fensters ab
+            // (im Modus „Fenster-Apps“ reicht es bis an den oberen Rand) – also an der breiteren freien Seite tippen.
+            let window = app.windows.firstMatch.frame
+            let chooser = app.popovers.firstMatch.frame
+            var beside = CGVector(dx: 0.5, dy: 0.055)
+            if !chooser.isEmpty, chooser.minY - window.minY < window.height * 0.11 {
+                let left = chooser.minX - window.minX
+                let right = window.maxX - chooser.maxX
+                let x = left > right ? window.minX + left / 2 : chooser.maxX + right / 2
+                beside.dx = (x - window.minX) / window.width
+            }
+            app.windows.firstMatch.coordinate(withNormalizedOffset: beside).tap()
             XCTAssertTrue(swatch.waitForNonExistence(timeout: 8), "Die Farbauswahl schließt sich nicht durch Tipp daneben")
         }
     }

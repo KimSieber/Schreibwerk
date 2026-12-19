@@ -341,8 +341,7 @@ final class SchreibwerkUITests: XCTestCase {
         shot("23-Sperre-Einstellungen")
         tap(app.buttons["settings.done"])
 
-        XCUIDevice.shared.press(.home)
-        XCTAssertTrue(waitForBackground(), "Die App ist nicht in den Hintergrund gegangen")
+        XCTAssertTrue(sendToBackground(), "Die App ist nicht in den Hintergrund gegangen")
         app.activate()
         let unlock = app.buttons["lock.unlock"]
         XCTAssertTrue(unlock.waitForExistence(timeout: 10))
@@ -359,16 +358,37 @@ final class SchreibwerkUITests: XCTestCase {
         tap(app.buttons["settings.done"])
     }
 
-    /// Wartet, bis die App im Hintergrund ist; erst dann greift die Sperre.
+    /// Schickt die App über die Home-Taste in den Hintergrund und wartet, bis sie dort ist; erst dann greift
+    /// die Sperre und erst dann speichert die App wie beim Verlassen.
     ///
-    /// - Returns: `true`, wenn die App innerhalb von zehn Sekunden den Vordergrund verlassen hat.
-    func waitForBackground() -> Bool {
+    /// Auf einem iPad im Modus „Fenster-Apps“ schiebt die Home-Taste ein verkleinertes Fenster nur an den
+    /// Rand; die App bleibt im Vordergrund und aktiv. Dort verdrängt sie erst eine andere App: Die
+    /// Einstellungen des Geräts werden geöffnet und, sobald Schreibwerk im Hintergrund ist, wieder beendet.
+    ///
+    /// - Returns: `true`, wenn die App den Vordergrund verlassen hat.
+    func sendToBackground() -> Bool {
+        XCUIDevice.shared.press(.home)
+        if waitForBackground(timeout: 4) {
+            return true
+        }
+        let other = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        other.activate()
+        let left = waitForBackground(timeout: 10)
+        other.terminate()
+        return left
+    }
+
+    /// Wartet, bis die App im Hintergrund ist.
+    ///
+    /// - Parameter timeout: Wartezeit in Sekunden.
+    /// - Returns: `true`, wenn die App innerhalb der Wartezeit den Vordergrund verlassen hat.
+    func waitForBackground(timeout: TimeInterval) -> Bool {
         let app: XCUIApplication = self.app
         let left = XCTNSPredicateExpectation(
             predicate: NSPredicate { _, _ in app.state == .runningBackground || app.state == .runningBackgroundSuspended },
             object: nil
         )
-        return XCTWaiter.wait(for: [left], timeout: 10) == .completed
+        return XCTWaiter.wait(for: [left], timeout: timeout) == .completed
     }
 
     /// Legt ein Notizbuch mit Titel an und öffnet es.

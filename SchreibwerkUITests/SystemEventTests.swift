@@ -56,8 +56,7 @@ extension SchreibwerkUITests {
 
         // Hintergrund: Der getippte Text steht in der Ablage, obwohl die Eingabe noch läuft.
         typeWithoutFinishing("vor dem Hintergrund")
-        XCUIDevice.shared.press(.home)
-        XCTAssertTrue(waitForBackground(), "Die App ist nicht in den Hintergrund gegangen")
+        XCTAssertTrue(sendToBackground(), "Die App ist nicht in den Hintergrund gegangen")
         XCTAssertTrue(
             waitUntil(timeout: 10) { self.storedTexts(page: 0, in: folder) == ["vor dem Hintergrund"] },
             "Beim Wechsel in den Hintergrund wird der getippte Text gespeichert"

@@ -174,8 +174,7 @@ extension SchreibwerkUITests {
         }
 
         // Wechsel in den Hintergrund: Das Whiteboard speichert und steht danach unverändert da.
-        XCUIDevice.shared.press(.home)
-        XCTAssertTrue(waitForBackground(), "Die App ist nicht in den Hintergrund gegangen")
+        XCTAssertTrue(sendToBackground(), "Die App ist nicht in den Hintergrund gegangen")
         app.activate()
         XCTAssertTrue(minimap.waitForExistence(timeout: 10), "Nach der Rückkehr steht das Whiteboard wieder da")
         XCTAssertEqual(boardZoom(), 100)
