@@ -20,15 +20,17 @@ Notizen und Notizbücher für iPad und iPhone – handschriftlich mit dem Apple 
 
 ## Stand
 
-Version 0.3 (im Simulator auf iPad und iPhone geprüft):
+Version 0.4 (im Simulator auf iPad und iPhone geprüft; der Abgleich zusätzlich auf echten Geräten):
 
-- **Notizen und Bibliothek:** Notizbücher mit Einband, lose Notizen, Ordner und Papierkorb; Seiteneditor mit acht Stiftarten, Radierer, Lasso, Lineal und Formenerkennung; Textfelder, Bilder und PDF-Seiten; Suche über Handschrift und Text mit Fundstellen auf der Seite; Export als PDF.
-- **Aufträge und Lupe:** Aufträge und Delegationen als Zeichen am Seitenrand, Auftragsliste als erste Seite des Notizbuchs; Lupenleiste zum Schreiben in Vergrößerung (iPad); optionale Sperre über die Anmeldung des Geräts.
-- **Whiteboard:** Fläche ohne Seitenrand zum Schreiben, mit Textfeldern, Bildern, kleiner Übersicht und Export als PDF.
-- **Mindmap:** Knoten mit Text oder Handschrift, selbsttätige Anordnung, freie Handschrift daneben, Export als PDF und als Text.
-- **Zeichnen lernen:** eigene Vorlagen aus Grundformen zum Nachzeichnen – Schritt für Schritt, Durchpausen, Frei üben; dieselben Vorlagen als Symbole in Notiz, Whiteboard und Mindmap.
+- **Notizen und Bibliothek:** Notizbücher mit Einband und eigenem Einbandbild, lose Notizen, Ordner und Papierkorb; Seiteneditor mit acht Stiftarten, Radierer, Lineal und Formenerkennung; Textfelder, Bilder und PDF-Seiten; Suche über Handschrift und Text mit Fundstellen auf der Seite; erkannter Text zum Ansehen und Kopieren; Export als PDF.
+- **Stiftleiste und Auswahl:** Stifte durch Halten und Verschieben umordnen; die Leiste kürzt bei wenig Platz von rechts ins Menü „Mehr“. Eigene Auswahl mit Rahmen und Griffen: verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, löschen.
+- **Aufträge und Lupe:** Aufträge und Delegationen als gemalte Zeichen am Seitenrand, Auftragsliste als erste Seite des Notizbuchs; Lupenleiste zum Schreiben in Vergrößerung (iPad); optionale Sperre über die Anmeldung des Geräts.
+- **Whiteboard:** Fläche ohne Seitenrand zum Schreiben, mit Textfeldern, Bildern, kleiner Übersicht als Miniatur des Inhalts und Export als PDF.
+- **Mindmap:** Knoten mit Text, Handschrift oder Bild, selbsttätige Anordnung, freie Handschrift daneben, Export als PDF und als Text.
+- **Zeichnen lernen:** mitgelieferte Vorlagen aus Grundformen zum Nachzeichnen – Schritt für Schritt, Durchpausen, Frei üben – und als Symbole in Notiz, Whiteboard und Mindmap, eingefügt an der getippten Stelle. Dazu eigene Vorlagen aus einem frei gewählten Ordner: Jeder Unterordner ist eine Rubrik, jedes Bild eine Vorlage zum Durchpausen und freien Üben.
+- **Abgleich zwischen Geräten:** Ordner werden vor dem Lesen aufgefrischt; Bibliothek, Notiz, Whiteboard und Mindmap übernehmen Änderungen anderer Geräte laufend. Was noch nicht geladen ist, zeigt die App als „Wird geladen …“ und überschreibt es nicht. Abgleichprotokoll und Abgleichprüfung in den Einstellungen.
 
-Auf dem iPhone alles außer der Stifteingabe. Bekannte Grenze: Der Abgleich einer geöffneten Notiz zwischen zwei Geräten über einen Cloud-Ordner funktioniert auf echten Geräten noch nicht zuverlässig; die Behebung ist für Version 0.4 geplant.
+Auf dem iPhone alles außer der Stifteingabe. Der Abgleich über einen Cloud-Ordner ist auf iPad und iPhone mit einem Anbieter geprüft: Neue Dokumente und Änderungen in einem Dokument kommen in beiden Richtungen an. Bekannte Grenze: Andere Anbieter sind ungeprüft.
 
 ## Bauen und Prüfen
 

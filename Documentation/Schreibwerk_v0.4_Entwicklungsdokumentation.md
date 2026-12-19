@@ -4,7 +4,9 @@ Stand: 19.12.2026. Version 0.4 „Abgleich zwischen Geräten, Testbefunde und W�
 
 **Version 0.4 ist abgeschlossen** (Marke `v0.4`, Build 12). Alle Zwischenschritte des Auftrags sind umgesetzt, im Simulator auf iPad und iPhone geprüft und markiert: `v0.3.2` (Build 11, der Testbuild) bis `v0.3.7`.
 **Was fertig ist:** der neue Leseweg mit Abgleichprotokoll und Abgleichprüfung (SW-8, SW-34), die Fehler und die Stiftleiste (SW-27, SW-31, SW-21, SW-30, SW-29), die eigene Auswahl und das Symbol per Tipp (SW-39, SW-38), die fünf Wünsche (SW-28, SW-32, SW-33, SW-36, SW-37), die eigenen Vorlagen (SW-35) und die Auswertung des Testabends vom 18.12.2026.
-**Was offen ist:** Der Abgleich ist am Testabend im Betrieb belegt, aber **in einem Fall nicht**: dass ein auf dem iPhone neu angelegtes Dokument auf dem iPad von selbst erscheint. SW-8 und SW-34 gelten deshalb nicht als erledigt (Schritt 0.3.7, Entscheidung 71). Build 12 ist auf echten Geräten nicht getestet; alles nach dem Testbuild – Schritte 0.3.3 bis 0.3.7 – kennt nur den Simulator. Die Prüfliste am Ende beginnt mit dem offenen Fall.
+**Nachtrag 19.12.2026 – abgenommen:** Version 0.4 (Build 12) ist auf iPad und iPhone getestet, alle neuen Funktionen ohne Fehler. Der Abgleich ist in beiden Richtungen bestätigt, auch der unten als offen genannte Fall. Die 72 Entscheidungen sind bestätigt. Einzelheiten: „Test auf echten Geräten (19.12.2026)“ am Ende.
+
+**Was nach dem Testabend offen war:** Der Abgleich ist am Testabend im Betrieb belegt, aber **in einem Fall nicht**: dass ein auf dem iPhone neu angelegtes Dokument auf dem iPad von selbst erscheint. SW-8 und SW-34 gelten deshalb nicht als erledigt (Schritt 0.3.7, Entscheidung 71). Build 12 ist auf echten Geräten nicht getestet; alles nach dem Testbuild – Schritte 0.3.3 bis 0.3.7 – kennt nur den Simulator. Die Prüfliste am Ende beginnt mit dem offenen Fall.
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
@@ -627,3 +629,33 @@ Zusätzlich zur Prüfliste aus der Entwicklungsdokumentation 0.3:
 - Durchpausen mit dem Apple Pencil, Deckkraft stellen; Frei üben; „Geübt“ erscheint auf dem zweiten Gerät, wenn dort derselbe Ordner gewählt ist; „In eine Notiz übernehmen“.
 - Eigene Vorlagen und Lesen: „Zeichnen lernen“ mit gewähltem Ordner öffnen, eine Rubrik ansehen, zurück in die Bibliothek und eine Notiz öffnen – nichts bleibt länger als einen Augenblick bei „Wird geladen …“ stehen (in zwei Prüfläufen stockte das Lesen im Simulator an dieser Stelle).
 - Ordner nicht erreichbar (Anbieter abgemeldet, Flugmodus bei nicht geladenem Ordner): Meldung, die eingebauten Vorlagen bleiben nutzbar; „Ordner entfernen“ in „Zeichnen lernen“ und in den Einstellungen.
+
+## Test auf echten Geräten (19.12.2026)
+
+Version 0.4 (Build 12) wurde über TestFlight verteilt und auf iPad und iPhone gegen den Cloud-Ordner getestet. Alle neuen Funktionen wurden durchgegangen; es trat kein Fehler auf. Version 0.4 ist damit abgenommen, die Einträge im Backlog sind erledigt, der Sprint „Version 0.4“ ist geschlossen.
+
+### Abgleich zwischen Geräten (SW-8, SW-34) – bestanden
+
+- Neue Dokumente erscheinen auf dem anderen Gerät, in beiden Richtungen. Damit ist der Fall belegt, den der Testabend vom 18.12.2026 offenließ (neues Dokument vom iPhone auf dem iPad; Schritt 0.3.7, Entscheidung 71).
+- Änderungen in einem Dokument kommen auf dem anderen Gerät an, in beiden Richtungen.
+- Die Entscheidungsvorlage für einen Rückfallweg wird nicht gebraucht.
+- Ebenfalls bestätigt zwischen iPad und iPhone: Mindmap, Aufträge, Übungsstand, Einbandbild und Bild im Knoten.
+- Ungeprüft und zurückgestellt: andere Cloud-Anbieter als der im Test verwendete (wird geprüft, wenn es gebraucht wird); mehr als zwei Geräte.
+- Gewollt und bestätigt: Der Ordner für eigene Vorlagen wird je Gerät gewählt (Auftrag, Abschnitt 8.6). Die Bilder erscheinen nur auf Geräten, auf denen er gewählt ist; bei einem Speicherort, der nicht auf beiden Geräten derselbe ist, wäre es anders nicht richtig.
+
+### Übrige Einträge – bestanden
+
+SW-21, SW-27 bis SW-33 und SW-35 bis SW-39 sind getestet und ohne Beanstandung.
+
+### Entscheidungen zur Bestätigung
+
+Die 72 Entscheidungen sind am 19.12.2026 nach bestandenem Test pauschal bestätigt. Bewusst mitgetragen sind die Folgen, die ein Test nicht zeigt: eine Notiz ohne vorhandene Seiten bleibt bei „Wird geladen …“ (Nr. 4); ein woanders gelöschtes, hier geändertes Whiteboard bleibt ohne die nicht geladenen Kacheln erhalten (Nr. 8); ein Gerät mit unvollständigem Stand kann kurz eine leere Miniatur verteilen (Nr. 20); die Auswahl lässt sich nicht in eine andere App ziehen (Nr. 31); auf dem iPhone gibt es die Auswahl nur am eingefügten Symbol (Nr. 34); die Deckkraft beim Durchpausen beginnt jedes Mal bei 30 % (Nr. 62). Nr. 71 ist durch den Test überholt. Zeigt sich eine Entscheidung im Gebrauch als ungünstig, wird sie über einen Eintrag im Backlog geändert.
+
+### Befunde und Wünsche für Version 0.5
+
+Im Backlog im Sprint „Version 0.5“:
+
+- Bild auf Ordner einpassen (SW-42).
+- Einzelne Notiz einem Notizbuch hinzufügen (SW-43).
+- Formenerkennung verständlicher bedienen (SW-44): Dass der Stift am Strichende ruhen muss, erschließt sich bei der Bedienung nicht.
+- Zeichnen üben: Stiftauswahl ermöglichen (SW-45).

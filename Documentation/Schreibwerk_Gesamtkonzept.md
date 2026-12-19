@@ -55,11 +55,11 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 
 ### 2.5 Spätere Versionen (eingeplant)
 
-Stand der Planung: 18.12.2026.
+Stand der Planung: 19.12.2026. Version 0.4 ist auf echten Geräten abgenommen.
 
 | Version | Inhalt |
 |---|---|
-| zuerst | Abnahme von 0.4 auf echten Geräten; der Abgleich ist in einem Fall noch nicht belegt (Abschnitt 7) |
+| 0.5 | Befunde und Wünsche aus dem Test von 0.4: Bild auf Ordner einpassen, einzelne Notiz einem Notizbuch hinzufügen, Formenerkennung verständlicher bedienen, Stiftauswahl beim Üben in „Zeichnen lernen“ |
 | später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
 
 Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs nach Vorbild, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
@@ -230,7 +230,8 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 ## 7. Bekannte Grenzen der Version 0.4
 
 - Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen. Das gilt besonders für die Lupenleiste, für den langen Druck mit dem Stift, für das Schreiben auf Whiteboard und Mindmap, für die Auswahllinie und ihre Griffe und für das Üben in „Zeichnen lernen“.
-- **Abgleich zwischen Geräten – belegt ist nur, was der Testabend vom 18.12.2026 zeigte** (ein iPad, ein iPhone, ein Cloud-Anbieter, Testbuild 0.3.2): Änderungen an einem geöffneten Dokument kamen in beiden Richtungen nach 2 bis 9 Sekunden an; neue Dokumente des iPads erschienen auf dem iPhone nach 11 bis 33 Sekunden; ein Whiteboard zeigte beim ersten Öffnen seinen Inhalt. **Nicht belegt** ist, dass ein auf dem iPhone neu angelegtes Dokument auf dem iPad von selbst erscheint – die einzige Probe dazu sah nichts. Der Abgleich gilt deshalb nicht als behoben. Ungeprüft zwischen zwei Geräten sind Mindmap, Aufträge, Übungsstand, Einbandbild und Bild im Knoten, andere Anbieter und mehr als zwei Geräte.
+- **Abgleich zwischen Geräten – auf echten Geräten bestätigt (19.12.2026):** Am 19.12.2026 hat der Test von Version 0.4 auf iPad und iPhone den Abgleich in beiden Richtungen bestätigt: Neue Dokumente erscheinen auf dem anderen Gerät, Änderungen in einem Dokument kommen an. Der nach dem Testabend offene Fall (neues Dokument vom iPhone auf dem iPad) ist damit belegt. Ebenfalls am 19.12.2026 zwischen iPad und iPhone bestätigt: Mindmap, Aufträge, Übungsstand, Einbandbild und Bild im Knoten. Ungeprüft: andere Cloud-Anbieter als der im Test verwendete und mehr als zwei Geräte. Gewollt und bestätigt: Der Ordner für eigene Vorlagen wird je Gerät gewählt; die Bilder erscheinen nur auf Geräten, auf denen er gewählt ist.
+- **Abgleich – Stand nach dem Testabend vom 18.12.2026, zur Einordnung** (ein iPad, ein iPhone, ein Cloud-Anbieter, Testbuild 0.3.2): Änderungen an einem geöffneten Dokument kamen in beiden Richtungen nach 2 bis 9 Sekunden an; neue Dokumente des iPads erschienen auf dem iPhone nach 11 bis 33 Sekunden; ein Whiteboard zeigte beim ersten Öffnen seinen Inhalt. **Nicht belegt** ist, dass ein auf dem iPhone neu angelegtes Dokument auf dem iPad von selbst erscheint – die einzige Probe dazu sah nichts. Der Abgleich gilt deshalb nicht als behoben. Ungeprüft zwischen zwei Geräten sind Mindmap, Aufträge, Übungsstand, Einbandbild und Bild im Knoten, andere Anbieter und mehr als zwei Geräte.
 - Der Anbieter liefert verzögert: Ein Auffrischen stößt ihn an, das Neue steht erst beim nächsten Durchgang da. Unmittelbar nach dem Aufwachen eines Geräts kann die Bibliothek für 10 bis 20 Sekunden den alten Stand zeigen. Den Transport selbst bestimmt der Anbieter.
 - Haben zwei Geräte dieselbe Seite offen, erkennen beide ihren Text; dabei können kurzlebige Konfliktkopien der abgeleiteten Dateien entstehen, die beim nächsten Lesen aufgelöst werden.
 - In zwei Prüfläufen stockte im iPhone-Simulator der Lesezugriff für mehrere Sekunden; die Ursache ist nicht gefunden. Die App fängt das ab („Wird geladen …“, erneuter Versuch, kein Schreiben); ob es auf echten Geräten vorkommt, ist ungeprüft.
