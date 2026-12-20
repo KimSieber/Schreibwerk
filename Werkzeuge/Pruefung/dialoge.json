@@ -4,7 +4,8 @@
     "PenRing",
     "AssignmentChoice",
     "PlacementHint",
-    "InkSelectionBar"
+    "InkSelectionBar",
+    "AppendNoticeBar"
   ],
   "dialoge": [
     {
@@ -344,6 +345,52 @@
       ]
     },
     {
+      "id": "bibliothek.blatt.zuNotizbuch",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
+      "ausloeser": "Kontextmenü einer losen Notiz › „Zu Notizbuch hinzufügen …“",
+      "bedienelemente": [
+        {
+          "name": "Notizbuch (je Notizbuch eine Zeile)",
+          "wirkung": "schließt die Auswahl, fügt die Seiten der Notiz ans Ende des Notizbuchs, legt die Notiz in den Papierkorb und zeigt den Hinweis mit „Rückgängig“",
+          "test": "SchreibwerkUITests.testAppendNoteToNotebook",
+          "kennung": "append.target.Heft"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt die Auswahl; nichts geschieht (auch im leeren Zustand ohne Notizbuch)",
+          "test": "SchreibwerkUITests.testAppendNoteToNotebook",
+          "kennung": "append.cancel"
+        },
+        {
+          "name": "Wegwischen",
+          "wirkung": "schließt die Auswahl; nichts geschieht",
+          "test": "SchreibwerkUITests.testAppendNoteToNotebook",
+          "kennung": "swipeSheetAway"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.hinweis.hinzugefuegt",
+      "art": "Eigener Dialog",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "Eine lose Notiz wurde einem Notizbuch hinzugefügt (Auswahl oder Ziehen und Ablegen)",
+      "bedienelemente": [
+        {
+          "name": "Rückgängig",
+          "wirkung": "entfernt die angefügten Seiten wieder und holt die Notiz aus dem Papierkorb; der Hinweis verschwindet",
+          "test": "SchreibwerkUITests.testAppendNoteToNotebook",
+          "kennung": "append.undo"
+        },
+        {
+          "name": "Ohne Eingabe",
+          "wirkung": "der Hinweis verschwindet nach einigen Sekunden von selbst oder mit dem Öffnen eines Dokuments; es bleibt beim Hinzufügen",
+          "test": "SchreibwerkUITests.testAppendNoteToNotebook",
+          "kennung": "append.notice"
+        }
+      ]
+    },
+    {
       "id": "bibliothek.hinweis.fehler",
       "art": "Hinweis",
       "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
@@ -380,6 +427,12 @@
           "wirkung": "öffnet die Listen der Aufträge der Notiz",
           "test": "SchreibwerkUITests.testDialogNoteMenus",
           "kennung": "Aufträge"
+        },
+        {
+          "name": "Zu Notizbuch hinzufügen … (nur lose Notizen)",
+          "wirkung": "öffnet die Auswahl des Notizbuchs",
+          "test": "SchreibwerkUITests.testAppendNoteToNotebook",
+          "kennung": "Zu Notizbuch hinzufügen …"
         },
         {
           "name": "In Ordner bewegen",

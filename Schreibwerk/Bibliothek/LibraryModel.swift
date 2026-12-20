@@ -10,7 +10,7 @@
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboards – anlegen, suchen, Weg zum Öffnen, Erkennung je Kachel; v0.2.5: Mindmap anlegen, Handschrift ihrer Knoten erkennen)
 //  Geändert: 17.12.2026 (v0.3.2: Bibliothek übernimmt Änderungen anderer Geräte laufend; Einträge „Wird geladen …“)
 //  Geändert: 18.12.2026 (v0.3.7: Abstand des Auffrischens 10 statt 15 Sekunden – nach den Zeiten des Testabends)
-//  Geändert: 19.12.2026 (v0.4.1: Konfliktkopien der Handschrift in Kenntnis der hier entfernten Striche, SW-47)
+//  Geändert: 19.12.2026 (v0.4.1: Konfliktkopien der Handschrift in Kenntnis der hier entfernten Striche, SW-47; v0.4.2: lose Notiz einem Notizbuch hinzufügen, SW-43)
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
 //  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle
@@ -28,6 +28,24 @@
 import Foundation
 import Observation
 import SchreibwerkKern
+
+/// Hinweis nach dem Hinzufügen einer Notiz zu einem Notizbuch.
+struct AppendNotice: Equatable {
+    /// Was hinzugefügt wurde – genug, um es zurückzunehmen.
+    let record: NoteAppendRecord
+    /// Titel des Notizbuchs.
+    let notebookTitle: String
+}
+
+/// Ergebnis des Hinzufügens: Vermerk und die beiden geänderten Beschreibungen.
+private struct AppendResult: Sendable {
+    /// Vermerk für „Rückgängig“.
+    let record: NoteAppendRecord
+    /// Notizbuch mit den angefügten Seiten.
+    let notebook: NoteMetadata
+    /// Lose Notiz, jetzt im Papierkorb.
+    let source: NoteMetadata
+}
 
 /// Zustand und Aktionen der Bibliothek.
 @Observable
@@ -74,6 +92,12 @@ final class LibraryModel {
     private(set) var previewStamp = Date.distantPast
     /// Zählt die Änderungen an Einbandbildern; die Karten laden ihr Bild danach neu.
     private(set) var coverRevision = 0
+    /// Hinweis nach dem Hinzufügen einer Notiz zu einem Notizbuch, mit „Rückgängig“; `nil`, wenn keiner zu sehen ist.
+    private(set) var appendNotice: AppendNotice?
+    /// Zeit, nach der der Hinweis von selbst verschwindet.
+    nonisolated(unsafe) static var appendNoticeDuration = testNoticeDuration(ProcessInfo.processInfo.arguments) ?? .seconds(8)
+    /// Wartet auf das Verschwinden des Hinweises.
+    @ObservationIgnored private var appendNoticeTask: Task<Void, Never>?
     /// Laufende Hintergrundarbeit: Vorschaubilder nachzeichnen, Text für die Suche erkennen.
     private var indexTask: Task<Void, Never>?
 
@@ -547,6 +571,114 @@ final class LibraryModel {
             snapshot.upsert(copy)
         }
         return copy
+    }
+
+    // MARK: - Notiz einem Notizbuch hinzufügen
+
+    /// Notizbücher, denen sich eine Notiz hinzufügen lässt, nach Titel geordnet.
+    ///
+    /// - Parameter id: Kennung der Notiz.
+    /// - Returns: Notizbücher außerhalb des Papierkorbs; leer, wenn die Notiz keine lose Notiz ist.
+    func appendTargets(for id: UUID) -> [NoteMetadata] {
+        guard let source = snapshot.note(id) else {
+            return []
+        }
+        return snapshot.notes(in: .all, sortedBy: .title).filter { LibraryStore.canAppend(source, to: $0) }
+    }
+
+    /// Prüft, ob sich eine Notiz einem Notizbuch hinzufügen lässt (für das Ablegen beim Ziehen).
+    ///
+    /// - Parameters:
+    ///   - id: Kennung der gezogenen Notiz.
+    ///   - notebookID: Kennung des Notizbuchs unter dem Finger.
+    /// - Returns: `true` für eine lose Notiz und ein Notizbuch, beide nicht im Papierkorb.
+    func canAppend(_ id: UUID, to notebookID: UUID) -> Bool {
+        guard let source = snapshot.note(id), let notebook = snapshot.note(notebookID) else {
+            return false
+        }
+        return LibraryStore.canAppend(source, to: notebook)
+    }
+
+    /// Fügt eine lose Notiz einem Notizbuch hinzu: Ihre Seiten kommen ans Ende, sie selbst in den Papierkorb.
+    ///
+    /// Danach steht der Hinweis mit „Rückgängig“ bereit; er verschwindet von selbst. Ist die Notiz oder das Notizbuch
+    /// nicht vollständig geladen, wird nichts geschrieben und die Meldung sagt es.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung der losen Notiz.
+    ///   - notebookID: Kennung des Notizbuchs.
+    /// - Returns: `true`, wenn die Notiz hinzugefügt ist.
+    @discardableResult
+    func append(_ id: UUID, to notebookID: UUID) async -> Bool {
+        let time = now()
+        let done = await run { store in
+            let record = try store.appendNote(id, to: notebookID, now: time)
+            return AppendResult(record: record, notebook: try store.loadNote(notebookID), source: try store.loadNote(id))
+        }
+        guard let done else {
+            return false
+        }
+        snapshot.upsert(done.notebook)
+        snapshot.upsert(done.source)
+        showAppendNotice(AppendNotice(record: done.record, notebookTitle: done.notebook.title))
+        startIndexing()
+        return true
+    }
+
+    /// Nimmt das zuletzt gemeldete Hinzufügen zurück: Die Seiten verschwinden aus dem Notizbuch, die Notiz kommt wieder.
+    func undoAppend() async {
+        guard let notice = appendNotice else {
+            return
+        }
+        dismissAppendNotice()
+        let time = now()
+        let done = await run { store in
+            try store.undoAppend(notice.record, now: time)
+            return [try store.loadNote(notice.record.notebookID), try store.loadNote(notice.record.sourceID)]
+        }
+        for note in done ?? [] {
+            snapshot.upsert(note)
+        }
+    }
+
+    /// Liest die Dauer des Hinweises aus den Startargumenten (`-UITestNoticeSeconds <Sekunden>`).
+    ///
+    /// Ein Oberflächentest braucht im Simulator mitunter länger als die acht Sekunden, bis er „Rückgängig“ erreicht.
+    /// Wie alle Vorgaben der Oberflächentests gilt das nur im Debug-Bau.
+    ///
+    /// - Parameter arguments: Startargumente der App.
+    /// - Returns: Dauer oder `nil`, wenn das Argument fehlt.
+    nonisolated static func testNoticeDuration(_ arguments: [String]) -> Duration? {
+        #if DEBUG
+        guard let index = arguments.firstIndex(of: "-UITestNoticeSeconds"), arguments.indices.contains(index + 1),
+              let value = Double(arguments[index + 1]) else {
+            return nil
+        }
+        return .seconds(value)
+        #else
+        return nil
+        #endif
+    }
+
+    /// Zeigt den Hinweis und lässt ihn nach einigen Sekunden verschwinden.
+    ///
+    /// - Parameter notice: Hinweis.
+    private func showAppendNotice(_ notice: AppendNotice) {
+        appendNoticeTask?.cancel()
+        appendNotice = notice
+        appendNoticeTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.appendNoticeDuration)
+            if !Task.isCancelled, self?.appendNotice == notice {
+                self?.appendNotice = nil
+            }
+        }
+    }
+
+    /// Blendet den Hinweis aus; „Rückgängig“ steht danach nicht mehr bereit.
+    func dismissAppendNotice() {
+        appendNoticeTask?.cancel()
+        appendNoticeTask = nil
+        appendNotice = nil
     }
 
     /// Übernimmt eine Notiz, die an anderer Stelle geändert wurde (z. B. im Editor), in den Stand.

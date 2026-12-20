@@ -8,6 +8,7 @@
 //  Geändert: 15.12.2026 (v0.2.4: Karte des Whiteboards)
 //  Geändert: 17.12.2026 (v0.3.2: Miniatur unterscheidet „fehlt“ von „noch nicht geladen“)
 //  Geändert: 18.12.2026 (v0.3.5: Einbandbild des Notizbuchs, SW-28)
+//  Geändert: 19.12.2026 (v0.4.2: Einbandbild eingepasst statt beschnitten, SW-42)
 //
 //  Zweck: Karte einer Notiz im Raster – Notizbücher als farbiger Einband
 //  mit Titel, lose Notizen als Blatt mit der Vorschau ihrer ersten Seite;
@@ -83,7 +84,8 @@ struct CoverStamp: Hashable {
     let revision: Int
 }
 
-/// Einband eines Notizbuchs: farbige Fläche mit Buchrücken und Titelschild, darüber – wenn gewählt – das Einbandbild.
+/// Einband eines Notizbuchs: farbige Fläche mit Buchrücken und Titelschild, darüber – wenn gewählt – das Einbandbild,
+/// eingepasst in sein Feld.
 struct NotebookCover: View {
     /// Anteil der Einbandhöhe, den das Bild einnimmt.
     static let imageShare: CGFloat = 0.5
@@ -120,19 +122,21 @@ struct NotebookCover: View {
             GeometryReader { proxy in
                 VStack(spacing: WerkSpacing.small) {
                     if let shownImage {
-                        // Festes Feld über dem Titel: Das Bild füllt es und wird beschnitten.
-                        Color.clear
-                            .frame(height: proxy.size.height * Self.imageShare)
-                            .overlay {
-                                Image(uiImage: shownImage)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                            }
+                        // Festes Feld über dem Titel: Das Bild ist eingepasst und ganz zu sehen, mittig, mit eigener Rundung;
+                        // die freie Fläche daneben zeigt die Einbandfarbe (SW-42).
+                        let field = CGSize(
+                            width: max(proxy.size.width - 12 - 2 * WerkSpacing.regular, 0), height: proxy.size.height * Self.imageShare
+                        )
+                        let fitted = CoverLayout.fittedSize(image: shownImage.size, in: field)
+                        Image(uiImage: shownImage)
+                            .resizable()
+                            .frame(width: fitted.width, height: fitted.height)
                             .clipShape(RoundedRectangle(cornerRadius: WerkCornerRadius.small, style: .continuous))
                             .accessibilityElement()
                             .accessibilityLabel(Text("Einbandbild"))
                             .accessibilityAddTraits(.isImage)
                             .accessibilityIdentifier("cover.image")
+                            .frame(width: field.width, height: field.height)
                     }
                     VStack(spacing: WerkSpacing.xSmall) {
                         Text(verbatim: note.title)

@@ -2,7 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Ergaenzende Info.plist-Schluessel, die sich nicht ueber Build-Einstellungen setzen lassen.
      UIFileSharingEnabled und LSSupportsOpeningDocumentsInPlace machen den Dokumentenordner
-     der App in der Dateien-App sichtbar (Standardablage, solange kein eigener Ordner gewaehlt ist). -->
+     der App in der Dateien-App sichtbar (Standardablage, solange kein eigener Ordner gewaehlt ist).
+     UTExportedTypeDeclarations nennt die Art, als die eine Notiz innerhalb der App gezogen wird
+     (lose Notiz auf ein Notizbuch, seit 0.5). -->
 <plist version="1.0">
 <dict>
 	<key>UIFileSharingEnabled</key>
@@ -11,5 +13,16 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>de.sieber-bw.schreibwerk.notiz</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

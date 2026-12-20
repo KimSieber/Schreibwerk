@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.4: „Neues Whiteboard“; Aufträge nur bei Notizen)
 //  Geändert: 15.12.2026 (v0.2.5: „Neue Mindmap“)
 //  Geändert: 17.12.2026 (v0.3.2: Platzhalter für Einträge, die noch geladen werden; „Wird geladen …“ statt leerer Bibliothek)
+//  Geändert: 19.12.2026 (v0.4.2: lose Notiz auf ein Notizbuch ziehen, „Zu Notizbuch hinzufügen …“, Hinweis mit „Rückgängig“ – SW-43)
 //
 //  Zweck: Raster der Notizen des gewählten Bereichs mit Suche,
 //  Sortierung, Anlegen und den Aktionen je Notiz (bearbeiten, in Ordner
@@ -14,7 +15,7 @@
 //  wiederhergestellt oder endgültig gelöscht werden soll.
 //
 //  Abhängigkeiten: SwiftUI, SchreibwerkKern, WerkDesign, LibraryModel,
-//  LibraryView (LibrarySheet), NoteCard, DisplayNames.
+//  LibraryView (LibrarySheet), NoteCard, DisplayNames, NoteAppendViews.
 //
 
 import SchreibwerkKern
@@ -36,6 +37,8 @@ struct NoteGridView: View {
     @State private var noteToDelete: NoteMetadata?
     /// `true`, solange die Rückfrage „Papierkorb leeren“ offen ist.
     @State private var isEmptyTrashShown = false
+    /// Notizbuch, über dem gerade eine gezogene Notiz schwebt.
+    @State private var dropTarget: UUID?
 
     /// Spalten des Rasters: so viele Karten, wie in die Breite passen.
     private let columns = [
@@ -57,6 +60,7 @@ struct NoteGridView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .modifier(NoteAppendDragging(model: model, note: note, target: $dropTarget))
                     // Dialog: bibliothek.kontextmenue.notiz, bibliothek.kontextmenue.notizImPapierkorb
                     .contextMenu {
                         menu(for: note)
@@ -71,6 +75,10 @@ struct NoteGridView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             LibraryNotices(model: model)
+        }
+        .overlay(alignment: .bottom) {
+            // Dialog: bibliothek.hinweis.hinzugefuegt
+            AppendNoticeBar(model: model)
         }
         .overlay {
             if notes.isEmpty, model.visiblePending.isEmpty {
@@ -285,6 +293,14 @@ struct NoteGridView: View {
                 }
                 .accessibilityIdentifier("note.assignments")
             }
+            if note.kind == .looseNote {
+                Button {
+                    sheet = .addToNotebook(note)
+                } label: {
+                    Label("Zu Notizbuch hinzufügen …", systemImage: "text.book.closed")
+                }
+                .accessibilityIdentifier("note.append")
+            }
             // Dialog: bibliothek.menue.inOrdnerBewegen
             Menu {
                 Button {
@@ -318,5 +334,79 @@ struct NoteGridView: View {
                 Label("In den Papierkorb", systemImage: "trash")
             }
         }
+    }
+}
+
+/// Ziehen und Ablegen für „Notiz einem Notizbuch hinzufügen“ (SW-43): Eine lose Notiz lässt sich ziehen, ein Notizbuch
+/// nimmt sie an und zeigt das beim Darüberziehen. Alle anderen Karten bleiben, wie sie sind.
+struct NoteAppendDragging: ViewModifier {
+    /// Zustand der Bibliothek.
+    let model: LibraryModel
+    /// Notiz der Karte.
+    let note: NoteMetadata
+    /// Notizbuch, über dem gerade eine gezogene Notiz schwebt.
+    @Binding var target: UUID?
+
+    /// Karte, je nach Art mit Ziehen oder mit Annahme.
+    ///
+    /// - Parameter content: Karte der Notiz.
+    /// - Returns: Karte mit Ziehen (lose Notiz), mit Annahme (Notizbuch) oder unverändert.
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if note.isTrashed {
+            content
+        } else if note.kind == .looseNote {
+            content.draggable(NoteDragItem(noteID: note.id))
+        } else if note.kind == .notebook {
+            content
+                .overlay {
+                    if target == note.id {
+                        RoundedRectangle(cornerRadius: WerkCornerRadius.large, style: .continuous)
+                            .strokeBorder(WerkTheme.accent, lineWidth: 3)
+                            .background(WerkTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: WerkCornerRadius.large, style: .continuous))
+                            .padding(-WerkSpacing.regular)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("note.dropTarget")
+                    }
+                }
+                .scaleEffect(target == note.id ? 1.04 : 1)
+                .animation(WerkAnimation.standard, value: target)
+                .dropDestination(for: NoteDragItem.self) { items, _ in
+                    Self.drop(items, on: note.id, model: model)
+                } isTargeted: { isOver in
+                    target = Self.target(isOver: isOver, notebookID: note.id, current: target)
+                }
+        } else {
+            content
+        }
+    }
+
+    /// Nimmt abgelegte Notizen an.
+    ///
+    /// - Parameters:
+    ///   - items: abgelegte Notizen.
+    ///   - notebookID: Notizbuch, auf dem abgelegt wurde.
+    ///   - model: Zustand der Bibliothek.
+    /// - Returns: `true`, wenn eine lose Notiz dabei ist, die das Notizbuch annimmt.
+    static func drop(_ items: [NoteDragItem], on notebookID: UUID, model: LibraryModel) -> Bool {
+        guard let item = items.first(where: { model.canAppend($0.noteID, to: notebookID) }) else {
+            return false
+        }
+        Task { await model.append(item.noteID, to: notebookID) }
+        return true
+    }
+
+    /// Bestimmt, welches Notizbuch hervorgehoben ist, wenn eine gezogene Notiz eine Karte betritt oder verlässt.
+    ///
+    /// - Parameters:
+    ///   - isOver: `true`, wenn die Notiz jetzt über der Karte schwebt.
+    ///   - notebookID: Notizbuch der Karte.
+    ///   - current: bisher hervorgehobenes Notizbuch.
+    /// - Returns: hervorgehobenes Notizbuch; das Verlassen einer Karte löscht nur deren eigene Hervorhebung.
+    static func target(isOver: Bool, notebookID: UUID, current: UUID?) -> UUID? {
+        if isOver {
+            return notebookID
+        }
+        return current == notebookID ? nil : current
     }
 }

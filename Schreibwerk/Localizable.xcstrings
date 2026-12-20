@@ -1861,6 +1861,16 @@
         }
       }
     },
+    "Lege zuerst ein Notizbuch an.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a notebook first."
+          }
+        }
+      }
+    },
     "Letter hoch": {
       "localizations": {
         "en": {
@@ -2247,6 +2257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing"
+          }
+        }
+      }
+    },
+    "Noch kein Notizbuch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Notebook Yet"
           }
         }
       }
@@ -2961,6 +2981,16 @@
         }
       }
     },
+    "Seiten: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages: %@"
+          }
+        }
+      }
+    },
     "Seitenübersicht": {
       "localizations": {
         "en": {
@@ -3547,6 +3577,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zoom"
+          }
+        }
+      }
+    },
+    "Zu Notizbuch hinzufügen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Notebook"
+          }
+        }
+      }
+    },
+    "Zu Notizbuch hinzufügen …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Notebook …"
+          }
+        }
+      }
+    },
+    "Zu „%@“ hinzugefügt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to “%@”"
           }
         }
       }

@@ -376,5 +376,11 @@
   "Kopieren": "Copy",
   "Ausschneiden": "Cut",
   "Tippe auf die Stelle, an der das Symbol liegen soll.": "Tap where the symbol should go.",
-  "„%@“ – nicht erreichbar": "“%@” – not reachable"
+  "„%@“ – nicht erreichbar": "“%@” – not reachable",
+  "Zu Notizbuch hinzufügen …": "Add to Notebook …",
+  "Zu Notizbuch hinzufügen": "Add to Notebook",
+  "Noch kein Notizbuch": "No Notebook Yet",
+  "Lege zuerst ein Notizbuch an.": "Create a notebook first.",
+  "Seiten: %@": "Pages: %@",
+  "Zu „%@“ hinzugefügt": "Added to “%@”"
 }

@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 18.12.2026 (v0.3.5)
+//  Geändert: 19.12.2026 (v0.4.2: Einbandbild eingepasst – Hoch-, Quer- und Quadratformat, SW-42)
 //
 //  Zweck: Tests zum Einbandbild eines Notizbuchs (SW-28) – Verkleinern
 //  gewählter Bilder, Übernahme aus der Dateiauswahl, Ablegen und Entfernen
@@ -17,6 +18,7 @@ import SchreibwerkKern
 import SwiftUI
 import Testing
 import UIKit
+import WerkDesign
 @testable import Schreibwerk
 
 @Suite("Einbandbild und gewählte Bilder")
@@ -158,5 +160,68 @@ struct CoverTests {
         #expect(centreLight == centreDark, "das Bild sieht in beiden Darstellungen gleich aus")
         let groundLight = AssignmentSupport.pixel(light, x: 140, y: 150), groundDark = AssignmentSupport.pixel(dark, x: 140, y: 150)
         #expect(groundLight == groundDark)
+    }
+    /// Erzeugt ein rotes Bild – eine Farbe, die auf keinem Einband vorkommt.
+    ///
+    /// - Parameters:
+    ///   - width: Breite in Bildpunkten.
+    ///   - height: Höhe in Bildpunkten.
+    /// - Returns: Bild.
+    private static func red(width: CGFloat, height: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+
+    @Test("Einbandbild eingepasst: Hoch-, Quer- und Quadratformat sind ganz zu sehen, daneben steht die Einbandfarbe – hell wie dunkel")
+    func fitted() throws {
+        let note = NoteMetadata(kind: .notebook, title: "Reise", coverColorHex: "#1D9E75", createdAt: Date(), modifiedAt: Date(), pageIDs: [UUID()])
+        let size = CGSize(width: 150, height: 200)
+        // Feld des Bilds auf dem Einband: neben dem Buchrücken, über dem Titel.
+        let field = CGRect(
+            x: 12 + WerkSpacing.regular, y: WerkSpacing.regular, width: size.width - 12 - 2 * WerkSpacing.regular,
+            height: size.height * NotebookCover.imageShare
+        )
+        let formats = [CGSize(width: 300, height: 600), CGSize(width: 600, height: 200), CGSize(width: 400, height: 400)]
+        for scheme in [ColorScheme.light, ColorScheme.dark] {
+            for format in formats {
+                let picture = Self.red(width: format.width, height: format.height)
+                let renderer = ImageRenderer(
+                    content: NotebookCover(note: note, preview: picture).frame(width: size.width, height: size.height).environment(\.colorScheme, scheme)
+                )
+                renderer.scale = 1
+                let image = try #require(renderer.uiImage)
+                let shown = CoverLayout.fittedSize(image: format, in: field.size)
+                let frame = CGRect(x: field.midX - shown.width / 2, y: field.midY - shown.height / 2, width: shown.width, height: shown.height)
+                /// Prüft, ob an einer Stelle das Bild (rot) zu sehen ist.
+                func isPicture(_ x: CGFloat, _ y: CGFloat) -> Bool {
+                    let pixel = AssignmentSupport.pixel(image, x: Int(x), y: Int(y))
+                    return pixel.red > 0.8 && pixel.green < 0.3 && pixel.blue < 0.3
+                }
+                /// Prüft, ob an einer Stelle die Einbandfarbe zu sehen ist.
+                func isGround(_ x: CGFloat, _ y: CGFloat) -> Bool {
+                    let pixel = AssignmentSupport.pixel(image, x: Int(x), y: Int(y))
+                    return abs(pixel.red - 0.114) < 0.05 && abs(pixel.green - 0.62) < 0.05 && abs(pixel.blue - 0.46) < 0.05
+                }
+                let label = "\(Int(format.width))×\(Int(format.height)), \(scheme)"
+                #expect(isPicture(frame.midX, frame.midY), "Mitte: \(label)")
+                // Das ganze Bild: bis knapp an alle vier Ränder seiner eingepassten Größe.
+                #expect(isPicture(frame.minX + 4, frame.midY) && isPicture(frame.maxX - 4, frame.midY), "Breite: \(label)")
+                #expect(isPicture(frame.midX, frame.minY + 4) && isPicture(frame.midX, frame.maxY - 4), "Höhe: \(label)")
+                // Die freie Fläche des Felds zeigt die Einbandfarbe; über das Feld hinaus reicht das Bild nie.
+                if frame.width < field.width - 8 {
+                    #expect(isGround(field.minX + 2, field.midY) && isGround(field.maxX - 2, field.midY), "frei links und rechts: \(label)")
+                }
+                if frame.height < field.height - 8 {
+                    #expect(isGround(field.midX, field.minY + 2) && isGround(field.midX, field.maxY - 2), "frei oben und unten: \(label)")
+                }
+                #expect(isGround(field.maxX + 4, field.midY) && isGround(field.midX, field.minY - 4), "außerhalb des Felds: \(label)")
+                // Rundung am Bild selbst: Die äußerste Ecke des Bilds zeigt die Einbandfarbe.
+                #expect(isGround(frame.minX, frame.minY), "Rundung: \(label)")
+            }
+        }
     }
 }

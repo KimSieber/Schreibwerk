@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.4: Whiteboards öffnen sich in ihrer eigenen Ansicht)
 //  Geändert: 15.12.2026 (v0.2.6: Bereich „Zeichnen lernen“ in der rechten Spalte)
 //  Geändert: 17.12.2026 (v0.3.2: Prüfung der Bibliothek in Abständen, solange sie sichtbar ist)
+//  Geändert: 19.12.2026 (v0.4.2: Blatt „Zu Notizbuch hinzufügen“, SW-43)
 //
 //  Zweck: Bibliothek als zweispaltige Ansicht – links die Bereiche
 //  (LibrarySidebar), rechts die Notizen des gewählten Bereichs
@@ -38,6 +39,8 @@ enum LibrarySheet: Identifiable {
     case settings
     /// Listen der Aufträge einer Notiz.
     case assignments(NoteMetadata)
+    /// Auswahl des Notizbuchs, dem eine lose Notiz hinzugefügt wird.
+    case addToNotebook(NoteMetadata)
 
     /// Kennung des Blatts.
     var id: String {
@@ -48,6 +51,7 @@ enum LibrarySheet: Identifiable {
         case .editFolder(let folder): return "folder-" + folder.id.uuidString
         case .settings: return "settings"
         case .assignments(let note): return "assignments-" + note.id.uuidString
+        case .addToNotebook(let note): return "append-" + note.id.uuidString
         }
     }
 }
@@ -115,11 +119,15 @@ struct LibraryView: View {
         }
         .onChange(of: path) { _, newPath in
             model.isVisible = newPath.isEmpty
+            if !newPath.isEmpty {
+                // Mit dem Öffnen eines Dokuments endet das Angebot „Rückgängig“ – es nähme sonst zurück, woran schon gearbeitet wird.
+                model.dismissAppendNotice()
+            }
             withAnimation(WerkAnimation.standard) {
                 sidebar.visibility = newPath.isEmpty ? .automatic : .detailOnly
             }
         }
-        // Dialog: bibliothek.blatt.notizNeu, bibliothek.blatt.notizBearbeiten, bibliothek.blatt.ordnerNeu, bibliothek.blatt.ordnerBearbeiten, bibliothek.blatt.einstellungen, bibliothek.blatt.auftraege
+        // Dialog: bibliothek.blatt.notizNeu, bibliothek.blatt.notizBearbeiten, bibliothek.blatt.ordnerNeu, bibliothek.blatt.ordnerBearbeiten, bibliothek.blatt.einstellungen, bibliothek.blatt.auftraege, bibliothek.blatt.zuNotizbuch
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .newNote(let kind):
@@ -132,6 +140,8 @@ struct LibraryView: View {
                 FolderFormSheet(model: model, folder: folder)
             case .settings:
                 SettingsView(app: app)
+            case .addToNotebook(let note):
+                NotebookChooserSheet(model: model, note: note)
             case .assignments(let note):
                 NoteAssignmentsSheet(note: note, service: model.service) { entry in
                     path = [NoteRoute(noteID: note.id, pageID: entry.pageID, assignmentID: entry.assignment.id)]
