@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.4 (18.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.5 (20.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -53,13 +53,21 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 - Bild auf dem Einband des Notizbuchs; erkannten Text ansehen und kopieren; kleine Übersicht als Miniatur des Inhalts; Zeichen der Aufträge in gemalter Form; Bild im Knoten der Mindmap
 - Zeichnen lernen: eigene Vorlagen aus einem frei gewählten Ordner (Unterordner als Rubriken, Bilder als Vorlagen) zum Durchpausen und freien Üben
 
-### 2.5 Spätere Versionen (eingeplant)
+### 2.5 Version 0.5 – Befunde und Wünsche aus dem Test von 0.4
 
-Stand der Planung: 19.12.2026. Version 0.4 ist auf echten Geräten abgenommen.
+- „Rückgängig“ macht wirklich rückgängig: Fehler im Schreibstreifen der Lupenleiste behoben; was auf einem Gerät entfernt wurde, kommt durch kein Zusammenführen zurück
+- Einbandbild eingepasst statt beschnitten; die freie Fläche zeigt die Einbandfarbe
+- Lose Notiz einem Notizbuch hinzufügen: durch Ziehen auf das Notizbuch oder über das Kontextmenü; alle Seiten kommen ans Ende, die Notiz geht in den Papierkorb, der Hinweis bietet „Rückgängig“
+- Formenerkennung verständlicher: Die Form entsteht beim Ruhen des Stifts noch vor dem Abheben, leuchtet kurz auf und folgt dem Stift; ein einmaliger Hinweis erklärt die Bedienung
+- Lupenfenster mit dem Finger im Inneren verschieben
+- Zeichnen lernen: eigene Stiftleiste beim Üben, getrennt von der der Notizen – Stifte, Farben, Radierer, Lineal, runde Stiftpalette, Rückgängig und Wiederholen
+
+### 2.6 Spätere Versionen (eingeplant)
+
+Stand der Planung: 20.12.2026. Version 0.5 ist im Simulator geprüft; die Abnahme auf echten Geräten steht aus.
 
 | Version | Inhalt |
 |---|---|
-| 0.5 | Befunde und Wünsche aus dem Test von 0.4: Bild auf Ordner einpassen, einzelne Notiz einem Notizbuch hinzufügen, Formenerkennung verständlicher bedienen, Stiftauswahl beim Üben in „Zeichnen lernen“ |
 | später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
 
 Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs nach Vorbild, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
@@ -113,6 +121,8 @@ Folgen für das Format:
 - **Zeitpunkte stehen in ganzen Sekunden in den Dateien; die Beschreibungen führen sie auch im Speicher so (seit 0.4).** Sonst hält der Abgleich den eigenen, gerade geschriebenen Stand für den eines anderen Geräts.
 - **Außerhalb der Ablage, je Gerät:** der Ordner für eigene Vorlagen von „Zeichnen lernen“ (gemerkt als Lesezeichen; Schreibwerk liest dort nur) und die Vorschaubilder dieser Vorlagen (Zwischenspeicher des Geräts). In der Ablage liegt nur der Übungsstand.
 
+**Zusammenführen und Entferntes (seit 0.5).** Zeichnungen zweier Geräte werden strichweise zusammengeführt. Damit ein entfernter Strich dabei nicht zurückkommt, vermerkt das Gerät, was der Nutzer hier entfernt hat (`RemovalLedger`, je Dokument und Einheit; außerhalb der Ablage, Verfall nach 90 Tagen). Der Vermerk wirkt beim Zusammenführen dreier Stände, beim Auflösen einer Konfliktkopie und beim Laden; ein dort neu geschriebener Strich kommt weiter an. Version 0.5 ändert am Dateiformat nichts.
+
 Das Format im Einzelnen beschreibt die Entwicklungsdokumentation der Version, die es einführt (0.0.2; Ergänzungen in 0.2, 0.3 und 0.4).
 
 **Leseweg der Ablage (seit 0.4).** Ein Cloud-Anbieter der Dateien-App frischt die lokale Kopie eines Ordners nicht von selbst auf; eine App, die nur liest, sieht dann einen alten Stand. Deshalb liest Schreibwerk ausschließlich über einen Dateizugriff (`FileAccess`), der Ordner vor dem Auflisten auffrischt – mit allen Mitteln, die das System anbietet, zusammen (koordinierter Lesezugriff, angemeldeter Beobachter, ausdrückliches Anfordern, erneutes Auflösen des Lesezeichens). Aufgefrischt wird bei Bedarf, für das, was gerade gezeigt wird, bei jedem Durchgang und für den Rest reihum. Drei Zustände werden unterschieden: Ein Eintrag ist **vorhanden**, er **fehlt** – das darf nur gesagt werden, wenn der Ordner darüber aufgefrischt ist – oder er ist **noch nicht geladen**. Der dritte Zustand führt zu „Wird geladen …“ und einem erneuten Versuch, nie zu leerem Inhalt und nie zu einem Schreiben.
@@ -131,7 +141,8 @@ Aufbau des Seiteneditors:
 | `PageCanvasView` | Zeichenfläche einer Seite: Blatt, Handschrift, Zoom, Formenerkennung, Gesten am Apple Pencil |
 | `PageElementsView` | Textfelder und Bilder der Seite: wählen, verschieben, Größe ändern, tippen |
 | `PageRenderer`, `PDFExporter` | Zeichnen einer Seite für Vorschau, Texterkennung und PDF-Export aus einer Quelle |
-| `ToolboxStore`, `PenToolbar`, `PenRing` | Stiftleiste und runde Stiftpalette; der Zustand liegt je Gerät |
+| `ToolboxStore`, `PenToolbar`, `PenRing` | Stiftleiste und runde Stiftpalette; der Zustand liegt je Gerät – getrennt für Notizen und für das Üben in „Zeichnen lernen“ (seit 0.5) |
+| `ShapeAssist`, `ShapeHold` | Formenerkennung: Umsetzen in Striche; seit 0.5 Umwandeln noch vor dem Abheben, die Form folgt dem Stift (Rechnung im Kern: `ShapeFollow`) |
 | `EditorInsertion` | Einfügen von Bildern und PDF-Dateien |
 | `NoteWatcher`, `DrawingMerger` | Beobachten des Notizordners und Zusammenführen mit dem Stand anderer Geräte |
 | `SearchHighlight` | Fundstellen der Suche auf der Seite |
@@ -142,6 +153,8 @@ Aufbau des Seiteneditors:
 Es ist immer eine Seite geöffnet; geblättert wird über die Leiste am unteren Rand oder die Seitenübersicht. Zeichnungen liegen in Seitenkoordinaten und sind damit unabhängig von Gerät und Zoomstufe.
 
 Die Lupenleiste schreibt in dieselbe Zeichnung: Ihr Streifen besteht aus eigenen PencilKit-Flächen, die einen Ausschnitt der Seite vergrößert zeigen. Jede Änderung dort wird ein Schritt der Rückgängig-Folge des Blatts; es gibt nur diese eine Folge.
+
+Seit 0.5 gilt für jede Rückgängig-Folge: Setzt Schreibwerk eine Zeichnung selbst, bekommt die PencilKit-Fläche eine neu aufgebaute Zeichnung, oder Schreibwerk führt die Folge selbst. Im Schreibstreifen der Lupe brachte PencilKit sonst Zurückgenommenes mit dem nächsten Strich wieder (SW-47). Das Fenster der Lupe lässt sich mit dem Finger auch im Inneren verschieben, wenn der Finger nicht zeichnet.
 
 ### 4.6 Whiteboard, Mindmap und Zeichnen lernen
 
@@ -160,6 +173,8 @@ Die Regeln liegen im Kern: Kacheln und Zuordnung der Striche (`BoardGrid`, `Boar
 Seit 0.4 gleichen Whiteboard und Mindmap laufend ab wie die geöffnete Notiz: ein Beobachter auf dem Ordner und ein Vergleich der Stände alle 4 Sekunden; fremde Striche erscheinen erst in einer Schreibpause, eigene ungespeicherte Änderungen gehen nie verloren. Die Bibliothek vergleicht alle 10 Sekunden.
 
 Die Auswahl von Handschrift ist seit 0.4 eine eigene (kein Werkzeug von PencilKit): Die Regel, welche Striche eine Auswahllinie trifft, und der Rahmen mit seinen Griffen liegen im Kern (`InkSelection`, `SelectionFrame`); ein Baustein der App bedient Blatt und Fläche gemeinsam.
+
+Beim Üben in „Zeichnen lernen“ steht seit 0.5 die Stiftleiste der Notizen über dem Zeichenfeld, mit eigener Auswahl von Knöpfen und eigenem Speicher je Gerät (`PracticePens`); er beginnt als Kopie und ist danach unabhängig. Das Zeichenfeld führt seine Rückgängig-Folge selbst (`SnapshotHistory` im Kern). „In eine Notiz übernehmen“ behält Stift, Farbe und Stärke.
 
 ### 4.7 iPhone
 
@@ -188,7 +203,7 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 - Jede Datei trägt einen Kopf mit Zweck, Abgrenzung und Abhängigkeiten; jede Funktion ist beschrieben.
 - Automatische Tests decken jede Funktion ab; verlangt sind mindestens 90 % der Codezeilen insgesamt und in jeder einzelnen Datei, und jede Funktion muss in einem Test laufen (Ausnahmen einzeln mit Begründung). Kernlogik entsteht testgetrieben; Ansichten werden über Oberflächentests geprüft, die zugleich Bildschirmfotos liefern.
 - Ein Verzeichnis führt jeden Dialog mit allen Bedienelementen und dem Oberflächentest, der sie belegt; ein Werkzeug vergleicht es mit dem Quelltext.
-- Eine Gegenprobe mit dem Kern der Versionen 0.2 und 0.3 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt.
+- Eine Gegenprobe mit dem Kern der Versionen 0.2, 0.3 und 0.4 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt.
 - Jede Version hat eine Entwicklungsdokumentation mit den Änderungen.
 - `Werkzeuge/Doku/doku_pruefen.py` prüft Dateiköpfe und Funktionsbeschreibungen, `Werkzeuge/Texte/texte_pruefen.py` die Vollständigkeit der Übersetzungen.
 - Geprüft wird auf iPad- und iPhone-Simulator. Das Schreibgefühl mit dem Apple Pencil (Druck, Neigung, Gesten am Stift) und der Abgleich über einen Cloud-Ordner lassen sich nur auf echten Geräten beurteilen und sind Teil des manuellen Tests.
@@ -226,8 +241,21 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 | 0.3.6 | Zeichnen lernen: eigene Vorlagen aus einem Ordner |
 | 0.3.7 | Auswertung des Testabends: fester Leseweg, Nachschau in der Abgleichprüfung, Schleife beim Zusammenführen behoben |
 | 0.4 | Gesamtprüfung und Abschluss der Dokumentation (Build 12) |
+| 0.4.1 | Rückgängig macht wirklich rückgängig: Schreibstreifen der Lupenleiste, Vermerk hier entfernter Striche beim Zusammenführen |
+| 0.4.2 | Einbandbild eingepasst; lose Notiz einem Notizbuch hinzufügen |
+| 0.4.3 | Formenerkennung vor dem Abheben, Form am Stift, Hinweis; Lupenfenster im Inneren verschieben |
+| 0.4.4 | Zeichnen lernen: eigene Stiftleiste beim Üben |
+| 0.5 | Gesamtprüfung und Abschluss der Dokumentation (Build 13) |
 
-## 7. Bekannte Grenzen der Version 0.4
+## 7. Bekannte Grenzen der Version 0.5
+
+- **Version 0.5 ist auf echten Geräten noch nicht getestet.** Was der Simulator nicht belegen kann, steht in der Prüfliste der Entwicklungsdokumentation 0.5.
+- Der Vermerk entfernter Striche gilt auf dem Gerät, auf dem entfernt wurde. Vereinigt ein anderes Gerät eine Konfliktkopie, die den Strich noch führt, steht er dort wieder, bis das Gerät mit dem Vermerk die Seite oder Kachel das nächste Mal lädt und bereinigt. Mit einer Neuinstallation verschwinden die Vermerke.
+- Nach „Rückgängig“ der Formenerkennung hat der Originalstrich gleichmäßige Stärke (er stammt aus den mitverfolgten Berührungen). Das Abbrechen des laufenden Strichs nutzt einen Weg, den PencilKit nicht dokumentiert; ein Oberflächentest zeigt an, wenn eine Systemversion ihn ändert.
+- Das Lupenfenster verschiebt der Finger im Inneren nur, wenn „Mit dem Finger zeichnen“ aus ist.
+- Eine lose Notiz, die eine nicht vorhandene Seite nennt, lässt sich keinem Notizbuch hinzufügen. „Rückgängig“ nach dem Hinzufügen gibt es nur im Hinweis (8 Sekunden).
+- Übungszeichnung und Rückgängig-Folge beim Üben bestehen, solange die Übung offen ist. Die Stiftleiste des Übens gilt je Gerät; die Kopie der Stiftleiste der Notizen entsteht nur einmal.
+- Alle Grenzen von 0.5 im Einzelnen stehen am Ende der Entwicklungsdokumentation 0.5. Aus 0.4 gilt weiter:
 
 - Schreibgefühl, Druck, Neigung und die Gesten am Apple Pencil sowie die Güte der Handschrifterkennung sind nur auf echten Geräten zu beurteilen. Das gilt besonders für die Lupenleiste, für den langen Druck mit dem Stift, für das Schreiben auf Whiteboard und Mindmap, für die Auswahllinie und ihre Griffe und für das Üben in „Zeichnen lernen“.
 - **Abgleich zwischen Geräten – auf echten Geräten bestätigt (19.12.2026):** Am 19.12.2026 hat der Test von Version 0.4 auf iPad und iPhone den Abgleich in beiden Richtungen bestätigt: Neue Dokumente erscheinen auf dem anderen Gerät, Änderungen in einem Dokument kommen an. Der nach dem Testabend offene Fall (neues Dokument vom iPhone auf dem iPad) ist damit belegt. Ebenfalls am 19.12.2026 zwischen iPad und iPhone bestätigt: Mindmap, Aufträge, Übungsstand, Einbandbild und Bild im Knoten. Ungeprüft: andere Cloud-Anbieter als der im Test verwendete und mehr als zwei Geräte. Gewollt und bestätigt: Der Ordner für eigene Vorlagen wird je Gerät gewählt; die Bilder erscheinen nur auf Geräten, auf denen er gewählt ist.

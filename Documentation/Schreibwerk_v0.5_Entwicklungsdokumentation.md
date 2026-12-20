@@ -1,6 +1,6 @@
 # Schreibwerk v0.5 – Entwicklungsdokumentation
 
-Stand: 20.12.2026. Version 0.5 „Befunde und Wünsche aus dem Test von 0.4“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.5_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Es gibt keinen Testbuild zwischendurch; der Test auf echten Geräten folgt mit der Abnahme von 0.5.
+Stand: 20.12.2026. Version 0.5 „Befunde und Wünsche aus dem Test von 0.4“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.5_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Es gibt keinen Testbuild zwischendurch; der Test auf echten Geräten folgt mit der Abnahme von 0.5. **Stand:** Alle Zwischenschritte und der Abschluss sind umgesetzt und im Simulator geprüft (Marke `v0.5`, Build 13); die Abnahme auf echten Geräten steht aus.
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
@@ -12,7 +12,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.4.2` | Bibliothek: Einbandbild eingepasst statt beschnitten (SW-42); lose Notiz einem Notizbuch hinzufügen – Ziehen und Ablegen, Kontextmenü mit Auswahl, Hinweis mit „Rückgängig“ (SW-43) | fertig |
 | `v0.4.3` | Blatt und Lupe: Formenerkennung noch vor dem Abheben, die Form folgt dem Stift, Aufleuchten und einmaliger Hinweis (SW-44); Lupenfenster mit dem Finger im Inneren verschieben (SW-46) | fertig |
 | `v0.4.4` | Zeichnen üben: eigene Stiftleiste beim Üben – Stifte, „+“, Radierer, Mit dem Finger zeichnen, Lineal, runde Stiftpalette, Rückgängig und Wiederholen; eigener Speicher je Gerät, getrennt von den Notizen (SW-45) | fertig |
-| `v0.5` | Abschluss: Version 0.5, Build 13 | offen |
+| `v0.5` | Abschluss: Version 0.5, Build 13; Gesamtprüfung, Dokumente fortgeschrieben | fertig |
 
 ## Schritt 0.4.1 – Rückgängig macht nicht wirklich rückgängig (SW-47)
 
@@ -212,6 +212,14 @@ Unverändert (Formatversion 1, keine neue Datei).
 - **Abdeckung:** zwei neue begründete Ausnahmen – die beiden Aufrufe des Systems für Doppeltippen und Drücken am Apple Pencil im Zeichenfeld, wie bei Blatt und Fläche; was sie auslösen (`PracticePens.perform`), ist getestet.
 - **Prüflauf 0.4.4** (`pruefen.sh`, iPad Pro 13" und iPhone): 705 Einzeltests (300 Kern, 14 Erscheinungsbild, 391 App) und 64 Oberflächentests bestanden (auf dem iPhone 19 davon übersprungen); Zeilenabdeckung 98,6 % (iPad), 97,4 % (iPhone), 145 Dateien, keine unter 90 %, 10 begründete Ausnahmen; Dialogverzeichnis (67 Dialoge, 273 Bedienelemente), Dokumentationsprüfung (0 Lücken), Textprüfung (389 von 389), Vorlagenprüfung und Gegenprobe zum Dateiformat (`v0.2`, `v0.3`, `v0.4`) bestanden; Archivieren (Release) ohne Warnung. Die Abdeckung ist nach dem Eintragen der beiden Ausnahmen aus den Daten desselben Laufs neu ausgewertet.
 - **11-Zoll-iPad:** `testPracticePens`, `testPracticeOverflow`, `testPracticePensSeparate` und `testSketching` zusätzlich auf einem 11-Zoll-iPad im Vollbild bestanden.
+
+## Schritt 0.5 – Abschluss
+
+- Version `0.5`, Build 13 (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`).
+- Fortgeschrieben: `Documentation/Schreibwerk_Gesamtkonzept.md` (Umfang 0.5, Zusammenführen und Entferntes, Stifteingabe, Zeichnen lernen, Versionstabelle, bekannte Grenzen), `CLAUDE.md` (Entwicklungsstand, Umfang 0.5, Architektur, tragende Entscheidungen, „Nicht einzeln belegt“, „Wo was steht“), `README.md`.
+- Dateiformat unverändert (Formatversion 1); Version 0.5 legt keine neue Datei in die Ablage.
+- **Prüflauf 0.5** (`pruefen.sh`, iPad Pro 13" und iPhone): 705 Einzeltests (300 Kern, 14 Erscheinungsbild, 391 App) und 64 Oberflächentests bestanden (auf dem iPhone 19 davon übersprungen: was den Stift oder die Stiftleiste der Notizen braucht); Zeilenabdeckung 98,6 % (iPad-Simulator), 97,3 % (iPhone-Simulator), 145 Dateien, keine Datei unter 90 %, jede Funktion aufgerufen oder begründet ausgenommen (10 Ausnahmen); Dialogverzeichnis in Ordnung (67 Dialoge, 273 Bedienelemente); Dokumentationsprüfung 0 Lücken, Textprüfung 389 von 389; Vorlagenprüfung 94 Vorlagen ohne Beanstandung; Gegenprobe zum Dateiformat gegen die Versionen 0.2, 0.3 und 0.4 bestanden; Archivieren (Release) ohne Warnung.
+- **Archiv:** Aus der Marke `v0.5` ist auf der Kommandozeile ein signiertes Release-Archiv erstellt (`xcodebuild archive`, Ziel „Any iOS Device“, selbsttätige Signatur); es liegt im Archivordner von Xcode und erscheint im Organizer. Das Hochladen zu TestFlight (Organizer › Distribute App) ist nicht Teil dieses Schritts.
 
 ## Entscheidungen zur Bestätigung
 

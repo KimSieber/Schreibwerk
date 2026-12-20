@@ -20,7 +20,7 @@ Notizen und Notizbücher für iPad und iPhone – handschriftlich mit dem Apple 
 
 ## Stand
 
-Version 0.4 (im Simulator auf iPad und iPhone geprüft; der Abgleich zusätzlich auf echten Geräten):
+Version 0.5 (im Simulator auf iPad und iPhone geprüft; Version 0.4 und der Abgleich zusätzlich auf echten Geräten):
 
 - **Notizen und Bibliothek:** Notizbücher mit Einband und eigenem Einbandbild, lose Notizen, Ordner und Papierkorb; Seiteneditor mit acht Stiftarten, Radierer, Lineal und Formenerkennung; Textfelder, Bilder und PDF-Seiten; Suche über Handschrift und Text mit Fundstellen auf der Seite; erkannter Text zum Ansehen und Kopieren; Export als PDF.
 - **Stiftleiste und Auswahl:** Stifte durch Halten und Verschieben umordnen; die Leiste kürzt bei wenig Platz von rechts ins Menü „Mehr“. Eigene Auswahl mit Rahmen und Griffen: verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, löschen.
@@ -29,6 +29,7 @@ Version 0.4 (im Simulator auf iPad und iPhone geprüft; der Abgleich zusätzlich
 - **Mindmap:** Knoten mit Text, Handschrift oder Bild, selbsttätige Anordnung, freie Handschrift daneben, Export als PDF und als Text.
 - **Zeichnen lernen:** mitgelieferte Vorlagen aus Grundformen zum Nachzeichnen – Schritt für Schritt, Durchpausen, Frei üben – und als Symbole in Notiz, Whiteboard und Mindmap, eingefügt an der getippten Stelle. Dazu eigene Vorlagen aus einem frei gewählten Ordner: Jeder Unterordner ist eine Rubrik, jedes Bild eine Vorlage zum Durchpausen und freien Üben.
 - **Abgleich zwischen Geräten:** Ordner werden vor dem Lesen aufgefrischt; Bibliothek, Notiz, Whiteboard und Mindmap übernehmen Änderungen anderer Geräte laufend. Was noch nicht geladen ist, zeigt die App als „Wird geladen …“ und überschreibt es nicht. Abgleichprotokoll und Abgleichprüfung in den Einstellungen.
+- **Neu in 0.5:** „Rückgängig“ bleibt rückgängig, auch nach dem Abgleich; Einbandbild eingepasst statt beschnitten; lose Notiz durch Ziehen einem Notizbuch hinzufügen; Formenerkennung noch vor dem Abheben, die Form folgt dem Stift; Lupenfenster mit dem Finger im Inneren verschieben; eigene Stiftleiste beim Üben in „Zeichnen lernen“.
 
 Auf dem iPhone alles außer der Stifteingabe. Der Abgleich über einen Cloud-Ordner ist auf iPad und iPhone mit einem Anbieter geprüft: Neue Dokumente und Änderungen in einem Dokument kommen in beiden Richtungen an. Bekannte Grenze: Andere Anbieter sind ungeprüft.
 
