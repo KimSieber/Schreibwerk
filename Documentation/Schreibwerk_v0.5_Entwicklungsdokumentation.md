@@ -10,7 +10,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 |---|---|---|
 | `v0.4.1` | Rückgängig macht nicht wirklich rückgängig (SW-47): Ursache im Schreibstreifen der Lupenleiste behoben; Prüfung aller Wege mit eigener Rückgängig-Folge; Zusammenführen unterscheidet „hier entfernt“ von „dort neu“ | fertig |
 | `v0.4.2` | Bibliothek: Einbandbild eingepasst statt beschnitten (SW-42); lose Notiz einem Notizbuch hinzufügen – Ziehen und Ablegen, Kontextmenü mit Auswahl, Hinweis mit „Rückgängig“ (SW-43) | fertig |
-| `v0.4.3` | Blatt und Lupe: Formenerkennung verständlicher (SW-44), Lupenfenster im Inneren verschieben (SW-46) | offen |
+| `v0.4.3` | Blatt und Lupe: Formenerkennung noch vor dem Abheben, die Form folgt dem Stift, Aufleuchten und einmaliger Hinweis (SW-44); Lupenfenster mit dem Finger im Inneren verschieben (SW-46) | fertig |
 | `v0.4.4` | Zeichnen üben: Stiftauswahl (SW-45) | offen |
 | `v0.5` | Abschluss: Version 0.5, Build 13 | offen |
 
@@ -131,6 +131,46 @@ Unverändert, Formatversion 1: Es entstehen nur Dateien, die es schon gibt. Für
 - **Dialogverzeichnis:** Eintrag im Kontextmenü der Notiz, Blatt `bibliothek.blatt.zuNotizbuch`, Hinweis `bibliothek.hinweis.hinzugefuegt` (66 Dialoge, 264 Bedienelemente).
 - **Prüflauf 0.4.2** (`pruefen.sh`, iPad Pro 13" und iPhone): 679 Einzeltests (291 Kern, 14 Erscheinungsbild, 374 App) und 58 Oberflächentests bestanden (auf dem iPhone 14 davon übersprungen); Zeilenabdeckung 98,6 % (iPad), 96,9 % (iPhone), keine Datei unter 90 %, 8 begründete Ausnahmen; Dialogverzeichnis, Dokumentationsprüfung (0 Lücken), Textprüfung (384 von 384), Vorlagenprüfung und Gegenprobe zum Dateiformat (`v0.2`, `v0.3`, `v0.4`) bestanden; Archivieren (Release) ohne Warnung.
 
+## Schritt 0.4.3 – Blatt und Lupe (SW-44, SW-46)
+
+### Formenerkennung verständlicher bedienen (SW-44)
+
+**Umgesetzt ist der volle Umfang, nicht der Mindestumfang:** Der Strich wird umgewandelt, solange der Stift noch aufliegt, und die Form folgt dem Stift bis zum Abheben.
+
+- **Umwandeln beim Ruhen.** Ein gemeinsamer Baustein (`ShapeHoldController`, Datei `ShapeHold.swift`) verfolgt die Berührung jeder PencilKit-Fläche mit – Blatt, Fläche von Whiteboard und Mindmap, beide Flächen des Schreibstreifens der Lupe. Ruht der Stift 0,45 s (`HoldTracker`, neu: `holdTime`, `isHolding(at:)`), gehen die mitverfolgten Stellen an die Formenerkennung des Kerns. Ergibt sich eine Form, wird der laufende Strich von PencilKit abgebrochen und die Form erscheint an seiner Stelle. Ergibt sich keine, schreibt der Stift weiter, als wäre nichts gewesen.
+- **Abbrechen des laufenden Strichs.** PencilKit bietet dafür keinen eigenen Aufruf. Die Zeichengeste der Fläche wird für einen Augenblick gesperrt und wieder freigegeben – derselbe Weg, mit dem der lange Druck seit 0.2 den begonnenen Punkt verwirft. Im Simulator geprüft: Der Strich verschwindet sofort, in der Zeichnung und in der Ablage bleibt nichts von ihm, und PencilKit meldet das Ende des Werkzeugs.
+- **Die Form bleibt am Stift.** Die Regeln liegen im Kern (`ShapeFollow`): Bei **Linie und Pfeil** bleibt der Anfang, das Ende folgt dem Stift (Länge und Richtung). Bei **Ellipse, Rechteck und Dreieck** bleibt die Mitte; der Abstand des Stifts von der Mitte bestimmt die Größe, sein Winkel um die Mitte die Drehung – jeweils im Verhältnis zur Stelle, an der der Stift beim Umwandeln lag. Bewegungen unter 6 Punkt ändern nichts (der ruhende Stift zittert), eine Drehung unter 5 Grad rastet auf die ursprüngliche Lage ein (ein Rechteck bleibt beim bloßen Vergrößern gerade), die Form schrumpft nicht unter ein Fünftel, die Linie nicht unter 8 Punkt.
+- **Anzeige.** Solange der Stift aufliegt, zeichnet eine eigene Ansicht über den Strichen die Form (`ShapeOverlayView`) in Farbe und Stärke des Stifts. Mit dem Abheben steht die Form fest und wird zu echten Strichen.
+- **Rückmeldung.** Beim Umwandeln leuchtet die Form 0,4 s in der Akzentfarbe auf (ein Schein um die Linie, der ausklingt).
+- **Rückgängig.** Beim Abheben gehen zwei Schritte in die Rückgängig-Folge: erst der Originalstrich, dann die Form an seiner Stelle. Einmal „Rückgängig“ bringt wie bisher den Originalstrich zurück, ein zweites Mal nimmt auch ihn. Im Schreibstreifen läuft beides über die eine Rückgängig-Folge des Blatts.
+- **Einmaliger Hinweis.** Beim ersten Einschalten des Knopfs „Formenerkennung“ auf einem Gerät erscheint am unteren Rand „Form zeichnen und den Stift am Ende kurz ruhen lassen“ (`ShapeHint`). Er verschwindet nach 6 Sekunden von selbst, nimmt keine Berührung an – darunter wird weitergeschrieben – und kommt nicht wieder (Merker `shapeHint.shown` in den Einstellungen des Geräts). Wird die Formenerkennung ausgeschaltet, während er steht, verschwindet er sofort.
+- **Der bisherige Weg bleibt als Rückfall:** Wo vor dem Abheben nicht umgewandelt wird, wird wie bisher nach dem Abheben geprüft – mit aktivem Lineal (PencilKit richtet den Strich dort selbst aus; die mitverfolgten Stellen liegen daneben) und wenn der Stift erst im Augenblick des Abhebens die Ruhezeit erreicht.
+- **Nebenbefund behoben:** Im Schreibstreifen endete der Beobachter der Berührungen, sobald nach dem Abbrechen des Strichs eine andere Geste anschlug; das Abheben blieb unbemerkt und die Form ging verloren. Der Beobachter läuft jetzt wie auf dem Blatt neben allen anderen Gesten mit.
+
+### Lupenfenster im Inneren verschieben (SW-46)
+
+- Der Rahmen der Lupe bekommt eine zweite Geste (`LensFrameView.interiorRecognizer`). Sie liegt auf der Zeichenfläche, nimmt **nur Finger** an und nur Berührungen im Inneren des Fensters, und nur, wenn „Mit dem Finger zeichnen“ aus ist. Das Rollen des Blatts wartet auf ihr Scheitern; fasst der Finger das Fenster, rollt das Blatt nicht.
+- **Mit dem Finger zeichnen an:** Im Inneren schreibt der Finger; verschoben wird nur am Rand – wie bisher.
+- **Stift:** schreibt im Inneren wie bisher und verschiebt nur am Rand; die neue Geste nimmt den Stift nicht an.
+- **Größe ändern** am Griff und **Rollen** außerhalb des Fensters bleiben. Was die Berührung selbst braucht, behält sie: ein Textfeld oder Bild im Modus „Textfelder und Bilder“, das Zeichen eines Auftrags, Rahmen und Leiste einer Auswahl.
+- Ein Finger, der das Fenster im Inneren fasst, löst dort keinen langen Druck (runde Stiftpalette) aus.
+- Solange der Stift schreibt, fasst eine weitere Berührung das Fenster nicht – die aufgelegte Hand soll es nicht verschieben.
+- **Bedienungshilfen:** Der Rahmen bietet vier Aktionen „Nach oben/unten/links/rechts verschieben“ (Schritt 24 Punkt der Seite); Vergrößern und Verkleinern über „anpassbar“ bleiben.
+- **Nebenbefund behoben:** Die Art des Ziehens am Rahmen (verschieben oder Größe ändern) richtete sich nach der Stelle, an der die Geste ihren Beginn meldete – einige Punkt nach dem Aufsetzen. Wer vom Griff nach außen zog, um zu vergrößern, verschob deshalb leicht das Fenster. Jetzt zählt die Stelle, an der die Berührung aufgesetzt hat.
+
+### Dateiformat
+
+Unverändert (Formatversion 1, keine neue Datei). Der Merker des Hinweises liegt in den Einstellungen des Geräts.
+
+### Tests
+
+- **Kern** (`ShapeFollowTests`): Ruhen während der Berührung (Zeitpunkt, Zittern unter der Schwelle, nach dem Abheben); Linie und Pfeil folgen mit dem Ende, Ruhezone, kürzeste Linie; Größe und Drehung von Rechteck, Ellipse und Dreieck, Einrasten, kleinstes Maß, Naht bei ±180 Grad; Stift in der Mitte der Form.
+- **App** (`ShapeHoldTests`, `LensInteriorTests`): Blatt, Fläche und Schreibstreifen mit gestellter Uhr – Umwandeln nach der Ruhezeit, die Form folgt, Übernehmen beim Abheben, zwei Schritte für „Rückgängig“ und „Wiederholen“; kein Umwandeln ohne Formenerkennung, mit dem Radierer, ohne erkennbare Form, ohne geführtes Werkzeug, am Lineal; zweiter Finger und langer Druck; der Zeitgeber mit echter Uhr; Form neben dem Blatt im Streifen; Ansicht der Form; Hinweis (einmal, verschwindet, Ausschalten); Lupenfenster: wer das Innere fassen darf, Ziehen, Aktionen der Bedienungshilfen, Freigabe nach „Mit dem Finger zeichnen“, kein langer Druck, Stelle des Aufsetzens.
+- **Oberfläche** (iPad): `testShapeWhileHolding` – Finger zieht eine Linie und ruht; in der Ablage steht genau die Form (kein zusätzlicher Strich von PencilKit), nach „Rückgängig“ der Originalstrich aus den mitverfolgten Berührungen (Beleg, dass vor dem Abheben umgewandelt wurde), danach nichts; ohne Formenerkennung bleibt der Strich; Hinweis erscheint einmal, nimmt keine Berührung an, verschwindet; dasselbe im Schreibstreifen. `testShapeOnBoard` – dasselbe auf dem Whiteboard. `testLensInterior` – Finger im Fenster schreibt bei eingeschaltetem Fingerzeichnen und verschiebt bei ausgeschaltetem; Größe am Griff; Rollen außerhalb; kein Strich in der Ablage.
+- **Dialogverzeichnis:** unverändert. Der Hinweis hat kein Bedienelement und ist kein Dialog (Entscheidung 19).
+- **Prüflauf 0.4.3** (`pruefen.sh`, iPad Pro 13" und iPhone): 696 Einzeltests (296 Kern, 14 Erscheinungsbild, 386 App) und 61 Oberflächentests bestanden (auf dem iPhone 17 davon übersprungen); Zeilenabdeckung 98,6 % (iPad), 96,9 % (iPhone), 143 Dateien, keine unter 90 %, 8 begründete Ausnahmen; Dialogverzeichnis, Dokumentationsprüfung (0 Lücken), Textprüfung (389 von 389), Vorlagenprüfung und Gegenprobe zum Dateiformat (`v0.2`, `v0.3`, `v0.4`) bestanden; Archivieren (Release) ohne Warnung.
+- **11-Zoll-iPad:** `testShapeWhileHolding`, `testShapeOnBoard`, `testLensInterior`, `testLens` und `testEditorDrawing` zusätzlich auf einem 11-Zoll-iPad im Vollbild bestanden. Auf einem 11-Zoll-Simulator im Modus „Fenster-Apps“, dessen App-Fenster über den Bildschirmrand ragt, scheitern `testLens`, `testLensInterior` und der Strich über den Hinweis in `testShapeWhileHolding`: Gesten am unteren Rand des Fensters treffen dort nichts. `testLens` scheitert dort schon mit dem Stand `v0.4.2` an derselben Stelle (Gegenprobe); es liegt an der Lage des Fensters im Simulator, nicht an der App.
+
 ## Entscheidungen zur Bestätigung
 
 Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ oder wo vom Wortlaut abgewichen wurde, steht hier der gewählte Weg und die verworfene Alternative. Maßstab ist die Entscheidungsregel: Stabilität, Funktionalität, Bedienbarkeit.
@@ -156,6 +196,19 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 14. **Annahme beim Darüberziehen: Rahmen in der Akzentfarbe, leichte Vergrößerung.** Der Auftrag lässt die Gestalt offen. *Verworfen:* nur die Vergrößerung (zu unauffällig) oder ein Zeichen über dem Einband (verdeckt Titel oder Bild).
 15. **Die gezogene Notiz ist eine eigene Art, die nur innerhalb der App gilt.** *Verworfen:* die Kennung als Text zu übertragen – andere Apps nähmen beim Ziehen im geteilten Bildschirm eine Zeichenkette ohne Sinn an.
 
+### Schritt 0.4.3
+
+16. **Voller Umfang statt Mindestumfang:** Umwandeln vor dem Abheben, die Form folgt dem Stift. Der Versuch im Simulator hat gezeigt, dass sich der laufende Strich zuverlässig abbrechen lässt. *Verworfen:* der Mindestumfang (Form steht mit dem Umwandeln fest) – er wäre nur zulässig gewesen, wenn PencilKit den vollen Weg nicht trüge.
+17. **Der Originalstrich für „Rückgängig“ entsteht aus den mitverfolgten Berührungen**, in Tinte, Farbe und Stärke des Stifts. PencilKit gibt den laufenden Strich nicht heraus. *Verworfen:* (a) auf „Rückgängig bringt den Originalstrich“ zu verzichten – der Auftrag verlangt es; (b) den Strich erst von PencilKit fertigstellen zu lassen und dann zu ersetzen – das ist der bisherige Weg nach dem Abheben, den der Auftrag gerade ablösen will. Folge: Der zurückgeholte Originalstrich hat gleichmäßige Stärke, ohne den Druckverlauf (siehe „Bekannte Grenzen“).
+18. **Geschlossene Formen folgen um ihre Mitte** (Größe aus dem Abstand, Drehung aus dem Winkel des Stifts), mit Ruhezone und Einrasten der Drehung. Der Auftrag nennt „Größe und Drehung“, nicht die Regel. *Verworfen:* die gegenüberliegende Ecke festzuhalten – der Stift ruht bei einem geschlossenen Strich an beliebiger Stelle des Umrisses, eine „gegenüberliegende Ecke“ gibt es dort nicht verlässlich.
+19. **Der Hinweis steht am unteren Rand und ist kein Eintrag des Dialogverzeichnisses.** Am oberen Rand verschöbe er das Blatt (die Leisten dort zählen seit 0.4 als Rand der Anzeige) und unterbräche damit das Schreiben. Er hat kein Bedienelement; belegt ist er durch Einzel- und Oberflächentest. *Verworfen:* ein Eintrag mit Ausnahme im Verzeichnis – das Verzeichnis führt, was sich bedienen lässt.
+20. **Der Hinweis erscheint beim ersten Einschalten, nicht beim ersten Öffnen eines Dokuments.** Die Formenerkennung ist im Ausgangszustand eingeschaltet; der Auftrag nennt ausdrücklich das Einschalten des Knopfs. *Verworfen:* ihn zusätzlich beim ersten Schreiben zu zeigen – er unterbräche Nutzer, die die Funktion nicht suchen.
+21. **Am Lineal bleibt es beim Umwandeln nach dem Abheben.** *Verworfen:* auch dort vor dem Abheben umzuwandeln – die Form läge neben dem Lineal, weil PencilKit den Strich ausrichtet, die Berührung aber nicht.
+22. **Ein zweiter Finger oder ein langer Druck lässt eine Form am Stift feststehen**, statt sie zu verwerfen. *Verworfen:* verwerfen – der Strich wäre ohne Zutun des Nutzers weg.
+23. **Lupenfenster: eigene Geste nur für Finger auf der Zeichenfläche.** *Verworfen:* den Rahmen selbst Berührungen im Inneren annehmen zu lassen – ob Finger oder Stift, steht beim Treffertest noch nicht verlässlich fest; der Stift hätte im Inneren nicht mehr schreiben können.
+24. **Im Modus „Textfelder und Bilder“ behält ein Element im Fenster seine Berührung;** daneben verschiebt der Finger das Fenster. *Verworfen:* das Verschieben im Inneren in diesem Modus ganz abzustellen.
+25. **Bedienungshilfen: vier Aktionen zum Verschieben am Rahmen.** Der Auftrag verlangt nur „ergänzen“. *Verworfen:* allein ein Hinweistext – VoiceOver-Nutzer konnten das Fenster bisher nur über die Knöpfe des Streifens versetzen.
+
 ## Bekannte Grenzen
 
 - **Entferntes und andere Geräte:** Der Vermerk gilt auf dem Gerät, auf dem der Nutzer den Strich entfernt hat. Vereinigt ein **anderes** Gerät eine Konfliktkopie, die den Strich noch führt, steht er dort und in der Ablage wieder – bis das Gerät mit dem Vermerk die Seite oder Kachel das nächste Mal lädt oder abgleicht; dann wird er entfernt und der bereinigte Stand geschrieben. Vorschaubild, Suche und PDF einer nicht geöffneten Seite können ihn bis dahin zeigen.
@@ -165,6 +218,10 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 - **„Rückgängig“ nach dem Hinzufügen** gibt es nur im Hinweis. Danach lässt sich die Notiz aus dem Papierkorb holen, die Seiten im Notizbuch werden von Hand entfernt.
 - **Hinzufügen bei zwei Geräten gleichzeitig:** Fügen zwei Geräte dieselbe Notiz zur selben Zeit hinzu, stehen ihre Seiten zweimal im Notizbuch; verloren geht nichts.
 - **Einbandbild:** Ein sehr schmales Bild (etwa ein Panorama) erscheint entsprechend klein, weil es ganz zu sehen sein soll.
+- **Originalstrich nach „Rückgängig“ der Formenerkennung:** Er stammt aus den mitverfolgten Berührungen und hat gleichmäßige Stärke; der Druckverlauf des Stifts fehlt. Wird erst nach dem Abheben umgewandelt (Lineal, Ruhezeit erst beim Abheben erreicht), ist es der Strich von PencilKit.
+- **Form am Stift und Lineatur:** Die Form rastet nicht an Linien oder Kästchen ein; nur die Drehung rastet auf die ursprüngliche Lage.
+- **Abbrechen des laufenden Strichs:** PencilKit hat dafür keinen dokumentierten Aufruf. Der Weg ist im Simulator (iOS 27.2) belegt und wird seit 0.2 für den langen Druck benutzt; ändert ihn eine künftige Systemversion, zeigt das der Oberflächentest `testShapeWhileHolding` (in der Ablage stünde ein zusätzlicher Strich).
+- **Lupenfenster und Finger:** Im Inneren verschiebt der Finger nur, wenn „Mit dem Finger zeichnen“ aus ist. Zwei Finger rollen und zoomen das Blatt wie bisher, auch über dem Fenster.
 - **Ursache in PencilKit:** Das Verhalten ist beobachtet und durch Gegenproben eingegrenzt, nicht dokumentiert. Es ist im Simulator (iOS 27.2) nachgestellt; dass die Behebung mit echtem Stift ebenso wirkt, steht in der Prüfliste.
 
 ## Prüfliste für echte Geräte
@@ -176,3 +233,8 @@ Ergänzt die Prüfliste aus 0.4.
 3. **Einbandbilder (SW-42):** je ein Bild im Hoch- und im Querformat aus Fotos wählen – das ganze Bild ist zu sehen, daneben die Einbandfarbe; hell und dunkel; Karte und Formular.
 4. **Notiz auf Notizbuch ziehen (SW-43), iPad und iPhone:** lose Notiz lange drücken und auf ein Notizbuch ziehen; das Notizbuch zeigt die Annahme; Hinweis mit „Rückgängig“. Dasselbe über „Zu Notizbuch hinzufügen …“. Mit einer mehrseitigen Notiz mit Handschrift, Bild, PDF-Seite und Auftrag: Alles steht am Ende des Notizbuchs, die Aufträge in seiner Auftragsliste.
 5. **Abgleich der angefügten Seiten:** Notizbuch auf dem zweiten Gerät geöffnet lassen, auf dem ersten eine Notiz hinzufügen – die Seiten erscheinen dort; ebenso verschwinden sie nach „Rückgängig“.
+6. **Formenerkennung mit echtem Ruhen (SW-44):** mit dem Apple Pencil Linie, Pfeil, Kreis, Rechteck und Dreieck zeichnen und den Stift am Ende ruhen lassen, ohne abzuheben – die Form erscheint sofort und leuchtet kurz auf. Prüfen, ob 0,45 s mit echtem Stift passen (zu früh beim langsamen Schreiben, zu spät beim Warten).
+7. **Form am Stift:** nach dem Umwandeln weiterziehen, ohne abzuheben – die Linie folgt mit dem Ende; Kreis und Rechteck werden größer und kleiner und drehen sich; mit dem Abheben steht die Form. Einmal „Rückgängig“ bringt den Originalstrich. Auf Blatt, Whiteboard, in der Handschrift der Mindmap und im Schreibstreifen der Lupe.
+8. **Hinweis zur Formenerkennung:** Formenerkennung aus- und wieder einschalten – der Hinweis erscheint einmal am unteren Rand, stört das Schreiben nicht und verschwindet; danach nie wieder. (Erscheint nur, wenn er auf dem Gerät noch nicht gezeigt wurde.)
+9. **Formenerkennung am Lineal:** Lineal einschalten, Linie am Lineal ziehen und ruhen – die Linie liegt am Lineal.
+10. **Lupenfenster mit Finger und Stift (SW-46):** „Mit dem Finger zeichnen“ aus – der Finger fasst das Fenster im Inneren und verschiebt es, der Stift schreibt im Inneren und verschiebt nur am Rand; Größe am Griff (auch nach außen ziehen); Blatt außerhalb des Fensters mit dem Finger rollen. „Mit dem Finger zeichnen“ an – der Finger schreibt im Inneren, verschoben wird am Rand. Mit aufgelegter Handfläche schreiben: Das Fenster darf dabei nicht wandern.

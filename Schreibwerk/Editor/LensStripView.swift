@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 14.12.2026 (v0.1.6)
 //  Geändert: 18.12.2026 (v0.3.4: Mit dem Lasso wird im Schreibstreifen nicht geschrieben)
+//  Geändert: 20.12.2026 (v0.4.3: Formenerkennung noch vor dem Abheben auch im Streifen, SW-44)
 //  Geändert: 19.12.2026 (v0.4.1: Die Flächen bekommen neu aufgebaute Zeichnungen – zurückgenommene Striche kamen sonst zurück, SW-47)
 //
 //  Zweck: Schreibfläche der Lupenleiste. Sie zeigt das Fenster der Lupe
@@ -84,7 +85,7 @@ final class LensUnderlayView: UIView {
 }
 
 /// Eine Schreibfläche samt Untergrund, auf ein Fenster der Seite eingestellt.
-final class LensPane: UIView {
+final class LensPane: UIView, UIGestureRecognizerDelegate {
     /// Untergrund: Papier, Hintergrund, Elemente.
     let underlay = LensUnderlayView()
     /// PencilKit-Fläche mit der Handschrift.
@@ -97,6 +98,8 @@ final class LensPane: UIView {
     private(set) var stripSize = CGSize.zero
     /// Verfolgt, ob der Stift am Strichende stillsteht.
     var holdTracker = HoldTracker()
+    /// Wandelt den laufenden Strich beim Ruhen des Stifts in eine Form um und führt sie am Stift (SW-44).
+    let shapeHold = ShapeHoldController()
     /// `true`, wenn die letzte Berührung mit ruhig gehaltenem Stift endete.
     var endedWithHold = false
     /// Anzahl der Striche nach der letzten bekannten Änderung.
@@ -134,7 +137,23 @@ final class LensPane: UIView {
         observer.cancelsTouchesInView = false
         observer.delaysTouchesBegan = false
         observer.delaysTouchesEnded = false
+        observer.delegate = self
         canvas.addGestureRecognizer(observer)
+        shapeHold.attach(to: canvas)
+    }
+
+    /// Der Beobachter läuft neben allen anderen Gesten mit. Sonst endete er, sobald eine andere Geste anschlägt –
+    /// etwa nachdem die Formenerkennung den laufenden Strich abgebrochen hat – und das Abheben bliebe unbemerkt.
+    ///
+    /// - Parameters:
+    ///   - gestureRecognizer: Beobachter.
+    ///   - otherGestureRecognizer: andere Geste.
+    /// - Returns: immer `true`.
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
     }
 
     /// Laden aus einem Archiv wird nicht unterstützt.
@@ -243,6 +262,9 @@ final class LensStripView: UIView, PKCanvasViewDelegate, PageDrawingMirror {
 
     /// Wird aufgerufen, wenn im Streifen die Zeichnung geändert wurde: Zeichnung, Rahmen eines neuen Strichs, Strichende mit ruhigem Stift.
     var onDraw: ((PKDrawing, CGRect?, Bool) -> Void)?
+    /// Wird aufgerufen, wenn im Streifen noch vor dem Abheben eine Form entstanden ist: Originalstrich und Striche der Form
+    /// in Seitenkoordinaten (SW-44).
+    var onShape: ((PKStroke, [PKStroke]) -> Void)?
     /// Wird aufgerufen, wenn der Stift im Feld angesetzt hat.
     var onAcceptField: (() -> Void)?
     /// Wird aufgerufen, wenn das Feld über seinen Knopf ausgeblendet wurde.
@@ -258,6 +280,15 @@ final class LensStripView: UIView, PKCanvasViewDelegate, PageDrawingMirror {
         for pane in panes {
             pane.canvas.delegate = self
             pane.isHidden = true
+            pane.shapeHold.isAllowed = { [weak self, weak pane] in
+                pane?.isUsingTool == true && self?.appliedState?.isShapeAssistOn == true
+            }
+            pane.shapeHold.onCommit = { [weak self, weak pane] original, shape in
+                guard let self, let pane else {
+                    return
+                }
+                self.commitShape(original: original, shape: shape, from: pane)
+            }
             pane.observer.handler = { [weak self, weak pane] phase, point, time in
                 guard let self, let pane else {
                     return
@@ -467,14 +498,38 @@ final class LensStripView: UIView, PKCanvasViewDelegate, PageDrawingMirror {
         case .began:
             pane.endedWithHold = false
             pane.holdTracker.began(at: point, time: time)
+            pane.shapeHold.began(at: point, time: time)
             if isFieldShown, pane === fieldPane, canDraw(with: touchType) {
                 acceptField()
             }
         case .moved:
             pane.holdTracker.moved(to: point, time: time)
+            pane.shapeHold.moved(to: point, time: time)
         case .ended:
-            pane.endedWithHold = pane.holdTracker.ended(time: time)
+            let held = pane.holdTracker.ended(time: time)
+            // Ist die Form schon umgewandelt und übergeben, wird nach dem Abheben nicht noch einmal erkannt.
+            pane.endedWithHold = pane.shapeHold.ended(time: time) ? false : held
         }
+    }
+
+    /// Gibt eine Form, die im Streifen noch vor dem Abheben entstanden ist, an das Blatt.
+    ///
+    /// Eine Form, die ganz neben dem Blatt liegt, wird verworfen – wie ein Strich dort.
+    ///
+    /// - Parameters:
+    ///   - original: Originalstrich in Seitenkoordinaten.
+    ///   - shape: Striche der Form in Seitenkoordinaten.
+    ///   - pane: Fläche, in der geschrieben wurde.
+    private func commitShape(original: PKStroke, shape: [PKStroke], from pane: LensPane) {
+        let bounds = shape.reduce(CGRect.null) { $0.union($1.renderBounds) }
+        if let lens, !bounds.intersects(CGRect(origin: .zero, size: lens.pageSize)) {
+            return
+        }
+        forwardingPane = pane
+        onShape?(original, shape)
+        forwardingPane = nil
+        // Das Blatt hat die Form übernommen; die schreibende Fläche zeigt jetzt denselben Stand.
+        pane.setDrawing(latestDrawing)
     }
 
     // MARK: - Zeichnung

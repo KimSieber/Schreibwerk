@@ -70,6 +70,7 @@ nonisolated enum StorageLocationResolver {
             let mode = arguments.indices.contains(index + 1) ? arguments[index + 1] : "fresh"
             if mode != "keep" {
                 defaults.removeObject(forKey: ToolboxStore.key)
+                defaults.removeObject(forKey: ToolboxStore.shapeHintKey)
                 defaults.removeObject(forKey: bookmarkKey)
                 defaults.removeObject(forKey: AppModel.folderChosenKey)
                 defaults.removeObject(forKey: PageOverview.stripKey)

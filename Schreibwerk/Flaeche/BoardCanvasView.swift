@@ -8,6 +8,7 @@
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ als Striche einfügen)
 //  Geändert: 16.12.2026 (v0.3.1: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen)
 //  Geändert: 18.12.2026 (v0.3.4: eigene Auswahl von Handschrift mit Rahmen und Griffen, auch über Kachelgrenzen; ein Symbol wartet auf den Tipp, der seinen Ort bestimmt)
+//  Geändert: 20.12.2026 (v0.4.3: Formenerkennung noch vor dem Abheben, die Form folgt dem Stift – SW-44)
 //
 //  Zweck: Zeichenfläche eines Whiteboards – eine Fläche ohne Seitengrenzen.
 //  Verbindet die PencilKit-Fläche (Schreiben, Radieren, Lasso, Lineal,
@@ -338,6 +339,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     private(set) var isShapeAssistOn = true
     /// Erkennung des ruhig gehaltenen Stifts.
     private var holdTracker = HoldTracker()
+    /// Wandelt den laufenden Strich beim Ruhen des Stifts in eine Form um und führt sie am Stift (SW-44).
+    let shapeHold = ShapeHoldController()
     /// `true`, wenn der letzte Strich mit ruhig gehaltenem Stift endete.
     private(set) var endedWithHold = false
     /// Zuletzt gesetzte Werkzeugeinstellung.
@@ -434,6 +437,16 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             self?.belongsToElement(view) ?? false
         }
 
+        shapeHold.attach(to: canvas)
+        shapeHold.isAllowed = { [weak self] in
+            guard let self else {
+                return false
+            }
+            return self.isUsingTool && self.isShapeAssistOn && !self.didLongPress
+        }
+        shapeHold.onCommit = { [weak self] original, shape in
+            self?.commitShape(original: original, shape: shape)
+        }
         let observer = TouchObserver(target: nil, action: nil)
         observer.cancelsTouchesInView = false
         observer.delaysTouchesBegan = false
@@ -1140,10 +1153,12 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             didLongPress = false
             guard touchCount <= 1 else {
                 touchStart = nil
-                // Zwei Finger verschieben die Fläche; eine begonnene Auswahllinie endet.
+                // Zwei Finger verschieben die Fläche; eine begonnene Auswahllinie endet, eine Form am Stift steht fest.
                 selection.cancelTrace()
+                shapeHold.interrupt()
                 return
             }
+            shapeHold.began(at: point, time: time)
             touchStart = (point, time)
             touchTravel = 0
             if canLongPress(at: point) {
@@ -1152,6 +1167,11 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             }
         case .moved:
             holdTracker.moved(to: point, time: time)
+            if touchCount > 1 {
+                shapeHold.interrupt()
+            } else {
+                shapeHold.moved(to: point, time: time)
+            }
             if let start = touchStart {
                 touchTravel = max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y))
             }
@@ -1161,6 +1181,13 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         case .ended:
             cancelLongPress()
             hasActiveTouch = touchCount > 0
+            if shapeHold.ended(time: time) {
+                // Die Form ist schon umgewandelt und übergeben: kein zweites Erkennen, kein Tipp.
+                _ = holdTracker.ended(time: time)
+                endedWithHold = false
+                touchStart = nil
+                return
+            }
             endedWithHold = holdTracker.ended(time: time) && !didLongPress
             if let start = touchStart, !didLongPress, time - start.time <= Self.tapDuration,
                max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y)) <= Self.tapDistance {
@@ -1237,6 +1264,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         }
         isLongPressPending = false
         didLongPress = true
+        shapeHold.interrupt()
         for recognizer in [canvas.drawingGestureRecognizer, canvas.panGestureRecognizer] where recognizer.isEnabled {
             recognizer.isEnabled = false
             recognizer.isEnabled = true
@@ -1304,6 +1332,25 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         canvas.drawing = replaced
         isSettingDrawing = false
         return adoptDrawing() != nil
+    }
+
+    /// Übernimmt eine Form, die noch vor dem Abheben aus dem laufenden Strich entstanden ist (SW-44).
+    ///
+    /// Erst kommt der Originalstrich auf die Fläche, dann ersetzt ihn die Form – zwei Schritte der Rückgängig-Folge
+    /// wie beim Umwandeln nach dem Abheben: Einmal „Rückgängig“ bringt den Originalstrich zurück.
+    ///
+    /// - Parameters:
+    ///   - original: Originalstrich in den Koordinaten der PencilKit-Fläche.
+    ///   - shape: Striche der Form in den Koordinaten der PencilKit-Fläche.
+    func commitShape(original: PKStroke, shape: [PKStroke]) {
+        guard !shape.isEmpty else {
+            return
+        }
+        lastActivity = uptime
+        selection.clear()
+        let before = canvas.drawing.strokes
+        commitInk(before + [original])
+        commitInk(before + shape)
     }
 
     /// Setzt eine Zeichnung so, als hätte der Nutzer sie geändert: Der Unterschied wird ein Schritt der Rückgängig-Folge.

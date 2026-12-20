@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 20.12.2026 (v0.4.3: Striche auch entlang von Linienzügen einer Form, die dem Stift gefolgt ist – SW-44)
 //
 //  Zweck: Brücke zwischen der Formenerkennung des Kerns und PencilKit.
 //  Liest die Punkte des zuletzt gezeichneten Strichs, lässt die Form
@@ -35,14 +36,24 @@ nonisolated enum ShapeAssist {
     ///   - template: handgezeichneter Strich, dessen Tinte und Strichstärke übernommen werden.
     /// - Returns: Striche, die die Form nachzeichnen.
     static func strokes(for shape: RecognizedShape, like template: PKStroke) -> [PKStroke] {
+        strokes(forOutline: ShapeGeometry.outline(shape), like: template)
+    }
+
+    /// Baut saubere Striche entlang gegebener Linienzüge in der Tinte einer Vorlage.
+    ///
+    /// - Parameters:
+    ///   - outline: Linienzüge einer Form – auch einer, die dem Stift gefolgt ist (gedreht, vergrößert).
+    ///   - template: handgezeichneter Strich, dessen Tinte und Strichstärke übernommen werden.
+    /// - Returns: je Linienzug ein Strich.
+    static func strokes(forOutline outline: [[CGPoint]], like template: PKStroke) -> [PKStroke] {
         let samples = Array(template.path)
         let count = CGFloat(max(samples.count, 1))
         let width = samples.reduce(CGFloat(0)) { $0 + $1.size.width } / count
         let height = samples.reduce(CGFloat(0)) { $0 + $1.size.height } / count
         let size = CGSize(width: max(width, 1), height: max(height, 1))
         let reference = samples.first
-        return ShapeGeometry.outline(shape).map { outline in
-            let controlPoints = outline.enumerated().map { index, location in
+        return outline.map { line in
+            let controlPoints = line.enumerated().map { index, location in
                 PKStrokePoint(
                     location: location, timeOffset: TimeInterval(index) * 0.005, size: size,
                     opacity: reference?.opacity ?? 1, force: reference?.force ?? 1,

@@ -10,6 +10,7 @@
 //  Geändert: 17.12.2026 (v0.3.3: Leisten zählen als Rand der Anzeige, SW-31; das Blatt als eigenes Element)
 //  Geändert: 18.12.2026 (v0.3.4: eigene Auswahl von Handschrift mit Rahmen und Griffen statt des Lassos von PencilKit; ein Symbol wartet auf den Tipp, der seinen Ort bestimmt)
 //  Geändert: 19.12.2026 (v0.4.1: Laden und Übernehmen setzen eine neu aufgebaute Zeichnung, SW-47)
+//  Geändert: 20.12.2026 (v0.4.3: Formenerkennung noch vor dem Abheben, SW-44; Lupenfenster im Inneren verschieben, SW-46)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -287,6 +288,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private(set) var isShapeAssistOn = true
     /// Verfolgt, ob der Stift am Strichende stillsteht.
     private var holdTracker = HoldTracker()
+    /// Wandelt den laufenden Strich beim Ruhen des Stifts in eine Form um und führt sie am Stift (SW-44).
+    let shapeHold = ShapeHoldController()
     /// `true`, wenn die letzte Berührung mit ruhig gehaltenem Stift endete.
     private(set) var endedWithHold = false
     /// Anzahl der Striche nach der letzten bekannten Änderung.
@@ -395,14 +398,41 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         lensFrameView.onAdjust = { [weak self] direction in
             self?.adjustLens(direction)
         }
+        lensFrameView.onNudge = { [weak self] direction in
+            self?.nudgeLens(direction)
+        }
+        lensFrameView.isForeign = { [weak self] view in
+            guard let self, let view else {
+                return false
+            }
+            return self.selection.owns(view) || view.isDescendant(of: self.assignmentsView)
+                || (view !== self.elementsView && view.isDescendant(of: self.elementsView))
+        }
+        lensFrameView.isWriting = { [weak self] in
+            self?.isUsingTool ?? false
+        }
         canvas.addSubview(lensFrameView)
         canvas.panGestureRecognizer.require(toFail: lensFrameView.panRecognizer)
+        // Der Finger fasst das Fenster auch im Inneren (SW-46); das Blatt rollt dann nicht.
+        canvas.addGestureRecognizer(lensFrameView.interiorRecognizer)
+        canvas.panGestureRecognizer.require(toFail: lensFrameView.interiorRecognizer)
         assignmentsView.delegate = self
         canvas.addSubview(assignmentsView)
         canvas.addSubview(marksView)
         selection.attach(to: self)
         selection.isForeign = { [weak self] view in
             self?.claimsTouch(view) ?? false
+        }
+
+        shapeHold.attach(to: canvas)
+        shapeHold.isAllowed = { [weak self] in
+            guard let self else {
+                return false
+            }
+            return self.isUsingTool && self.isShapeAssistOn && !self.didLongPress
+        }
+        shapeHold.onCommit = { [weak self] original, shape in
+            self?.commitShape(original: original, shape: shape)
         }
 
         let observer = TouchObserver(target: nil, action: nil)
@@ -557,6 +587,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         isShapeAssistOn = state.isShapeAssistOn
         canvas.tool = InkMapping.tool(for: state)
         canvas.drawingPolicy = state.isFingerDrawingOn ? .anyInput : .pencilOnly
+        lensFrameView.allowsInteriorDrag = !state.isFingerDrawingOn && !isReadOnly
         canvas.isRulerActive = isRulerOn && state.activeTool == .pen && !isReadOnly
         // Ein anderes Werkzeug beendet die Auswahl; ein wartendes Symbol wartet weiter.
         selection.clear()
@@ -1014,10 +1045,12 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             didLongPress = false
             guard touchCount <= 1 else {
                 touchStart = nil
-                // Zwei Finger verschieben die Fläche; eine begonnene Auswahllinie endet.
+                // Zwei Finger verschieben die Fläche; eine begonnene Auswahllinie endet, eine Form am Stift steht fest.
                 selection.cancelTrace()
+                shapeHold.interrupt()
                 return
             }
+            shapeHold.began(at: point, time: time)
             touchStart = (point, time)
             touchTravel = 0
             if canLongPress(at: point) {
@@ -1026,6 +1059,11 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             }
         case .moved:
             holdTracker.moved(to: point, time: time)
+            if touchCount > 1 {
+                shapeHold.interrupt()
+            } else {
+                shapeHold.moved(to: point, time: time)
+            }
             if let start = touchStart {
                 touchTravel = max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y))
             }
@@ -1036,6 +1074,13 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             cancelLongPress()
             hasActiveTouch = touchCount > 0
             lastActivity = uptime
+            if shapeHold.ended(time: time) {
+                // Die Form ist schon umgewandelt und übergeben: kein zweites Erkennen, kein Tipp.
+                _ = holdTracker.ended(time: time)
+                endedWithHold = false
+                touchStart = nil
+                return
+            }
             endedWithHold = holdTracker.ended(time: time) && !didLongPress
             if let start = touchStart, !didLongPress, time - start.time <= Self.tapDuration,
                max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y)) <= Self.tapDistance {
@@ -1096,6 +1141,10 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         if !lensFrameView.isHidden, lensFrameView.mode(at: canvas.convert(point, to: lensFrameView)) != nil {
             return false
         }
+        // Fasst der Finger das Fenster der Lupe im Inneren, wird daraus kein langer Druck (SW-46).
+        if lensFrameView.acceptsInterior(touchObserver?.lastTouchType ?? .pencil, at: canvas.convert(point, to: lensFrameView), view: nil) {
+            return false
+        }
         return assignmentsView.assignmentID(at: onPage) == nil
     }
 
@@ -1131,6 +1180,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         }
         isLongPressPending = false
         didLongPress = true
+        shapeHold.interrupt()
         cancelInput()
         delegate?.pageCanvas(self, didLongPressAt: pagePoint(for: start.point), anchor: canvas.convert(start.point, to: self))
     }
@@ -1227,6 +1277,49 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         }
         setDrawing(replaced, undoingTo: canvas.drawing)
         return true
+    }
+
+    /// Übernimmt eine Form, die noch vor dem Abheben aus dem laufenden Strich entstanden ist (SW-44).
+    ///
+    /// Verarbeitung: Erst kommt der Originalstrich auf das Blatt, dann ersetzt ihn die Form – zwei Schritte der
+    /// Rückgängig-Folge wie beim Umwandeln nach dem Abheben: Einmal „Rückgängig“ bringt den Originalstrich zurück.
+    /// Die Rückgängig-Folge fasst sonst alles zusammen, was in einem Durchlauf der Ereignisschleife geschieht; für die
+    /// beiden Schritte wird das kurz abgestellt.
+    ///
+    /// - Parameters:
+    ///   - original: Originalstrich in Seitenkoordinaten.
+    ///   - shape: Striche der Form in Seitenkoordinaten.
+    func commitShape(original: PKStroke, shape: [PKStroke]) {
+        guard !shape.isEmpty else {
+            return
+        }
+        lastActivity = uptime
+        selection.clear()
+        let before = canvas.drawing
+        var withOriginal = before
+        withOriginal.strokes.append(original)
+        var withShape = before
+        withShape.strokes.append(contentsOf: shape)
+        let manager = canvas.undoManager
+        let grouped = manager?.groupsByEvent ?? false
+        let isFree = manager?.groupingLevel == 0
+        if isFree {
+            manager?.groupsByEvent = false
+        }
+        for (drawing, previous) in [(withOriginal, before), (withShape, withOriginal)] {
+            if isFree {
+                manager?.beginUndoGrouping()
+            }
+            setDrawing(drawing, undoingTo: previous)
+            if isFree {
+                manager?.endUndoGrouping()
+            }
+        }
+        if isFree {
+            manager?.groupsByEvent = grouped
+        }
+        let bounds = shape.reduce(CGRect.null) { $0.union($1.renderBounds) }
+        delegate?.pageCanvas(self, didAddStrokeWith: bounds)
     }
 
     /// Setzt die Zeichnung vom Programm aus, so dass sich der Schritt zurücknehmen lässt.
@@ -1339,6 +1432,21 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             return
         }
         delegate?.pageCanvas(self, didResizeLensToWidth: lensWindow.width * (direction > 0 ? 1.1 : 1 / 1.1))
+    }
+
+    /// Schrittweite in Punkt der Seite, um die die Bedienungshilfen das Fenster der Lupe verschieben.
+    static let lensNudge: CGFloat = 24
+
+    /// Bedienungshilfen: verschiebt das Fenster der Lupe um einen Schritt.
+    ///
+    /// - Parameter direction: Richtung je Achse (−1, 0 oder 1).
+    func nudgeLens(_ direction: CGPoint) {
+        guard let lensWindow else {
+            return
+        }
+        delegate?.pageCanvas(
+            self, didMoveLensTo: CGPoint(x: lensWindow.minX + direction.x * Self.lensNudge, y: lensWindow.minY + direction.y * Self.lensNudge)
+        )
     }
 
     /// Übernimmt eine Zeichnung, die im Schreibstreifen der Lupe geändert wurde.

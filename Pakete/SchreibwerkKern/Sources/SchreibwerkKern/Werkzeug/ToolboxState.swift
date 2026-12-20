@@ -418,6 +418,24 @@ public struct HoldTracker: Equatable, Sendable {
         }
     }
 
+    /// Zeitpunkt, zu dem der Stift lange genug stillgestanden haben wird, wenn er sich nicht mehr bewegt.
+    ///
+    /// Danach richtet sich, wann während des Strichs nach einer Form gesehen wird (SW-44).
+    public var holdTime: TimeInterval? {
+        anchor == nil ? nil : lastMovement + Self.requiredHold
+    }
+
+    /// Prüft während der Berührung, ob der Stift gerade lange genug stillsteht.
+    ///
+    /// - Parameter time: Zeitpunkt in Sekunden.
+    /// - Returns: `true`, wenn eine Berührung liegt und die letzte Bewegung mindestens `requiredHold` zurückliegt.
+    public func isHolding(at time: TimeInterval) -> Bool {
+        guard let holdTime else {
+            return false
+        }
+        return time >= holdTime
+    }
+
     /// Ende einer Berührung.
     ///
     /// - Parameter time: Zeitpunkt in Sekunden.

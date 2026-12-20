@@ -256,6 +256,12 @@ struct BoardEditorView: View {
                     }
                     .transition(.opacity)
                 }
+                Group {
+                    if toolbox.isShapeHintVisible, !isReadOnly {
+                        ShapeHint()
+                    }
+                }
+                .animation(.easeInOut(duration: 0.25), value: toolbox.isShapeHintVisible)
                 if proxy.selectedElement != nil {
                     ElementBar(proxy: proxy, toolbox: toolbox)
                 }

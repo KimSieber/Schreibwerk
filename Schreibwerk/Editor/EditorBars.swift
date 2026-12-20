@@ -324,3 +324,30 @@ struct PlacementHint: View {
         .padding(.horizontal, WerkSpacing.large)
     }
 }
+
+/// Einmaliger Hinweis am unteren Rand, wie die Formenerkennung bedient wird (SW-44).
+///
+/// Der Hinweis nimmt keine Berührung an und unterbricht das Schreiben nicht; er verschwindet von selbst.
+struct ShapeHint: View {
+    /// Zeichen und Hinweistext.
+    var body: some View {
+        HStack(spacing: WerkSpacing.regular) {
+            Image(systemName: "square.on.circle")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text("Form zeichnen und den Stift am Ende kurz ruhen lassen")
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, WerkSpacing.large)
+        .padding(.vertical, WerkSpacing.small)
+        .background(WerkTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        .padding(.horizontal, WerkSpacing.large)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("shape.hint")
+        .allowsHitTesting(false)
+        .transition(.opacity)
+    }
+}

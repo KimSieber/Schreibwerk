@@ -186,7 +186,7 @@ struct PenToolbar: View {
             toolButton(.elements, title: "Textfelder und Bilder", systemImage: "textformat", state: state)
         case .shapes:
             toggleButton(title: "Formenerkennung", systemImage: "square.on.circle", isOn: state.isShapeAssistOn, identifier: "tool.shapes") {
-                toolbox.update { $0.isShapeAssistOn.toggle() }
+                toolbox.toggleShapeAssist()
             }
         case .finger:
             toggleButton(title: "Mit dem Finger zeichnen", systemImage: "hand.draw", isOn: state.isFingerDrawingOn, identifier: "tool.finger") {
@@ -759,7 +759,7 @@ struct PenToolbarOverflow: View {
                 )
             case .shapes:
                 entry("Formenerkennung", "square.on.circle", "tool.shapes", isOn: toolbox.state.isShapeAssistOn) {
-                    toolbox.update { $0.isShapeAssistOn.toggle() }
+                    toolbox.toggleShapeAssist()
                 }
             case .finger:
                 entry("Mit dem Finger zeichnen", "hand.draw", "tool.finger", isOn: toolbox.state.isFingerDrawingOn) {

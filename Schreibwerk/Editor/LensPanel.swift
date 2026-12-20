@@ -125,6 +125,9 @@ struct LensStrip: UIViewRepresentable {
         view.onDraw = { drawing, added, held in
             proxy.view?.applyMirroredDrawing(drawing, addedStroke: added, endedWithHold: held)
         }
+        view.onShape = { original, shape in
+            proxy.view?.commitShape(original: original, shape: shape)
+        }
         view.onAcceptField = {
             lens.acceptField()
         }

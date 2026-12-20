@@ -444,6 +444,12 @@ struct NoteEditorView: View {
                     topBarHeight = height
                 }
                 Spacer(minLength: 0)
+                Group {
+                    if toolbox.isShapeHintVisible, !isReadOnly, !isSheetCovered {
+                        ShapeHint()
+                    }
+                }
+                .animation(.easeInOut(duration: 0.25), value: toolbox.isShapeHintVisible)
                 if proxy.selectedElement != nil, !isSheetCovered {
                     ElementBar(proxy: proxy, toolbox: toolbox)
                 }

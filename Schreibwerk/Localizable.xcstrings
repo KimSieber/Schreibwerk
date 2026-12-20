@@ -1411,6 +1411,16 @@
         }
       }
     },
+    "Form zeichnen und den Stift am Ende kurz ruhen lassen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw a shape and let the pen rest briefly at the end"
+          }
+        }
+      }
+    },
     "Format": {
       "localizations": {
         "en": {
@@ -2101,12 +2111,52 @@
         }
       }
     },
+    "Nach links verschieben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move left"
+          }
+        }
+      }
+    },
+    "Nach oben verschieben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move up"
+          }
+        }
+      }
+    },
     "Nach rechts": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Move Right"
+          }
+        }
+      }
+    },
+    "Nach rechts verschieben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move right"
+          }
+        }
+      }
+    },
+    "Nach unten verschieben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move down"
           }
         }
       }
