@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.6)
 //  Geändert: 17.12.2026 (v0.3.2: Übungsstand „Wird geladen …“ und erneuter Versuch)
+//  Geändert: 20.12.2026 (v0.4.4: eigene Stiftleiste beim Üben, SW-45)
 //
 //  Zweck: Zustand des Bereichs „Zeichnen lernen“: die Vorlagen, die Suche
 //  nach Namen und der Übungsstand aus der Ablage (ob und wie oft eine
@@ -265,7 +266,7 @@ enum SketchMode: String, CaseIterable, Identifiable {
 
 /// Ablauf einer Übung zu einer Vorlage.
 @Observable
-final class SketchSession {
+final class SketchSession: PracticeSession {
     /// Zeit je Schritt beim selbsttätigen Ablauf in Sekunden.
     static let stepDuration: TimeInterval = 1.2
 
@@ -383,11 +384,25 @@ final class SketchSession {
 
     /// Zeichnung der gewählten Art des Übens; leer bei „Schritt für Schritt“.
     var drawing: PKDrawing {
-        switch mode {
-        case .steps: return PKDrawing()
-        case .trace: return traceDrawing
-        case .free: return freeDrawing
+        get {
+            switch mode {
+            case .steps: return PKDrawing()
+            case .trace: return traceDrawing
+            case .free: return freeDrawing
+            }
         }
+        set {
+            switch mode {
+            case .steps: break
+            case .trace: traceDrawing = newValue
+            case .free: freeDrawing = newValue
+            }
+        }
+    }
+
+    /// Kennung der gewählten Art des Übens; jede Art hat ihre eigene Rückgängig-Folge.
+    var historyKey: String {
+        mode.rawValue
     }
 
     /// Leert das Zeichenfeld der gewählten Art des Übens; bei „Schritt für Schritt“ beginnt die Folge von vorn.

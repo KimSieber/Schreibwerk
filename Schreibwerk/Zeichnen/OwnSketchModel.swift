@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 18.12.2026 (v0.3.6)
+//  Geändert: 20.12.2026 (v0.4.4: eigene Stiftleiste beim Üben, SW-45)
 //
 //  Zweck: Zustand der eigenen Vorlagen von „Zeichnen lernen“ (SW-35): der
 //  gewählte Ordner, die gefundenen Rubriken und Vorlagen, die
@@ -348,7 +349,7 @@ enum OwnSketchMode: String, CaseIterable, Identifiable {
 
 /// Ablauf einer Übung mit einem eigenen Bild.
 @Observable
-final class OwnSketchSession {
+final class OwnSketchSession: PracticeSession {
     /// Bereich der einstellbaren Deckkraft des Bilds beim Durchpausen.
     static let opacityRange: ClosedRange<Double> = 0.1 ... 0.8
     /// Deckkraft des Bilds beim Durchpausen, solange nichts eingestellt ist.
@@ -398,10 +399,23 @@ final class OwnSketchSession {
 
     /// Zeichnung der gewählten Art des Übens.
     var drawing: PKDrawing {
-        switch mode {
-        case .trace: return traceDrawing
-        case .free: return freeDrawing
+        get {
+            switch mode {
+            case .trace: return traceDrawing
+            case .free: return freeDrawing
+            }
         }
+        set {
+            switch mode {
+            case .trace: traceDrawing = newValue
+            case .free: freeDrawing = newValue
+            }
+        }
+    }
+
+    /// Kennung der gewählten Art des Übens; jede Art hat ihre eigene Rückgängig-Folge.
+    var historyKey: String {
+        mode.rawValue
     }
 
     /// Hinweis zur gewählten Art des Übens.

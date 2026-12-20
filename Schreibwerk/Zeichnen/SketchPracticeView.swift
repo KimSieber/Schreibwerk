@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.6)
 //  Geändert: 17.12.2026 (v0.3.2: Anzeige „Wird geladen …“ für den Übungsstand)
+//  Geändert: 20.12.2026 (v0.4.4: eigene Stiftleiste beim Üben, SW-45)
 //
 //  Zweck: Üben einer Vorlage des Bereichs „Zeichnen lernen“ in drei
 //  Arten: Schritt für Schritt (die Vorlage entsteht Strich für Strich –
@@ -13,12 +14,14 @@
 //  bewertet; „Geübt“ setzt der Nutzer selbst. Die Zeichnung lässt sich
 //  als lose Notiz ablegen; sonst wird sie nicht aufbewahrt.
 //
-//  Das Zeichenfeld (`SketchPad`) ist eine PencilKit-Fläche, die mit Stift
-//  und Finger zeichnet – so lässt sich auch auf dem iPhone üben. Sie ist
-//  immer hell, sonst färbt das System Tinten um.
+//  Das Zeichenfeld (`SketchPad`) ist eine PencilKit-Fläche. Womit
+//  gezeichnet wird, bestimmt die Stiftleiste des Übens (`PracticePens`):
+//  Stift oder Radierer, Lineal, Stift allein oder auch der Finger – auf
+//  dem iPhone immer der Finger. Sie ist immer hell, sonst färbt das
+//  System Tinten um.
 //
 //  Abhängigkeiten: SwiftUI, PencilKit, SchreibwerkKern, WerkDesign,
-//  SketchModel, SketchSupport, ToolboxStore, InkMapping, LibraryModel.
+//  SketchModel, SketchSupport, PracticePens, InkMapping, LibraryModel.
 //
 
 import PencilKit
@@ -26,36 +29,98 @@ import SchreibwerkKern
 import SwiftUI
 import WerkDesign
 
+/// PencilKit-Fläche des Zeichenfelds: Ihre eigene Rückgängig-Folge wird verworfen; zurückgenommen wird über
+/// `PracticePens`.
+final class SketchCanvasView: PKCanvasView {
+    /// Folge, in die PencilKit seine Schritte schreibt; sie wird nicht benutzt.
+    let discardedUndo = UndoManager()
+
+    /// Rückgängig-Folge dieser Fläche: die verworfene.
+    override var undoManager: UndoManager? {
+        discardedUndo
+    }
+}
+
 /// Zeichenfeld zum Üben.
 struct SketchPad: UIViewRepresentable {
-    /// Zeichnung in den Koordinaten des Felds.
-    @Binding var drawing: PKDrawing
-    /// Stift, mit dem gezeichnet wird.
-    let pen: PenPreset
+    /// Zeichnung der gewählten Art des Übens, in den Koordinaten des Felds.
+    let drawing: PKDrawing
+    /// Zustand der Stiftleiste des Übens: Stift oder Radierer, Fingerzeichnen.
+    let state: ToolboxState
+    /// Lineal eingeblendet.
+    let isRulerOn: Bool
+    /// Stifte und Rückgängig-Folge der Übung; nimmt jede Änderung des Nutzers als Schritt auf.
+    let pens: PracticePens
 
-    /// Hält die Verbindung zur Zeichnung.
-    final class Coordinator: NSObject, PKCanvasViewDelegate {
-        /// Zeichnung der Ansicht.
-        var drawing: Binding<PKDrawing>
+    /// Hält die Verbindung zur Übung.
+    final class Coordinator: NSObject, PKCanvasViewDelegate, UIPencilInteractionDelegate {
+        /// Stifte und Rückgängig-Folge der Übung.
+        var pens: PracticePens
         /// `true`, solange die Ansicht die Zeichnung selbst setzt.
         var isSetting = false
+        /// `true`, solange PencilKit ein Werkzeug führt.
+        private(set) var isUsingTool = false
+        /// `true`, wenn sich die Zeichnung geändert hat, während ein Werkzeug geführt wurde.
+        private(set) var hasPendingChange = false
 
         /// Legt die Verbindung an.
         ///
-        /// - Parameter drawing: Zeichnung der Ansicht.
-        init(drawing: Binding<PKDrawing>) {
-            self.drawing = drawing
+        /// - Parameter pens: Stifte und Rückgängig-Folge der Übung.
+        init(pens: PracticePens) {
+            self.pens = pens
         }
 
-        /// Gibt eine geänderte Zeichnung weiter.
+        /// PencilKit beginnt, ein Werkzeug zu führen.
+        ///
+        /// - Parameter canvasView: Zeichenfeld.
+        func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+            isUsingTool = true
+        }
+
+        /// PencilKit hat das Werkzeug abgesetzt: Was sich währenddessen geändert hat, wird jetzt ein Schritt.
+        ///
+        /// - Parameter canvasView: Zeichenfeld.
+        func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+            isUsingTool = false
+            if hasPendingChange {
+                commit(canvasView)
+            }
+        }
+
+        /// Nimmt eine Änderung des Nutzers auf. Solange ein Werkzeug geführt wird (Radieren ändert die Zeichnung
+        /// mehrfach), wird gewartet; so wird aus einer Geste ein Schritt für „Rückgängig“.
         ///
         /// - Parameter canvasView: Zeichenfeld.
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             SketchPad.describe(canvasView)
-            guard !isSetting, drawing.wrappedValue != canvasView.drawing else {
+            guard !isSetting else {
                 return
             }
-            drawing.wrappedValue = canvasView.drawing
+            if isUsingTool {
+                hasPendingChange = true
+            } else {
+                commit(canvasView)
+            }
+        }
+
+        /// Gibt den Stand des Zeichenfelds als einen Schritt an die Übung.
+        ///
+        /// - Parameter canvasView: Zeichenfeld.
+        private func commit(_ canvasView: PKCanvasView) {
+            hasPendingChange = false
+            pens.commit(canvasView.drawing)
+        }
+
+        /// Doppeltippen am Apple Pencil.
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+            pens.perform(.doubleTap)
+        }
+
+        /// Drücken des Apple Pencil; ausgeführt wird am Ende der Geste.
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+            if squeeze.phase == .ended {
+                pens.perform(.squeeze)
+            }
         }
     }
 
@@ -66,25 +131,25 @@ struct SketchPad: UIViewRepresentable {
         canvas.accessibilityValue = String(localized: "\(String(canvas.drawing.strokes.count)) Striche")
     }
 
-    /// Legt die Verbindung zur Zeichnung an.
+    /// Legt die Verbindung zur Übung an.
     ///
     /// - Returns: Verbindung.
     func makeCoordinator() -> Coordinator {
-        Coordinator(drawing: $drawing)
+        Coordinator(pens: pens)
     }
 
-    /// Baut das Zeichenfeld: durchsichtig, hell, ohne Verschieben, für Stift und Finger.
+    /// Baut das Zeichenfeld: durchsichtig, hell, ohne Verschieben.
     ///
     /// - Parameter context: Umgebung der Ansicht.
     /// - Returns: Zeichenfeld.
-    func makeUIView(context: Context) -> PKCanvasView {
-        let canvas = PKCanvasView()
+    func makeUIView(context: Context) -> SketchCanvasView {
+        let canvas = SketchCanvasView()
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.overrideUserInterfaceStyle = .light
-        canvas.drawingPolicy = .anyInput
         canvas.isScrollEnabled = false
         canvas.delegate = context.coordinator
+        canvas.addInteraction(UIPencilInteraction(delegate: context.coordinator))
         canvas.isAccessibilityElement = true
         canvas.accessibilityIdentifier = "sketch.pad"
         canvas.accessibilityLabel = String(localized: "Zeichenfeld")
@@ -92,18 +157,24 @@ struct SketchPad: UIViewRepresentable {
         return canvas
     }
 
-    /// Hält Stift und Zeichnung des Felds auf dem Stand der Ansicht.
+    /// Hält Werkzeug, Lineal, Eingabeart und Zeichnung des Felds auf dem Stand der Übung.
+    ///
+    /// Die Zeichnung wird nicht gesetzt, solange ein Werkzeug geführt wird oder eine Änderung noch nicht als Schritt
+    /// aufgenommen ist – sonst ginge verloren, was gerade gezeichnet oder radiert wird.
     ///
     /// - Parameters:
     ///   - canvas: Zeichenfeld.
     ///   - context: Umgebung der Ansicht.
-    func updateUIView(_ canvas: PKCanvasView, context: Context) {
-        context.coordinator.drawing = $drawing
-        canvas.tool = InkMapping.inkingTool(for: pen)
-        if canvas.drawing != drawing {
-            context.coordinator.isSetting = true
+    func updateUIView(_ canvas: SketchCanvasView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.pens = pens
+        canvas.tool = InkMapping.tool(for: state)
+        canvas.drawingPolicy = pens.isFingerOnly || state.isFingerDrawingOn ? .anyInput : .pencilOnly
+        canvas.isRulerActive = isRulerOn && state.activeTool == .pen
+        if !coordinator.isUsingTool, !coordinator.hasPendingChange, canvas.drawing != drawing {
+            coordinator.isSetting = true
             canvas.drawing = drawing
-            context.coordinator.isSetting = false
+            coordinator.isSetting = false
             Self.describe(canvas)
         }
     }
@@ -118,6 +189,8 @@ struct SketchPracticeBar: ViewModifier {
     let templateID: String
     /// `true`, wenn etwas gezeichnet ist, das sich als Notiz ablegen lässt.
     let canAdopt: Bool
+    /// Stifte der Übung; was in ihrer Stiftleiste keinen Platz hat, steht im Menü „Mehr“.
+    let pens: PracticePens
     /// Legt die Zeichnung als lose Notiz ab.
     let adopt: () async -> Void
 
@@ -141,6 +214,12 @@ struct SketchPracticeBar: ViewModifier {
                 ToolbarItem(placement: .topBarTrailing) {
                     // Dialog: zeichnen.menue.mehr
                     Menu {
+                        if !pens.layout.overflow.isEmpty {
+                            PenToolbarOverflow(
+                                toolbox: pens.toolbox, proxy: pens.proxy, isRulerOn: Bindable(pens).isRulerOn, items: pens.layout.overflow
+                            )
+                            Divider()
+                        }
                         Button {
                             Task { await adopt() }
                         } label: {
@@ -206,8 +285,8 @@ struct SketchPracticeView: View {
 
     /// Ablauf der Übung.
     @State private var session: SketchSession
-    /// Stifte des Geräts; gezeichnet wird mit dem gewählten Stift.
-    @State private var toolbox = ToolboxStore()
+    /// Stiftleiste des Übens, Lineal und Rückgängig-Folge des Zeichenfelds.
+    @State private var pens: PracticePens
     /// Titel der Notiz, die zuletzt aus der Übung entstanden ist.
     @State private var adoptedTitle: String?
     /// Breitenklasse; schmal = iPhone bzw. geteiltes iPad.
@@ -219,10 +298,15 @@ struct SketchPracticeView: View {
     ///   - template: Vorlage, zu der geübt wird.
     ///   - sketches: Zustand des Bereichs.
     ///   - library: Bibliothek.
-    init(template: SketchTemplate, sketches: SketchModel, library: LibraryModel) {
+    ///   - defaults: Einstellungen des Geräts mit der Stiftleiste des Übens.
+    init(template: SketchTemplate, sketches: SketchModel, library: LibraryModel, defaults: UserDefaults = .standard) {
         self.sketches = sketches
         self.library = library
-        _session = State(initialValue: SketchSession(template: template))
+        let session = SketchSession(template: template)
+        let pens = PracticePens(defaults: defaults)
+        pens.session = session
+        _session = State(initialValue: session)
+        _pens = State(initialValue: pens)
     }
 
     /// Farbe des hervorgehobenen Strichs.
@@ -232,6 +316,29 @@ struct SketchPracticeView: View {
 
     /// Auswahl der Art, Zeichenfeld, Hinweis und Bedienung.
     var body: some View {
+        PracticePenHost(pens: pens, modeKey: session.historyKey) {
+            practice
+        }
+        .werkBackground()
+        .navigationTitle(Text(verbatim: session.template.name.localized))
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(
+            SketchPracticeBar(
+                sketches: sketches, templateID: session.template.id, canAdopt: !session.drawing.strokes.isEmpty, pens: pens
+            ) {
+                await adopt()
+            }
+        )
+        .task(id: session.isPlaying) {
+            while session.isPlaying {
+                try? await Task.sleep(for: .seconds(SketchSession.stepDuration))
+                session.tick()
+            }
+        }
+    }
+
+    /// Die Übung unter der Stiftleiste: Auswahl der Art, Zeichenfeld, Hinweis und Bedienung.
+    private var practice: some View {
         VStack(spacing: WerkSpacing.xLarge) {
             Picker("Art des Übens", selection: Bindable(session).mode) {
                 ForEach(SketchMode.allCases) { mode in
@@ -260,20 +367,6 @@ struct SketchPracticeView: View {
         }
         .padding(WerkSpacing.xxLarge)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .werkBackground()
-        .navigationTitle(Text(verbatim: session.template.name.localized))
-        .navigationBarTitleDisplayMode(.inline)
-        .modifier(
-            SketchPracticeBar(sketches: sketches, templateID: session.template.id, canAdopt: !session.drawing.strokes.isEmpty) {
-                await adopt()
-            }
-        )
-        .task(id: session.isPlaying) {
-            while session.isPlaying {
-                try? await Task.sleep(for: .seconds(SketchSession.stepDuration))
-                session.tick()
-            }
-        }
     }
 
     /// Übungsstand und – nach dem Ablegen – der Name der entstandenen Notiz.
@@ -323,7 +416,7 @@ struct SketchPracticeView: View {
                     SketchShape(template: session.template, first: next, count: 1)
                         .stroke(Self.highlight.opacity(0.55), style: Self.line)
                 }
-                pad(Bindable(session).traceDrawing)
+                pad
             }
             .aspectRatio(1, contentMode: .fit)
             .frame(maxWidth: 520)
@@ -335,7 +428,7 @@ struct SketchPracticeView: View {
                     .accessibilityIdentifier("sketch.model")
                 ZStack {
                     sheet
-                    pad(Bindable(session).freeDrawing)
+                    pad
                 }
                 .aspectRatio(1, contentMode: .fit)
                 .frame(maxWidth: 520)
@@ -344,12 +437,9 @@ struct SketchPracticeView: View {
     }
 
     /// Zeichenfläche über dem Feld; merkt sich die Seitenlänge, in der gezeichnet wird.
-    ///
-    /// - Parameter drawing: Zeichnung der gewählten Art des Übens.
-    /// - Returns: Zeichenfläche in der Größe des Felds.
-    private func pad(_ drawing: Binding<PKDrawing>) -> some View {
+    private var pad: some View {
         GeometryReader { geometry in
-            SketchPad(drawing: drawing, pen: toolbox.state.selectedPen)
+            SketchPad(drawing: session.drawing, state: pens.toolbox.state, isRulerOn: pens.isRulerOn, pens: pens)
                 .onChange(of: geometry.size.width, initial: true) { _, width in
                     session.padSide = max(width, 1)
                 }
@@ -386,8 +476,9 @@ struct SketchPracticeView: View {
                 .disabled(!session.canStepForward)
                 .accessibilityIdentifier("sketch.forward")
             } else {
+                PracticeUndoButtons(pens: pens)
                 Button {
-                    session.clear()
+                    pens.clear()
                 } label: {
                     Label("Leeren", systemImage: "eraser")
                         .labelStyle(.titleAndIcon)

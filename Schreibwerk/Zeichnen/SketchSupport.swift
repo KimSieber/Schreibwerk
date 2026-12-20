@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.6)
+//  Geändert: 20.12.2026 (v0.4.4: eigene Stiftleiste beim Üben, SW-45)
 //
 //  Zweck: Bindeglied zwischen den Vorlagen des Kerns und der Oberfläche
 //  des Bereichs „Zeichnen lernen“: liest die Vorlagen aus den Ressourcen
@@ -109,15 +110,34 @@ nonisolated enum SketchInk {
 
     /// Passt eine Übungszeichnung aus dem Zeichenfeld in einen Rahmen ein.
     ///
+    /// Die Striche bleiben, wie sie gezeichnet sind (SW-45): Stift, Farbe und Stärke. Verschoben und im Maßstab
+    /// geändert wird nur ihre Lage – die Stärke eines Strichs wird nicht mitverkleinert. Ein punktgenau radierter
+    /// Strich mit Maske wird als Ganzes umgerechnet; seine Stärke folgt dabei dem Maßstab.
+    ///
     /// - Parameters:
     ///   - drawing: Zeichnung in den Koordinaten des Zeichenfelds (Ursprung oben links).
     ///   - side: Seitenlänge des Zeichenfelds, in dem gezeichnet wurde.
     ///   - rect: Zielrahmen; das Zeichenfeld liegt mittig und unverzerrt darin.
-    /// - Returns: verschobene und skalierte Zeichnung.
+    /// - Returns: verschobene und in der Lage skalierte Zeichnung.
     static func fitted(_ drawing: PKDrawing, from side: CGFloat, into rect: CGRect) -> PKDrawing {
         let target = SketchGeometry.fieldFrame(in: rect)
         let scale = target.width / max(side, 1)
-        return drawing.transformed(using: CGAffineTransform(translationX: target.minX, y: target.minY).scaledBy(x: scale, y: scale))
+        let move = CGAffineTransform(translationX: target.minX, y: target.minY).scaledBy(x: scale, y: scale)
+        return PKDrawing(strokes: drawing.strokes.map { stroke in
+            guard stroke.mask == nil else {
+                var moved = stroke
+                moved.transform = stroke.transform.concatenating(move)
+                return moved
+            }
+            let transform = stroke.transform.concatenating(move)
+            let points = stroke.path.map { point in
+                PKStrokePoint(
+                    location: point.location.applying(transform), timeOffset: point.timeOffset, size: point.size,
+                    opacity: point.opacity, force: point.force, azimuth: point.azimuth, altitude: point.altitude
+                )
+            }
+            return PKStroke(ink: stroke.ink, path: PKStrokePath(controlPoints: points, creationDate: stroke.path.creationDate))
+        })
     }
 }
 

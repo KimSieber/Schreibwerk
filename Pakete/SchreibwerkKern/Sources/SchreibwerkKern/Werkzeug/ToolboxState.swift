@@ -186,6 +186,20 @@ public struct ToolboxState: Codable, Equatable, Sendable {
         pens.first { $0.id == selectedPenID } ?? pens[0]
     }
 
+    /// Kopie für die Stiftleiste des Übens in „Zeichnen lernen“ (SW-45).
+    ///
+    /// Stifte, Reihenfolge, gewählter Stift, Farbspeicher und Radierer bleiben. Beim Üben gibt es nur Stift und
+    /// Radierer; der Finger zeichnet zu Beginn, wie es beim Üben bisher immer war.
+    ///
+    /// - Returns: Zustand, mit dem die Stiftleiste des Übens beginnt.
+    public func practiceCopy() -> ToolboxState {
+        var copy = self
+        copy.activeTool = activeTool == .eraser ? .eraser : .pen
+        copy.previousTool = copy.activeTool == .eraser ? .pen : .eraser
+        copy.isFingerDrawingOn = true
+        return copy
+    }
+
     /// Wählt ein Werkzeug und merkt sich das vorige.
     ///
     /// - Parameter tool: neues Werkzeug.

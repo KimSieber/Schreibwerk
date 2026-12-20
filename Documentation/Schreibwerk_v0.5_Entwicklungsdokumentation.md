@@ -1,6 +1,6 @@
 # Schreibwerk v0.5 – Entwicklungsdokumentation
 
-Stand: 19.12.2026. Version 0.5 „Befunde und Wünsche aus dem Test von 0.4“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.5_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Es gibt keinen Testbuild zwischendurch; der Test auf echten Geräten folgt mit der Abnahme von 0.5.
+Stand: 20.12.2026. Version 0.5 „Befunde und Wünsche aus dem Test von 0.4“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.5_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Es gibt keinen Testbuild zwischendurch; der Test auf echten Geräten folgt mit der Abnahme von 0.5.
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
@@ -11,7 +11,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.4.1` | Rückgängig macht nicht wirklich rückgängig (SW-47): Ursache im Schreibstreifen der Lupenleiste behoben; Prüfung aller Wege mit eigener Rückgängig-Folge; Zusammenführen unterscheidet „hier entfernt“ von „dort neu“ | fertig |
 | `v0.4.2` | Bibliothek: Einbandbild eingepasst statt beschnitten (SW-42); lose Notiz einem Notizbuch hinzufügen – Ziehen und Ablegen, Kontextmenü mit Auswahl, Hinweis mit „Rückgängig“ (SW-43) | fertig |
 | `v0.4.3` | Blatt und Lupe: Formenerkennung noch vor dem Abheben, die Form folgt dem Stift, Aufleuchten und einmaliger Hinweis (SW-44); Lupenfenster mit dem Finger im Inneren verschieben (SW-46) | fertig |
-| `v0.4.4` | Zeichnen üben: Stiftauswahl (SW-45) | offen |
+| `v0.4.4` | Zeichnen üben: eigene Stiftleiste beim Üben – Stifte, „+“, Radierer, Mit dem Finger zeichnen, Lineal, runde Stiftpalette, Rückgängig und Wiederholen; eigener Speicher je Gerät, getrennt von den Notizen (SW-45) | fertig |
 | `v0.5` | Abschluss: Version 0.5, Build 13 | offen |
 
 ## Schritt 0.4.1 – Rückgängig macht nicht wirklich rückgängig (SW-47)
@@ -171,6 +171,48 @@ Unverändert (Formatversion 1, keine neue Datei). Der Merker des Hinweises liegt
 - **Prüflauf 0.4.3** (`pruefen.sh`, iPad Pro 13" und iPhone): 696 Einzeltests (296 Kern, 14 Erscheinungsbild, 386 App) und 61 Oberflächentests bestanden (auf dem iPhone 17 davon übersprungen); Zeilenabdeckung 98,6 % (iPad), 96,9 % (iPhone), 143 Dateien, keine unter 90 %, 8 begründete Ausnahmen; Dialogverzeichnis, Dokumentationsprüfung (0 Lücken), Textprüfung (389 von 389), Vorlagenprüfung und Gegenprobe zum Dateiformat (`v0.2`, `v0.3`, `v0.4`) bestanden; Archivieren (Release) ohne Warnung.
 - **11-Zoll-iPad:** `testShapeWhileHolding`, `testShapeOnBoard`, `testLensInterior`, `testLens` und `testEditorDrawing` zusätzlich auf einem 11-Zoll-iPad im Vollbild bestanden. Auf einem 11-Zoll-Simulator im Modus „Fenster-Apps“, dessen App-Fenster über den Bildschirmrand ragt, scheitern `testLens`, `testLensInterior` und der Strich über den Hinweis in `testShapeWhileHolding`: Gesten am unteren Rand des Fensters treffen dort nichts. `testLens` scheitert dort schon mit dem Stand `v0.4.2` an derselben Stelle (Gegenprobe); es liegt an der Lage des Fensters im Simulator, nicht an der App.
 
+## Schritt 0.4.4 – Zeichnen üben: Stiftauswahl (SW-45)
+
+### Stiftleiste beim Üben
+
+- Über jeder Übung steht die **Stiftleiste der Notizen** – dieselbe Ansicht (`PenToolbar`), nicht ein Nachbau: Stifte mit Fenster für Art, Farbe und Stärke, „+“, Stifte durch Halten und Verschieben umordnen, Farbspeicher, Kürzen von rechts ins Menü „Mehr“. Sie enthält Stifte, „+“, Radierer, Mit dem Finger zeichnen, Lineal und die Schnellauswahl (runde Stiftpalette). Lupe, Lasso, Textfelder und Bilder, Formenerkennung und Aufträge gibt es dort nicht – weder in der Leiste noch im Menü „Mehr“ noch in der Stiftpalette.
+- Welche Knöpfe eine Leiste hat, ist eine Angabe an den Kern: `PenBarItem.practice` und `ToolbarLayout.fit(penCount:width:items:metrics:)`. Die Regel des Kürzens ist dieselbe wie in den Notizen (der Radierer bleibt immer).
+- **Menü „Mehr“ der Übung:** Was in der Leiste keinen Platz hat, steht dort vor „In eine Notiz übernehmen“ und „Übungsstand zurücksetzen“ – mit Haken, wenn es eingeschaltet ist.
+- **Rückgängig und Wiederholen** stehen als Knöpfe neben „Leeren“ und in der runden Stiftpalette. „Leeren“ ist ein Schritt und lässt sich zurücknehmen.
+- **Überall beim Üben:** mitgelieferte und eigene Vorlagen, Durchpausen und Frei üben; auch bei „Schritt für Schritt“ steht die Leiste, damit sie beim Wechsel der Art an ihrem Platz bleibt und der Stift schon vor dem Zeichnen gewählt werden kann.
+- **iPad und iPhone:** Auf dem iPhone zeichnet immer der Finger; den Schalter „Mit dem Finger zeichnen“ gibt es dort nicht. Auf dem iPad beginnt die Stiftleiste des Übens mit eingeschaltetem „Mit dem Finger zeichnen“ – so ließ sich bisher üben, und wer keinen Stift zur Hand hat, steht nicht vor einem Feld, das nichts annimmt.
+- **Gesten am Apple Pencil** (Doppeltippen, Drücken) wirken im Zeichenfeld mit der Belegung aus den Einstellungen des Geräts: Radierer wechseln, voriges Werkzeug, Stiftpalette zeigen, Rückgängig.
+
+### Eigener Speicher
+
+- Die Stiftleiste des Übens liegt in den Einstellungen des Geräts unter einem eigenen Schlüssel (`toolbox.practice`), getrennt von der der Notizen (`toolbox.state`): Stifte, Reihenfolge, gewählter Stift, Farbspeicher, Radierer, „Mit dem Finger zeichnen“. `ToolboxStore` kennt dafür seinen Schlüssel; `ToolboxStore.practice` liefert den Speicher des Übens.
+- **Erstes Öffnen:** Gibt es den Speicher noch nicht, entsteht er als Kopie der Stiftleiste der Notizen (`ToolboxState.practiceCopy`) und wird sofort abgelegt. Von da an ändert keine Seite die andere – in beide Richtungen, auch nicht die Farben.
+- Je Gerät und nicht in der Ablage, wie die Stiftleiste der Notizen. Das Dateiformat ist unberührt.
+
+### Zeichenfeld und Rückgängig
+
+- Das Zeichenfeld (`SketchPad`) folgt der Stiftleiste: Stift oder Radierer, Lineal, Stift allein oder auch der Finger.
+- **Eigene Rückgängig-Folge** (`SnapshotHistory` im Kern, je Übungsart eine): Das Zeichenfeld wird auch vom Programm gesetzt („Leeren“, Wechsel der Übungsart). Mit der Folge von PencilKit käme danach Zurückgenommenes wieder – der Fehler aus SW-47. Die Fläche bekommt deshalb eine verworfene Folge von PencilKit; zurückgenommen wird, indem der frühere Stand als Ganzes gesetzt wird. Ein Zug mit dem Radierer ist ein Schritt, auch wenn er die Zeichnung mehrfach ändert.
+- `CanvasProxy` führt „Rückgängig“ und „Wiederholen“ über das neue Protokoll `InkUndoing` aus; so bedient dieselbe Stiftpalette Blatt, Fläche und Zeichenfeld.
+
+### In eine Notiz übernehmen
+
+Die Striche kommen in die Notiz, wie sie gezeichnet sind: Stift, Farbe und **Stärke**. Bisher wurde die Zeichnung als Ganzes verkleinert, die Strichstärke mit ihr. Jetzt wird nur die Lage der Punkte umgerechnet (`SketchInk.fitted`); die Stärke bleibt die des Stifts.
+
+### Dateiformat
+
+Unverändert (Formatversion 1, keine neue Datei).
+
+### Tests
+
+- **Kern** (`SnapshotHistoryTests`): Folge ganzer Stände – zurück, vor, Abschneiden nach neuem Schritt, gleicher Stand ist kein Schritt, Obergrenze; Knöpfe der Leiste des Übens und ihr Kürzen; Kopie für das Üben.
+- **App** (`PracticePensTests`, `SketchTests`, `OwnSketchTests`): Kopie beim ersten Öffnen und Unabhängigkeit in beide Richtungen (Stifte, Reihenfolge, Auswahl, Stärke, Farbspeicher); Aufteilung der Leiste auf iPad und iPhone; Rückgängig-Folge je Übungsart samt „Leeren“; Gesten am Apple Pencil; Zeichenfeld folgt Werkzeug, Lineal und Eingabeart, ein Zug mit dem Radierer ist ein Schritt; Übernehmen behält die Stärke.
+- **Oberfläche** (iPad und iPhone): `testPracticePens` – Leiste in jeder Art des Übens, Fenster des Stifts, „+“, Radierer mit Fenster, Lineal, Mit dem Finger zeichnen, runde Stiftpalette mit allen Bedienelementen, Rückgängig, Wiederholen, „Leeren“ als Schritt, eigene Folge je Übungsart; die abgelegte Notiz führt den Strich des Buntstifts als Buntstift. `testPracticeOverflow` (iPad) – gekürzte Leiste, Einträge im Menü „Mehr“ in der Reihenfolge der Leiste und ihre Wirkung. `testPracticePensSeparate` (iPad) – Üben beginnt mit der Kopie; danach ändern Notizen und Üben einander nicht. `testOwnTemplates` – Stiftleiste, Rückgängig und Übernehmen bei eigenen Vorlagen.
+- **Dialogverzeichnis:** neuer Eintrag `zeichnen.stiftpalette` (sechs Bedienelemente); `zeichnen.menue.mehr` um die drei Einträge der Stiftleiste ergänzt. Die Fenster und Menüs der Leiste selbst (`stiftleiste.*`) sind dieselben Stellen im Quelltext wie in den Notizen; ihr Auslöser nennt jetzt auch das Üben.
+- **Abdeckung:** zwei neue begründete Ausnahmen – die beiden Aufrufe des Systems für Doppeltippen und Drücken am Apple Pencil im Zeichenfeld, wie bei Blatt und Fläche; was sie auslösen (`PracticePens.perform`), ist getestet.
+- **Prüflauf 0.4.4** (`pruefen.sh`, iPad Pro 13" und iPhone): 705 Einzeltests (300 Kern, 14 Erscheinungsbild, 391 App) und 64 Oberflächentests bestanden (auf dem iPhone 19 davon übersprungen); Zeilenabdeckung 98,6 % (iPad), 97,4 % (iPhone), 145 Dateien, keine unter 90 %, 10 begründete Ausnahmen; Dialogverzeichnis (67 Dialoge, 273 Bedienelemente), Dokumentationsprüfung (0 Lücken), Textprüfung (389 von 389), Vorlagenprüfung und Gegenprobe zum Dateiformat (`v0.2`, `v0.3`, `v0.4`) bestanden; Archivieren (Release) ohne Warnung. Die Abdeckung ist nach dem Eintragen der beiden Ausnahmen aus den Daten desselben Laufs neu ausgewertet.
+- **11-Zoll-iPad:** `testPracticePens`, `testPracticeOverflow`, `testPracticePensSeparate` und `testSketching` zusätzlich auf einem 11-Zoll-iPad im Vollbild bestanden.
+
 ## Entscheidungen zur Bestätigung
 
 Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ oder wo vom Wortlaut abgewichen wurde, steht hier der gewählte Weg und die verworfene Alternative. Maßstab ist die Entscheidungsregel: Stabilität, Funktionalität, Bedienbarkeit.
@@ -209,6 +251,21 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 24. **Im Modus „Textfelder und Bilder“ behält ein Element im Fenster seine Berührung;** daneben verschiebt der Finger das Fenster. *Verworfen:* das Verschieben im Inneren in diesem Modus ganz abzustellen.
 25. **Bedienungshilfen: vier Aktionen zum Verschieben am Rahmen.** Der Auftrag verlangt nur „ergänzen“. *Verworfen:* allein ein Hinweistext – VoiceOver-Nutzer konnten das Fenster bisher nur über die Knöpfe des Streifens versetzen.
 
+### Schritt 0.4.4
+
+26. **Dieselbe Leiste, nicht eine zweite.** Die Übung benutzt die Ansicht der Stiftleiste der Notizen mit einer Auswahl von Knöpfen. *Verworfen:* eine eigene, kleinere Leiste für das Üben – der Auftrag verlangt „gestaltet und bedient wie die Stiftleiste der Notizen“, und zwei Leisten liefen auseinander.
+27. **Die Leiste steht auch bei „Schritt für Schritt“.** Dort wird nicht gezeichnet; der Auftrag nennt aber alle Übungsarten. *Verworfen:* sie dort auszublenden – die Übung spränge beim Wechsel der Art, und der Stift ließe sich nicht vorab wählen.
+28. **„Mit dem Finger zeichnen“ ist in der Kopie eingeschaltet**, auch wenn es in den Notizen aus ist. Beim Üben zeichnete bisher immer auch der Finger. *Verworfen:* den Schalter der Notizen zu übernehmen – wer dort nur mit dem Stift schreibt, stünde beim Üben ohne Stift vor einem Feld, das nichts annimmt, ohne zu wissen, warum.
+29. **Auf dem iPhone gibt es den Schalter nicht; der Finger zeichnet immer.** *Verworfen:* den Schalter zu zeigen – ausgeschaltet ließe sich auf dem iPhone gar nicht mehr zeichnen.
+30. **Eigene Rückgängig-Folge aus ganzen Ständen, je Übungsart.** *Verworfen:* die Folge von PencilKit – nach „Leeren“ oder einem Wechsel der Übungsart brächte sie Zurückgenommenes wieder (SW-47); und eine gemeinsame Folge für beide Übungsarten – „Rückgängig“ änderte dann ein Feld, das gerade nicht zu sehen ist.
+31. **„Leeren“ ist ein Schritt für „Rückgängig“.** Der Auftrag nennt es nicht. *Verworfen:* „Leeren“ endgültig – ein versehentlicher Tipp kostete die ganze Übung.
+32. **Die Rückgängig-Folge gilt, solange die Übung offen ist.** *Verworfen:* sie abzulegen – die Übungszeichnung selbst wird auch nicht abgelegt.
+33. **Übernehmen behält die Strichstärke und rechnet nur die Lage um.** Der Auftrag verlangt „so, wie sie gezeichnet sind (Stift, Farbe, Stärke)“. *Verworfen:* wie bisher als Ganzes verkleinern – die Striche würden dünner als gezeichnet. Ein punktgenau radierter Strich wird weiter als Ganzes umgerechnet, weil seine Maske sonst nicht mehr passte (siehe Grenzen).
+34. **Die Belegung der Gesten am Apple Pencil kommt aus den Einstellungen des Geräts**, nicht aus der Kopie. *Verworfen:* sie mit zu kopieren – eine spätere Änderung in den Einstellungen gälte beim Üben nicht, und eine zweite Stelle zum Einstellen gibt es nicht.
+35. **„Voriges Werkzeug“ wechselt beim Üben zwischen Stift und Radierer**, weil es dort kein anderes Werkzeug gibt.
+36. **Die runde Stiftpalette öffnet sich beim Üben über Knopf, Menü oder Geste am Stift, nicht über einen langen Druck.** Im Zeichenfeld dient der lange Druck auf Blatt und Fläche dem Erfassen von Aufträgen; die gibt es beim Üben nicht. *Verworfen:* den langen Druck auch im kleinen Zeichenfeld – er verwürfe beim Durchpausen leicht einen bewusst gesetzten Punkt.
+37. **Das Lineal gilt je Übung und ist nicht gespeichert**, wie in den Notizen je geöffnetem Dokument.
+
 ## Bekannte Grenzen
 
 - **Entferntes und andere Geräte:** Der Vermerk gilt auf dem Gerät, auf dem der Nutzer den Strich entfernt hat. Vereinigt ein **anderes** Gerät eine Konfliktkopie, die den Strich noch führt, steht er dort und in der Ablage wieder – bis das Gerät mit dem Vermerk die Seite oder Kachel das nächste Mal lädt oder abgleicht; dann wird er entfernt und der bereinigte Stand geschrieben. Vorschaubild, Suche und PDF einer nicht geöffneten Seite können ihn bis dahin zeigen.
@@ -223,6 +280,9 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 - **Abbrechen des laufenden Strichs:** PencilKit hat dafür keinen dokumentierten Aufruf. Der Weg ist im Simulator (iOS 27.2) belegt und wird seit 0.2 für den langen Druck benutzt; ändert ihn eine künftige Systemversion, zeigt das der Oberflächentest `testShapeWhileHolding` (in der Ablage stünde ein zusätzlicher Strich).
 - **Lupenfenster und Finger:** Im Inneren verschiebt der Finger nur, wenn „Mit dem Finger zeichnen“ aus ist. Zwei Finger rollen und zoomen das Blatt wie bisher, auch über dem Fenster.
 - **Ursache in PencilKit:** Das Verhalten ist beobachtet und durch Gegenproben eingegrenzt, nicht dokumentiert. Es ist im Simulator (iOS 27.2) nachgestellt; dass die Behebung mit echtem Stift ebenso wirkt, steht in der Prüfliste.
+- **Übernehmen und punktgenaues Radieren:** Ein Strich, von dem beim Üben punktgenau ein Stück radiert wurde, wird beim Übernehmen als Ganzes verkleinert; seine Stärke folgt dabei dem Maßstab. Alle anderen Striche behalten ihre Stärke.
+- **Übungszeichnung und Rückgängig-Folge** bestehen, solange die Übung offen ist; nach dem Schließen ist das Zeichenfeld leer, wie bisher.
+- **Stiftleiste des Übens je Gerät:** Sie wird nicht abgeglichen, wie die der Notizen. Eine spätere Änderung der Stiftleiste der Notizen kommt beim Üben nicht an; die Kopie entsteht nur einmal.
 
 ## Prüfliste für echte Geräte
 
@@ -238,3 +298,8 @@ Ergänzt die Prüfliste aus 0.4.
 8. **Hinweis zur Formenerkennung:** Formenerkennung aus- und wieder einschalten – der Hinweis erscheint einmal am unteren Rand, stört das Schreiben nicht und verschwindet; danach nie wieder. (Erscheint nur, wenn er auf dem Gerät noch nicht gezeigt wurde.)
 9. **Formenerkennung am Lineal:** Lineal einschalten, Linie am Lineal ziehen und ruhen – die Linie liegt am Lineal.
 10. **Lupenfenster mit Finger und Stift (SW-46):** „Mit dem Finger zeichnen“ aus – der Finger fasst das Fenster im Inneren und verschiebt es, der Stift schreibt im Inneren und verschiebt nur am Rand; Größe am Griff (auch nach außen ziehen); Blatt außerhalb des Fensters mit dem Finger rollen. „Mit dem Finger zeichnen“ an – der Finger schreibt im Inneren, verschoben wird am Rand. Mit aufgelegter Handfläche schreiben: Das Fenster darf dabei nicht wandern.
+11. **Stiftleiste beim Üben mit eigenen Vorlagen (SW-45):** eine eigene Vorlage öffnen, durchpausen und frei üben – Stift wechseln, Farbe und Stärke im Fenster des Stifts ändern, Stift über „+“ hinzufügen, Stifte durch Halten umordnen, Radierer (ganze Striche und punktgenau), Lineal, runde Stiftpalette; Rückgängig und Wiederholen, „Leeren“ und wieder zurück. Mit dem Apple Pencil: Druck und Neigung wirken wie in der Notiz; Doppeltippen und Drücken wirken wie in den Einstellungen belegt.
+12. **Getrennte Stiftleisten:** nach dem Üben eine Notiz öffnen – Stifte, Auswahl und Farben dort sind unverändert; dort einen Stift ändern und wieder üben – die Stiftleiste des Übens ist unverändert.
+13. **„Mit dem Finger zeichnen“ beim Üben (iPad):** ausschalten – der Finger zeichnet nicht, die aufgelegte Hand hinterlässt nichts; der Stift zeichnet.
+14. **Übernehmen:** mit Füller, Buntstift und Textmarker in verschiedenen Farben und Stärken üben, „In eine Notiz übernehmen“ – in der Notiz sehen die Striche aus wie gezeichnet, nur kleiner in der Lage, nicht dünner.
+15. **Stiftleiste beim Üben auf dem iPhone:** Leiste und Menü „Mehr“ lassen sich mit dem Finger bedienen; Fenster des Stifts, „+“ und die runde Stiftpalette passen auf den Bildschirm.

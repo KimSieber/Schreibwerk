@@ -15,6 +15,7 @@
 //  Abhängigkeiten: XCTest, SchreibwerkUITests (Hilfen), DialogSupport.
 //
 
+import PencilKit
 import XCTest
 
 extension SchreibwerkUITests {
@@ -140,10 +141,22 @@ extension SchreibwerkUITests {
         draw(on: pad, (CGVector(dx: 0.3, dy: 0.7), CGVector(dx: 0.7, dy: 0.7)))
         XCTAssertTrue(waitForValue("2 Striche", of: pad))
         shot("113-Eigene-Vorlagen-Frei")
+        // Stiftleiste beim Üben (SW-45) auch bei eigenen Vorlagen: anderer Stift, Rückgängig, Wiederholen.
+        tap(app.buttons["pen.add"])
+        tap(app.buttons["pen.add.crayon"])
+        draw(on: pad, (CGVector(dx: 0.3, dy: 0.5), CGVector(dx: 0.7, dy: 0.5)))
+        XCTAssertTrue(waitForValue("3 Striche", of: pad), "Mit dem neuen Stift lässt sich zeichnen")
+        tap(app.buttons["sketch.undo"])
+        XCTAssertTrue(waitForValue("2 Striche", of: pad), "„Rückgängig“ nimmt den Strich zurück")
+        tap(app.buttons["sketch.redo"])
+        XCTAssertTrue(waitForValue("3 Striche", of: pad), "„Wiederholen“ bringt ihn zurück")
         tap(app.buttons["sketch.more"])
         tap(app.buttons["sketch.adopt"])
         XCTAssertTrue(waitUntil(timeout: 10) { self.sketchText("sketch.status").contains("Als lose Notiz „Katze“ abgelegt") }, "Das Ablegen wird bestätigt")
         XCTAssertEqual(try noteFolders().count, 1, "Die Zeichnung liegt als Notiz in der Ablage")
+        let adopted = try XCTUnwrap(try noteFolders().first)
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedStrokes(in: adopted).count == 3 }, "Die drei Striche liegen in der Notiz")
+        XCTAssertEqual(storedStrokes(in: adopted).last?.ink.inkType, .crayon, "Übernommen wird, wie gezeichnet ist")
 
         // Der Übungsstand liegt in der Ablage unter Zeichnen/, der Ordner der Bilder bleibt unverändert.
         let practice = (try? files.contentsOfDirectory(atPath: try storageRoot().appendingPathComponent("Zeichnen").path)) ?? []

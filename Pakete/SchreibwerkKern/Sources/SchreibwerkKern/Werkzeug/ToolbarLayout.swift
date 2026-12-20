@@ -45,6 +45,10 @@ public enum PenBarItem: String, CaseIterable, Sendable {
     /// Schnellauswahl (runde Stiftpalette).
     case ring
 
+    /// Knöpfe der Stiftleiste beim Üben in „Zeichnen lernen“ (SW-45): Lupe, Lasso, Textfelder und Bilder und
+    /// Formenerkennung haben dort keinen Sinn.
+    public static let practice: [PenBarItem] = [.eraser, .finger, .ruler, .ring]
+
     /// Gruppe des Knopfs; zwischen zwei Gruppen steht ein Trennstrich.
     public var group: Int {
         switch self {
@@ -126,11 +130,22 @@ public struct ToolbarLayout: Equatable, Sendable {
     ///   - metrics: Maße der Leiste.
     /// - Returns: Aufteilung; der Radierer steht immer in der Leiste.
     public static func fit(penCount: Int, width: CGFloat, hasLens: Bool, metrics: ToolbarMetrics) -> ToolbarLayout {
-        let all = PenBarItem.allCases.filter { hasLens || $0 != .lens }
-        var visible = all
+        fit(penCount: penCount, width: width, items: PenBarItem.allCases.filter { hasLens || $0 != .lens }, metrics: metrics)
+    }
+
+    /// Teilt eine Auswahl von Knöpfen für eine Breite auf.
+    ///
+    /// - Parameters:
+    ///   - penCount: Anzahl der eigenen Stifte.
+    ///   - width: Breite, die der Leiste zur Verfügung steht.
+    ///   - items: Knöpfe, die es in dieser Leiste gibt, in der Reihenfolge der Leiste.
+    ///   - metrics: Maße der Leiste.
+    /// - Returns: Aufteilung; der Radierer steht immer in der Leiste.
+    public static func fit(penCount: Int, width: CGFloat, items: [PenBarItem], metrics: ToolbarMetrics) -> ToolbarLayout {
+        var visible = items
         for item in removalOrder where Self.width(penCount: penCount, items: visible, metrics: metrics) > width {
             visible.removeAll { $0 == item }
         }
-        return ToolbarLayout(visible: visible, overflow: all.filter { !visible.contains($0) })
+        return ToolbarLayout(visible: visible, overflow: items.filter { !visible.contains($0) })
     }
 }

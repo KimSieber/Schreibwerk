@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 18.12.2026 (v0.3.6)
+//  Geändert: 20.12.2026 (v0.4.4: eigene Stiftleiste beim Üben, SW-45)
 //
 //  Zweck: Ansichten der eigenen Vorlagen von „Zeichnen lernen“ (SW-35):
 //  Wahl und Entfernen des Ordners (in „Zeichnen lernen“ und in den
@@ -351,8 +352,8 @@ struct OwnPracticeView: View {
 
     /// Ablauf der Übung.
     @State private var session: OwnSketchSession
-    /// Stifte des Geräts; gezeichnet wird mit dem gewählten Stift.
-    @State private var toolbox = ToolboxStore()
+    /// Stiftleiste des Übens, Lineal und Rückgängig-Folge des Zeichenfelds.
+    @State private var pens: PracticePens
     /// Titel der Notiz, die zuletzt aus der Übung entstanden ist.
     @State private var adoptedTitle: String?
     /// Breitenklasse; schmal = iPhone bzw. geteiltes iPad.
@@ -365,15 +366,42 @@ struct OwnPracticeView: View {
     ///   - own: Zustand der eigenen Vorlagen.
     ///   - sketches: Zustand des Bereichs.
     ///   - library: Bibliothek.
-    init(template: OwnTemplate, own: OwnSketchModel, sketches: SketchModel, library: LibraryModel) {
+    ///   - defaults: Einstellungen des Geräts mit der Stiftleiste des Übens.
+    init(template: OwnTemplate, own: OwnSketchModel, sketches: SketchModel, library: LibraryModel, defaults: UserDefaults = .standard) {
         self.own = own
         self.sketches = sketches
         self.library = library
-        _session = State(initialValue: OwnSketchSession(template: template))
+        let session = OwnSketchSession(template: template)
+        let pens = PracticePens(defaults: defaults)
+        pens.session = session
+        _session = State(initialValue: session)
+        _pens = State(initialValue: pens)
     }
 
     /// Auswahl der Art, Zeichenfeld, Hinweis und Bedienung.
     var body: some View {
+        PracticePenHost(pens: pens, modeKey: session.historyKey) {
+            practice
+        }
+        .werkBackground()
+        .navigationTitle(Text(verbatim: session.template.title))
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(
+            SketchPracticeBar(
+                sketches: sketches, templateID: session.template.id, canAdopt: !session.drawing.strokes.isEmpty, pens: pens
+            ) {
+                if let note = await sketches.adopt(session.drawing, side: session.padSide, title: session.template.title, into: library) {
+                    adoptedTitle = note.title
+                }
+            }
+        )
+        .task {
+            await session.loadImage(from: own)
+        }
+    }
+
+    /// Die Übung unter der Stiftleiste: Auswahl der Art, Zeichenfeld, Hinweis und Bedienung.
+    private var practice: some View {
         VStack(spacing: WerkSpacing.xLarge) {
             Picker("Art des Übens", selection: Bindable(session).mode) {
                 ForEach(OwnSketchMode.allCases) { mode in
@@ -396,19 +424,6 @@ struct OwnPracticeView: View {
         }
         .padding(WerkSpacing.xxLarge)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .werkBackground()
-        .navigationTitle(Text(verbatim: session.template.title))
-        .navigationBarTitleDisplayMode(.inline)
-        .modifier(
-            SketchPracticeBar(sketches: sketches, templateID: session.template.id, canAdopt: !session.drawing.strokes.isEmpty) {
-                if let note = await sketches.adopt(session.drawing, side: session.padSide, title: session.template.title, into: library) {
-                    adoptedTitle = note.title
-                }
-            }
-        )
-        .task {
-            await session.loadImage(from: own)
-        }
     }
 
     /// Übungsstand und – nach dem Ablegen – der Name der entstandenen Notiz.
@@ -462,7 +477,7 @@ struct OwnPracticeView: View {
                 picture
                     .opacity(session.image == nil ? 1 : session.opacity)
                     .padding(WerkSpacing.regular)
-                pad(Bindable(session).traceDrawing)
+                pad
             }
             .aspectRatio(1, contentMode: .fit)
             .frame(maxWidth: 520)
@@ -478,7 +493,7 @@ struct OwnPracticeView: View {
                 .frame(maxWidth: sizeClass == .compact ? 130 : 240)
                 ZStack {
                     sheet
-                    pad(Bindable(session).freeDrawing)
+                    pad
                 }
                 .aspectRatio(1, contentMode: .fit)
                 .frame(maxWidth: 520)
@@ -487,12 +502,9 @@ struct OwnPracticeView: View {
     }
 
     /// Zeichenfläche über dem Feld; merkt sich die Seitenlänge, in der gezeichnet wird.
-    ///
-    /// - Parameter drawing: Zeichnung der gewählten Art des Übens.
-    /// - Returns: Zeichenfläche in der Größe des Felds.
-    private func pad(_ drawing: Binding<PKDrawing>) -> some View {
+    private var pad: some View {
         GeometryReader { geometry in
-            SketchPad(drawing: drawing, pen: toolbox.state.selectedPen)
+            SketchPad(drawing: session.drawing, state: pens.toolbox.state, isRulerOn: pens.isRulerOn, pens: pens)
                 .onChange(of: geometry.size.width, initial: true) { _, width in
                     session.padSide = max(width, 1)
                 }
@@ -515,8 +527,9 @@ struct OwnPracticeView: View {
                 }
                 .frame(maxWidth: 260)
             }
+            PracticeUndoButtons(pens: pens)
             Button {
-                session.clear()
+                pens.clear()
             } label: {
                 Label("Leeren", systemImage: "eraser")
                     .labelStyle(.titleAndIcon)

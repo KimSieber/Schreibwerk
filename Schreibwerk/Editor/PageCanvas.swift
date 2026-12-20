@@ -29,10 +29,8 @@ import PencilKit
 import SchreibwerkKern
 import SwiftUI
 
-/// Zeichenfläche, wie Stiftleiste, Stiftpalette und Leisten sie ansprechen: das Blatt einer Seite oder die Fläche eines Whiteboards.
-protocol CanvasSurface: AnyObject {
-    /// Textfelder und Bilder der Fläche.
-    var elementsView: PageElementsView { get }
+/// Was sich zurücknehmen und wiederherstellen lässt: eine Zeichenfläche oder das Zeichenfeld beim Üben.
+protocol InkUndoing: AnyObject {
     /// `true`, wenn sich ein Schritt zurücknehmen lässt.
     var canUndo: Bool { get }
     /// `true`, wenn sich ein Schritt wiederherstellen lässt.
@@ -43,6 +41,12 @@ protocol CanvasSurface: AnyObject {
 
     /// Stellt den zuletzt zurückgenommenen Schritt wieder her.
     func redo()
+}
+
+/// Zeichenfläche, wie Stiftleiste, Stiftpalette und Leisten sie ansprechen: das Blatt einer Seite oder die Fläche eines Whiteboards.
+protocol CanvasSurface: InkUndoing {
+    /// Textfelder und Bilder der Fläche.
+    var elementsView: PageElementsView { get }
 
     /// Fügt in der Mitte des sichtbaren Ausschnitts ein leeres Textfeld ein und beginnt die Eingabe.
     func insertText()
@@ -78,7 +82,13 @@ final class CanvasProxy {
         }
     }
     /// Zeichenfläche, sobald sie aufgebaut ist: das Blatt oder die Fläche eines Whiteboards.
-    @ObservationIgnored weak var surface: (any CanvasSurface)?
+    @ObservationIgnored weak var surface: (any CanvasSurface)? {
+        didSet {
+            undoing = surface
+        }
+    }
+    /// Wer „Rückgängig“ und „Wiederholen“ ausführt: die Zeichenfläche – oder beim Üben in „Zeichnen lernen“ das Zeichenfeld.
+    @ObservationIgnored weak var undoing: (any InkUndoing)?
     /// `true`, wenn sich ein Schritt zurücknehmen lässt.
     private(set) var canUndo = false
     /// `true`, wenn sich ein Schritt wiederherstellen lässt.
@@ -155,19 +165,19 @@ final class CanvasProxy {
 
     /// Liest neu, ob sich Schritte zurücknehmen und wiederherstellen lassen.
     func refresh() {
-        canUndo = surface?.canUndo ?? false
-        canRedo = surface?.canRedo ?? false
+        canUndo = undoing?.canUndo ?? false
+        canRedo = undoing?.canRedo ?? false
     }
 
     /// Nimmt den letzten Schritt zurück.
     func undo() {
-        surface?.undo()
+        undoing?.undo()
         refresh()
     }
 
     /// Stellt den zuletzt zurückgenommenen Schritt wieder her.
     func redo() {
-        surface?.redo()
+        undoing?.redo()
         refresh()
     }
 

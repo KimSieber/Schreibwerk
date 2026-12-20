@@ -71,6 +71,7 @@ nonisolated enum StorageLocationResolver {
             if mode != "keep" {
                 defaults.removeObject(forKey: ToolboxStore.key)
                 defaults.removeObject(forKey: ToolboxStore.shapeHintKey)
+                defaults.removeObject(forKey: ToolboxStore.practiceKey)
                 defaults.removeObject(forKey: bookmarkKey)
                 defaults.removeObject(forKey: AppModel.folderChosenKey)
                 defaults.removeObject(forKey: PageOverview.stripKey)

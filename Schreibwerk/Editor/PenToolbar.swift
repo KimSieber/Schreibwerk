@@ -78,6 +78,17 @@ struct PenToolbar: View {
         ToolbarLayout.fit(penCount: penCount, width: min(width, widthLimit ?? width), hasLens: hasLens, metrics: metrics)
     }
 
+    /// Dieselbe Rechnung für eine Leiste mit einer Auswahl von Knöpfen (Stiftleiste des Übens, SW-45).
+    ///
+    /// - Parameters:
+    ///   - penCount: Anzahl der eigenen Stifte.
+    ///   - width: Breite der Fläche.
+    ///   - items: Knöpfe, die es in dieser Leiste gibt.
+    /// - Returns: Aufteilung nach der Regel des Kerns (`ToolbarLayout`).
+    static func layout(penCount: Int, width: CGFloat, items: [PenBarItem]) -> ToolbarLayout {
+        ToolbarLayout.fit(penCount: penCount, width: min(width, widthLimit ?? width), items: items, metrics: metrics)
+    }
+
     /// Breite, auf die ein Oberflächentest die Rechnung begrenzt, oder `nil`.
     static let widthLimit = testWidthLimit(ProcessInfo.processInfo.arguments)
 

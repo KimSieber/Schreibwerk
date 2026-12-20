@@ -1302,7 +1302,7 @@
       "id": "stiftleiste.fenster.stift",
       "art": "Popover",
       "datei": "Schreibwerk/Editor/PenToolbar.swift",
-      "ausloeser": "Tipp auf den schon gewählten Stift der Stiftleiste (iPad)",
+      "ausloeser": "Tipp auf den schon gewählten Stift der Stiftleiste (iPad) – ebenso in der Stiftleiste beim Üben in „Zeichnen lernen“ (testPracticePens)",
       "bedienelemente": [
         {
           "name": "Stiftart",
@@ -1346,7 +1346,7 @@
       "id": "stiftleiste.farbauswahl",
       "art": "Farbauswahl",
       "datei": "Schreibwerk/Editor/PenToolbar.swift",
-      "ausloeser": "Fenster des Stifts › „Eigene Farbe“",
+      "ausloeser": "Fenster des Stifts › „Eigene Farbe“ – ebenso in der Stiftleiste beim Üben in „Zeichnen lernen“ (testPracticePens)",
       "bedienelemente": [
         {
           "name": "Farbe wählen",
@@ -1386,7 +1386,7 @@
       "id": "stiftleiste.menue.stiftHinzufuegen",
       "art": "Menü",
       "datei": "Schreibwerk/Editor/PenToolbar.swift",
-      "ausloeser": "Stiftleiste › „Stift hinzufügen“ (iPad)",
+      "ausloeser": "Stiftleiste › „Stift hinzufügen“ (iPad) – ebenso in der Stiftleiste beim Üben in „Zeichnen lernen“ (testPracticePens)",
       "bedienelemente": [
         {
           "name": "Stiftart (je Art ein Eintrag)",
@@ -1406,7 +1406,7 @@
       "id": "stiftleiste.fenster.radierer",
       "art": "Popover",
       "datei": "Schreibwerk/Editor/PenToolbar.swift",
-      "ausloeser": "Tipp auf den schon gewählten Radierer der Stiftleiste (iPad)",
+      "ausloeser": "Tipp auf den schon gewählten Radierer der Stiftleiste (iPad) – ebenso in der Stiftleiste beim Üben in „Zeichnen lernen“ (testPracticePens)",
       "bedienelemente": [
         {
           "name": "Arbeitsweise (Ganze Striche, Punktgenau)",
@@ -1829,6 +1829,24 @@
       "ausloeser": "Zeichnen lernen › Vorlage › „Mehr“",
       "bedienelemente": [
         {
+          "name": "Mit dem Finger zeichnen (iPad, wenn die Stiftleiste des Übens keinen Platz hat)",
+          "wirkung": "schaltet das Zeichnen mit dem Finger im Zeichenfeld ein oder aus; eingeschaltet trägt der Eintrag den Haken",
+          "test": "SchreibwerkUITests.testPracticeOverflow",
+          "kennung": "tool.finger"
+        },
+        {
+          "name": "Lineal (wenn die Stiftleiste des Übens keinen Platz hat)",
+          "wirkung": "blendet das Lineal im Zeichenfeld ein oder aus",
+          "test": "SchreibwerkUITests.testPracticeOverflow",
+          "kennung": "tool.ruler"
+        },
+        {
+          "name": "Stiftpalette (wenn die Stiftleiste des Übens keinen Platz hat)",
+          "wirkung": "öffnet die runde Stiftpalette oder schließt sie",
+          "test": "SchreibwerkUITests.testPracticeOverflow",
+          "kennung": "tool.ring"
+        },
+        {
           "name": "In eine Notiz übernehmen",
           "wirkung": "legt die Zeichnung des Zeichenfelds als lose Notiz mit dem Namen der Vorlage ab; ohne Zeichnung ausgegraut",
           "test": "SchreibwerkUITests.testSketching",
@@ -1845,6 +1863,50 @@
           "wirkung": "nichts geschieht",
           "test": "SchreibwerkUITests.testDialogSketch",
           "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "zeichnen.stiftpalette",
+      "art": "Eigener Dialog",
+      "datei": "Schreibwerk/Zeichnen/PracticePens.swift",
+      "ausloeser": "Zeichnen lernen › Vorlage › Knopf „Stiftpalette“ der Stiftleiste des Übens, Eintrag im Menü „Mehr“ oder Geste am Apple Pencil; ohne die Einträge für Aufträge",
+      "bedienelemente": [
+        {
+          "name": "Stifte",
+          "wirkung": "wählt den Stift der Stiftleiste des Übens",
+          "test": "SchreibwerkUITests.testPracticePens",
+          "kennung": "ring.pen.2"
+        },
+        {
+          "name": "Farben",
+          "wirkung": "gibt dem gewählten Stift die Farbe",
+          "test": "SchreibwerkUITests.testPracticePens",
+          "kennung": "ring.color.5"
+        },
+        {
+          "name": "Stärke",
+          "wirkung": "ändert die Stärke des gewählten Stifts",
+          "test": "SchreibwerkUITests.testPracticePens",
+          "kennung": "ring.width"
+        },
+        {
+          "name": "Rückgängig",
+          "wirkung": "nimmt den letzten Schritt im Zeichenfeld zurück",
+          "test": "SchreibwerkUITests.testPracticePens",
+          "kennung": "ring.undo"
+        },
+        {
+          "name": "Wiederholen",
+          "wirkung": "stellt den zurückgenommenen Schritt wieder her",
+          "test": "SchreibwerkUITests.testPracticePens",
+          "kennung": "ring.redo"
+        },
+        {
+          "name": "Tipp daneben",
+          "wirkung": "schließt die Palette",
+          "test": "SchreibwerkUITests.testPracticePens",
+          "kennung": "ring.pen.0"
         }
       ]
     },

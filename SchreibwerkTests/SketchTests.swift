@@ -82,6 +82,15 @@ struct SketchTests {
         let drawing = PKDrawing(strokes: [Support.stroke([CGPoint(x: 0, y: 150), CGPoint(x: 150, y: 150), CGPoint(x: 300, y: 150)])])
         let fitted = SketchInk.fitted(drawing, from: 300, into: CGRect(x: 100, y: 50, width: 600, height: 150))
         #expect(abs(fitted.bounds.midX - 400) < 4 && abs(fitted.bounds.midY - 125) < 4 && fitted.bounds.width < 160)
+        // Die Striche bleiben, wie sie gezeichnet sind: Die Stärke wird nicht mitverkleinert (SW-45).
+        #expect(fitted.strokes[0].path.allSatisfy { $0.size == CGSize(width: 3, height: 3) })
+        #expect(fitted.strokes[0].ink.inkType == drawing.strokes[0].ink.inkType && fitted.strokes[0].transform == .identity)
+        #expect(fitted.strokes[0].path.creationDate == drawing.strokes[0].path.creationDate)
+        // Ein Strich mit Maske (punktgenau radiert) wird als Ganzes umgerechnet.
+        var masked = drawing.strokes[0]
+        masked.mask = UIBezierPath(rect: CGRect(x: 0, y: 140, width: 150, height: 20))
+        let moved = SketchInk.fitted(PKDrawing(strokes: [masked]), from: 300, into: CGRect(x: 100, y: 50, width: 600, height: 150))
+        #expect(moved.strokes[0].transform != .identity && moved.strokes[0].mask != nil)
     }
 
     @Test("Linienzug einer Vorlage: alle Striche, ein Ausschnitt der Folge, nichts außerhalb der Folge")
@@ -253,31 +262,76 @@ struct SketchTests {
 
     @Test("Zeichenfeld: Die Zeichnung folgt dem Feld und das Feld der Zeichnung; die Zahl der Striche wird genannt")
     func pad() throws {
-        var stored = PKDrawing()
-        let binding = Binding(get: { stored }, set: { stored = $0 })
-        let coordinator = SketchPad.Coordinator(drawing: binding)
+        let session = SketchSession(template: try template("haus"))
+        session.mode = .free
+        let pens = PracticePens(defaults: Support.defaults(), isFingerOnly: false)
+        pens.session = session
+        let coordinator = SketchPad.Coordinator(pens: pens)
         let canvas = PKCanvasView()
         canvas.drawing = PKDrawing(strokes: [line(30), line(60)])
         coordinator.canvasViewDrawingDidChange(canvas)
-        #expect(stored.strokes.count == 2 && canvas.accessibilityValue == "2 Striche")
+        #expect(session.freeDrawing.strokes.count == 2 && canvas.accessibilityValue == "2 Striche")
+        #expect(pens.canUndo, "eine Änderung des Nutzers ist ein Schritt")
         coordinator.canvasViewDrawingDidChange(canvas)
         coordinator.isSetting = true
         canvas.drawing = PKDrawing()
         coordinator.canvasViewDrawingDidChange(canvas)
-        #expect(stored.strokes.count == 2 && canvas.accessibilityValue == "0 Striche", "was die Ansicht selbst setzt, schreibt sie nicht zurück")
+        coordinator.isSetting = false
+        #expect(session.freeDrawing.strokes.count == 2 && canvas.accessibilityValue == "0 Striche", "was die Ansicht selbst setzt, schreibt sie nicht zurück")
 
-        var shown = PKDrawing(strokes: [line(30)])
-        let pen = ToolboxState.standard().selectedPen
-        let host = UIHostingController(rootView: SketchPad(drawing: Binding(get: { shown }, set: { shown = $0 }), pen: pen).frame(width: 300, height: 300))
+        // Solange ein Werkzeug geführt wird (Radieren), entsteht erst am Ende ein Schritt.
+        canvas.drawing = PKDrawing(strokes: [line(30), line(60)])
+        coordinator.canvasViewDidBeginUsingTool(canvas)
+        canvas.drawing = PKDrawing(strokes: [line(30)])
+        coordinator.canvasViewDrawingDidChange(canvas)
+        canvas.drawing = PKDrawing()
+        coordinator.canvasViewDrawingDidChange(canvas)
+        #expect(coordinator.isUsingTool && coordinator.hasPendingChange && session.freeDrawing.strokes.count == 2)
+        coordinator.canvasViewDidEndUsingTool(canvas)
+        #expect(!coordinator.hasPendingChange && session.freeDrawing.strokes.isEmpty)
+        pens.undo()
+        #expect(session.freeDrawing.strokes.count == 2, "die ganze Geste ist ein Schritt")
+        coordinator.canvasViewDidBeginUsingTool(canvas)
+        coordinator.canvasViewDidEndUsingTool(canvas)
+        #expect(session.freeDrawing.strokes.count == 2, "ohne Änderung kein Schritt")
+
+        session.freeDrawing = PKDrawing(strokes: [line(30)])
+        var state = pens.toolbox.state
+        let host = UIHostingController(
+            rootView: SketchPad(drawing: session.drawing, state: state, isRulerOn: true, pens: pens).frame(width: 300, height: 300)
+        )
         let window = Support.window(size: CGSize(width: 320, height: 320))
         window.rootViewController = host
         window.makeKeyAndVisible()
         host.view.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        let pad = try #require(Self.find(PKCanvasView.self, in: host.view))
+        let pad = try #require(Self.find(SketchCanvasView.self, in: host.view))
         #expect(pad.drawing.strokes.count == 1 && pad.accessibilityIdentifier == "sketch.pad" && pad.accessibilityValue == "1 Striche")
-        #expect(pad.drawingPolicy == .anyInput && !pad.isScrollEnabled && pad.tool is PKInkingTool)
+        #expect(pad.drawingPolicy == .anyInput && !pad.isScrollEnabled && pad.tool is PKInkingTool && pad.isRulerActive)
+        #expect(pad.undoManager === pad.discardedUndo, "die Rückgängig-Folge von PencilKit wird nicht benutzt")
+        #expect(pad.interactions.contains { $0 is UIPencilInteraction })
+
+        // Radierer, Lineal aus, nur Stift: Das Feld folgt der Stiftleiste des Übens.
+        state.select(.eraser)
+        state.isFingerDrawingOn = false
+        host.rootView = SketchPad(drawing: session.drawing, state: state, isRulerOn: true, pens: pens).frame(width: 300, height: 300)
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        #expect(pad.tool is PKEraserTool && pad.drawingPolicy == .pencilOnly && !pad.isRulerActive)
         window.isHidden = true
+
+        // Ohne Stifteingabe (iPhone) zeichnet immer der Finger.
+        let phone = PracticePens(defaults: Support.defaults(), isFingerOnly: true)
+        let phoneHost = UIHostingController(
+            rootView: SketchPad(drawing: PKDrawing(), state: state, isRulerOn: false, pens: phone).frame(width: 300, height: 300)
+        )
+        let phoneWindow = Support.window(size: CGSize(width: 320, height: 320))
+        phoneWindow.rootViewController = phoneHost
+        phoneWindow.makeKeyAndVisible()
+        phoneHost.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        #expect(try #require(Self.find(SketchCanvasView.self, in: phoneHost.view)).drawingPolicy == .anyInput)
+        phoneWindow.isHidden = true
     }
 
     /// Sucht die erste Unteransicht einer Art.
