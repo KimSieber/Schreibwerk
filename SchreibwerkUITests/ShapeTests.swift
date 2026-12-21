@@ -3,12 +3,14 @@
 //  SchreibwerkUITests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 20.12.2026 (v0.4.3)
+//  Geändert: 20.12.2026 (v0.5.1: Strichstärke und Deckkraft der Form je Stiftart)
 //
 //  Zweck: Oberflächentests zur Formenerkennung noch vor dem Abheben
 //  (SW-44): Ruht der Finger am Ende eines Strichs, steht in der Ablage
 //  genau die Form – der laufende Strich von PencilKit ist verworfen.
 //  „Rückgängig“ bringt den Originalstrich zurück, ein zweites Mal nimmt
-//  auch ihn. Dazu der einmalige Hinweis beim ersten Einschalten.
+//  auch ihn. Dazu der einmalige Hinweis beim ersten Einschalten und der
+//  Vergleich der Form mit echten Strichen je Stiftart (SW-48, SW-49).
 //
 //  Abhängigkeiten: XCTest, PencilKit (abgelegte Zeichnung lesen),
 //  SchreibwerkUITests (Grundhilfen), DialogSupport, UndoTests, BoardTests.
@@ -100,6 +102,96 @@ extension SchreibwerkUITests {
         assertStoredStrokes(4, in: folder, "Ein zweites „Rückgängig“ nimmt auch ihn")
         draw(on: strip, (CGVector(dx: 0.30, dy: 0.70), CGVector(dx: 0.40, dy: 0.75)))
         assertStoredStrokes(5, in: folder, "Im Streifen wird danach wie gewohnt weitergeschrieben; nichts kommt zurück")
+    }
+
+    /// Zentralwerte von Größe und Deckkraft der Punkte eines Strichs.
+    ///
+    /// - Parameter stroke: Strich.
+    /// - Returns: Größe (Breite) und Deckkraft.
+    func measure(of stroke: PKStroke) -> (size: CGFloat, opacity: CGFloat) {
+        let sizes = stroke.path.map(\.size.width).sorted(), opacities = stroke.path.map(\.opacity).sorted()
+        guard !sizes.isEmpty else {
+            return (0, 0)
+        }
+        return (sizes[sizes.count / 2], opacities[opacities.count / 2])
+    }
+
+    /// Zieht eine Linie und wartet, bis sie in der Ablage steht; kommt nichts an, wird einmal neu gezogen.
+    ///
+    /// - Parameters:
+    ///   - canvas: Zeichenfläche.
+    ///   - row: Zeile der Linie; jede bekommt ihre eigene Höhe.
+    ///   - hold: Sekunden, die der Finger am Ende ruht.
+    ///   - count: Zahl der Striche, die danach in der Ablage stehen.
+    ///   - folder: Ordner der Notiz.
+    /// - Returns: der zuletzt abgelegte Strich.
+    func drawRow(on canvas: XCUIElement, row: Int, hold: TimeInterval, count: Int, in folder: URL) -> PKStroke? {
+        let y = 0.24 + CGFloat(row) * 0.012
+        for _ in 0..<2 {
+            draw(on: canvas, (CGVector(dx: 0.22, dy: y), CGVector(dx: 0.62, dy: y + 0.004)), hold: hold)
+            if waitUntil(timeout: 6, { self.storedStrokes(in: folder).count == count }) {
+                break
+            }
+        }
+        let strokes = storedStrokes(in: folder)
+        return strokes.count == count ? strokes.last : nil
+    }
+
+    /// Strichstärke und Deckkraft der Form (SW-48, SW-49): Für jede Stiftart, in geringster und größter Stärke, wird eine
+    /// Form mit einem echten Strich von PencilKit verglichen. Die erste Form eines Stifts entsteht ohne echten Strich
+    /// (Umrechnung aus Messwerten) und muss sichtbar und nah am echten Strich sein; nach einem echten Strich muss die
+    /// Form genau sein Maß haben. Eine unsichtbar dünne oder deutlich dickere Form lässt den Test scheitern.
+    ///
+    /// Nur auf dem iPad; auf dem iPhone wird nicht geschrieben.
+    func testShapeStrokeMeasure() throws {
+        try XCTSkipIf(isPhone, "Stifteingabe gibt es nur auf dem iPad")
+        let canvas = openNewNotebook("Stärken")
+        let folder = try XCTUnwrap(try noteFolders().first)
+        let outside = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95))
+        let kinds = ["Füller", "Fineliner", "Kugelschreiber", "Bleistift", "Buntstift", "Aquarell", "Textmarker", "Kalligrafiefeder"]
+        var row = 0, count = 0
+        var report: [String] = []
+        // Alle Stifte werden geprüft, auch wenn einer abweicht: Die Meldungen nennen dann jeden.
+        continueAfterFailure = true
+        for kind in kinds {
+            for position in [CGFloat(0), 1] {
+                tap(app.buttons["pen.0"])
+                XCTAssertTrue(element("pen.editor.kind").waitForExistence(timeout: 8), "Fenster des Stifts fehlt")
+                if app.buttons["pen.0"].label != kind {
+                    choosePickerValue(kind, in: "pen.editor.kind")
+                    XCTAssertTrue(waitForLabel(kind, of: app.buttons["pen.0"]), "Die Stiftart gilt nicht: \(kind)")
+                }
+                app.sliders["pen.editor.width"].adjust(toNormalizedSliderPosition: position)
+                outside.tap()
+                XCTAssertTrue(element("pen.editor.kind").waitForNonExistence(timeout: 8))
+                Thread.sleep(forTimeInterval: 0.6)
+                let name = "\(kind), Stärke \(Int(position))"
+
+                // Erste Form dieses Stifts: noch kein echter Strich, es gilt die Umrechnung aus Messwerten.
+                count += 1
+                let first = try XCTUnwrap(drawRow(on: canvas, row: row, hold: 1.3, count: count, in: folder), "\(name): keine Form in der Ablage")
+                XCTAssertTrue(first.path.allSatisfy { $0.force == 1 }, "\(name): Die gehaltene Linie wurde nicht zur Form")
+                // Echter Strich von PencilKit.
+                count += 1
+                let real = try XCTUnwrap(drawRow(on: canvas, row: row + 1, hold: 0, count: count, in: folder), "\(name): kein Strich in der Ablage")
+                XCTAssertTrue(real.path.allSatisfy { $0.force != 1 }, "\(name): Vergleichsstrich ist kein Strich von PencilKit")
+                // Zweite Form: Jetzt gilt das Maß des echten Strichs.
+                count += 1
+                let second = try XCTUnwrap(drawRow(on: canvas, row: row + 2, hold: 1.3, count: count, in: folder), "\(name): keine zweite Form in der Ablage")
+                XCTAssertTrue(second.path.allSatisfy { $0.force == 1 }, "\(name): Die zweite gehaltene Linie wurde nicht zur Form")
+                row += 3
+
+                let estimated = measure(of: first), drawn = measure(of: real), learned = measure(of: second)
+                report.append("\(name): echt \(drawn), erste Form \(estimated), zweite Form \(learned)")
+                XCTAssertGreaterThanOrEqual(estimated.size, 1.5, "\(name): Die erste Form ist unsichtbar dünn")
+                XCTAssertEqual(estimated.size, drawn.size, accuracy: max(0.3 * drawn.size, 0.8), "\(name): Die erste Form weicht in der Stärke vom echten Strich ab")
+                XCTAssertEqual(estimated.opacity, drawn.opacity, accuracy: 0.05, "\(name): Die erste Form weicht in der Deckkraft ab")
+                XCTAssertEqual(learned.size, max(drawn.size, 1), accuracy: 0.02, "\(name): Die Form hat nicht die Stärke des echten Strichs")
+                XCTAssertEqual(learned.opacity, drawn.opacity, accuracy: 0.01, "\(name): Die Form hat nicht die Deckkraft des echten Strichs")
+            }
+        }
+        print("Strichmaße:\n" + report.joined(separator: "\n"))
+        shot("62-Formen-Strichstaerke")
     }
 
     /// Whiteboard (SW-44): dieselbe Regel auf der Fläche, mit ihrer eigenen Rückgängig-Folge.

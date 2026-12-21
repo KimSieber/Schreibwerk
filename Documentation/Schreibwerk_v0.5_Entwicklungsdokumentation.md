@@ -1,6 +1,6 @@
 # Schreibwerk v0.5 – Entwicklungsdokumentation
 
-Stand: 20.12.2026. Version 0.5 „Befunde und Wünsche aus dem Test von 0.4“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.5_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Es gibt keinen Testbuild zwischendurch; der Test auf echten Geräten folgt mit der Abnahme von 0.5. **Stand:** Alle Zwischenschritte und der Abschluss sind umgesetzt und im Simulator geprüft (Marke `v0.5`, Build 13); die Abnahme auf echten Geräten steht aus.
+Stand: 20.12.2026. Version 0.5 „Befunde und Wünsche aus dem Test von 0.4“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.5_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Es gibt keinen Testbuild zwischendurch; der Test auf echten Geräten folgt mit der Abnahme von 0.5. **Stand:** Alle Zwischenschritte und der Abschluss sind umgesetzt und im Simulator geprüft (Marke `v0.5`, Build 13). Im Test von 0.5 fielen drei Fehler der Formenerkennung auf (SW-48 bis SW-50); der Nachtrag 0.5.1 (Marke `v0.5.1`, Build 14) behebt sie und ist im Simulator geprüft. Die Abnahme auf echten Geräten steht aus.
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
@@ -13,6 +13,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die au
 | `v0.4.3` | Blatt und Lupe: Formenerkennung noch vor dem Abheben, die Form folgt dem Stift, Aufleuchten und einmaliger Hinweis (SW-44); Lupenfenster mit dem Finger im Inneren verschieben (SW-46) | fertig |
 | `v0.4.4` | Zeichnen üben: eigene Stiftleiste beim Üben – Stifte, „+“, Radierer, Mit dem Finger zeichnen, Lineal, runde Stiftpalette, Rückgängig und Wiederholen; eigener Speicher je Gerät, getrennt von den Notizen (SW-45) | fertig |
 | `v0.5` | Abschluss: Version 0.5, Build 13; Gesamtprüfung, Dokumente fortgeschrieben | fertig |
+| `v0.5.1` | Nachtrag nach dem Test von 0.5: Formenerkennung – Form in der Stärke und Deckkraft echter Striche (SW-48, SW-49); Rechtecke mit runden Ecken bleiben Rechtecke, schräge Rechtecke und Ellipsen (SW-50); Build 14 | fertig |
 
 ## Schritt 0.4.1 – Rückgängig macht nicht wirklich rückgängig (SW-47)
 
@@ -221,6 +222,53 @@ Unverändert (Formatversion 1, keine neue Datei).
 - **Prüflauf 0.5** (`pruefen.sh`, iPad Pro 13" und iPhone): 705 Einzeltests (300 Kern, 14 Erscheinungsbild, 391 App) und 64 Oberflächentests bestanden (auf dem iPhone 19 davon übersprungen: was den Stift oder die Stiftleiste der Notizen braucht); Zeilenabdeckung 98,6 % (iPad-Simulator), 97,3 % (iPhone-Simulator), 145 Dateien, keine Datei unter 90 %, jede Funktion aufgerufen oder begründet ausgenommen (10 Ausnahmen); Dialogverzeichnis in Ordnung (67 Dialoge, 273 Bedienelemente); Dokumentationsprüfung 0 Lücken, Textprüfung 389 von 389; Vorlagenprüfung 94 Vorlagen ohne Beanstandung; Gegenprobe zum Dateiformat gegen die Versionen 0.2, 0.3 und 0.4 bestanden; Archivieren (Release) ohne Warnung.
 - **Archiv:** Aus der Marke `v0.5` ist auf der Kommandozeile ein signiertes Release-Archiv erstellt (`xcodebuild archive`, Ziel „Any iOS Device“, selbsttätige Signatur); es liegt im Archivordner von Xcode und erscheint im Organizer. Das Hochladen zu TestFlight (Organizer › Distribute App) ist nicht Teil dieses Schritts.
 
+## Nachtrag 0.5.1 – Formenerkennung nach dem Test von 0.5 (SW-48, SW-49, SW-50)
+
+Der Test von 0.5 lief bis auf die Formenerkennung gut. Drei Befunde stehen im Backlog; der ursprüngliche Eintrag SW-44 bleibt offen, bis sie auf echten Geräten bestätigt behoben sind.
+
+### Befunde und Ursachen
+
+- **SW-48 – die Form verschwindet**, vor allem beim Fineliner in geringster Stärke. Die Form wurde nicht gelöscht: Sie stand in der Ablage, war aber unsichtbar dünn. Nachgestellt im Simulator: 14 gehaltene Linien, 13 Formen in der Ablage, keine auf dem Blatt zu sehen.
+- **SW-49 – die Form hat nicht die Stärke des Stifts**, meist ist sie deutlich dicker. Dieselbe Ursache wie SW-48.
+- **Ursache von SW-48 und SW-49:** PencilKit zeichnet einen Strich nicht in der Breite, die das Werkzeug nennt. Jede Tinte rechnet die Breite auf ihre Weise in Größe und Deckkraft der Strichpunkte um. Seit 0.4.3 baut Schreibwerk die Form vor dem Abheben selbst und gab ihr die Breite des Werkzeugs in voller Deckkraft. Gemessen (Größe der Strichpunkte, echter Strich gegen Form in 0.5, voreingestellte Stärke): Füller 4,6 gegen 4,0; Fineliner 3,2 gegen 1,2; Kugelschreiber 3,3 gegen 5,8; Bleistift 1,8 gegen 5,1 (Deckkraft 0,4 gegen 1); Buntstift 11,1 gegen 18; Aquarell 13,5 gegen 24 (Deckkraft 0,17 gegen 1); Textmarker 12 gegen 18. Beim Fineliner ist der echte Strich um 2 Punkt breiter als das Werkzeug; in geringster Stärke bekam die Form 1 Punkt – das zeichnet PencilKit in dieser Tinte nicht sichtbar. Beim Umwandeln nach dem Abheben (bis 0.4, heute noch am Lineal) trat das nicht auf, weil dort der echte Strich die Vorlage ist.
+- **SW-50 – Kreise statt Rechtecke.** Das Rechteck verlangte genau vier scharfe, achsparallele Ecken; alles andere Geschlossene ging an die Prüfung auf eine Ellipse, und deren Schwelle war großzügig (ein vollkommenes Quadrat liegt mit 0,122 knapp über der Schwelle 0,12). Eine Nachbildung handgezeichneter Rechtecke (je 400 je Einstellung, mit Zittern, Überlappen am Schluss, Beginn auf der Kante) ergab mit der Erkennung von 0.5: ohne Eckenrundung 77 % Rechteck und 6 % Ellipse; bei Ecken mit 10 % der kurzen Seite als Halbmesser 63 % und 33 %; bei 15 % 38 % und 61 %; bei 20 % 21 % und 77 %; schräg gezeichnete Rechtecke (25 Grad) wurden nie erkannt.
+
+### Stärke und Deckkraft der Form (SW-48, SW-49)
+
+- **`InkGauge` (App, `Editor/`)** führt je Stift – Tinte und Breite des Werkzeugs, die Farbe zählt nicht – das Maß echter Striche: Größe und Deckkraft der Strichpunkte als Zentralwert über den Strich, damit An- und Absetzen nicht zählen.
+- **Gelernt wird aus echten Strichen.** `ShapeHoldController` meldet jeden Strich, den PencilKit ohne Umwandeln abgelegt hat (erkannt daran, dass er der letzte der Zeichnung ist, nicht vor der Berührung begann und die Tinte des Stifts trägt). Das Maß liegt in den Einstellungen des Geräts (`ink.gauge`) und gilt damit auch nach einem Neustart und für den Stift mit Druckverlauf, wie der Nutzer ihn führt.
+- **Ohne echten Strich gilt eine Umrechnung je Tinte aus Messwerten** (`InkGauge.table`): Breite des Werkzeugs gegen Größe der Strichpunkte an mehreren Stützstellen, dazwischen geradlinig; dazu die Deckkraft der Tinte. Die Umrechnung ergibt nie weniger als 1,5 Punkt.
+- **Form, Originalstrich und Form am Stift** bekommen dieses Maß: die Striche der Form, der aus den Berührungen nachgebaute Originalstrich für „Rückgängig“ und die Linie, die vor dem Abheben am Stift hängt. Es gilt auf Blatt, Fläche und im Schreibstreifen der Lupe, weil alle drei denselben Baustein benutzen.
+
+### Erkennen geschlossener Formen (SW-50)
+
+Der Kern (`ShapeRecognizer`) entscheidet geschlossene Formen neu:
+
+1. **Schluss finden.** Gesucht wird die Stelle, an der das Ende des Strichs seinem Anfang am nächsten kommt (erstes und letztes Viertel). Ein Häkchen beim Ansetzen und ein Überlappen am Schluss werden abgeschnitten. Sonst gilt die bisherige Regel für nicht ganz geschlossene Umrisse.
+2. **Gleichmäßig belegen.** Der Umriss wird auf 120 Punkte in gleichem Abstand gebracht; langsam gezeichnete Stellen zählen damit nicht stärker.
+3. **Drei Formen anpassen.** Rechteck (in jeder Lage: gesucht wird die Lage mit dem kleinsten mittleren Abstand der Punkte vom Rand; jede der vier Seiten muss belegt sein), Ellipse (Lage aus der Hauptrichtung der Punkte) und Dreieck (drei Ecken des vereinfachten Umrisses).
+4. **Die Form mit der kleinsten Abweichung gewinnt**, gemessen im Verhältnis zur Größe und zur Schwelle der jeweiligen Form. Liegt keine unter ihrer Schwelle, bleibt der Strich, wie er ist. Ein Rechteck mit runden Ecken liegt am Rechteck näher als an der Ellipse und bleibt deshalb ein Rechteck.
+5. **Lage.** Bis 12 Grad Schräglage wird gerade gerichtet; darüber bleibt die Lage erhalten (`RecognizedShape.tiltedRectangle`, `.tiltedEllipse`). `ShapeGeometry` und `ShapeFollow` zeichnen und führen die schrägen Formen wie die geraden.
+
+Dieselbe Nachbildung mit der neuen Erkennung: Rechtecke mit Ecken bis 20 % der kurzen Seite werden zu 100 % als Rechteck erkannt (gerade oder schräg), bei 30 % zu 90 bis 95 %; Kreise und Ellipsen bis 9 % Unrundheit zu 100 %; Dreiecke zu 100 %; Raute, Trapez, Parallelogramm, Fünfeck, Stern, L-Form und Haus bleiben, wie sie sind.
+
+Linie und Pfeil sind unverändert.
+
+### Oberflächentests im Modus „Fenster-Apps“
+
+Ein Lauf in Xcode auf einem 11-Zoll-Simulator meldete sieben fehlgeschlagene Oberflächentests und einen Einzeltest. Nachgestellt mit der Marke `v0.5`: Der Simulator stand im Modus „Fenster-Apps“ (App-Fenster 1039 × 653 statt Vollbild). Gesten am unteren Rand und Abläufe mit Ziehen treffen dort nicht, was sie im Vollbild treffen; die App hat dort keinen Fehler. Die Oberflächentests erkennen den Zustand jetzt beim Start (Fenster kleiner als 90 % des Bildschirms) und führen einen Fehlschlag als erwarteten Fehlschlag mit dieser Begründung; im Vollbild ändert sich nichts. Der Einzeltest zum Ausschnitt des Whiteboards rechnet gegen die Ränder des Fensters statt gegen eine feste Zahl. Die violetten Vermerke „Thread running at User-interactive quality-of-service class waiting on a thread without a QoS class“ sind Hinweise der Laufzeitprüfung von Xcode aus Systemframeworks, keine Fehlschläge.
+
+### Dateiformat
+
+Unverändert. Die Maße der Stifte liegen in den Einstellungen des Geräts, nicht in der Ablage. Bereits abgelegte Formen aus 0.5 bleiben, wie sie sind (siehe „Bekannte Grenzen“).
+
+### Tests
+
+- Kern, `ShapeRecognizerTests`: die Nachbildung handgezeichneter Rechtecke als fester Test mit Mindestquote (je 200 Rechtecke bei vier Eckenrundungen: mindestens 190 als Rechteck, keines als Ellipse); schräge und steile Rechtecke mit Lage und Maßen; geringe Schräglage wird gerade; Häkchen und Überlappen; „U“, Dreieck und schmale Umrisse sind kein Rechteck; schräge, fast gerade und stehende Ellipsen; die bisherigen Fälle (Raute, Trapez, Stern, Dreieck, Kreis, Linie, Pfeil) unverändert. `ShapeFollowTests`: schräge Formen folgen dem Stift um ihre Mitte, die Drehung kommt zur Schräglage hinzu.
+- App, `ShapeHoldTests`: jede Stiftart ergibt in jeder Stärke ein sichtbares Maß; Messwerte der Umrechnung; Lernen je Tinte und Stärke, unabhängig von der Farbe; auf dem Blatt bekommen Form, Originalstrich und Form am Stift das Maß des letzten echten Strichs, ohne einen solchen die Umrechnung.
+- Oberfläche, `testShapeStrokeMeasure` (iPad): für alle acht Stiftarten in geringster und größter Stärke eine Form vor dem ersten echten Strich, ein echter Strich und eine Form danach. Die erste Form muss sichtbar sein und in Stärke (30 %) und Deckkraft (0,05) am echten Strich liegen, die zweite genau sein Maß haben. Gemessen wich die Umrechnung in keinem Fall um mehr als 2 % ab.
+- **Prüflauf 0.5.1** (`pruefen.sh`, iPad Pro 13" und iPhone): 713 Einzeltests (305 Kern, 14 Erscheinungsbild, 394 App) und 65 Oberflächentests bestanden (auf dem iPhone 20 davon übersprungen); Zeilenabdeckung 98,6 % (iPad-Simulator), 97,4 % (iPhone-Simulator), 146 Dateien, keine Datei unter 90 %, jede Funktion aufgerufen oder begründet ausgenommen (10 Ausnahmen, unverändert); Dialogverzeichnis in Ordnung (67 Dialoge, 273 Bedienelemente, unverändert); Dokumentationsprüfung 0 Lücken, Textprüfung 389 von 389; Vorlagenprüfung ohne Beanstandung; Gegenprobe zum Dateiformat gegen 0.2, 0.3 und 0.4 bestanden; Archivieren (Release) ohne Warnung. Zusätzlich auf einem 11-Zoll-iPad im Vollbild: `testShapeStrokeMeasure`, `testShapeWhileHolding`, `testShapeOnBoard` bestanden.
+
 ## Entscheidungen zur Bestätigung
 
 Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ oder wo vom Wortlaut abgewichen wurde, steht hier der gewählte Weg und die verworfene Alternative. Maßstab ist die Entscheidungsregel: Stabilität, Funktionalität, Bedienbarkeit.
@@ -274,6 +322,17 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 36. **Die runde Stiftpalette öffnet sich beim Üben über Knopf, Menü oder Geste am Stift, nicht über einen langen Druck.** Im Zeichenfeld dient der lange Druck auf Blatt und Fläche dem Erfassen von Aufträgen; die gibt es beim Üben nicht. *Verworfen:* den langen Druck auch im kleinen Zeichenfeld – er verwürfe beim Durchpausen leicht einen bewusst gesetzten Punkt.
 37. **Das Lineal gilt je Übung und ist nicht gespeichert**, wie in den Notizen je geöffnetem Dokument.
 
+### Nachtrag 0.5.1
+
+38. **Das Maß der Form kommt aus echten Strichen desselben Stifts, sonst aus Messwerten je Tinte.** *Verworfen:* (a) nur die Umrechnung aus Messwerten – sie ist ohne Druck gemessen und träfe den Strich eines Apple Pencil nicht, der je nach Druck und Neigung breiter oder schmaler zeichnet; (b) den letzten Strich der Zeichnung in gleicher Tinte als Vorlage zu nehmen – er kann mit anderer Stärke gezeichnet sein; (c) den Strich von PencilKit fertigstellen zu lassen und erst dann zu ersetzen – das ist der Weg von 0.4, die Form erschiene erst nach dem Abheben.
+39. **Das gelernte Maß liegt in den Einstellungen des Geräts.** *Verworfen:* nur im Arbeitsspeicher – nach jedem Neustart gälte bis zum ersten Strich wieder die Umrechnung.
+40. **Ein gemessener Strich gilt, wie er ist; nur die Umrechnung hat eine untere Grenze (1,5 Punkt).** *Verworfen:* auch gemessene Maße anzuheben – ein fein gezeichneter Bleistiftstrich bekäme eine dickere Form.
+41. **Die Form gewinnt, die am besten passt; passt keine, bleibt der Strich.** *Verworfen:* (a) nur die Schwelle der Ellipse zu verschärfen – Rechtecke mit runden Ecken blieben dann unerkannt statt falsch erkannt; (b) eine Rangfolge (erst Rechteck, dann Ellipse) – ein Kreis mit vier flachen Stellen würde zum Rechteck.
+42. **Schräge Rechtecke und Ellipsen behalten ihre Lage, bis 12 Grad wird gerade gerichtet.** Der Vorschlag nannte schräge Rechtecke; die Ellipse folgt derselben Regel, damit eine schräg gezeichnete Ellipse nicht in ihr umschließendes Rechteck gelegt wird. *Verworfen:* immer gerade richten – ein bewusst schräg gezeichnetes Rechteck würde verdreht; und nie gerade richten – fast niemand zeichnet von Hand genau waagerecht.
+43. **Rauten, Trapeze und Parallelogramme bleiben, wie sie sind.** *Verworfen:* sie zum Rechteck zu machen – das änderte, was gezeichnet wurde.
+44. **Bereits abgelegte Formen aus 0.5 werden nicht nachträglich geändert.** Unsichtbar dünne Formen (SW-48) stehen weiter in der Ablage. *Verworfen:* sie beim Laden selbsttätig zu verbreitern – das ändert abgelegte Zeichnungen und wird nur mit ausdrücklicher Zustimmung getan.
+45. **Oberflächentests im Modus „Fenster-Apps“ gelten als erwartete Fehlschläge mit Begründung.** *Verworfen:* (a) sie dort zu überspringen – was dort läuft, soll weiter laufen; (b) jeden Test an ein Fenster anzupassen, das über den Bildschirmrand ragt – der Zustand ist einer des Simulators, die Tests prüften dann ihn und nicht die App.
+
 ## Bekannte Grenzen
 
 - **Entferntes und andere Geräte:** Der Vermerk gilt auf dem Gerät, auf dem der Nutzer den Strich entfernt hat. Vereinigt ein **anderes** Gerät eine Konfliktkopie, die den Strich noch führt, steht er dort und in der Ablage wieder – bis das Gerät mit dem Vermerk die Seite oder Kachel das nächste Mal lädt oder abgleicht; dann wird er entfernt und der bereinigte Stand geschrieben. Vorschaubild, Suche und PDF einer nicht geöffneten Seite können ihn bis dahin zeigen.
@@ -291,6 +350,12 @@ Der Auftrag verlangt einen Durchgang ohne Rückfragen. Wo er etwas offenließ od
 - **Übernehmen und punktgenaues Radieren:** Ein Strich, von dem beim Üben punktgenau ein Stück radiert wurde, wird beim Übernehmen als Ganzes verkleinert; seine Stärke folgt dabei dem Maßstab. Alle anderen Striche behalten ihre Stärke.
 - **Übungszeichnung und Rückgängig-Folge** bestehen, solange die Übung offen ist; nach dem Schließen ist das Zeichenfeld leer, wie bisher.
 - **Stiftleiste des Übens je Gerät:** Sie wird nicht abgeglichen, wie die der Notizen. Eine spätere Änderung der Stiftleiste der Notizen kommt beim Üben nicht an; die Kopie entsteht nur einmal.
+- **Maß der Form vor dem ersten Strich:** Mit einem Stift, mit dem auf dem Gerät noch nie gezeichnet wurde, gilt die Umrechnung aus Messwerten. Sie ist ohne Druck gemessen; mit dem Apple Pencil kann die erste Form etwas schmaler oder breiter sein als der folgende Strich. Nach dem ersten gewöhnlichen Strich gilt dessen Maß.
+- **Form gleichmäßiger Stärke:** Die Form hat überall dieselbe Stärke, auch bei Füller und Kalligrafiefeder; den Verlauf eines echten Strichs bildet sie nicht nach.
+- **Abgelegte Formen aus 0.5:** Formen, die mit 0.5 zu dünn oder zu dick abgelegt wurden, bleiben so. Unsichtbar dünne Formen des Fineliners stehen weiter in der Zeichnung; sie lassen sich mit der Auswahllinie fassen und löschen.
+- **Sehr runde Rechtecke:** Ab Ecken mit etwa 30 % der kurzen Seite als Halbmesser wird ein kleiner Teil (in der Nachbildung 5 bis 10 %) als Ellipse erkannt; die Form liegt dann tatsächlich zwischen beiden.
+- **Schräge Form am Stift:** Beim Weiterziehen rastet die Drehung auf die erkannte Lage, nicht auf die Waagerechte.
+- **Simulator im Modus „Fenster-Apps“:** Oberflächentests gelten nur im Vollbild; dort gemeldete erwartete Fehlschläge sagen nichts über die App.
 
 ## Prüfliste für echte Geräte
 
@@ -311,3 +376,8 @@ Ergänzt die Prüfliste aus 0.4.
 13. **„Mit dem Finger zeichnen“ beim Üben (iPad):** ausschalten – der Finger zeichnet nicht, die aufgelegte Hand hinterlässt nichts; der Stift zeichnet.
 14. **Übernehmen:** mit Füller, Buntstift und Textmarker in verschiedenen Farben und Stärken üben, „In eine Notiz übernehmen“ – in der Notiz sehen die Striche aus wie gezeichnet, nur kleiner in der Lage, nicht dünner.
 15. **Stiftleiste beim Üben auf dem iPhone:** Leiste und Menü „Mehr“ lassen sich mit dem Finger bedienen; Fenster des Stifts, „+“ und die runde Stiftpalette passen auf den Bildschirm.
+16. **Stärke der Form (SW-48, SW-49):** mit jeder Stiftart in geringster, mittlerer und größter Stärke erst einen gewöhnlichen Strich, dann eine Linie mit Ruhen am Ende zeichnen – die Form ist so stark und so deckend wie der Strich daneben; ebenso die Form, solange sie am Stift hängt. Besonders: Fineliner in geringster Stärke – die Form bleibt sichtbar.
+17. **Erste Form eines Stifts:** einen Stift hinzufügen oder die Stärke ändern und sofort eine Form zeichnen, ohne vorher zu schreiben – die Form ist sichtbar und nah an der Stärke des folgenden Strichs. Mit starkem und leichtem Druck prüfen.
+18. **Rechtecke (SW-50):** zwanzig Rechtecke von Hand zeichnen – mit runden Ecken, mit Überlappen am Schluss, an einer Kante begonnen, groß und klein. Sie werden Rechtecke, keine Kreise. Dazu Kreise und Ellipsen: Sie bleiben Kreise und Ellipsen.
+19. **Schräge Formen:** ein Rechteck und eine Ellipse deutlich schräg zeichnen – die Form behält die Schräglage; leicht schief gezeichnete werden gerade. Auf Blatt, Whiteboard und im Schreibstreifen der Lupe.
+20. **„Rückgängig“ nach der Form:** einmal zurück bringt den Originalstrich in derselben Stärke, ein zweites Mal nimmt auch ihn.

@@ -131,4 +131,25 @@ struct ShapeFollowTests {
         #expect(ShapeFollow.scaled(rect, by: 0.5) == CGRect(x: 25, y: 25, width: 50, height: 50))
         #expect(follow == ShapeFollow(shape: .ellipse(rect), anchor: CGPoint(x: 52, y: 50)))
     }
+
+    @Test("Schräge Formen folgen dem Stift um ihre Mitte und behalten ihre Lage")
+    func tilted() {
+        let rect = CGRect(x: 100, y: 100, width: 100, height: 60)
+        let tilt = CGFloat.pi / 6
+        for shape in [RecognizedShape.tiltedRectangle(rect, angle: tilt), .tiltedEllipse(rect, angle: tilt)] {
+            let follow = ShapeFollow(shape: shape, anchor: CGPoint(x: 200, y: 130))
+            #expect(follow.center == CGPoint(x: 150, y: 130))
+            #expect(follow.outline(pen: CGPoint(x: 203, y: 130)) == ShapeGeometry.outline(shape), "in der Ruhezone bleibt die Form")
+            // Doppelter Abstand von der Mitte, gleiche Richtung: doppelte Größe, gleiche Lage.
+            let grown = follow.outline(pen: CGPoint(x: 250, y: 130))
+            let reach = grown[0].map { hypot($0.x - 150, $0.y - 130) }.max() ?? 0
+            let before = ShapeGeometry.outline(shape)[0].map { hypot($0.x - 150, $0.y - 130) }.max() ?? 0
+            #expect(abs(reach - 2 * before) < 0.001)
+            #expect(follow.adjustment(pen: CGPoint(x: 250, y: 130)).angle == 0)
+        }
+        let turned = ShapeFollow(shape: .tiltedRectangle(rect, angle: tilt), anchor: CGPoint(x: 200, y: 130))
+        let outline = turned.outline(pen: CGPoint(x: 150, y: 180))
+        let expected = ShapeGeometry.outline(.tiltedRectangle(rect, angle: tilt + .pi / 2))
+        #expect(zip(outline[0], expected[0]).allSatisfy { hypot($0.x - $1.x, $0.y - $1.y) < 0.001 }, "die Drehung kommt zur Schräglage hinzu")
+    }
 }

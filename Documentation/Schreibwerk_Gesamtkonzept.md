@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.5 (20.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.5.1 (20.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -60,11 +60,12 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 - Lose Notiz einem Notizbuch hinzufügen: durch Ziehen auf das Notizbuch oder über das Kontextmenü; alle Seiten kommen ans Ende, die Notiz geht in den Papierkorb, der Hinweis bietet „Rückgängig“
 - Formenerkennung verständlicher: Die Form entsteht beim Ruhen des Stifts noch vor dem Abheben, leuchtet kurz auf und folgt dem Stift; ein einmaliger Hinweis erklärt die Bedienung
 - Lupenfenster mit dem Finger im Inneren verschieben
+- Nachtrag 0.5.1: Die Form hat Stärke und Deckkraft echter Striche des Stifts; Rechtecke mit runden Ecken bleiben Rechtecke; schräg gezeichnete Rechtecke und Ellipsen behalten ihre Lage
 - Zeichnen lernen: eigene Stiftleiste beim Üben, getrennt von der der Notizen – Stifte, Farben, Radierer, Lineal, runde Stiftpalette, Rückgängig und Wiederholen
 
 ### 2.6 Spätere Versionen (eingeplant)
 
-Stand der Planung: 20.12.2026. Version 0.5 ist im Simulator geprüft; die Abnahme auf echten Geräten steht aus.
+Stand der Planung: 20.12.2026. Version 0.5 ist im Simulator geprüft; im Test von 0.5 fielen drei Fehler der Formenerkennung auf (SW-48 bis SW-50), die der Nachtrag 0.5.1 behebt. Die Abnahme von 0.5.1 auf echten Geräten steht aus.
 
 | Version | Inhalt |
 |---|---|
@@ -143,6 +144,7 @@ Aufbau des Seiteneditors:
 | `PageRenderer`, `PDFExporter` | Zeichnen einer Seite für Vorschau, Texterkennung und PDF-Export aus einer Quelle |
 | `ToolboxStore`, `PenToolbar`, `PenRing` | Stiftleiste und runde Stiftpalette; der Zustand liegt je Gerät – getrennt für Notizen und für das Üben in „Zeichnen lernen“ (seit 0.5) |
 | `ShapeAssist`, `ShapeHold` | Formenerkennung: Umsetzen in Striche; seit 0.5 Umwandeln noch vor dem Abheben, die Form folgt dem Stift (Rechnung im Kern: `ShapeFollow`) |
+| `InkGauge` | Maß echter Striche je Stift (Größe und Deckkraft der Strichpunkte): gelernt aus Strichen von PencilKit, sonst Umrechnung je Tinte aus Messwerten; gilt für Form und Originalstrich (seit 0.5.1) |
 | `EditorInsertion` | Einfügen von Bildern und PDF-Dateien |
 | `NoteWatcher`, `DrawingMerger` | Beobachten des Notizordners und Zusammenführen mit dem Stand anderer Geräte |
 | `SearchHighlight` | Fundstellen der Suche auf der Seite |
@@ -246,10 +248,12 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 | 0.4.3 | Formenerkennung vor dem Abheben, Form am Stift, Hinweis; Lupenfenster im Inneren verschieben |
 | 0.4.4 | Zeichnen lernen: eigene Stiftleiste beim Üben |
 | 0.5 | Gesamtprüfung und Abschluss der Dokumentation (Build 13) |
+| 0.5.1 | Nachtrag nach dem Test von 0.5: Form in Stärke und Deckkraft echter Striche (SW-48, SW-49); geschlossene Formen über den Vergleich der Passgenauigkeit, schräge Rechtecke und Ellipsen (SW-50); Oberflächentests erkennen den Modus „Fenster-Apps“ (Build 14) |
 
 ## 7. Bekannte Grenzen der Version 0.5
 
-- **Version 0.5 ist auf echten Geräten noch nicht getestet.** Was der Simulator nicht belegen kann, steht in der Prüfliste der Entwicklungsdokumentation 0.5.
+- **Version 0.5.1 ist auf echten Geräten noch nicht getestet.** Was der Simulator nicht belegen kann, steht in der Prüfliste der Entwicklungsdokumentation 0.5 (für den Nachtrag die Punkte 16 bis 20).
+- Die Form hat gleichmäßige Stärke. Vor dem ersten Strich mit einem Stift gilt für ihr Maß eine Umrechnung aus Messwerten ohne Druck; mit 0.5 zu dünn oder zu dick abgelegte Formen bleiben, wie sie sind.
 - Der Vermerk entfernter Striche gilt auf dem Gerät, auf dem entfernt wurde. Vereinigt ein anderes Gerät eine Konfliktkopie, die den Strich noch führt, steht er dort wieder, bis das Gerät mit dem Vermerk die Seite oder Kachel das nächste Mal lädt und bereinigt. Mit einer Neuinstallation verschwinden die Vermerke.
 - Nach „Rückgängig“ der Formenerkennung hat der Originalstrich gleichmäßige Stärke (er stammt aus den mitverfolgten Berührungen). Das Abbrechen des laufenden Strichs nutzt einen Weg, den PencilKit nicht dokumentiert; ein Oberflächentest zeigt an, wenn eine Systemversion ihn ändert.
 - Das Lupenfenster verschiebt der Finger im Inneren nur, wenn „Mit dem Finger zeichnen“ aus ist.

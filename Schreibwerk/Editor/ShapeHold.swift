@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 20.12.2026 (v0.4.3)
+//  Geändert: 20.12.2026 (v0.5.1: Form und Originalstrich im Maß echter Striche des Stifts – SW-48, SW-49)
 //
 //  Zweck: Formenerkennung, solange der Stift noch aufliegt (SW-44). Der
 //  Baustein verfolgt die Berührung einer PencilKit-Fläche mit. Ruht der
@@ -19,10 +20,13 @@
 //
 //  Grenze: PencilKit gibt den laufenden Strich nicht heraus. Der
 //  Originalstrich für „Rückgängig“ entsteht deshalb aus den mitverfolgten
-//  Berührungen – in der Tinte und Stärke des Stifts, ohne den Druckverlauf.
+//  Berührungen – in der Tinte des Stifts, ohne den Druckverlauf. Größe und
+//  Deckkraft seiner Punkte folgen dem letzten echten Strich dieses Stifts
+//  (`InkGauge`); der Baustein meldet dazu jeden Strich, den PencilKit
+//  ohne Umwandeln abgelegt hat.
 //
 //  Abhängigkeiten: UIKit, PencilKit, SchreibwerkKern (HoldTracker,
-//  ShapeFollow, ShapeRecognizer), ShapeAssist.
+//  ShapeFollow, ShapeRecognizer), ShapeAssist, InkGauge.
 //
 
 import PencilKit
@@ -117,6 +121,11 @@ final class ShapeOverlayView: UIView {
         isHidden = true
     }
 
+    /// Breite der Linie der gezeigten Form in Punkt der Ansicht.
+    var shownLineWidth: CGFloat {
+        line.lineWidth
+    }
+
     /// Umriss der gezeigten Form in den Koordinaten der Ansicht; leer, solange nichts gezeigt wird.
     var shownBounds: CGRect {
         isHidden ? .null : (line.path?.boundingBoxOfPath ?? .null)
@@ -150,6 +159,12 @@ final class ShapeHoldController {
     private var original: PKStroke?
     /// Letzte Lage des Stifts in den Koordinaten der Zeichnung.
     private var pen = CGPoint.zero
+    /// Stift und Beginn der laufenden Berührung.
+    private var current: (tool: PKInkingTool, date: Date)?
+    /// Stift und Beginn eines ohne Umwandeln beendeten Strichs, dessen Maß noch zu merken ist.
+    private var pending: (tool: PKInkingTool, date: Date)?
+    /// Einstellungen des Geräts, in denen die Maße der Stifte liegen.
+    var defaults = UserDefaults.standard
 
     /// `true`, solange eine Form am Stift hängt.
     var isShaping: Bool {
@@ -192,6 +207,8 @@ final class ShapeHoldController {
     ///   - time: Zeitpunkt in Sekunden.
     func began(at point: CGPoint, time: TimeInterval) {
         reset()
+        learnPending()
+        current = (canvas?.tool as? PKInkingTool).map { ($0, Date()) }
         tracker.began(at: point, time: time)
         pen = drawingPoint(point)
         samples = [(pen, time)]
@@ -228,8 +245,11 @@ final class ShapeHoldController {
     func ended(time: TimeInterval) -> Bool {
         defer { reset() }
         guard let follow, let original else {
+            // Ein gewöhnlicher Strich: PencilKit legt ihn gleich ab; sein Maß gilt künftig für Formen dieses Stifts.
+            pending = current ?? pending
             return false
         }
+        pending = nil
         let shape = ShapeAssist.strokes(forOutline: follow.outline(pen: pen), like: original)
         overlay.clear()
         onCommit?(original, shape)
@@ -239,6 +259,21 @@ final class ShapeHoldController {
     /// Eine zweite Berührung oder ein langer Druck kommt dazwischen: Eine Form am Stift steht damit fest; sonst endet nur das Warten.
     func interrupt() {
         ended(time: now())
+    }
+
+    /// Merkt das Maß des zuletzt ohne Umwandeln gezeichneten Strichs, sobald PencilKit ihn abgelegt hat.
+    ///
+    /// Der Strich gilt als der gesuchte, wenn er der letzte der Zeichnung ist, nicht vor der Berührung begann und die
+    /// Tinte des Stifts trägt. Liegt er noch nicht in der Zeichnung, wird beim nächsten Anlass erneut nachgesehen.
+    func learnPending() {
+        guard let pending, let last = canvas?.drawing.strokes.last else {
+            return
+        }
+        guard last.path.creationDate >= pending.date.addingTimeInterval(-0.25), last.ink.inkType == pending.tool.inkType else {
+            return
+        }
+        InkGauge.learn(last, tool: pending.tool, defaults: defaults)
+        self.pending = nil
     }
 
     /// Wartet bis zu dem Zeitpunkt, an dem der Stift lange genug geruht haben wird.
@@ -276,7 +311,8 @@ final class ShapeHoldController {
         guard isAllowed(), canvas?.isRulerActive == false, let tool = canvas?.tool as? PKInkingTool else {
             return
         }
-        let stroke = Self.stroke(through: samples, tool: tool)
+        learnPending()
+        let stroke = Self.stroke(through: samples, tool: tool, measure: InkGauge.measure(for: tool, defaults: defaults))
         guard let shape = ShapeRecognizer.recognize(ShapeAssist.points(of: stroke)) else {
             return
         }
@@ -292,7 +328,8 @@ final class ShapeHoldController {
         guard let follow, let tool = canvas?.tool as? PKInkingTool else {
             return
         }
-        overlay.show(follow.outline(pen: pen), scale: scale, color: tool.color, width: tool.width)
+        let width = InkGauge.lineWidth(InkGauge.measure(for: tool, defaults: defaults))
+        overlay.show(follow.outline(pen: pen), scale: scale, color: tool.color, width: width)
     }
 
     /// Vergisst die laufende Berührung.
@@ -303,6 +340,7 @@ final class ShapeHoldController {
         samples = []
         follow = nil
         original = nil
+        current = nil
         overlay.clear()
     }
 
@@ -311,13 +349,14 @@ final class ShapeHoldController {
     /// - Parameters:
     ///   - samples: Stellen in den Koordinaten der Zeichnung, mit Zeitpunkt.
     ///   - tool: Stift.
+    ///   - measure: Größe und Deckkraft, mit der PencilKit Striche dieses Stifts zeichnet.
     /// - Returns: Strich gleichmäßiger Stärke durch die Stellen.
-    static func stroke(through samples: [(point: CGPoint, time: TimeInterval)], tool: PKInkingTool) -> PKStroke {
+    static func stroke(through samples: [(point: CGPoint, time: TimeInterval)], tool: PKInkingTool, measure: InkMeasure) -> PKStroke {
         let start = samples.first?.time ?? 0
-        let size = CGSize(width: max(tool.width, 1), height: max(tool.width, 1))
         let points = samples.map { sample in
             PKStrokePoint(
-                location: sample.point, timeOffset: sample.time - start, size: size, opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2
+                location: sample.point, timeOffset: sample.time - start, size: measure.size, opacity: measure.opacity, force: 1,
+                azimuth: 0, altitude: .pi / 2
             )
         }
         return PKStroke(ink: PKInk(tool.inkType, color: tool.color), path: PKStrokePath(controlPoints: points, creationDate: Date()))

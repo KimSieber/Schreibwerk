@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 20.12.2026 (v0.4.3)
+//  Geändert: 20.12.2026 (v0.5.1: schräge Rechtecke und Ellipsen, SW-50)
 //
 //  Zweck: Die Form bleibt am Stift (SW-44). Ist ein Strich beim Ruhen des
 //  Stifts in eine Form umgewandelt worden, passt sie sich an, solange der
@@ -60,7 +61,7 @@ public struct ShapeFollow: Equatable, Sendable {
         switch shape {
         case .line(let from, let to), .arrow(let from, let to):
             return CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
-        case .ellipse(let rect), .rectangle(let rect):
+        case .ellipse(let rect), .rectangle(let rect), .tiltedRectangle(let rect, _), .tiltedEllipse(let rect, _):
             return CGPoint(x: rect.midX, y: rect.midY)
         case .triangle(let first, let second, let third):
             return CGPoint(x: (first.x + second.x + third.x) / 3, y: (first.y + second.y + third.y) / 3)
@@ -76,7 +77,7 @@ public struct ShapeFollow: Equatable, Sendable {
         switch shape {
         case .line, .arrow:
             return (1, 0)
-        case .ellipse, .rectangle, .triangle:
+        case .ellipse, .rectangle, .triangle, .tiltedRectangle, .tiltedEllipse:
             let middle = center
             let arm = hypot(anchor.x - middle.x, anchor.y - middle.y)
             guard hypot(pen.x - anchor.x, pen.y - anchor.y) > Self.deadZone, arm >= Self.minimumArm else {
@@ -112,6 +113,14 @@ public struct ShapeFollow: Equatable, Sendable {
         case .rectangle(let rect):
             let change = adjustment(pen: pen)
             return Self.rotated(ShapeGeometry.outline(.rectangle(Self.scaled(rect, by: change.scale))), by: change.angle, around: center)
+        case .tiltedRectangle(let rect, let angle):
+            let change = adjustment(pen: pen)
+            let outline = ShapeGeometry.outline(.rectangle(Self.scaled(rect, by: change.scale)))
+            return Self.rotated(outline, by: angle + change.angle, around: center)
+        case .tiltedEllipse(let rect, let angle):
+            let change = adjustment(pen: pen)
+            let outline = ShapeGeometry.outline(.ellipse(Self.scaled(rect, by: change.scale)))
+            return Self.rotated(outline, by: angle + change.angle, around: center)
         case .triangle(let first, let second, let third):
             let change = adjustment(pen: pen)
             let middle = center
@@ -143,15 +152,6 @@ public struct ShapeFollow: Equatable, Sendable {
     ///   - center: Drehpunkt.
     /// - Returns: gedrehte Linienzüge.
     static func rotated(_ outline: [[CGPoint]], by angle: CGFloat, around center: CGPoint) -> [[CGPoint]] {
-        guard angle != 0 else {
-            return outline
-        }
-        let cosine = cos(angle), sine = sin(angle)
-        return outline.map { line in
-            line.map { point in
-                let dx = point.x - center.x, dy = point.y - center.y
-                return CGPoint(x: center.x + dx * cosine - dy * sine, y: center.y + dx * sine + dy * cosine)
-            }
-        }
+        ShapeGeometry.rotated(outline, by: angle, around: center)
     }
 }

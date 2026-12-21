@@ -20,7 +20,7 @@ Notizen und Notizbücher für iPad und iPhone – handschriftlich mit dem Apple 
 
 ## Stand
 
-Version 0.5 (im Simulator auf iPad und iPhone geprüft; Version 0.4 und der Abgleich zusätzlich auf echten Geräten):
+Version 0.5.1 (im Simulator auf iPad und iPhone geprüft; Version 0.4 und der Abgleich zusätzlich auf echten Geräten):
 
 - **Notizen und Bibliothek:** Notizbücher mit Einband und eigenem Einbandbild, lose Notizen, Ordner und Papierkorb; Seiteneditor mit acht Stiftarten, Radierer, Lineal und Formenerkennung; Textfelder, Bilder und PDF-Seiten; Suche über Handschrift und Text mit Fundstellen auf der Seite; erkannter Text zum Ansehen und Kopieren; Export als PDF.
 - **Stiftleiste und Auswahl:** Stifte durch Halten und Verschieben umordnen; die Leiste kürzt bei wenig Platz von rechts ins Menü „Mehr“. Eigene Auswahl mit Rahmen und Griffen: verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, löschen.

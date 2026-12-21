@@ -47,7 +47,154 @@ struct ShapeHoldTests {
         view.apply(state, isRulerOn: false, isReadOnly: false)
         let clock = TestClock()
         view.shapeHold.now = { clock.time }
+        view.shapeHold.defaults = Self.emptyDefaults()
         return (view, recorder, window, clock)
+    }
+
+    /// Leere Einstellungen nur für einen Test: Die Maße der Stifte hängen so nicht von anderen Tests ab.
+    ///
+    /// - Returns: Einstellungen ohne Inhalt.
+    static func emptyDefaults() -> UserDefaults {
+        let name = "ShapeHoldTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: name) ?? .standard
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    /// Vergleicht ein Maß; PencilKit legt Größe und Deckkraft gerundet ab.
+    ///
+    /// - Parameters:
+    ///   - measure: Maß.
+    ///   - side: erwartete Größe.
+    ///   - opacity: erwartete Deckkraft.
+    /// - Returns: `true` bei Übereinstimmung auf ein Hundertstel.
+    static func isNear(_ measure: InkMeasure?, side: CGFloat, opacity: CGFloat) -> Bool {
+        guard let measure else {
+            return false
+        }
+        return abs(measure.size.width - side) < 0.01 && abs(measure.size.height - side) < 0.01 && abs(measure.opacity - opacity) < 0.01
+    }
+
+    /// Prüft, ob alle Punkte eines Strichs eine Größe und Deckkraft haben.
+    ///
+    /// - Parameters:
+    ///   - stroke: Strich.
+    ///   - side: erwartete Größe.
+    ///   - opacity: erwartete Deckkraft.
+    /// - Returns: `true`, wenn der Strich Punkte hat und alle übereinstimmen.
+    static func has(_ stroke: PKStroke?, side: CGFloat, opacity: CGFloat) -> Bool {
+        guard let stroke, stroke.path.count > 0 else {
+            return false
+        }
+        return stroke.path.allSatisfy { isNear(InkMeasure(size: $0.size, opacity: $0.opacity), side: side, opacity: opacity) }
+    }
+
+    /// Strich, wie PencilKit ihn ablegt: Größe und Deckkraft je Punkt, mit dünnem An- und Absetzen.
+    ///
+    /// - Parameters:
+    ///   - inkType: Tinte.
+    ///   - side: Größe der Punkte in der Mitte des Strichs.
+    ///   - opacity: Deckkraft.
+    ///   - y: Höhe des Strichs auf dem Blatt.
+    /// - Returns: Strich mit jetzigem Entstehungszeitpunkt.
+    static func realStroke(_ inkType: PKInkingTool.InkType, side: CGFloat, opacity: CGFloat, y: CGFloat = 50) -> PKStroke {
+        let points = (0..<12).map { index in
+            let taper: CGFloat = index < 2 || index > 9 ? 0.4 : 1
+            return PKStrokePoint(
+                location: CGPoint(x: 20 + CGFloat(index) * 10, y: y), timeOffset: Double(index) * 0.01,
+                size: CGSize(width: side * taper, height: side * taper), opacity: opacity, force: 0, azimuth: 0, altitude: .pi / 2
+            )
+        }
+        return PKStroke(ink: PKInk(inkType, color: .black), path: PKStrokePath(controlPoints: points, creationDate: Date()))
+    }
+
+    @Test("SW-48, SW-49: Jede Stiftart ergibt in jeder Stärke eine sichtbare Form im Maß echter Striche")
+    func gaugeEstimate() {
+        for kind in PenKind.allCases {
+            for width in [0.0, 0.25, 0.5, 1.0] {
+                let tool = InkMapping.inkingTool(for: PenPreset(kind: kind, width: width))
+                let measure = InkGauge.measure(for: tool, defaults: Self.emptyDefaults())
+                #expect(measure.size.width >= InkGauge.minimumSize && measure.size.width == measure.size.height, "\(kind) \(width): \(measure)")
+                #expect(measure.opacity > 0, "\(kind) \(width)")
+                #expect(InkGauge.lineWidth(measure) == measure.size.width)
+            }
+        }
+        // Messwerte: so zeichnet PencilKit. Der Fineliner ist breiter als sein Werkzeug, Kugelschreiber und Bleistift schmaler.
+        #expect(abs(InkGauge.estimate(inkType: .monoline, width: 1.2).size.width - 3.2) < 0.01)
+        #expect(abs(InkGauge.estimate(inkType: .monoline, width: 0.52).size.width - 2.52) < 0.01, "auch die geringste Stärke bleibt sichtbar")
+        #expect(abs(InkGauge.estimate(inkType: .monoline, width: 5).size.width - 7) < 0.01)
+        #expect(abs(InkGauge.estimate(inkType: .pen, width: 5.83).size.width - 3.31) < 0.01)
+        #expect(abs(InkGauge.estimate(inkType: .pen, width: 9.635).size.width - 3.46) < 0.01, "zwischen zwei Messwerten geradlinig")
+        #expect(InkGauge.estimate(inkType: .pencil, width: 5.12) == InkMeasure(size: CGSize(width: 1.76, height: 1.76), opacity: 0.4))
+        #expect(abs(InkGauge.estimate(inkType: .crayon, width: 9).size.width - 5.545) < 0.01, "ein Messwert: im Verhältnis")
+        #expect(InkGauge.estimate(inkType: .watercolor, width: 24).opacity == 0.17)
+        #expect(InkGauge.estimate(inkType: .pencil, width: 0.1).size.width == InkGauge.minimumSize)
+        #expect(InkGauge.estimate(inkType: .fountainPen, width: 4).size.width == 4.55)
+    }
+
+    @Test("SW-49: Das Maß des letzten echten Strichs eines Stifts gilt für seine Formen – je Tinte und Stärke")
+    func gaugeLearns() {
+        let defaults = Self.emptyDefaults()
+        let tool = PKInkingTool(.pen, color: .black, width: 5.83)
+        #expect(Self.isNear(InkGauge.measure(of: Self.realStroke(.pen, side: 2.4, opacity: 0.9)), side: 2.4, opacity: 0.9))
+        #expect(InkGauge.measure(of: PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: [], creationDate: Date()))) == nil)
+        InkGauge.learn(Self.realStroke(.pencil, side: 9, opacity: 0.5), tool: tool, defaults: defaults)
+        #expect(InkGauge.measure(for: tool, defaults: defaults) == InkGauge.estimate(inkType: .pen, width: 5.83), "ein Strich in anderer Tinte zählt nicht")
+        InkGauge.learn(Self.realStroke(.pen, side: 2.4, opacity: 0.9), tool: tool, defaults: defaults)
+        #expect(Self.isNear(InkGauge.measure(for: tool, defaults: defaults), side: 2.4, opacity: 0.9))
+        #expect(Self.isNear(InkGauge.measure(for: PKInkingTool(.pen, color: .red, width: 5.83), defaults: defaults), side: 2.4, opacity: 0.9), "die Farbe ändert das Maß nicht")
+        #expect(!Self.isNear(InkGauge.measure(for: PKInkingTool(.pen, color: .black, width: 9), defaults: defaults), side: 2.4, opacity: 0.9), "eine andere Stärke ist ein anderer Stift")
+        // Ein gemessener Strich gilt, wie er ist – auch ein sehr dünner; Unbrauchbares wird übergangen.
+        InkGauge.learn(Self.realStroke(.pen, side: 0.5, opacity: 1), tool: tool, defaults: defaults)
+        #expect(Self.isNear(InkGauge.measure(for: tool, defaults: defaults), side: 0.5, opacity: 1))
+        defaults.set([InkGauge.identifier(inkType: .pen, width: 5.83): [1.0]], forKey: InkGauge.key)
+        #expect(InkGauge.measure(for: tool, defaults: defaults) == InkGauge.estimate(inkType: .pen, width: 5.83))
+        InkGauge.learn(Self.realStroke(.pen, side: 0, opacity: 1), tool: tool, defaults: defaults)
+        #expect(InkGauge.measure(for: tool, defaults: defaults) == InkGauge.estimate(inkType: .pen, width: 5.83))
+    }
+
+    @Test("SW-48, SW-49: Auf dem Blatt bekommen Form und Originalstrich das Maß des letzten echten Strichs; ohne einen solchen die Umrechnung")
+    func sheetUsesGauge() {
+        var state = ToolboxState.standard()
+        state.updateSelectedPen(kind: .fineliner)
+        state.updateSelectedPen(width: 0)
+        let (view, _, window, clock) = makeSheet(state)
+        defer { window.isHidden = true }
+        let zoom = view.canvas.zoomScale
+        guard let tool = view.canvas.tool as? PKInkingTool else {
+            Issue.record("kein Stift gewählt")
+            return
+        }
+        let estimate = InkGauge.estimate(inkType: tool.inkType, width: tool.width)
+        #expect(estimate.size.width > tool.width + 1.5, "der Fineliner zeichnet breiter, als sein Werkzeug nennt")
+
+        // Erste Form ohne echten Strich: Umrechnung aus Messwerten – nicht die Breite des Werkzeugs.
+        drag(on: view, clock: clock, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 300, y: 100))
+        clock.time += 0.5
+        view.shapeHold.holdTimerFired()
+        #expect(view.shapeHold.isShaping)
+        view.track(.ended, at: CGPoint(x: 300 * zoom, y: 100 * zoom), time: clock.time, touchCount: 0)
+        #expect(view.canvas.drawing.strokes.count == 1)
+        #expect(Self.has(view.canvas.drawing.strokes.last, side: estimate.size.width, opacity: estimate.opacity))
+
+        // Ein gewöhnlicher Strich: PencilKit legt ihn ab; beim nächsten Strich ist sein Maß gemerkt.
+        drag(on: view, clock: clock, from: CGPoint(x: 100, y: 200), to: CGPoint(x: 300, y: 260))
+        var drawing = view.canvas.drawing
+        drawing.strokes.append(Self.realStroke(tool.inkType, side: 3.7, opacity: 0.8, y: 230))
+        view.canvas.drawing = drawing
+        view.track(.ended, at: CGPoint(x: 300 * zoom, y: 260 * zoom), time: clock.time, touchCount: 0)
+        clock.time += 1
+        drag(on: view, clock: clock, from: CGPoint(x: 100, y: 400), to: CGPoint(x: 300, y: 400))
+        clock.time += 0.5
+        view.shapeHold.holdTimerFired()
+        #expect(view.shapeHold.isShaping)
+        #expect(abs(view.shapeHold.overlay.shownLineWidth - 3.7 * zoom) < 0.01, "auch die Form am Stift zeigt diese Stärke")
+        view.track(.ended, at: CGPoint(x: 300 * zoom, y: 400 * zoom), time: clock.time, touchCount: 0)
+        let shape = view.canvas.drawing.strokes.last
+        #expect(Self.has(shape, side: 3.7, opacity: 0.8) && shape?.path.allSatisfy { $0.force == 1 } == true)
+        view.canvas.undoManager?.undo()
+        let original = view.canvas.drawing.strokes.last
+        #expect(Self.has(original, side: 3.7, opacity: 0.8), "auch der Originalstrich")
     }
 
     /// Führt eine Berührung in gerader Linie über das Blatt, ohne sie zu beenden.
@@ -358,11 +505,13 @@ struct ShapeHoldTests {
     @Test("Striche: Originalstrich aus mitverfolgten Stellen, Form entlang von Linienzügen in der Tinte der Vorlage")
     func strokes() {
         let tool = PKInkingTool(.marker, color: .blue, width: 8)
-        let stroke = ShapeHoldController.stroke(through: [(CGPoint(x: 1, y: 2), 5.0), (CGPoint(x: 30, y: 40), 5.2)], tool: tool)
+        let measure = InkMeasure(size: CGSize(width: 8, height: 8), opacity: 1.5)
+        let stroke = ShapeHoldController.stroke(through: [(CGPoint(x: 1, y: 2), 5.0), (CGPoint(x: 30, y: 40), 5.2)], tool: tool, measure: measure)
+        #expect(Self.has(stroke, side: 8, opacity: 1.5))
         #expect(stroke.ink.inkType == .marker && stroke.path.count == 2)
         #expect(stroke.path.first?.location == CGPoint(x: 1, y: 2) && stroke.path.first?.size.width == 8)
         #expect(abs((stroke.path.last?.timeOffset ?? 0) - 0.2) < 0.001)
-        #expect(ShapeHoldController.stroke(through: [], tool: tool).path.count == 0)
+        #expect(ShapeHoldController.stroke(through: [], tool: tool, measure: measure).path.count == 0)
 
         let outline = [[CGPoint(x: 0, y: 0), CGPoint(x: 50, y: 0)], [CGPoint(x: 50, y: 0), CGPoint(x: 40, y: 10)]]
         let shape = ShapeAssist.strokes(forOutline: outline, like: stroke)
