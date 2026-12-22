@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.1: Oberflächentests beginnen auch ohne
 //  gewählten Ordner)
+//  Geändert: 21.12.2026 (SW-10: Wert `demo` des Startarguments beschrieben)
 //  Geändert: 17.12.2026 (v0.3.2: meldet, ob ein Dateianbieter beteiligt ist; Ordner neu öffnen)
 //
 //  Zweck: Bestimmt den Ordner der Ablage beim Start.
@@ -56,7 +57,8 @@ nonisolated enum StorageResolution: Equatable, Sendable {
 nonisolated enum StorageLocationResolver {
     /// Schlüssel des gespeicherten Lesezeichens in den Einstellungen.
     static let bookmarkKey = "storage.bookmark"
-    /// Startargument für Oberflächentests; der folgende Wert ist `fresh` (leerer Ordner) oder `keep`.
+    /// Startargument für Oberflächentests; der folgende Wert ist `fresh` (leerer Ordner), `keep`
+    /// oder `demo` (leerer Ordner mit Vorführinhalten, siehe `DemoContent`; nur in Debug-Bauten).
     static let uiTestArgument = "-UITestStorage"
 
     /// Bestimmt den Ablageordner.

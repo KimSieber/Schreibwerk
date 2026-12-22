@@ -7,6 +7,7 @@
 //  Ordnerwechsel stehen); 17.12.2026 (v0.3.2: Dateizugriff mit Leseweg
 //  und Abgleichprotokoll je Gerät; v0.3.3: Vermerk gezeichneter Vorschaubilder)
 //  Geändert: 19.12.2026 (v0.4.1: Ablage mit Vermerk entfernter Striche in einem Ordner des Geräts, SW-47)
+//  Geändert: 21.12.2026 (SW-10: Vorführinhalte für Bildschirmfotos, nur in Debug-Bauten)
 //
 //  Zweck: Zustand der App als Ganzes – findet beim Start den Ordner der
 //  Ablage, öffnet die Bibliothek und wechselt den Ordner, wenn der Nutzer
@@ -19,7 +20,8 @@
 //  bestehen.
 //
 //  Abhängigkeiten: Foundation, Observation, SchreibwerkKern,
-//  StorageLocation, LibraryService, LibraryModel, LockModel, ErrorText.
+//  StorageLocation, LibraryService, LibraryModel, LockModel, ErrorText;
+//  in Debug-Bauten DemoContent.
 //
 
 import Foundation
@@ -118,6 +120,11 @@ final class AppModel {
         if let library {
             model.adoptViewState(of: library)
         }
+        #if DEBUG
+        if location.kind == .uiTest {
+            notice = await DemoContent.fillIfRequested(arguments, service: model.service, defaults: defaults) ?? notice
+        }
+        #endif
         await model.reload()
         self.location = location
         library = model
