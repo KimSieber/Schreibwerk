@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.5.1 (20.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.5.1 (21.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -65,11 +65,12 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 
 ### 2.6 Spätere Versionen (eingeplant)
 
-Stand der Planung: 20.12.2026. Version 0.5 ist im Simulator geprüft; im Test von 0.5 fielen drei Fehler der Formenerkennung auf (SW-48 bis SW-50), die der Nachtrag 0.5.1 behebt. Die Abnahme von 0.5.1 auf echten Geräten steht aus.
+Stand der Planung: 22.12.2026. Version 0.5 ist mit dem Nachtrag 0.5.1 (Fehler der Formenerkennung, SW-48 bis SW-50) auf echten Geräten getestet und abgenommen.
 
 | Version | Inhalt |
 |---|---|
-| später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Zuordnung von Aufträgen zu Wochentagen, Veröffentlichung im App Store |
+| 0.6 | Fortsetzen an derselben Stelle nach dem Ruhezustand, Fehler beim Einfügen von Symbolen; aufgelegte Hand, mit den Fingern blättern, Lupe durch Tippen setzen, Auftragszeichen (daneben schreiben, verschieben); Seite als eigene Notiz herauslösen, Verschieben oder Kopieren in ein Notizbuch, Auftragsliste ausblenden; Notizzettel, Formen mit Füllung, große PDF-Dateien ansehen; Handschrifterkennung und Akkuverbrauch (zuerst Prüfung der Möglichkeiten) |
+| später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Aufträge priorisieren und Wochentagen zuordnen, Veröffentlichung im App Store |
 
 Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs nach Vorbild, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
 
@@ -252,7 +253,7 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 
 ## 7. Bekannte Grenzen der Version 0.5
 
-- **Version 0.5.1 ist auf echten Geräten noch nicht getestet.** Was der Simulator nicht belegen kann, steht in der Prüfliste der Entwicklungsdokumentation 0.5 (für den Nachtrag die Punkte 16 bis 20).
+- **Version 0.5.1 ist am 21.12.2026 auf echten Geräten erfolgreich getestet**, alle 20 Punkte der Prüfliste der Entwicklungsdokumentation 0.5 eingeschlossen.
 - Die Form hat gleichmäßige Stärke. Vor dem ersten Strich mit einem Stift gilt für ihr Maß eine Umrechnung aus Messwerten ohne Druck; mit 0.5 zu dünn oder zu dick abgelegte Formen bleiben, wie sie sind.
 - Der Vermerk entfernter Striche gilt auf dem Gerät, auf dem entfernt wurde. Vereinigt ein anderes Gerät eine Konfliktkopie, die den Strich noch führt, steht er dort wieder, bis das Gerät mit dem Vermerk die Seite oder Kachel das nächste Mal lädt und bereinigt. Mit einer Neuinstallation verschwinden die Vermerke.
 - Nach „Rückgängig“ der Formenerkennung hat der Originalstrich gleichmäßige Stärke (er stammt aus den mitverfolgten Berührungen). Das Abbrechen des laufenden Strichs nutzt einen Weg, den PencilKit nicht dokumentiert; ein Oberflächentest zeigt an, wenn eine Systemversion ihn ändert.

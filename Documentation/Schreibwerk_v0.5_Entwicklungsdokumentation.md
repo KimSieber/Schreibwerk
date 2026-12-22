@@ -1,8 +1,8 @@
 # Schreibwerk v0.5 – Entwicklungsdokumentation
 
-Stand: 20.12.2026. Version 0.5 „Befunde und Wünsche aus dem Test von 0.4“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.5_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Es gibt keinen Testbuild zwischendurch; der Test auf echten Geräten folgt mit der Abnahme von 0.5. **Stand:** Alle Zwischenschritte und der Abschluss sind umgesetzt und im Simulator geprüft (Marke `v0.5`, Build 13). Im Test von 0.5 fielen drei Fehler der Formenerkennung auf (SW-48 bis SW-50); der Nachtrag 0.5.1 (Marke `v0.5.1`, Build 14) behebt sie und ist im Simulator geprüft. Die Abnahme auf echten Geräten steht aus.
+Stand: 21.12.2026. Version 0.5 „Befunde und Wünsche aus dem Test von 0.4“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.5_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Es gibt keinen Testbuild zwischendurch; der Test auf echten Geräten folgt mit der Abnahme von 0.5. **Stand:** Alle Zwischenschritte und der Abschluss sind umgesetzt und im Simulator geprüft (Marke `v0.5`, Build 13). Im Test von 0.5 fielen drei Fehler der Formenerkennung auf (SW-48 bis SW-50); der Nachtrag 0.5.1 (Marke `v0.5.1`, Build 14) behebt sie. Build 14 ist über TestFlight verteilt und am 21.12.2026 auf echten Geräten erfolgreich getestet; Version 0.5 ist damit abgenommen, der Sprint „Version 0.5“ ist geschlossen.
 
-Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ und die auf Bestätigung warten, den bekannten Grenzen und der Prüfliste für echte Geräte.
+Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ (am 21.12.2026 bestätigt), den bekannten Grenzen und der Prüfliste für echte Geräte.
 
 ## Zwischenschritte
 
@@ -268,6 +268,13 @@ Unverändert. Die Maße der Stifte liegen in den Einstellungen des Geräts, nich
 - App, `ShapeHoldTests`: jede Stiftart ergibt in jeder Stärke ein sichtbares Maß; Messwerte der Umrechnung; Lernen je Tinte und Stärke, unabhängig von der Farbe; auf dem Blatt bekommen Form, Originalstrich und Form am Stift das Maß des letzten echten Strichs, ohne einen solchen die Umrechnung.
 - Oberfläche, `testShapeStrokeMeasure` (iPad): für alle acht Stiftarten in geringster und größter Stärke eine Form vor dem ersten echten Strich, ein echter Strich und eine Form danach. Die erste Form muss sichtbar sein und in Stärke (30 %) und Deckkraft (0,05) am echten Strich liegen, die zweite genau sein Maß haben. Gemessen wich die Umrechnung in keinem Fall um mehr als 2 % ab.
 - **Prüflauf 0.5.1** (`pruefen.sh`, iPad Pro 13" und iPhone): 713 Einzeltests (305 Kern, 14 Erscheinungsbild, 394 App) und 65 Oberflächentests bestanden (auf dem iPhone 20 davon übersprungen); Zeilenabdeckung 98,6 % (iPad-Simulator), 97,4 % (iPhone-Simulator), 146 Dateien, keine Datei unter 90 %, jede Funktion aufgerufen oder begründet ausgenommen (10 Ausnahmen, unverändert); Dialogverzeichnis in Ordnung (67 Dialoge, 273 Bedienelemente, unverändert); Dokumentationsprüfung 0 Lücken, Textprüfung 389 von 389; Vorlagenprüfung ohne Beanstandung; Gegenprobe zum Dateiformat gegen 0.2, 0.3 und 0.4 bestanden; Archivieren (Release) ohne Warnung. Zusätzlich auf einem 11-Zoll-iPad im Vollbild: `testShapeStrokeMeasure`, `testShapeWhileHolding`, `testShapeOnBoard` bestanden.
+
+## Test auf echten Geräten (21.12.2026)
+
+- Getestet: Build 14 (Marke `v0.5.1`), über TestFlight verteilt.
+- Ergebnis: erfolgreich. Die Fehler der Formenerkennung (SW-48 bis SW-50) sind behoben; SW-42 bis SW-50 sind erledigt, der Sprint „Version 0.5“ ist geschlossen.
+- Alle 20 Punkte der Prüfliste am Ende dieses Dokuments sind auf echten Geräten erfolgreich durchlaufen.
+- Die Entscheidungen zur Bestätigung (Nr. 1 bis 45) sind nach bestandenem Test pauschal bestätigt. Zeigt sich eine im Gebrauch als ungünstig, wird sie über einen Eintrag im Backlog geändert.
 
 ## Entscheidungen zur Bestätigung
 
