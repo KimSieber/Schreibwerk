@@ -31,6 +31,8 @@ import WerkDesign
 struct PageBar: View {
     /// Zustand der geöffneten Notiz.
     let model: NoteEditorModel
+    /// Handballenschutz des Dokuments: Die aufgelegte Hand löst keinen Knopf aus (SW-62).
+    var hand = HandGuard()
     /// `true`, solange die Seitenübersicht zu sehen ist.
     let isOverviewShown: Bool
     /// Blendet die Seitenübersicht ein oder aus.
@@ -82,13 +84,13 @@ struct PageBar: View {
                 Task { await model.goBack() }
             }
             Button {
-                toggleOverview()
+                hand.press(toggleOverview)
             } label: {
                 Text(verbatim: position)
                     .font(.subheadline.monospacedDigit().weight(.medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .frame(minWidth: 60, minHeight: 36)
+                    .frame(minWidth: 60, minHeight: Self.height)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -108,10 +110,15 @@ struct PageBar: View {
             }
         }
         .padding(.horizontal, WerkSpacing.regular)
-        .padding(.vertical, WerkSpacing.xSmall)
+        .padding(.vertical, PageCanvasView.hasBottomBar ? WerkSpacing.xSmall : 0)
         .background(WerkTheme.card, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("page.bar")
     }
+
+    /// Höhe eines Knopfs: auf dem iPad flacher, weil die Leiste dort über dem Blatt Platz nimmt (SW-62).
+    static let height: CGFloat = PageCanvasView.hasBottomBar ? 36 : 32
 
     /// Knopf der Seitenleiste.
     ///
@@ -125,10 +132,12 @@ struct PageBar: View {
     private func button(
         _ title: LocalizedStringKey, systemImage: String, identifier: String, isDisabled: Bool, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        Button {
+            hand.press(action)
+        } label: {
             Image(systemName: systemImage)
                 .font(.system(size: 15, weight: .semibold))
-                .frame(width: buttonWidth, height: 36)
+                .frame(width: buttonWidth, height: Self.height)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

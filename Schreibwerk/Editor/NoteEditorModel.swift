@@ -897,6 +897,38 @@ final class NoteEditorModel {
         }
     }
 
+    /// Was ein Zug über den Rand aufschlägt.
+    ///
+    /// - Parameter direction: Richtung des Blätterns.
+    /// - Returns: Richtung und Bezeichnung der Zielseite; `nil`, wenn dort nichts mehr kommt – am Ende entsteht keine neue Seite.
+    func turnTarget(_ direction: PageTurnDirection) -> PageTurnTarget? {
+        guard isLoaded, direction == .next ? canGoForward : canGoBack else {
+            return nil
+        }
+        let leadsToList: Bool
+        if let shown = listPage {
+            leadsToList = direction == .previous || shown < listPages.count - 1
+        } else {
+            leadsToList = direction == .previous && pageIndex == 0
+        }
+        if leadsToList {
+            return PageTurnTarget(direction: direction, label: String(localized: "Aufträge"))
+        }
+        let index = listPage != nil ? 0 : pageIndex + (direction == .next ? 1 : -1)
+        return PageTurnTarget(direction: direction, label: String(localized: "Seite \(String(index + 1))"))
+    }
+
+    /// Blättert nach einem Zug über den Rand.
+    ///
+    /// - Parameter direction: Richtung des Blätterns.
+    func turn(_ direction: PageTurnDirection) async {
+        switch direction {
+        case .previous where canGoBack: await goBack()
+        case .next where canGoForward: await goForward()
+        default: break
+        }
+    }
+
     /// Zeigt den Anfang: im Notizbuch die Auftragsliste, sonst die erste Seite.
     func goToFirst() async {
         if hasList {

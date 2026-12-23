@@ -422,7 +422,8 @@ struct NoteEditorView: View {
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
             if isListVisible {
-                AssignmentBookView(model: model)
+                AssignmentBookView(model: model, proxy: proxy)
+                    .padding(.top, PageCanvasView.hasBottomBar ? 0 : topBarHeight)
                     .ignoresSafeArea(.container, edges: .bottom)
                     .transition(.opacity)
             }
@@ -432,8 +433,12 @@ struct NoteEditorView: View {
                         isGridShown = false
                     }
                 }
+                .padding(.top, PageCanvasView.hasBottomBar ? 0 : topBarHeight)
                 .ignoresSafeArea(.container, edges: .bottom)
                 .transition(.opacity)
+            }
+            if !isGridVisible {
+                PageTurnHint(target: proxy.turnHint)
             }
             VStack(spacing: WerkSpacing.regular) {
                 VStack(spacing: WerkSpacing.regular) {
@@ -444,15 +449,7 @@ struct NoteEditorView: View {
                         )
                         .padding(.top, WerkSpacing.regular)
                     }
-                    if model.search.isOpen, !isGridVisible {
-                        SearchMarkBar(model: model)
-                            .padding(.top, isReadOnly ? WerkSpacing.regular : 0)
-                    }
-                    if proxy.isPlacingSymbol, !isSheetCovered {
-                        // Dialog: hinweis.symbol
-                        PlacementHint(proxy: proxy)
-                            .padding(.top, isReadOnly && !model.search.isOpen ? WerkSpacing.regular : 0)
-                    }
+                    upperRow
                 }
                 // Die Leisten am oberen Rand zählen als Rand der Anzeige: Das Blatt beginnt darunter (SW-31).
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
@@ -467,9 +464,12 @@ struct NoteEditorView: View {
                 .animation(.easeInOut(duration: 0.25), value: toolbox.isShapeHintVisible)
                 if proxy.selectedElement != nil, !isSheetCovered {
                     ElementBar(proxy: proxy, toolbox: toolbox)
+                        .padding(.bottom, PageCanvasView.hasBottomBar ? 0 : WerkSpacing.large)
                 }
-                PageBar(model: model, isOverviewShown: isStripVisible || isGridVisible, toggleOverview: toggleOverview)
-                    .padding(.bottom, WerkSpacing.large)
+                if PageCanvasView.hasBottomBar {
+                    pageBar
+                        .padding(.bottom, WerkSpacing.large)
+                }
             }
             if proxy.isRingShown, !isSheetCovered {
                 if isReadOnly {
@@ -480,6 +480,48 @@ struct NoteEditorView: View {
                     PenRing(toolbox: toolbox, proxy: proxy, onAssign: addAssignment)
                 }
             }
+        }
+    }
+
+    /// Seitenleiste.
+    private var pageBar: some View {
+        PageBar(model: model, hand: proxy.hand, isOverviewShown: isStripVisible || isGridVisible, toggleOverview: toggleOverview)
+    }
+
+    /// Breite, ab der Trefferleiste und Hinweis neben der Seitenleiste Platz haben.
+    static let wideRow: CGFloat = 900
+
+    /// Zeile unter der Stiftleiste: auf dem iPad die Seitenleiste – fern der Hand (SW-62) –, daneben oder darunter Trefferleiste und Hinweis.
+    private var upperRow: some View {
+        let isSearching = model.search.isOpen && !isGridVisible
+        let isPlacing = proxy.isPlacingSymbol && !isSheetCovered
+        let width = areaSize.width - (isStripVisible ? PageOverview.stripWidth : 0)
+        // Ein Wechsel der Anordnung darf das Suchfeld nicht neu aufbauen: Es verlöre die Tastatur.
+        let layout = width >= Self.wideRow && !PageCanvasView.hasBottomBar
+            ? AnyLayout(HStackLayout(spacing: WerkSpacing.regular)) : AnyLayout(VStackLayout(spacing: WerkSpacing.small))
+        return layout {
+            if !PageCanvasView.hasBottomBar {
+                pageBar
+            }
+            upperHints(isSearching: isSearching, isPlacing: isPlacing)
+        }
+        .padding(.top, isReadOnly ? (isSearching || isPlacing ? WerkSpacing.regular : 0) : (isSheetCovered ? WerkSpacing.regular : 0))
+    }
+
+    /// Trefferleiste der Suche und Hinweis beim Einfügen.
+    ///
+    /// - Parameters:
+    ///   - isSearching: Trefferleiste zeigen.
+    ///   - isPlacing: Hinweis zeigen, dass auf einen Tipp gewartet wird.
+    /// - Returns: die gezeigten Leisten.
+    @ViewBuilder
+    private func upperHints(isSearching: Bool, isPlacing: Bool) -> some View {
+        if isSearching {
+            SearchMarkBar(model: model)
+        }
+        if isPlacing {
+            // Dialog: hinweis.symbol
+            PlacementHint(proxy: proxy)
         }
     }
 
@@ -600,6 +642,7 @@ struct NoteEditorView: View {
         let resume = library.resume
         let id = model.noteID
         model.isResumed = isResumed
+        proxy.hand.record(in: library.service.store.files.log)
         proxy.startViewport = startViewport
         proxy.onViewport = { viewport in
             resume.note(viewport, of: id)

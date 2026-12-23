@@ -103,8 +103,8 @@ extension SchreibwerkUITests {
                 let symbol = try XCTUnwrap(stored().last, "\(name): kein Strich in der Ablage")
                 let count = stored().count
 
-                // Echter Strich von PencilKit zum Vergleich.
-                draw(on: canvas, (CGVector(dx: spot.dx - 0.15, dy: spot.dy + 0.22), CGVector(dx: spot.dx + 0.15, dy: spot.dy + 0.23)))
+                // Echter Strich von PencilKit zum Vergleich, unterhalb des Rahmens und seiner Griffe.
+                draw(on: canvas, (CGVector(dx: spot.dx - 0.15, dy: spot.dy + 0.33), CGVector(dx: spot.dx + 0.15, dy: spot.dy + 0.34)))
                 XCTAssertTrue(waitUntil(timeout: 10) { stored().count == count + 1 }, "\(name): kein Vergleichsstrich in der Ablage")
                 let real = try XCTUnwrap(stored().last)
                 XCTAssertTrue(real.path.allSatisfy { $0.force != 1 }, "\(name): Der Vergleichsstrich ist kein Strich von PencilKit")

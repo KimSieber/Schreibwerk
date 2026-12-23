@@ -564,7 +564,7 @@ struct InkSelectionViewTests {
 
         // Was Berührungen für sich beansprucht, beginnt keine Auswahllinie.
         #expect(selection.owns(selection.frameView) && selection.owns(selection.bar) && !selection.owns(view.canvas) && !selection.owns(nil))
-        #expect(view.claimsTouch(view.assignmentsView) && view.claimsTouch(view.lensFrameView) && !view.claimsTouch(view.canvas) && !view.claimsTouch(nil))
+        #expect(!view.claimsTouch(view.assignmentsView) && view.claimsTouch(view.lensFrameView) && !view.claimsTouch(view.canvas) && !view.claimsTouch(nil))
         #expect(selection.accepts(view.canvas) && !selection.accepts(view.lensFrameView) && !selection.accepts(selection.frameView))
         #expect(selection.gestureRecognizerShouldBegin(selection.lassoRecognizer))
         let loose = InkSelectionController()

@@ -208,7 +208,7 @@ final class PageElementsView: UIView, UITextViewDelegate {
     /// Rahmen des Elements zu Beginn einer Verschiebung oder Größenänderung.
     private var gestureStart = CGRect.zero
     /// Element, das gerade verschoben oder in der Größe geändert wird.
-    private var draggedID: UUID?
+    private(set) var draggedID: UUID?
     /// `true`, während die Ansicht für eine andere Seite geleert wird; das Ende der Eingabe meldet dann nichts.
     private var isLeavingPage = false
 

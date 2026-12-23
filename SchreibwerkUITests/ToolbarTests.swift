@@ -277,7 +277,12 @@ extension SchreibwerkUITests {
             if self.isPhone {
                 return self.app.navigationBars.firstMatch.frame.maxY
             }
-            return self.app.buttons["tool.eraser"].frame.maxY
+            // Unter der Stiftleiste liegt die Seitenleiste (SW-54).
+            return indicator.frame.maxY
+        }
+        // Obere Kante dessen, was den unteren Rand verdeckt: auf dem iPhone die Seitenleiste, auf dem iPad nichts.
+        let bottomEdge: () -> CGFloat = {
+            self.isPhone ? indicator.frame.minY : self.app.windows.firstMatch.frame.maxY
         }
         let assertTop: (String) -> Void = { step in
             XCTAssertTrue(
@@ -306,7 +311,7 @@ extension SchreibwerkUITests {
             up()
         }
         Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertLessThanOrEqual(sheet.frame.maxY, indicator.frame.minY + 0.5, "unterer Rand des Blatts über der Leiste am unteren Rand")
+        XCTAssertLessThanOrEqual(sheet.frame.maxY, bottomEdge() + 0.5, "unterer Rand des Blatts über dem, was unten verdeckt")
         for _ in 0..<4 {
             down()
         }
@@ -330,7 +335,7 @@ extension SchreibwerkUITests {
         guard !isPhone else {
             return
         }
-        // Lupenleiste: Am unteren Anschlag liegt das Blatt über ihr und über der Leiste am unteren Rand.
+        // Lupenleiste: Am unteren Anschlag liegt das Blatt über ihr.
         tap(app.buttons["editor.lens"])
         let strip = element("lens.strip")
         XCTAssertTrue(strip.waitForExistence(timeout: 8))
@@ -338,7 +343,7 @@ extension SchreibwerkUITests {
             up()
         }
         Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertLessThanOrEqual(sheet.frame.maxY, min(indicator.frame.minY, strip.frame.minY) + 0.5, "unterer Rand des Blatts über Lupenleiste und Seitenleiste")
+        XCTAssertLessThanOrEqual(sheet.frame.maxY, strip.frame.minY + 0.5, "unterer Rand des Blatts über der Lupenleiste")
         tap(app.buttons["editor.lens"])
         XCTAssertTrue(strip.waitForNonExistence(timeout: 8))
 

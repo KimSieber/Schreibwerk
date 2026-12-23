@@ -120,4 +120,30 @@ struct CancelTests {
         #expect(list.count == 0)
         #expect(DiskBackend.isCancelled(CocoaError(.userCancelled)) && !DiskBackend.isCancelled(CocoaError(.fileNoSuchFile)))
     }
+
+    @Test("Viele Zugriffe zugleich aus Aufgaben: Jeder bekommt seinen Thread, keiner läuft in die Frist")
+    func manyAtOnce() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Viele-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let urls = (0 ..< 120).map { folder.appendingPathComponent("\($0).txt") }
+        for url in urls {
+            try Data(url.lastPathComponent.utf8).write(to: url)
+        }
+        let backend = DiskBackend()
+        let start = ContinuousClock.now
+        let loaded = await withTaskGroup(of: Bool.self) { group in
+            for (index, url) in urls.enumerated() {
+                // Zwei Dringlichkeiten zugleich, wie Vorschaubilder neben dem Lesen der Bibliothek.
+                group.addTask(priority: index < 60 ? .utility : .userInitiated) {
+                    let single = try? backend.read(url, deadline: 5)
+                    let several = backend.readAll([url], deadline: 5).first.flatMap { try? $0.get() }
+                    return single == Data(url.lastPathComponent.utf8) && several == single
+                }
+            }
+            return await group.reduce(into: 0) { $0 += $1 ? 1 : 0 }
+        }
+        #expect(loaded == urls.count)
+        #expect(ContinuousClock.now - start < .seconds(4), "niemand wartet auf einen Thread")
+    }
 }

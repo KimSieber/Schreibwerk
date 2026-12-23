@@ -665,7 +665,8 @@ struct LensInteriorTests {
         view.canvasViewDidEndUsingTool(view.canvas)
         #expect(view.lensFrameView.acceptsInterior(.direct, at: within, view: nil))
 
-        // Was die Berührung selbst braucht, behält sie: Zeichen der Aufträge, Elemente, Auswahl.
+        // Was die Berührung selbst braucht, behält sie: Elemente, Auswahl. Die Zeichen der Aufträge haben eigene Gesten
+        // (SW-58); hat ein Finger ein Zeichen gefasst, wartet das Fenster auf deren Scheitern.
         #expect(view.lensFrameView.isForeign?(nil) == false)
         #expect(view.lensFrameView.isForeign?(view.canvas) == false)
         #expect(view.lensFrameView.isForeign?(view.elementsView) == false, "die leere Ebene der Elemente lässt durch")
@@ -673,7 +674,9 @@ struct LensInteriorTests {
         view.elementsView.addSubview(child)
         #expect(view.lensFrameView.isForeign?(child) == true)
         child.removeFromSuperview()
-        #expect(view.lensFrameView.isForeign?(view.assignmentsView) == true)
+        let signs = view.assignmentsView
+        #expect(signs.gestureRecognizer(signs.moveRecognizer, shouldBeRequiredToFailBy: view.lensFrameView.interiorRecognizer))
+        #expect(signs.gestureRecognizer(signs.tapRecognizer, shouldBeRequiredToFailBy: view.lensFrameView.interiorRecognizer))
         #expect(view.lensFrameView.isForeign?(view.selection.frameView) == true)
 
         // Bedienungshilfen: ein Schritt nach rechts und nach unten.

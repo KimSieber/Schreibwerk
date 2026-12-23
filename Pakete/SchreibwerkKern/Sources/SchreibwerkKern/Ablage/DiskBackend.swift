@@ -130,6 +130,21 @@ public struct DiskBackend: FileBackend {
         let coordinator: NSFileCoordinator
     }
 
+    /// Startet einen Zugriff auf einem eigenen Thread.
+    ///
+    /// Nicht aus dem gemeinsamen Vorrat des Systems: Warten dort schon viele Aufgaben auf Dateien, bekommt der Zugriff
+    /// keinen Thread, läuft ungestartet in seine Frist und hält damit alle anderen auf.
+    ///
+    /// - Parameter work: Zugriff.
+    private static func onOwnThread(_ work: @escaping @Sendable () -> Void) {
+        let thread = Thread {
+            autoreleasepool { work() }
+        }
+        thread.name = "Schreibwerk.Ablage"
+        thread.qualityOfService = .userInitiated
+        thread.start()
+    }
+
     /// Führt einen koordinierten Lesezugriff mit Frist aus.
     ///
     /// Verarbeitung: Der Zugriff läuft auf einem eigenen Thread. Läuft die
@@ -151,7 +166,7 @@ public struct DiskBackend: FileBackend {
         let done = DispatchSemaphore(value: 0)
         active.begin(carrier.coordinator)
         defer { active.end(carrier.coordinator) }
-        DispatchQueue.global(qos: .userInitiated).async {
+        Self.onOwnThread {
             var coordinationError: NSError?
             carrier.coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { granted in
                 box.set(Result { try body(granted) })
@@ -341,7 +356,7 @@ public struct DiskBackend: FileBackend {
         let done = DispatchSemaphore(value: 0)
         active.begin(carrier.coordinator)
         defer { active.end(carrier.coordinator) }
-        DispatchQueue.global(qos: .userInitiated).async {
+        Self.onOwnThread {
             var preparationError: NSError?
             carrier.coordinator.prepare(
                 forReadingItemsAt: urls, options: [], writingItemsAt: [], options: [], error: &preparationError

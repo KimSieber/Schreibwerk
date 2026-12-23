@@ -368,6 +368,15 @@ final class LensStripView: UIView, PKCanvasViewDelegate, PageDrawingMirror {
         }
     }
 
+    /// Handballenschutz des Dokuments; verworfene Berührungen zählen im Streifen nicht (SW-62).
+    weak var hand: HandGuard? {
+        didSet {
+            for pane in [activePane, fieldPane] {
+                pane.observer.hand = hand
+            }
+        }
+    }
+
     /// Prüft, ob eine Berührung im Streifen schreibt.
     ///
     /// - Parameter touchType: Finger oder Stift.
@@ -509,6 +518,10 @@ final class LensStripView: UIView, PKCanvasViewDelegate, PageDrawingMirror {
             let held = pane.holdTracker.ended(time: time)
             // Ist die Form schon umgewandelt und übergeben, wird nach dem Abheben nicht noch einmal erkannt.
             pane.endedWithHold = pane.shapeHold.ended(time: time) ? false : held
+        case .discarded:
+            // Die Hand auf dem Streifen: Sie ist kein Strich, eine Form am Stift bleibt davon unberührt.
+            _ = pane.holdTracker.ended(time: time)
+            pane.endedWithHold = false
         }
     }
 

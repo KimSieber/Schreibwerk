@@ -399,13 +399,13 @@ struct AssignmentSignTests {
         #expect(view.assignmentID(at: above) == open.id, "in Reichweite zweier Zeichen zählt das nähere")
         #expect(view.assignmentID(at: below) == near.id)
         view.show([done, open], pageSize: CGSize(width: 595, height: 842))
-        #expect(view.point(inside: CGPoint(x: 17, y: 400), with: nil))
-        #expect(!view.point(inside: CGPoint(x: 300, y: 400), with: nil))
-        #expect(view.hitTest(CGPoint(x: 17, y: 400), with: nil) === view)
-        #expect(view.hitTest(CGPoint(x: 300, y: 400), with: nil) == nil)
-        view.isUserInteractionEnabled = false
-        #expect(view.hitTest(CGPoint(x: 17, y: 400), with: nil) == nil)
-        view.isUserInteractionEnabled = true
+        // Der Stift schreibt auf dem Zeichen wie auf freiem Papier: Die Ansicht nimmt keine Berührung an, nur Finger erreichen die Gesten (SW-58).
+        #expect(!view.isUserInteractionEnabled)
+        #expect(view.tapRecognizer.allowedTouchTypes == [0] && view.moveRecognizer.allowedTouchTypes == [0])
+        #expect(view.grab(at: CGPoint(x: 17, y: 400)) && !view.grab(at: CGPoint(x: 300, y: 400)))
+        view.isHidden = true
+        #expect(!view.grab(at: CGPoint(x: 17, y: 400)))
+        view.isHidden = false
 
         /// Merkt die gemeldeten Tipps.
         final class Taps: AssignmentMarksViewDelegate {
@@ -415,13 +415,59 @@ struct AssignmentSignTests {
             func assignmentMarks(_ view: AssignmentMarksView, didTap id: UUID) {
                 ids.append(id)
             }
+            /// Gemeldete neue Höhen.
+            var moves: [(id: UUID, y: Double)] = []
+            /// Merkt die gemeldete neue Höhe eines Zeichens.
+            func assignmentMarks(_ view: AssignmentMarksView, didMove id: UUID, to y: Double) {
+                moves.append((id, y))
+            }
         }
         let taps = Taps()
         view.delegate = taps
         view.tap(at: CGPoint(x: 17, y: 400))
         view.tap(at: CGPoint(x: 300, y: 400))
         #expect(taps.ids == [done.id])
-        #expect(view.gestureRecognizers?.contains(view.tapRecognizer) == true)
+
+        // Ziehen mit dem Finger (SW-59): nur senkrecht, auf dem Blatt, gemeldet beim Loslassen.
+        #expect(view.grab(at: CGPoint(x: 17, y: 400)))
+        let sign = try #require(view.signViews.first { $0.assignment.id == done.id })
+        let start = Double(try #require(view.frame(of: done.id)).midY)
+        view.move(by: 60, state: .began)
+        #expect(view.moving?.id == done.id && abs(sign.transform.ty - 60) < 0.01 && sign.transform.tx == 0)
+        view.move(by: 5000, state: .changed)
+        #expect(abs(Double(sign.transform.ty) - (831 - start)) < 0.01, "das Zeichen bleibt auf dem Blatt")
+        view.move(by: 80, state: .ended)
+        #expect(taps.moves.count == 1 && taps.moves[0].id == done.id && abs(taps.moves[0].y - (start + 80)) < 0.01 && view.moving == nil)
+        view.show([done, open], pageSize: CGSize(width: 595, height: 842))
+        _ = view.grab(at: CGPoint(x: 17, y: 400))
+        view.move(by: 40, state: .began)
+        view.cancelMove()
+        #expect(view.moving == nil && view.signViews.allSatisfy { $0.transform == .identity }, "abgebrochen kehrt es zurück")
+        view.cancelMove()
+        view.move(by: 0.2, state: .began)
+        view.move(by: 0.2, state: .ended)
+        #expect(taps.moves.count == 1, "ohne Weg keine Änderung")
+        _ = view.grab(at: CGPoint(x: 300, y: 400))
+        view.move(by: 40, state: .began)
+        #expect(view.moving == nil)
+        // Bedienungshilfen: auslösen öffnet das Fenster, zwei Aktionen verschieben um einen Schritt.
+        let first = try #require(view.signViews.first { $0.assignment.id == done.id })
+        #expect(first.accessibilityActivate() && taps.ids == [done.id, done.id])
+        let actions = try #require(first.accessibilityCustomActions)
+        #expect(actions.map(\.name) == ["Nach oben verschieben", "Nach unten verschieben"].map { NSLocalizedString($0, comment: "") })
+        #expect(actions[0].actionHandler?(actions[0]) == true && actions[1].actionHandler?(actions[1]) == true)
+        #expect(taps.moves.count == 3 && taps.moves[1].y < start && taps.moves[2].y > start)
+        let lone = AssignmentSignView(assignment: open, placement: first.placement, index: 1)
+        #expect(!lone.accessibilityActivate() && lone.accessibilityCustomActions?.contains { $0.actionHandler?($0) == true } == false)
+        // Tippt oder zieht ein Finger ein Zeichen, gibt die Fläche die Berührung ab.
+        var takeovers = 0
+        view.onTakeOver = { takeovers += 1 }
+        #expect(view.gestureRecognizerShouldBegin(view.moveRecognizer) && view.gestureRecognizerShouldBegin(view.tapRecognizer) && takeovers == 2)
+        #expect(view.gestureRecognizerShouldBegin(UIPanGestureRecognizer()) && takeovers == 2)
+        // Fasst ein Finger ein Zeichen, warten die anderen Gesten – nur die Beobachter laufen mit.
+        #expect(view.gestureRecognizer(view.tapRecognizer, shouldBeRequiredToFailBy: UIPanGestureRecognizer()))
+        #expect(!view.gestureRecognizer(view.tapRecognizer, shouldBeRequiredToFailBy: view.moveRecognizer))
+        #expect(!view.gestureRecognizer(view.moveRecognizer, shouldBeRequiredToFailBy: TouchObserver(target: nil, action: nil)))
 
         view.setContentScale(3)
         #expect(view.signViews.allSatisfy { $0.contentScaleFactor == 3 })

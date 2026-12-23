@@ -86,7 +86,9 @@ struct LensPanel: View {
     private func barButton(
         _ title: LocalizedStringKey, systemImage: String, identifier: String, isDisabled: Bool = false, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        Button {
+            proxy.hand.press(action)
+        } label: {
             Image(systemName: systemImage)
                 .font(.system(size: 17, weight: .medium))
                 .frame(width: 40, height: 36)
@@ -120,6 +122,7 @@ struct LensStrip: UIViewRepresentable {
     /// Baut die Schreibfläche auf und verbindet sie mit dem Blatt.
     func makeUIView(context: Context) -> LensStripView {
         let view = LensStripView(frame: .zero)
+        view.hand = proxy.hand
         let proxy = proxy
         let lens = lens
         view.onDraw = { drawing, added, held in

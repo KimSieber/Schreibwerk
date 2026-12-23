@@ -86,8 +86,8 @@ struct PageOverview: View {
     static let stripWidth: CGFloat = 164
     /// Breite, ab der das Raster drei statt zwei Spalten hat.
     static let wideGridWidth: CGFloat = 520
-    /// Freiraum am unteren Rand des Rasters für die Seitenleiste.
-    static let gridBottomSpace: CGFloat = 96
+    /// Freiraum am unteren Rand des Rasters: auf dem iPhone für die Seitenleiste.
+    static let gridBottomSpace: CGFloat = PageCanvasView.hasBottomBar ? 96 : 24
 
     /// Zustand der geöffneten Notiz.
     let model: NoteEditorModel

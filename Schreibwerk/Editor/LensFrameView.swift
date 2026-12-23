@@ -58,6 +58,8 @@ final class LensFrameView: UIView, UIGestureRecognizerDelegate {
     var isWriting: (() -> Bool)?
     /// Wird von den Bedienungshilfen aufgerufen: verschiebt das Fenster um einen Schritt in die Richtung (−1, 0 oder 1 je Achse).
     var onNudge: ((CGPoint) -> Void)?
+    /// Handballenschutz des Dokuments; eine verworfene Berührung fasst das Fenster nicht (SW-62).
+    weak var hand: HandGuard?
     /// Stelle, an der die Berührung für die Geste am Rahmen aufgesetzt hat. Die Geste selbst meldet ihren Beginn erst
     /// nach einigen Punkt Weg – beim Vergrößern vom Griff nach außen läge diese Stelle schon neben dem Griff.
     private(set) var grabPoint: CGPoint?
@@ -208,9 +210,9 @@ final class LensFrameView: UIView, UIGestureRecognizerDelegate {
     /// - Parameters:
     ///   - gestureRecognizer: Geste am Rahmen oder für das Innere.
     ///   - touch: Berührung.
-    /// - Returns: für das Innere das Ergebnis von `acceptsInterior`, am Rahmen immer `true`.
+    /// - Returns: für das Innere das Ergebnis von `acceptsInterior`, am Rahmen `true`; `false` für eine verworfene Berührung.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        receives(gestureRecognizer, touch.type, at: touch.location(in: self), view: touch.view)
+        (hand?.accepts(touch) ?? true) && receives(gestureRecognizer, touch.type, at: touch.location(in: self), view: touch.view)
     }
 
     /// Entscheidet, ob eine Geste eine Berührung bekommt.
@@ -252,6 +254,15 @@ final class LensFrameView: UIView, UIGestureRecognizerDelegate {
         if state == .ended || state == .cancelled || state == .failed {
             dragMode = nil
         }
+    }
+
+    /// Bricht laufendes Ziehen ab: Die Berührung war die Hand.
+    func cancelDrag() {
+        for recognizer in [panRecognizer, interiorRecognizer] where dragMode != nil {
+            recognizer.isEnabled = false
+            recognizer.isEnabled = true
+        }
+        dragMode = nil
     }
 
     /// Verarbeitet einen Abschnitt des Ziehens.

@@ -203,6 +203,8 @@ final class MindTouchRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegat
     var isForeign: (UITouch) -> Bool = { _ in false }
     /// Zoomstufe der Fläche – die Schwelle des Verschiebens gilt in Bildschirmpunkten.
     var zoom: () -> CGFloat = { 1 }
+    /// Handballenschutz des Dokuments; eine verworfene Berührung wählt und verschiebt keinen Knoten (SW-62).
+    weak var hand: HandGuard?
     /// Berührung, die verfolgt wird.
     private weak var tracked: UITouch?
 
@@ -220,7 +222,16 @@ final class MindTouchRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegat
 
     /// Eine Berührung beginnt: Trifft sie einen Knoten, wird sie verfolgt; sonst gibt der Erkenner sie sofort frei.
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard tracked == nil, touches.count == 1, (event.allTouches?.count ?? 1) == 1, let touch = touches.first, let sheet else {
+        let accepted = touches.filter { hand?.accepts($0) ?? true }
+        // Eine aufgelegte Hand zählt nicht mit: Der Stift bedient die Knoten auch neben ihr.
+        let lying = event.allTouches?.filter { hand?.accepts($0) ?? true }.count ?? 1
+        guard !accepted.isEmpty else {
+            if tracked == nil {
+                state = .failed
+            }
+            return
+        }
+        guard tracked == nil, accepted.count == 1, lying == 1, let touch = accepted.first, let sheet else {
             if tracked != nil {
                 sheet?.touchCancelled()
             }
@@ -271,16 +282,35 @@ final class MindTouchRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegat
         tracked = nil
     }
 
+    /// Bricht ab, was ein Finger an einem Knoten tut: Die Berührung war die Hand. Der Stift bleibt unberührt.
+    func cancelFinger() {
+        guard let tracked, tracked.type == .direct else {
+            return
+        }
+        self.tracked = nil
+        sheet?.touchCancelled()
+        isEnabled = false
+        isEnabled = true
+    }
+
     /// Alle anderen Gesten warten, bis feststeht, dass die Berührung keinen Knoten trifft – außer dem Beobachter der Fläche, der immer mitläuft.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        !(otherGestureRecognizer is TouchObserver)
+        !Self.isObserver(otherGestureRecognizer)
+    }
+
+    /// Prüft, ob eine Geste nur beobachtet und deshalb immer mitläuft.
+    ///
+    /// - Parameter recognizer: andere Geste.
+    /// - Returns: `true` für die Beobachter der Fläche und des Handballenschutzes.
+    private static func isObserver(_ recognizer: UIGestureRecognizer) -> Bool {
+        recognizer is TouchObserver || recognizer is HandObserver || recognizer is HandBlocker
     }
 
     /// Der Beobachter der Fläche läuft neben diesem Erkenner mit.
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        otherGestureRecognizer is TouchObserver
+        Self.isObserver(otherGestureRecognizer)
     }
 }
 

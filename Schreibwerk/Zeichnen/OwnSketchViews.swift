@@ -529,7 +529,7 @@ struct OwnPracticeView: View {
             }
             PracticeUndoButtons(pens: pens)
             Button {
-                pens.clear()
+                pens.proxy.hand.press(pens.clear)
             } label: {
                 Label("Leeren", systemImage: "eraser")
                     .labelStyle(.titleAndIcon)

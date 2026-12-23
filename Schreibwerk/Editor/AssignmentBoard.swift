@@ -139,6 +139,19 @@ final class AssignmentBoard {
         store(assignment, pageID: pageID)
     }
 
+    /// Verschiebt das Zeichen eines Auftrags der gezeigten Seite nach oben oder unten; geändert wird nur seine Höhe (SW-59).
+    ///
+    /// - Parameters:
+    ///   - id: Kennung des Auftrags.
+    ///   - y: neue Höhe in Seitenkoordinaten.
+    func move(_ id: UUID, to y: Double) {
+        guard let pageID, var assignment = item(id), assignment.y != y else {
+            return
+        }
+        assignment.y = y
+        save(assignment, pageID: pageID)
+    }
+
     /// Markiert einen Auftrag als erledigt oder öffnet ihn wieder.
     ///
     /// - Parameters:
@@ -221,6 +234,9 @@ final class AssignmentBoard {
         onChange(pageID)
     }
 
+    /// Höchstzahl der Versuche, einen Auftrag zu schreiben, solange die Ablage noch nicht geladen ist.
+    static let maximumAttempts = 5
+
     /// Reiht einen Schreibvorgang hinter die laufenden ein.
     ///
     /// - Parameter work: Zugriff auf die Ablage.
@@ -232,10 +248,17 @@ final class AssignmentBoard {
         let service = service
         writeTask = Task { [weak self] in
             await previous?.value
-            do {
-                try await service.perform(work)
-            } catch {
-                self?.onError(ErrorText.message(for: error))
+            for attempt in 1...Self.maximumAttempts {
+                do {
+                    try await service.perform(work)
+                    return
+                } catch where StorageError.isNotLoaded(error) && attempt < Self.maximumAttempts {
+                    // Der Ordner ist gerade nicht erreichbar, oder der Zugriff wurde im Hintergrund abgebrochen: erneut versuchen.
+                    try? await Task.sleep(for: NoteEditorModel.retryInterval)
+                } catch {
+                    self?.onError(ErrorText.message(for: error))
+                    return
+                }
             }
         }
     }

@@ -9,6 +9,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ, den bekan
 | Marke | Inhalt | Stand |
 |---|---|---|
 | `v0.5.2` | Fehler: Fortsetzen an derselben Stelle, geordneter Wechsel in den Hintergrund, „Bildschirm anlassen“ (SW-56); eingefügte Symbole sind zu sehen (SW-63) | fertig |
+| `v0.5.3` | Stift, Finger und Hand: Seitenleiste oben und Handballenschutz (SW-62), blättern mit dem Finger (SW-54), Lupe tippen (SW-57), Auftragszeichen (SW-58, SW-59) | fertig |
 
 ## Schritt 0.5.2 – Fehler (SW-56, SW-63)
 
@@ -70,6 +71,54 @@ Unverändert; Schritt 0.5.2 legt nichts Neues in die Ablage.
 - App: `ResumeTests` (Merker, Ziel beim Start, fehlende Dokumente, Ausschnitt, Lupe, Hintergrund, Ablauf der Frist, „Bildschirm anlassen“), `MemoryTests`, `SymbolInkTests` (alle Stiftarten in geringster und größter Stärke gegen den echten Strich); die falsche Erwartung in `SketchTests` ist berichtigt.
 - Oberfläche: `testResumeNotebook`, `testResumeBoard` (Whiteboard und Mindmap), `testResumeWithLock`, `testBackgroundAndReturn`, `testKeepScreenOn`, `testSymbolInkOnSheet`, `testSymbolInkOnBoard`.
 
+## Schritt 0.5.3 – Stift, Finger und Hand (SW-62, SW-54, SW-57, SW-58, SW-59)
+
+Die fünf Einträge sind ein Regelwerk. Welche Berührung was darf, steht im Kern (`TouchGuard`, `PageTurn`, `Lens.center`, `AssignmentLayout`) und ist dort ohne Oberfläche getestet; die App reicht nur Berührungen hinein und führt aus.
+
+### Seitenleiste nach oben (SW-62)
+
+Auf dem iPad liegt die Seitenleiste unter der Stiftleiste und zählt zum Rand der Anzeige; das Blatt beginnt darunter. Ihre Knöpfe sind dort 32 statt 36 Punkt hoch. Ab 900 Punkt Breite stehen Trefferleiste und Hinweis beim Einfügen daneben, sonst darunter. Der Freiraum am unteren Blattrand ist auf dem iPad 12 Punkt. Auf dem iPhone ist alles wie bisher.
+
+### Handballenschutz (SW-62)
+
+`HandGuard` gehört zum geöffneten Dokument. Beobachter auf Blatt, Fläche, Mindmap, Schreibstreifen, Übungsblatt und Fenster melden jede Berührung einmal; die Regeln entscheiden:
+
+| Regel | Umsetzung |
+|---|---|
+| Stift liegt auf oder ist eben abgehoben | Jede Fingerberührung ist verworfen; laufendes Rollen, Zoomen und Ziehen endet sofort. |
+| Große Auflagefläche | verworfen, auch ohne Stift. Wächst eine Berührung später über die Schwelle, wird sie rückwirkend verworfen, und das Blatt kehrt an seine Stelle zurück. |
+| Hand vor dem Stift | Setzt der Stift kurz nach einem Finger auf, kehrt das Blatt an die Stelle vor dieser Berührung zurück. |
+| Zwei Finger | rollen und zoomen, außer solange der Stift schreibt. |
+| Knöpfe | Die Seitenleiste, die Knöpfe von Whiteboard, Lupenleiste und Übungsblatt sowie die Miniatur lösen nicht aus, wenn die Berührung verworfen ist. |
+
+Eingesetzt sind Gesten nach Berührungsart, nicht der Treffertest: Dort steht noch nicht verlässlich fest, ob Finger oder Stift aufsetzt. Der schwebende Stift wird nicht gebraucht. Die Stufen „Normal“, „Stark“ und „Aus“ haben die Startwerte des Auftrags. Bei eingeschaltetem Abgleichprotokoll hält die App je verworfener Berührung Grund und Auflagefläche fest (`art` = „beruehrung“), keine Orte und keine Inhalte.
+
+### Mit den Fingern blättern (SW-54)
+
+Schwelle, waagerechter Anteil und Randlage wie im Auftrag. Es zählt die Lage beim **Aufsetzen** des Fingers: Wenn die Rollgeste beginnt, ist das Blatt schon ein Stück gefolgt. Ab der Schwelle nennt der Rand die Zielseite („Seite 4“, „Aufträge“). Auftragsliste und Blatt blättern nach denselben Regeln. Auf dem iPhone rollt das Blatt jetzt mit einem Finger; vorher gehörte der erste Finger PencilKit, obwohl dort nicht gezeichnet wird.
+
+### Lupe durch Tippen (SW-57) und Auftragszeichen (SW-58, SW-59)
+
+- Ein kurzer Fingertipp setzt die Mitte des Lupenfensters; ein Tipp im Fenster, auf ein Zeichen oder ein Element nicht.
+- Die Ansicht der Auftragszeichen nimmt keine Berührung mehr an. Tippen und Ziehen sind Gesten nur für den Finger; der Stift schreibt, radiert und wählt dort wie auf freiem Papier.
+- Beim Ziehen folgt das Zeichen in der Höhe und bleibt auf dem Blatt; geschrieben wird nur `y`. Für Bedienungshilfen gibt es „Nach oben verschieben“ und „Nach unten verschieben“.
+
+### Stillstand beim Laden eigener Vorlagen (nebenbei gefunden)
+
+- **Befund.** In Prüfläufen blieb die App zeitweise 45 bis 70 Sekunden lang ohne jeden Zugriff auf die Ablage; alles meldete „noch nicht geladen“. Der Fehler besteht seit 0.4 (eigene Vorlagen).
+- **Belegt** durch einen Stapelauszug: Jede sichtbare Kachel lud ihr Vorschaubild in einer eigenen Aufgabe. Acht davon warteten auf den Threads, die sich alle Swift-Aufgaben teilen, auf Lesezugriffe, die ihrerseits keinen Thread bekamen, in ihre Frist liefen und neu versucht wurden. **Nicht geklärt** ist, warum das System die Zugriffe nicht startete, obwohl Threads frei waren; im Kern allein lässt sich der Fall nicht nachstellen.
+- **Behoben an beiden Enden.** Ein Lesezugriff mit Frist läuft auf einem eigenen Thread statt aus dem gemeinsamen Vorrat (`DiskBackend`); Bilder eigener Vorlagen laden höchstens drei zugleich und abseits der gemeinsamen Threads (`LimitedWork`). Eine Kachel, die aus dem Bild gerollt ist, wird nicht mehr geladen.
+
+### Tests
+
+- Kern: `CancelTests` – 120 Lesezugriffe zugleich aus Aufgaben zweier Dringlichkeiten. App: `LimitedWorkTests` – Grenze, Ergebnisse, Abbruch.
+- Kern: `TouchGuardTests` – Reihenfolge von Hand und Stift, wachsende Auflagefläche, drei Stufen, Schwellen des Blätterns, Lupe am Blattrand, Höhe der Zeichen.
+- App: `HandGuardTests` – Blatt, Fläche, Mindmap, Streifen, Üben, Knöpfe, Protokoll.
+- Oberfläche: `testPageTurnWithFinger`, `testAssignmentWithFinger`, `testLensByTap`, `testPalmProtectionSetting`. Tests, die die Seitenleiste unten erwarteten, sind angepasst.
+- **Zeichen und Zeichengeste:** PencilKit lässt andere Gesten auf seine Zeichengeste warten, während diese auf Tippen und Ziehen am Auftragszeichen wartet. War „Mit dem Finger zeichnen“ eingeschaltet, entschied der Zufall, und mitunter entstand ein Strich, statt dass sich das Zeichen bewegte. Steht Tippen oder Ziehen fest, bricht die Fläche das Zeichnen für diese Berührung jetzt ab.
+- **Fenster des Auftrags:** Mit der Bildschirmtastatur blieb im Querformat so wenig Höhe, dass die Mindesthöhe des Fensters die Kopfzeile mit „Fertig“ hinausschob. Die Mindesthöhe ist gesenkt; jetzt rollt das Formular, die Kopfzeile bleibt stehen.
+- **Nicht belegbar im Simulator:** Berührungen des Stifts (XCUITest erzeugt nur Finger) und Auflageflächen: Der Simulator meldet je Gerätemodell einen festen Wert (iPad 13 Zoll 37,2 Punkt, iPad 11 Zoll 31,9 Punkt). Er läge auf dem 13-Zoll-Modell über der Schwelle von „Normal“, und jeder Finger gälte als Hand. Im Simulator wertet die App ihn deshalb nicht aus; auf echten Geräten gilt der gemessene Wert. „Stift am Zeichen“ und der Handballenschutz sind deshalb in den App-Tests mit nachgestellten Berührungen belegt und stehen in der Prüfliste.
+
 ## Entscheidungen zur Bestätigung
 
 Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu.
@@ -83,3 +132,12 @@ Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu
 | 3 | Ausschnitt bei anderer Breite: dieselbe Breite der Seite | derselbe Zoomwert | nach dem Drehen wäre sonst ein anderer Teil der Seite zu sehen |
 | 4 | Gemerkter Bereich der Bibliothek auch auf dem iPhone; die App beginnt dort in der Notizliste des Bereichs | Beginn in der Seitenleiste | „im zuletzt gewählten Bereich“ |
 | 5 | „Bildschirm anlassen“ gilt nur bei offenem Dokument, nicht beim Üben | auch beim Üben | der Auftrag nennt Dokumente; eine Übung lässt sich jederzeit neu beginnen |
+
+### Schritt 0.5.3
+
+| Nr. | Gewählt | Verworfen | Grund |
+|---|---|---|---|
+| 6 | Die Frist „Hand vor dem Stift“ zählt ab dem Aufsetzen des Fingers | ab der letzten Bewegung | sonst nähme der Stift auch bewusstes Rollen zurück |
+| 7 | Zwei Finger dürfen auch in der Sperre nach dem Abheben | erst nach Ablauf der Sperre | „außer solange der Stift schreibt“; zwei Finger sind eine bewusste Geste |
+| 8 | Auch die Knöpfe von Whiteboard, Lupenleiste, Miniatur und Übungsblatt sind geschützt | nur die Seitenleiste | sie liegen ebenfalls unten, unter der Hand |
+| 9 | Eine geänderte Stufe gilt ab dem nächsten Öffnen eines Dokuments | sofort | die Einstellungen sind nur aus der Bibliothek zu erreichen |

@@ -187,6 +187,7 @@ struct PracticePenHost<Content: View>: View {
                 PenRing(toolbox: pens.toolbox, proxy: pens.proxy, hasAssignments: false)
             }
         }
+        .background(HandWatcher(hand: pens.proxy.hand, isActive: !pens.allowsFinger).accessibilityHidden(true))
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { width in
             pens.width = width
         }
@@ -206,14 +207,14 @@ struct PracticeUndoButtons: View {
     var body: some View {
         HStack(spacing: WerkSpacing.large) {
             Button {
-                pens.undo()
+                pens.proxy.hand.press(pens.undo)
             } label: {
                 Label("Rückgängig", systemImage: "arrow.uturn.backward")
             }
             .disabled(!pens.canUndo)
             .accessibilityIdentifier("sketch.undo")
             Button {
-                pens.redo()
+                pens.proxy.hand.press(pens.redo)
             } label: {
                 Label("Wiederholen", systemImage: "arrow.uturn.forward")
             }

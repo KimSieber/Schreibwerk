@@ -529,6 +529,10 @@ struct LensStripTests {
         pane.setDrawing(drawing)
         #expect(pane.canvas.drawing.strokes.count == 1)
         #expect(!pane.isStale && pane.knownStrokeCount == 1)
+        // Der Beobachter läuft neben der Zeichengeste mit: Keine andere Geste beendet ihn, und die Fläche erlaubt es auch auf Nachfrage.
+        let drawingGesture = pane.canvas.drawingGestureRecognizer
+        #expect(pane.observer.delegate === pane && !pane.observer.canBePrevented(by: drawingGesture))
+        #expect(pane.gestureRecognizer(pane.observer, shouldRecognizeSimultaneouslyWith: drawingGesture))
         #expect(LensPane(coder: NSCoder()) == nil)
         #expect(LensStripView(coder: NSCoder()) == nil)
         window.isHidden = true

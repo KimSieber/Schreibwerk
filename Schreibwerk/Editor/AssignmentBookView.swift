@@ -63,14 +63,18 @@ struct AssignmentBookView: View {
     static let zoomRange: ClosedRange<CGFloat> = 1...3
     /// Rand um das Blatt in Punkt.
     static let edge: CGFloat = 16
-    /// Platz unter dem Blatt für die Seitenleiste in Punkt.
-    static let bottomSpace: CGFloat = 84
+    /// Platz unter dem Blatt in Punkt: auf dem iPhone für die Seitenleiste.
+    static let bottomSpace: CGFloat = PageCanvasView.hasBottomBar ? 84 : 24
 
     /// Zustand der geöffneten Notiz.
     let model: NoteEditorModel
+    /// Zugang zur Zeichenfläche; dort steht, was ein Zug über den Rand aufschlägt.
+    var proxy: CanvasProxy?
 
     /// Vergrößerung gegenüber der eingepassten Breite.
     @State private var zoom: CGFloat = 1
+    /// Lage des Blatts, waagerecht; beim Einpassen liegt es an beiden Rändern.
+    @State private var edges = SheetEdges(offset: 0, lowest: 0, highest: 0)
     /// Vergrößerung zu Beginn der laufenden Geste.
     @State private var zoomAtStart: CGFloat?
     /// Auftrag, dessen Fenster offen ist.
@@ -126,6 +130,15 @@ struct AssignmentBookView: View {
                     .frame(minWidth: geometry.size.width, minHeight: geometry.size.height, alignment: .top)
             }
             .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
+            .onScrollGeometryChange(for: SheetEdges.self) { scroll in
+                SheetEdges(
+                    offset: scroll.contentOffset.x, lowest: -scroll.contentInsets.leading,
+                    highest: scroll.contentSize.width + scroll.contentInsets.trailing - scroll.containerSize.width
+                )
+            } action: { _, changed in
+                edges = changed
+            }
+            .modifier(PullToTurn(edges: edges, onPull: pull))
         }
         .background(WerkTheme.background)
         .simultaneousGesture(
@@ -144,6 +157,22 @@ struct AssignmentBookView: View {
         .accessibilityLabel(Text("Auftragsliste"))
         .task(id: model.assignments.listVersion) {
             await model.reloadList()
+        }
+    }
+
+    /// Verarbeitet einen Zug über den Rand der Liste: Der Rand nennt die Zielseite, das Loslassen blättert (SW-54).
+    ///
+    /// - Parameters:
+    ///   - direction: Richtung oder `nil`.
+    ///   - isReleased: `true` beim Loslassen.
+    func pull(_ direction: PageTurnDirection?, isReleased: Bool) {
+        let target = direction.flatMap { model.turnTarget($0) }
+        let hint = isReleased ? nil : target
+        if proxy?.turnHint != hint {
+            proxy?.turnHint = hint
+        }
+        if isReleased, let direction, target != nil {
+            Task { await model.turn(direction) }
         }
     }
 

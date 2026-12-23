@@ -197,6 +197,13 @@ final class LensStore {
         update(reveal: false) { $0.move(to: origin) }
     }
 
+    /// Setzt den Rahmen mit seiner Mitte an eine Stelle; das Blatt bewegt sich dabei nicht (SW-57).
+    ///
+    /// - Parameter point: Stelle in Seitenkoordinaten.
+    func center(at point: CGPoint) {
+        update(reveal: false) { $0.center(at: point) }
+    }
+
     /// Ändert die Größe des Rahmens von Hand und merkt sie für das Gerät.
     ///
     /// - Parameter width: gewünschte Breite in Seitenpunkten.

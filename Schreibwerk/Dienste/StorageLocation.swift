@@ -83,6 +83,7 @@ nonisolated enum StorageLocationResolver {
                 defaults.removeObject(forKey: ResumeStore.documentKey)
                 defaults.removeObject(forKey: ResumeStore.sectionKey)
                 defaults.removeObject(forKey: ScreenAwake.key)
+                defaults.removeObject(forKey: HandGuard.key)
                 defaults.removeObject(forKey: SyncSetup.logKey)
                 defaults.removeObject(forKey: SyncSetup.logUntilKey)
                 defaults.removeObject(forKey: SyncSetup.retiredLevelKey)

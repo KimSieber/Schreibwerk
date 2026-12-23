@@ -451,4 +451,16 @@ struct LensFlowTests {
         #expect(LensSupport.near(next?.maxX ?? 0, 595))
         #expect((next?.minX ?? 0) < 395)
     }
+
+    @Test("Ein Tipp setzt das Fenster mit seiner Mitte an die Stelle, am Blattrand begrenzt (SW-57)")
+    func centering() {
+        let page = CGSize(width: 595, height: 842)
+        var lens = Lens(pageSize: page, ruling: nil, stripSize: CGSize(width: 1000, height: 220), visibleRect: CGRect(origin: .zero, size: page))
+        let size = lens.window.size, magnification = lens.magnification
+        lens.center(at: CGPoint(x: 300, y: 500))
+        #expect(abs(lens.window.midX - 300) < 0.01 && abs(lens.window.midY - 500) < 0.01)
+        #expect(lens.window.size == size && lens.magnification == magnification)
+        lens.center(at: CGPoint(x: 2, y: 840))
+        #expect(lens.window.minX >= 0 && lens.window.maxY <= page.height + 0.01)
+    }
 }

@@ -319,6 +319,13 @@ public struct Lens: Equatable, Sendable {
         isFieldRequested = false
     }
 
+    /// Setzt das Fenster mit seiner Mitte an eine Stelle, am Blattrand begrenzt; Größe und Vergrößerung bleiben (SW-57).
+    ///
+    /// - Parameter point: Stelle in Seitenkoordinaten.
+    public mutating func center(at point: CGPoint) {
+        move(to: CGPoint(x: point.x - window.width / 2, y: point.y - window.height / 2))
+    }
+
     /// Lage, wie sie für die Seite gemerkt wird.
     public var placement: LensPlacement {
         LensPlacement(origin: window.origin, leftMargin: leftMargin, rightMargin: customRightMargin)

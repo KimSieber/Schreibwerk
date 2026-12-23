@@ -71,7 +71,7 @@ struct BoardCanvas: UIViewRepresentable {
 
     /// Baut die Zeichenfläche auf.
     func makeUIView(context: Context) -> BoardCanvasView {
-        let view = BoardCanvasView(frame: .zero)
+        let view = BoardCanvasView(frame: .zero, hand: proxy.hand)
         view.delegate = context.coordinator
         proxy.surface = view
         context.coordinator.connect(view)

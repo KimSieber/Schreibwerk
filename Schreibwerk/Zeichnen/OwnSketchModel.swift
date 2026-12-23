@@ -17,7 +17,8 @@
 //  nie geschrieben.
 //
 //  Abhängigkeiten: Observation, PencilKit, UIKit, SchreibwerkKern,
-//  OwnTemplateFolder, SyncSetup, BackgroundKeeper (StorageGate).
+//  OwnTemplateFolder, SyncSetup, BackgroundKeeper (StorageGate),
+//  LimitedWork.
 //
 
 import Observation
@@ -62,6 +63,9 @@ final class OwnSketchModel {
     private(set) var brokenThumbnails: Set<String> = []
     /// Meldung, wenn sich der gewählte Ordner nicht merken lässt.
     var errorMessage: String?
+
+    /// Lädt Bilder, höchstens drei zugleich: Der Anbieter kann langsam sein, und eine Rubrik zeigt viele Kacheln.
+    private nonisolated static let imageWork = LimitedWork(limit: 3)
 
     /// Tor vor dem Ordner: Geschlossen (im Hintergrund) beginnt kein Zugriff (SW-56).
     @ObservationIgnored let gate = StorageGate()
@@ -277,7 +281,7 @@ final class OwnSketchModel {
         }
         let cache = cache
         await gate.waitUntilOpen()
-        let outcome = await Task.detached(priority: .utility) { () -> ImageOutcome in
+        let outcome = await Self.imageWork.run(ifCancelled: ImageOutcome.pending) {
             if let stored = cache.load(key), let image = UIImage(data: stored) {
                 return .ready(image)
             }
@@ -293,7 +297,7 @@ final class OwnSketchModel {
             } catch {
                 return .failed
             }
-        }.value
+        }
         guard self.root == root else {
             return true
         }
@@ -318,7 +322,7 @@ final class OwnSketchModel {
             return .failed
         }
         await gate.waitUntilOpen()
-        return await Task.detached { () -> ImageOutcome in
+        return await Self.imageWork.run(ifCancelled: ImageOutcome.pending) {
             do {
                 let data = try OwnTemplateReader.imageData(of: template, root: root, files: files)
                 guard let image = OwnTemplateImage.downsampled(data, side: OwnTemplateImage.practiceSide) else {
@@ -330,7 +334,7 @@ final class OwnSketchModel {
             } catch {
                 return .failed
             }
-        }.value
+        }
     }
 }
 

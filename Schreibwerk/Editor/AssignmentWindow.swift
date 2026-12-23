@@ -114,7 +114,9 @@ struct AssignmentWindow: View {
                 }
             }
         }
-        .frame(minWidth: 340, idealWidth: 380, minHeight: 380, idealHeight: isNew ? 400 : 540)
+        // Über der Bildschirmtastatur bleiben im Querformat nur rund 300 Punkt. Eine größere Mindesthöhe schöbe die Kopfzeile
+        // mit „Fertig“ aus dem Fenster; so rollt stattdessen das Formular.
+        .frame(minWidth: 340, idealWidth: 380, minHeight: 200, idealHeight: isNew ? 400 : 540)
         .presentationDetents([.medium, .large])
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("assignment.window")

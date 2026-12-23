@@ -84,8 +84,7 @@ public enum AssignmentLayout {
     public static func placements(for assignments: [Assignment], pageSize: PageSize) -> [AssignmentPlacement] {
         var placed: [AssignmentPlacement] = []
         for assignment in ordered(assignments) {
-            let half = signSize / 2
-            let center = min(max(assignment.y, half), max(pageSize.height - half, half))
+            let center = clampedY(assignment.y, pageSize: pageSize)
             var column = 0
             while true {
                 let candidate = placement(of: assignment, centerY: center, column: column)
@@ -97,6 +96,20 @@ public enum AssignmentLayout {
             }
         }
         return placed
+    }
+
+    /// Schrittweite in Punkt, um die die Bedienungshilfen ein Zeichen verschieben.
+    public static let nudge: Double = 24
+
+    /// Höhe eines Auftrags, begrenzt auf das Blatt: Das Zeichen liegt ganz darauf (SW-59).
+    ///
+    /// - Parameters:
+    ///   - y: gewünschte Höhe der Mitte des Zeichens in Seitenkoordinaten.
+    ///   - pageSize: Größe der Seite.
+    /// - Returns: zulässige Höhe.
+    public static func clampedY(_ y: Double, pageSize: PageSize) -> Double {
+        let half = signSize / 2
+        return min(max(y, half), max(pageSize.height - half, half))
     }
 
     /// Aufträge in der Reihenfolge, in der sie gesetzt werden: von oben nach unten, dann nach Erfassungszeit.

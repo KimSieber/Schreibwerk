@@ -50,6 +50,28 @@ final class CanvasRecorder: PageCanvasViewDelegate {
     /// Anzahl gemeldeter Änderungen des Ausschnitts.
     var moves = 0
 
+    /// Gemeldete Stellen, an die das Fenster der Lupe soll.
+    var aims: [CGPoint] = []
+    /// Gemeldete neue Höhen von Auftragszeichen.
+    var signMoves: [(id: UUID, y: Double)] = []
+    /// Gemeldete Züge über den Rand.
+    var pulls: [(direction: PageTurnDirection?, isReleased: Bool)] = []
+
+    /// Merkt die Stelle eines Fingertipps.
+    func pageCanvas(_ view: PageCanvasView, didAimLensAt point: CGPoint) {
+        aims.append(point)
+    }
+
+    /// Merkt die neue Höhe eines Zeichens.
+    func pageCanvas(_ view: PageCanvasView, didMoveAssignment id: UUID, to y: Double) {
+        signMoves.append((id, y))
+    }
+
+    /// Merkt einen Zug über den Rand.
+    func pageCanvas(_ view: PageCanvasView, didPull direction: PageTurnDirection?, isReleased: Bool) {
+        pulls.append((direction, isReleased))
+    }
+
     /// Zählt Rollen und Zoomen.
     func pageCanvasDidMove(_ view: PageCanvasView) {
         moves += 1

@@ -28,6 +28,14 @@ protocol AssignmentMarksViewDelegate: AnyObject {
     ///   - view: Ansicht der Zeichen.
     ///   - id: Kennung des Auftrags.
     func assignmentMarks(_ view: AssignmentMarksView, didTap id: UUID)
+
+    /// Ein Zeichen wurde mit dem Finger nach oben oder unten verschoben (SW-59).
+    ///
+    /// - Parameters:
+    ///   - view: Ansicht der Zeichen.
+    ///   - id: Kennung des Auftrags.
+    ///   - y: neue Höhe der Mitte des Zeichens in Seitenkoordinaten.
+    func assignmentMarks(_ view: AssignmentMarksView, didMove id: UUID, to y: Double)
 }
 
 /// Ein Auftragszeichen samt Erledigungsvermerk.
@@ -36,6 +44,10 @@ final class AssignmentSignView: UIView {
     private(set) var assignment: Assignment
     /// Lage in Seitenkoordinaten.
     private(set) var placement: AssignmentPlacement
+    /// Verschiebt das Zeichen über die Bedienungshilfen: `-1` nach oben, `1` nach unten.
+    var onNudge: ((Int) -> Void)?
+    /// Löst das Zeichen über die Bedienungshilfen aus.
+    var onActivate: (() -> Void)?
 
     /// Legt das Zeichen an.
     ///
@@ -56,6 +68,22 @@ final class AssignmentSignView: UIView {
         accessibilityIdentifier = "assignment.sign.\(index)"
         accessibilityLabel = Self.label(for: assignment)
         accessibilityValue = Self.value(for: assignment)
+        accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: String(localized: "Nach oben verschieben")) { [weak self] _ in
+                self?.onNudge?(-1)
+                return self?.onNudge != nil
+            },
+            UIAccessibilityCustomAction(name: String(localized: "Nach unten verschieben")) { [weak self] _ in
+                self?.onNudge?(1)
+                return self?.onNudge != nil
+            },
+        ]
+    }
+
+    /// Bedienungshilfen: Auslösen öffnet das Fenster des Auftrags.
+    override func accessibilityActivate() -> Bool {
+        onActivate?()
+        return onActivate != nil
     }
 
     /// Laden aus einem Archiv wird nicht unterstützt.
@@ -115,8 +143,22 @@ final class AssignmentMarksView: UIView {
 
     /// Empfänger der Tipps.
     weak var delegate: AssignmentMarksViewDelegate?
-    /// Erkennt den Tipp auf ein Zeichen; die Zeichenfläche wartet auf sein Scheitern, bevor sie zeichnet.
+    /// Erkennt den Tipp eines Fingers auf ein Zeichen. Die Geste liegt auf der Zeichenfläche; der Stift erreicht sie nie (SW-58).
     let tapRecognizer = UITapGestureRecognizer()
+    /// Erkennt das Ziehen eines Fingers an einem Zeichen; sie liegt ebenfalls auf der Zeichenfläche.
+    let moveRecognizer = UIPanGestureRecognizer()
+    /// Handballenschutz des Dokuments.
+    weak var hand: HandGuard?
+    /// Bricht Zeichnen und Rollen der Fläche für die liegende Berührung ab: Sie gehört jetzt dem Zeichen.
+    var onTakeOver: () -> Void = {}
+    /// Größe der gezeigten Seite.
+    private var pageSize = CGSize.zero
+    /// Zeichen, das gerade gezogen wird, mit seiner Höhe beim Beginn.
+    private(set) var moving: (id: UUID, y: Double)?
+    /// Zeichen unter dem Finger, der gerade aufgesetzt hat.
+    private var grabbedID: UUID?
+    /// Höhe, in der der Finger aufgesetzt hat, in Seitenkoordinaten.
+    private var grabbedY: CGFloat = 0
     /// Zeichen der Seite, von oben nach unten.
     private(set) var signViews: [AssignmentSignView] = []
     /// Auflösung der Zeichen in Pixel je Seitenpunkt.
@@ -133,8 +175,15 @@ final class AssignmentMarksView: UIView {
         super.init(frame: frame)
         isOpaque = false
         backgroundColor = .clear
+        // Die Zeichen nehmen selbst keine Berührung an: Ob Finger oder Stift, weiß erst die Geste.
+        isUserInteractionEnabled = false
         tapRecognizer.addTarget(self, action: #selector(handleTap(_:)))
-        addGestureRecognizer(tapRecognizer)
+        moveRecognizer.addTarget(self, action: #selector(handleMove(_:)))
+        moveRecognizer.maximumNumberOfTouches = 1
+        for recognizer in [tapRecognizer, moveRecognizer] {
+            recognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+            recognizer.delegate = self
+        }
     }
 
     /// Laden aus einem Archiv wird nicht unterstützt.
@@ -150,6 +199,8 @@ final class AssignmentMarksView: UIView {
     ///   - assignments: Aufträge der Seite.
     ///   - pageSize: Größe der Seite.
     func show(_ assignments: [Assignment], pageSize: CGSize) {
+        self.pageSize = pageSize
+        moving = nil
         signViews.forEach { $0.removeFromSuperview() }
         let placements = AssignmentLayout.placements(for: assignments, pageSize: PageSize(pageSize))
         signViews = placements.enumerated().compactMap { index, placement in
@@ -158,6 +209,15 @@ final class AssignmentMarksView: UIView {
             }
             let view = AssignmentSignView(assignment: assignment, placement: placement, index: index + 1)
             view.contentScaleFactor = contentScale
+            view.onActivate = { [weak self] in
+                guard let self else {
+                    return
+                }
+                self.delegate?.assignmentMarks(self, didTap: assignment.id)
+            }
+            view.onNudge = { [weak self] direction in
+                self?.nudge(assignment.id, direction)
+            }
             addSubview(view)
             return view
         }
@@ -199,24 +259,91 @@ final class AssignmentMarksView: UIView {
             .assignment.id
     }
 
-    /// Nur Berührungen auf einem Zeichen gehören dieser Ansicht; alle anderen gehen an die Flächen darunter.
+    /// Steht fest, dass ein Finger ein Zeichen tippt oder zieht, geben Zeichnen und Rollen die Berührung ab.
     ///
-    /// - Parameters:
-    ///   - point: Ort in Seitenkoordinaten.
-    ///   - event: Ereignis.
-    /// - Returns: `true`, wenn an dem Ort ein Zeichen liegt.
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        assignmentID(at: point) != nil
+    /// Die Zeichengeste von PencilKit lässt andere Gesten ihrerseits auf sich warten. Zeichnet der Finger, warteten beide
+    /// aufeinander; wer beim Abheben gewann, war Zufall, und mitunter entstand ein Strich, statt dass sich das Zeichen bewegte.
+    ///
+    /// - Parameter gestureRecognizer: Tipp- oder Ziehgeste.
+    /// - Returns: Ergebnis der Oberklasse.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === tapRecognizer || gestureRecognizer === moveRecognizer {
+            onTakeOver()
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
-    /// Die Zeichen selbst nehmen keine Berührung an; sie gilt der ganzen Ansicht.
+    /// Prüft, ob ein Finger an einem Ort ein Zeichen fasst, und merkt es.
+    ///
+    /// - Parameter point: Ort in Seitenkoordinaten.
+    /// - Returns: `true` auf einem Zeichen und knapp daneben.
+    func grab(at point: CGPoint) -> Bool {
+        grabbedID = isHidden ? nil : assignmentID(at: point)
+        grabbedY = point.y
+        return grabbedID != nil
+    }
+
+    /// Verfolgt das Ziehen an einem Zeichen.
+    ///
+    /// - Parameter recognizer: Ziehgeste.
+    @objc private func handleMove(_ recognizer: UIPanGestureRecognizer) {
+        // Gerechnet ab dem Aufsetzen: Der Weg bis zum Beginn der Geste fehlte sonst, und das Zeichen hinge dem Finger nach.
+        move(by: recognizer.location(in: self).y - grabbedY, state: recognizer.state)
+    }
+
+    /// Verarbeitet einen Abschnitt des Ziehens: Das Zeichen folgt dem Finger nur nach oben und unten und bleibt auf dem Blatt.
+    ///
+    /// Beim Loslassen wird die neue Höhe gemeldet; stehen Zeichen dann nebeneinander, ordnet sie das neue Zeigen.
     ///
     /// - Parameters:
-    ///   - point: Ort in Seitenkoordinaten.
-    ///   - event: Ereignis.
-    /// - Returns: diese Ansicht, wenn an dem Ort ein Zeichen liegt; sonst `nil`.
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        isUserInteractionEnabled && !isHidden && self.point(inside: point, with: event) ? self : nil
+    ///   - way: senkrechter Weg in Seitenpunkten.
+    ///   - state: Abschnitt der Geste.
+    func move(by way: CGFloat, state: UIGestureRecognizer.State) {
+        if state == .began, let grabbedID, let view = signViews.first(where: { $0.assignment.id == grabbedID }) {
+            moving = (grabbedID, Double(view.placement.sign.cgRect.midY))
+            bringSubviewToFront(view)
+        }
+        guard let moving, let view = signViews.first(where: { $0.assignment.id == moving.id }) else {
+            return
+        }
+        let y = AssignmentLayout.clampedY(moving.y + Double(way), pageSize: PageSize(pageSize))
+        switch state {
+        case .began, .changed:
+            view.transform = CGAffineTransform(translationX: 0, y: CGFloat(y - moving.y))
+        case .ended:
+            self.moving = nil
+            guard abs(y - moving.y) >= 0.5 else {
+                view.transform = .identity
+                return
+            }
+            delegate?.assignmentMarks(self, didMove: moving.id, to: y)
+        default:
+            self.moving = nil
+            view.transform = .identity
+        }
+    }
+
+    /// Bricht das Ziehen an einem Zeichen ab; es kehrt an seine Stelle zurück.
+    func cancelMove() {
+        guard moving != nil else {
+            return
+        }
+        moveRecognizer.isEnabled = false
+        moveRecognizer.isEnabled = true
+        move(by: 0, state: .cancelled)
+    }
+
+    /// Bedienungshilfen: verschiebt ein Zeichen um einen Schritt.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung des Auftrags.
+    ///   - direction: `-1` nach oben, `1` nach unten.
+    private func nudge(_ id: UUID, _ direction: Int) {
+        guard let frame = frame(of: id) else {
+            return
+        }
+        let y = AssignmentLayout.clampedY(Double(frame.midY) + Double(direction) * AssignmentLayout.nudge, pageSize: PageSize(pageSize))
+        delegate?.assignmentMarks(self, didMove: id, to: y)
     }
 
     /// Meldet den Tipp auf ein Zeichen.
@@ -283,5 +410,28 @@ final class AssignmentMarksView: UIView {
         pulseLayer?.removeFromSuperlayer()
         pulseLayer = nil
         pulsingID = nil
+    }
+}
+
+extension AssignmentMarksView: UIGestureRecognizerDelegate {
+    /// Die Gesten bekommen nur Finger, die auf einem Zeichen aufsetzen und wirken dürfen; alles andere geht sofort an die Zeichenfläche.
+    ///
+    /// - Parameters:
+    ///   - gestureRecognizer: Tipp- oder Ziehgeste.
+    ///   - touch: Berührung.
+    /// - Returns: `true` auf einem Zeichen.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        (hand?.accepts(touch) ?? true) && grab(at: touch.location(in: self))
+    }
+
+    /// Hat ein Finger ein Zeichen gefasst, warten alle anderen Gesten der Fläche: Zeichnen, Rollen, Auswählen, Textfelder und die Lupe.
+    ///
+    /// - Parameters:
+    ///   - gestureRecognizer: Tipp- oder Ziehgeste.
+    ///   - otherGestureRecognizer: andere Geste.
+    /// - Returns: `false` nur für die beiden Gesten untereinander und für die Beobachter.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        !(otherGestureRecognizer === tapRecognizer || otherGestureRecognizer === moveRecognizer || otherGestureRecognizer is TouchObserver
+            || otherGestureRecognizer is HandObserver || otherGestureRecognizer is HandBlocker)
     }
 }

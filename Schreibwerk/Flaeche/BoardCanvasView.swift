@@ -318,6 +318,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     let marksView = SearchMarksView(frame: .zero)
     /// Knotenebene einer Mindmap; `nil` auf dem Whiteboard.
     private(set) var mindView: MindSheetView?
+    /// Erkenner der Berührungen auf Knoten; `nil` auf dem Whiteboard.
+    private weak var mindTouches: MindTouchRecognizer?
     /// Empfänger der Ereignisse.
     weak var delegate: BoardCanvasViewDelegate?
 
@@ -388,10 +390,24 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         let isReadOnly: Bool
     }
 
+    /// Handballenschutz des Dokuments (SW-62).
+    let hand: HandGuard
+    /// Beobachter aller Berührungen des Fensters für den Handballenschutz.
+    private let handObserver: HandObserver
+    /// Hält Rollen und Zoomen auf, solange eine Berührung nicht wirken darf.
+    let handBlocker: HandBlocker
+    /// Ausschnitt beim Aufsetzen des ersten Fingers; dorthin kehrt die Fläche zurück, wenn die Berührung eine Hand war.
+    private var restingPlace: BoardCamera?
+
     /// Legt die Zeichenfläche an.
     ///
-    /// - Parameter frame: Rahmen der Ansicht.
-    override init(frame: CGRect) {
+    /// - Parameters:
+    ///   - frame: Rahmen der Ansicht.
+    ///   - hand: Handballenschutz des Dokuments.
+    init(frame: CGRect, hand: HandGuard = HandGuard()) {
+        self.hand = hand
+        handObserver = HandObserver(hand: hand)
+        handBlocker = HandBlocker(hand: hand)
         super.init(frame: frame)
         setUp()
     }
@@ -452,11 +468,17 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         observer.delaysTouchesBegan = false
         observer.delaysTouchesEnded = false
         observer.delegate = self
+        observer.hand = hand
         observer.handler = { [weak self, weak observer] phase, point, time in
             self?.track(phase, at: point, time: time, touchCount: observer?.activeTouchCount)
         }
         canvas.addGestureRecognizer(observer)
         touchObserver = observer
+        handBlocker.guardScrolling(of: canvas)
+        handBlocker.onFirstTouch = { [weak self] in
+            self?.restingPlace = self?.camera
+        }
+        hand.add(self)
 
         addInteraction(UIPencilInteraction(delegate: self))
         updateLayout()
@@ -492,6 +514,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         canvas.addSubview(sheet)
         mindView = sheet
         let recognizer = MindTouchRecognizer(sheet: sheet)
+        recognizer.hand = hand
+        mindTouches = recognizer
         recognizer.zoom = { [weak self] in
             self?.canvas.zoomScale ?? 1
         }
@@ -570,6 +594,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     /// ein waagerechter Strich würde das Whiteboard sonst schließen.
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        handObserver.attach(to: window)
         if window != nil {
             setContentPopGesture(enabled: false)
         }
@@ -802,6 +827,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         isShapeAssistOn = state.isShapeAssistOn
         canvas.tool = InkMapping.tool(for: state)
         canvas.drawingPolicy = state.isFingerDrawingOn ? .anyInput : .pencilOnly
+        hand.isActive = !state.isFingerDrawingOn && !isReadOnly
         canvas.isRulerActive = isRulerOn && state.activeTool == .pen && !isReadOnly
         // Ein anderes Werkzeug beendet die Auswahl; ein wartendes Symbol wartet weiter.
         selection.clear()
@@ -1195,6 +1221,14 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
                 delegate?.boardCanvasDidTap(self)
             }
             touchStart = nil
+        case .discarded:
+            // Die Hand, nicht der Finger: kein Tipp, kein langer Druck, keine Form.
+            cancelLongPress()
+            shapeHold.interrupt()
+            _ = holdTracker.ended(time: time)
+            endedWithHold = false
+            hasActiveTouch = false
+            touchStart = nil
         }
     }
 
@@ -1494,6 +1528,24 @@ extension BoardCanvasView: InkSelectionHost {
             updateInput()
         } else {
             orderSheets()
+        }
+    }
+}
+
+extension BoardCanvasView: HandGuardClient {
+    /// Die Hand liegt auf: Laufendes Rollen, Zoomen und Ziehen an einem Knoten endet; war die Berührung eine Hand, kehrt die Fläche an die Stelle davor zurück.
+    ///
+    /// - Parameter rewinds: `true`, wenn die Fläche zurückkehrt.
+    func handWasRejected(rewinds: Bool) {
+        touchObserver?.dropRejected()
+        mindTouches?.cancelFinger()
+        for recognizer in [canvas.panGestureRecognizer, canvas.pinchGestureRecognizer].compactMap({ $0 }) where recognizer.isEnabled {
+            recognizer.isEnabled = false
+            recognizer.isEnabled = true
+        }
+        if rewinds, let place = restingPlace {
+            restingPlace = nil
+            show(place, animated: false)
         }
     }
 }

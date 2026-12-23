@@ -23,14 +23,15 @@ final class SchreibwerkUITests: XCTestCase {
     /// Die App unter Test.
     var app: XCUIApplication!
 
-    /// Startet die App vor jedem Test auf Deutsch mit leerer Test-Ablage; iPads im Querformat.
+    /// Startet die App vor jedem Test auf Deutsch mit leerer Test-Ablage; iPads im Querformat, in einem Zusatzlauf im Hochformat.
     override func setUp() {
         continueAfterFailure = false
         IdleWait.install()
         IdleWait.isSkipped = false
         IdleWait.isStalled = false
         if UIDevice.current.userInterfaceIdiom == .pad {
-            XCUIDevice.shared.orientation = .landscapeLeft
+            // Zusatzläufe im Hochformat: `TEST_RUNNER_HOCHFORMAT=1 xcodebuild test …`.
+            XCUIDevice.shared.orientation = ProcessInfo.processInfo.environment["HOCHFORMAT"] == "1" ? .portrait : .landscapeLeft
         }
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE", "-UITestStorage", "fresh"]

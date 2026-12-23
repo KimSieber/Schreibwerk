@@ -104,10 +104,21 @@ final class CanvasProxy {
     var openedAssignment: OpenedAssignment?
     /// `true`, solange ein Symbol auf den Tipp wartet, der seinen Ort bestimmt.
     private(set) var isPlacingSymbol = false
+    /// Handballenschutz des Dokuments, gemeinsam für Zeichenfläche, Schreibstreifen und Leisten (SW-62).
+    @ObservationIgnored let hand: HandGuard
+    /// Zielseite, die das Loslassen gerade aufschlägt; `nil`, solange der Finger das Blatt nicht weit genug zieht.
+    var turnHint: PageTurnTarget?
     /// Ausschnitt, den das Blatt nach dem Start zeigen soll; er wird genau einmal verbraucht.
     @ObservationIgnored var startViewport: SheetViewport?
     /// Nimmt den gezeigten Ausschnitt entgegen, sobald gerollt oder gezoomt wurde.
     @ObservationIgnored var onViewport: ((SheetViewport) -> Void)?
+
+    /// Legt den Zugang an.
+    ///
+    /// - Parameter hand: Handballenschutz des Dokuments.
+    init(hand: HandGuard = HandGuard()) {
+        self.hand = hand
+    }
 
     /// Stelle eines langen Drucks.
     struct RingAnchor: Equatable {
@@ -283,7 +294,7 @@ struct PageCanvas: UIViewRepresentable {
 
     /// Baut die Zeichenfläche auf.
     func makeUIView(context: Context) -> PageCanvasView {
-        let view = PageCanvasView(frame: .zero)
+        let view = PageCanvasView(frame: .zero, hand: proxy.hand)
         view.delegate = context.coordinator
         proxy.view = view
         context.coordinator.connect(view)
@@ -440,6 +451,26 @@ struct PageCanvas: UIViewRepresentable {
         func pageCanvas(_ view: PageCanvasView, didResizeLensToWidth width: CGFloat) {
             lens?.resize(toWidth: width)
             updateLens(on: view)
+        }
+
+        /// Ein Fingertipp setzt das Fenster der Lupe mit seiner Mitte an die Stelle.
+        func pageCanvas(_ view: PageCanvasView, didAimLensAt point: CGPoint) {
+            lens?.center(at: point)
+            updateLens(on: view)
+        }
+
+        /// Ein Finger zieht das Blatt über seinen Rand: Ab der Schwelle nennt der Rand die Zielseite, das Loslassen blättert (SW-54).
+        func pageCanvas(_ view: PageCanvasView, didPull direction: PageTurnDirection?, isReleased: Bool) {
+            proxy.turnHint = isReleased ? nil : direction.flatMap { model.turnTarget($0) }
+            if isReleased, let direction, model.turnTarget(direction) != nil {
+                Task { await model.turn(direction) }
+            }
+        }
+
+        /// Die neue Höhe eines verschobenen Zeichens geht an das Modell und wird gespeichert wie jede andere Änderung.
+        func pageCanvas(_ view: PageCanvasView, didMoveAssignment id: UUID, to y: Double) {
+            model.assignments.move(id, to: y)
+            updateAssignments(on: view)
         }
 
         /// Ein abgeschlossener Strich kann das Feld zum Weiterschreiben einblenden.

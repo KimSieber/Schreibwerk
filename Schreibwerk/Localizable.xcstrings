@@ -1631,6 +1631,16 @@
         }
       }
     },
+    "Handballenschutz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palm Rejection"
+          }
+        }
+      }
+    },
     "Handschrift": {
       "localizations": {
         "en": {
@@ -1901,12 +1911,12 @@
         }
       }
     },
-    "Lege fest, was Doppeltippen und Drücken am Apple Pencil beim Schreiben tun.": {
+    "Lege fest, was Doppeltippen und Drücken am Apple Pencil beim Schreiben tun. Der Handballenschutz sorgt dafür, dass die aufgelegte Hand beim Schreiben nichts verschiebt oder umblättert; „Stark“ wartet nach dem Abheben des Stifts länger. Er gilt ab dem nächsten Öffnen einer Notiz.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose what double tap and squeeze on Apple Pencil do while writing."
+            "value": "Choose what double tap and squeeze on Apple Pencil do while writing. Palm rejection keeps your resting hand from moving or turning the page while you write; “Strong” waits longer after you lift the pencil. It applies the next time you open a note."
           }
         }
       }
@@ -2397,6 +2407,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not practiced yet"
+          }
+        }
+      }
+    },
+    "Normal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
           }
         }
       }
@@ -3187,6 +3207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turn on the lock"
+          }
+        }
+      }
+    },
+    "Stark": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strong"
           }
         }
       }

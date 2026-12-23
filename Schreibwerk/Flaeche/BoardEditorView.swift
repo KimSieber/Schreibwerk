@@ -90,6 +90,8 @@ struct BoardInsertion {
 
 /// Knöpfe am unteren Rand eines Whiteboards: Zum Anfang, Alles zeigen, Zoomstufe, Übersicht.
 struct BoardBar: View {
+    /// Handballenschutz des Dokuments: Die aufgelegte Hand löst keinen Knopf aus (SW-62).
+    var hand = HandGuard()
     /// Zoomstufe des Ausschnitts.
     let zoom: Double
     /// `true`, wenn die kleine Übersicht zu sehen ist.
@@ -147,7 +149,9 @@ struct BoardBar: View {
     ///   - action: Aktion beim Tippen.
     /// - Returns: Knopf.
     private func button(_ title: LocalizedStringKey, systemImage: String, identifier: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            hand.press(action)
+        } label: {
             Image(systemName: systemImage)
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 40, height: 36)
@@ -257,7 +261,7 @@ struct BoardEditorView: View {
                             occupied: model.occupied, visible: model.camera.visibleRect(viewSize: model.viewSize),
                             miniature: model.miniature.image, miniatureArea: model.miniature.area
                         ) { point in
-                            navigator.go(.center(point))
+                            proxy.hand.press { navigator.go(.center(point)) }
                         }
                         .padding(.trailing, WerkSpacing.large)
                     }
@@ -276,7 +280,7 @@ struct BoardEditorView: View {
                     MindBar(mind: mind, canWrite: !isReadOnly)
                 }
                 BoardBar(
-                    zoom: model.camera.zoom, isMinimapShown: isMinimapShown, isDisabled: !model.isLoaded,
+                    hand: proxy.hand, zoom: model.camera.zoom, isMinimapShown: isMinimapShown, isDisabled: !model.isLoaded,
                     goHome: { navigator.go(.home) },
                     showAll: { navigator.go(.showAll) },
                     toggleMinimap: {
@@ -303,6 +307,7 @@ struct BoardEditorView: View {
         }
         .task {
             if saver == nil {
+                proxy.hand.record(in: library.service.store.files.log)
                 model.isResumed = isResumed
                 saver = library.keeper.register { [model] in
                     await model.flush()

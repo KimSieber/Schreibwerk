@@ -293,6 +293,12 @@
           "kennung": "screen.awake"
         },
         {
+          "name": "Handballenschutz (nur iPad)",
+          "wirkung": "Stufe „Normal“, „Stark“ oder „Aus“: wie lange und ab welcher Auflagefläche Fingerberührungen neben dem Stift nichts bewirken; je Gerät",
+          "test": "SchreibwerkUITests.testPalmProtectionSetting",
+          "kennung": "pencil.palm"
+        },
+        {
           "name": "Wegwischen",
           "wirkung": "schließt die Einstellungen",
           "test": "SchreibwerkUITests.testDialogSettings",

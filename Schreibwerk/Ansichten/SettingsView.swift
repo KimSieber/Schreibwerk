@@ -95,6 +95,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     /// Zustand der Stiftleiste (Belegung der Gesten am Apple Pencil).
     @State private var toolbox = ToolboxStore()
+    /// Stufe des Handballenschutzes auf diesem Gerät.
+    @AppStorage(HandGuard.key) private var protection = PalmProtection.normal
 
     /// Formular mit Ablage, Sperre, Apple Pencil, Abgleich und „Über Schreibwerk“.
     var body: some View {
@@ -156,10 +158,16 @@ struct SettingsView: View {
                             }
                         }
                         .accessibilityIdentifier("pencil.squeeze")
+                        Picker("Handballenschutz", selection: $protection) {
+                            ForEach(PalmProtection.allCases) { level in
+                                Text(verbatim: level.displayName).tag(level)
+                            }
+                        }
+                        .accessibilityIdentifier("pencil.palm")
                     } header: {
                         Text("Apple Pencil")
                     } footer: {
-                        Text("Lege fest, was Doppeltippen und Drücken am Apple Pencil beim Schreiben tun.")
+                        Text("Lege fest, was Doppeltippen und Drücken am Apple Pencil beim Schreiben tun. Der Handballenschutz sorgt dafür, dass die aufgelegte Hand beim Schreiben nichts verschiebt oder umblättert; „Stark“ wartet nach dem Abheben des Stifts länger. Er gilt ab dem nächsten Öffnen einer Notiz.")
                     }
                     .werkCardRowBackground()
                 }

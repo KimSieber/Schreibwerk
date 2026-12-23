@@ -123,6 +123,29 @@ protocol PageCanvasViewDelegate: AnyObject {
     ///
     /// - Parameter view: Zeichenfläche.
     func pageCanvasDidMove(_ view: PageCanvasView)
+
+    /// Ein Finger hat auf das Blatt getippt, während die Lupe offen ist: Das Fenster soll dorthin (SW-57).
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - point: Stelle in Seitenkoordinaten.
+    func pageCanvas(_ view: PageCanvasView, didAimLensAt point: CGPoint)
+
+    /// Das Zeichen eines Auftrags wurde mit dem Finger verschoben (SW-59).
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - id: Kennung des Auftrags.
+    ///   - y: neue Höhe in Seitenkoordinaten.
+    func pageCanvas(_ view: PageCanvasView, didMoveAssignment id: UUID, to y: Double)
+
+    /// Ein Finger zieht das Blatt über seinen Rand (SW-54).
+    ///
+    /// - Parameters:
+    ///   - view: Zeichenfläche.
+    ///   - direction: was das Loslassen jetzt bewirkt; `nil`, wenn das Blatt zurückfedert.
+    ///   - isReleased: `true`, wenn der Finger gerade losgelassen hat.
+    func pageCanvas(_ view: PageCanvasView, didPull direction: PageTurnDirection?, isReleased: Bool)
 }
 
 /// Empfänger der Handschrift des Blatts: der Schreibstreifen der Lupe.
@@ -161,6 +184,9 @@ final class PageUnderlayView: UIView {
 }
 
 /// Beobachtet Berührungen, ohne sie zu verbrauchen.
+///
+/// Berührungen, die der Handballenschutz verwirft, meldet er nicht: Eine aufgelegte Hand zählt weder als zweite
+/// Berührung noch als Tipp oder langer Druck.
 final class TouchObserver: UIGestureRecognizer {
     /// Abschnitt einer Berührung.
     enum Phase {
@@ -170,14 +196,23 @@ final class TouchObserver: UIGestureRecognizer {
         case moved
         /// Berührung endet oder wird abgebrochen.
         case ended
+        /// Die Berührung gilt nicht mehr: Der Handballenschutz hat sie nachträglich verworfen.
+        case discarded
     }
 
     /// Wird für jeden Abschnitt mit Ort (in der Ansicht) und Zeitpunkt aufgerufen.
     var handler: ((Phase, CGPoint, TimeInterval) -> Void)?
-    /// Anzahl der Berührungen, die gerade auf der Ansicht liegen.
-    private(set) var activeTouchCount = 0
+    /// Handballenschutz oder `nil`, wenn alle Berührungen zählen.
+    weak var hand: HandGuard?
+    /// Berührungen, die zählen.
+    private var active: Set<Int> = []
     /// Art der zuletzt begonnenen Berührung (Finger oder Stift).
     private(set) var lastTouchType = UITouch.TouchType.direct
+
+    /// Anzahl der Berührungen, die gerade auf der Ansicht liegen und zählen.
+    var activeTouchCount: Int {
+        active.count
+    }
 
     /// Meldet den Abschnitt der ersten Berührung.
     ///
@@ -191,38 +226,85 @@ final class TouchObserver: UIGestureRecognizer {
         handler?(phase, touch.location(in: view), touch.timestamp)
     }
 
+    /// Nimmt Berührungen heraus, die der Handballenschutz inzwischen verworfen hat, und meldet es, wenn keine übrig bleibt.
+    func dropRejected() {
+        guard let hand else {
+            return
+        }
+        let kept = active.filter { hand.rules.rejection(of: $0) == nil }
+        guard kept.count != active.count else {
+            return
+        }
+        active = kept
+        if kept.isEmpty {
+            handler?(.discarded, .zero, 0)
+        }
+    }
+
     /// Beginn einer Berührung.
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        activeTouchCount += touches.count
-        if let touch = touches.first {
-            lastTouchType = touch.type
+        let accepted = touches.filter { hand?.accepts($0) ?? true }
+        dropRejected()
+        guard let first = accepted.first else {
+            return
         }
-        report(touches, .began)
+        active.formUnion(accepted.map { ObjectIdentifier($0).hashValue })
+        lastTouchType = first.type
+        report(accepted, .began)
     }
 
     /// Bewegung einer Berührung.
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        report(touches, .moved)
+        if let hand {
+            touches.forEach { hand.moved(HandTouch($0)) }
+        }
+        dropRejected()
+        report(touches.filter { active.contains(ObjectIdentifier($0).hashValue) }, .moved)
     }
 
     /// Ende einer Berührung; der Beobachter gibt die Berührung frei.
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        activeTouchCount = max(activeTouchCount - touches.count, 0)
-        report(touches, .ended)
-        state = .failed
+        finish(touches, event)
     }
 
     /// Abbruch einer Berührung; der Beobachter gibt die Berührung frei.
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        activeTouchCount = max(activeTouchCount - touches.count, 0)
-        report(touches, .ended)
-        state = .failed
+        finish(touches, event)
+    }
+
+    /// Meldet das Ende der Berührungen, die zählen, und gibt sie frei, sobald keine mehr liegt.
+    ///
+    /// - Parameters:
+    ///   - touches: beendete Berührungen.
+    ///   - event: Ereignis.
+    private func finish(_ touches: Set<UITouch>, _ event: UIEvent) {
+        let counted = touches.filter { active.contains(ObjectIdentifier($0).hashValue) }
+        active.subtract(counted.map { ObjectIdentifier($0).hashValue })
+        if let hand {
+            touches.forEach { hand.ended(HandTouch($0)) }
+        }
+        report(counted, .ended)
+        // Solange eine andere Berührung liegt – die Hand neben dem Stift –, bleibt der Beobachter dran.
+        let own = event.touches(for: self) ?? []
+        if own.allSatisfy({ $0.phase == .ended || $0.phase == .cancelled }) {
+            state = .failed
+        }
     }
 
     /// Nach dem Ende einer Geste liegt keine Berührung mehr auf der Ansicht.
     override func reset() {
         super.reset()
-        activeTouchCount = 0
+        active = []
+    }
+
+    /// Der Beobachter hält keine andere Geste auf.
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
+        false
+    }
+
+    /// Keine andere Geste beendet den Beobachter.
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+        false
     }
 }
 
@@ -231,10 +313,12 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     AssignmentMarksViewDelegate {
     /// Rand um das Blatt in Punkt.
     static let margin: CGFloat = 20
-    /// Freiraum unter dem Blatt für die Seitenleiste am unteren Rand.
-    static let bottomSpace: CGFloat = 72
-    /// Freiraum am unteren Rand, solange ein Element gewählt ist: Seitenleiste und Leiste des Elements.
-    static let elementBarSpace: CGFloat = 136
+    /// `true` auf dem iPhone: Dort liegt die Seitenleiste unten, auf dem iPad unter der Stiftleiste (SW-62).
+    static let hasBottomBar = UIDevice.current.userInterfaceIdiom == .phone
+    /// Freiraum unter dem Blatt: auf dem iPhone für die Seitenleiste, auf dem iPad nur, damit die letzte Zeile frei steht.
+    static let bottomSpace: CGFloat = hasBottomBar ? 72 : 12
+    /// Freiraum am unteren Rand, solange ein Element gewählt ist: seine Leiste, auf dem iPhone dazu die Seitenleiste.
+    static let elementBarSpace: CGFloat = hasBottomBar ? 136 : 76
     /// Größte Auflösung des Blatts in Pixel je Seitenpunkt.
     static let maximumContentScale: CGFloat = 4
 
@@ -340,6 +424,18 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private var isLongPressPending = false
     /// Beobachter der Berührungen auf der Fläche.
     private var touchObserver: TouchObserver?
+    /// Handballenschutz des Dokuments (SW-62).
+    let hand: HandGuard
+    /// Beobachter aller Berührungen des Fensters für den Handballenschutz.
+    private let handObserver: HandObserver
+    /// Hält Rollen und Zoomen auf, solange eine Berührung nicht wirken darf.
+    let handBlocker: HandBlocker
+    /// Ausschnitt beim Aufsetzen des ersten Fingers; dorthin kehrt das Blatt zurück, wenn die Berührung eine Hand war.
+    private var restingPlace: (offset: CGPoint, zoom: CGFloat)?
+    /// Lage des Blatts beim Beginn des laufenden Zugs mit einem Finger; `nil`, wenn der Zug nicht blättern kann.
+    private var pullEdges: SheetEdges?
+    /// Was das Loslassen gerade bewirkt.
+    private(set) var pulled: PageTurnDirection?
     /// Aufträge, deren Zeichen die Fläche zeigt.
     private var shownAssignments: [Assignment] = []
 
@@ -355,8 +451,13 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
 
     /// Legt die Zeichenfläche an.
     ///
-    /// - Parameter frame: Rahmen der Ansicht.
-    override init(frame: CGRect) {
+    /// - Parameters:
+    ///   - frame: Rahmen der Ansicht.
+    ///   - hand: Handballenschutz des Dokuments.
+    init(frame: CGRect, hand: HandGuard = HandGuard()) {
+        self.hand = hand
+        handObserver = HandObserver(hand: hand)
+        handBlocker = HandBlocker(hand: hand)
         super.init(frame: frame)
         setUp()
     }
@@ -409,12 +510,12 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             guard let self, let view else {
                 return false
             }
-            return self.selection.owns(view) || view.isDescendant(of: self.assignmentsView)
-                || (view !== self.elementsView && view.isDescendant(of: self.elementsView))
+            return self.selection.owns(view) || (view !== self.elementsView && view.isDescendant(of: self.elementsView))
         }
         lensFrameView.isWriting = { [weak self] in
             self?.isUsingTool ?? false
         }
+        lensFrameView.hand = hand
         canvas.addSubview(lensFrameView)
         canvas.panGestureRecognizer.require(toFail: lensFrameView.panRecognizer)
         // Der Finger fasst das Fenster auch im Inneren (SW-46); das Blatt rollt dann nicht.
@@ -422,6 +523,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.panGestureRecognizer.require(toFail: lensFrameView.interiorRecognizer)
         assignmentsView.delegate = self
         canvas.addSubview(assignmentsView)
+        connectSigns()
         canvas.addSubview(marksView)
         selection.attach(to: self)
         selection.isForeign = { [weak self] view in
@@ -444,13 +546,101 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         observer.delaysTouchesBegan = false
         observer.delaysTouchesEnded = false
         observer.delegate = self
+        observer.hand = hand
         observer.handler = { [weak self, weak observer] phase, point, time in
             self?.track(phase, at: point, time: time, touchCount: observer?.activeTouchCount)
         }
         canvas.addGestureRecognizer(observer)
         touchObserver = observer
+        handBlocker.guardScrolling(of: canvas)
+        handBlocker.onFirstTouch = { [weak self] in
+            self?.rememberRestingPlace()
+        }
+        hand.add(self)
+        canvas.panGestureRecognizer.addTarget(self, action: #selector(handlePull(_:)))
 
         addInteraction(UIPencilInteraction(delegate: self))
+    }
+
+    /// Verbindet die Gesten der Auftragszeichen mit der Fläche.
+    ///
+    /// Die Zeichen selbst nehmen keine Berührung an: Der Stift schreibt und radiert auf ihnen wie auf freiem Papier
+    /// (SW-58). Tippen und Ziehen erkennen eigene Gesten an der Fläche, die nur Finger bekommen; zeichnen, rollen und
+    /// auswählen kann derselbe Finger erst, wenn sie gescheitert sind.
+    private func connectSigns() {
+        assignmentsView.hand = hand
+        assignmentsView.onTakeOver = { [weak self] in
+            self?.cancelInput()
+        }
+        for recognizer in [assignmentsView.tapRecognizer, assignmentsView.moveRecognizer] {
+            canvas.addGestureRecognizer(recognizer)
+        }
+    }
+
+    // MARK: - Hand und Finger
+
+    /// Merkt den Ausschnitt, bevor ein Finger ihn verändert.
+    private func rememberRestingPlace() {
+        restingPlace = (canvas.contentOffset, canvas.zoomScale)
+    }
+
+    // MARK: - Blättern mit dem Finger
+
+    /// `true`, wenn ein Finger blättern darf: beim Ansehen (iPhone) immer, sonst nur, wenn der Finger nicht zeichnet.
+    private var allowsPulling: Bool {
+        appliedTool.map { $0.isReadOnly || !$0.state.isFingerDrawingOn } ?? false
+    }
+
+    /// Verfolgt das Rollen mit dem Finger, um das Ziehen über den Rand zu erkennen.
+    ///
+    /// - Parameter recognizer: Rollgeste der PencilKit-Fläche.
+    @objc private func handlePull(_ recognizer: UIPanGestureRecognizer) {
+        pull(recognizer.state, translation: recognizer.translation(in: self), touches: recognizer.numberOfTouches)
+    }
+
+    /// Verarbeitet einen Abschnitt des Rollens: Ab der Schwelle zeigt der Rand, was das Loslassen bewirkt.
+    ///
+    /// Der Zug zählt nur mit einem Finger von Anfang bis Ende und nur, wenn das Blatt beim Beginn schon am Rand lag.
+    ///
+    /// - Parameters:
+    ///   - state: Abschnitt der Geste.
+    ///   - translation: Weg des Fingers seit dem Beginn.
+    ///   - touches: Zahl der Finger.
+    func pull(_ state: UIGestureRecognizer.State, translation: CGPoint, touches: Int) {
+        switch state {
+        case .began:
+            let inset = canvas.adjustedContentInset
+            // Es zählt die Lage beim Aufsetzen des Fingers; beim Beginn der Geste ist das Blatt schon ein Stück gefolgt.
+            let start = restingPlace?.offset.x ?? canvas.contentOffset.x
+            pullEdges = allowsPulling && touches == 1 && elementsView.draggedID == nil ? SheetEdges(
+                offset: start, lowest: -inset.left, highest: canvas.contentSize.width + inset.right - canvas.bounds.width
+            ) : nil
+            showPull(nil)
+        case .changed:
+            if touches > 1 {
+                pullEdges = nil
+            }
+            showPull(pullEdges.flatMap { PageTurn.direction(translation: translation, edges: $0) })
+        case .ended:
+            let direction = pullEdges.flatMap { PageTurn.direction(translation: translation, edges: $0) }
+            pullEdges = nil
+            pulled = nil
+            delegate?.pageCanvas(self, didPull: direction, isReleased: true)
+        default:
+            pullEdges = nil
+            showPull(nil)
+        }
+    }
+
+    /// Meldet, was das Loslassen bewirkt, sobald es sich ändert.
+    ///
+    /// - Parameter direction: Richtung oder `nil`.
+    private func showPull(_ direction: PageTurnDirection?) {
+        guard direction != pulled else {
+            return
+        }
+        pulled = direction
+        delegate?.pageCanvas(self, didPull: direction, isReleased: false)
     }
 
     // MARK: - Bedienungshilfen
@@ -489,6 +679,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// Schaltet die Zurück-Geste ab, sobald die Fläche in einem Fenster liegt.
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        handObserver.attach(to: window)
         if window != nil {
             setContentPopGesture(enabled: false)
         }
@@ -591,8 +782,13 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         appliedTool = setting
         isShapeAssistOn = state.isShapeAssistOn
         canvas.tool = InkMapping.tool(for: state)
-        canvas.drawingPolicy = state.isFingerDrawingOn ? .anyInput : .pencilOnly
+        // Beim Ansehen (iPhone) zeichnet der Finger nie: Mit „anyInput“ gehörte ein Finger PencilKit, und das Blatt rollte erst mit zweien.
+        canvas.drawingPolicy = state.isFingerDrawingOn && !isReadOnly ? .anyInput : .pencilOnly
         lensFrameView.allowsInteriorDrag = !state.isFingerDrawingOn && !isReadOnly
+        hand.isActive = !state.isFingerDrawingOn && !isReadOnly
+        // Ein Finger zieht das Blatt auch dann über den Rand, wenn es ganz in die Breite passt.
+        canvas.alwaysBounceHorizontal = isReadOnly || !state.isFingerDrawingOn
+        canvas.isDirectionalLockEnabled = canvas.alwaysBounceHorizontal
         canvas.isRulerActive = isRulerOn && state.activeTool == .pen && !isReadOnly
         // Ein anderes Werkzeug beendet die Auswahl; ein wartendes Symbol wartet weiter.
         selection.clear()
@@ -639,12 +835,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// Prüft, ob eine Ansicht der Seite Berührungen für sich beansprucht, sodass dort keine Auswahllinie beginnt.
     ///
     /// - Parameter view: Ansicht, die die Berührung trifft.
-    /// - Returns: `true` für das Zeichen eines Auftrags und den Rahmen der Lupe.
+    /// - Returns: `true` für den Rahmen der Lupe. Auf dem Zeichen eines Auftrags wählt der Stift aus wie auf freiem Papier.
     func claimsTouch(_ view: UIView?) -> Bool {
-        guard let view else {
-            return false
-        }
-        return view.isDescendant(of: assignmentsView) || view.isDescendant(of: lensFrameView)
+        view?.isDescendant(of: lensFrameView) ?? false
     }
 
     // MARK: - Textfelder und Bilder
@@ -1169,11 +1362,43 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             endedWithHold = holdTracker.ended(time: time) && !didLongPress
             if let start = touchStart, !didLongPress, time - start.time <= Self.tapDuration,
                max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y)) <= Self.tapDistance {
-                selection.tap(at: point)
+                let isTaken = selection.tap(at: point)
                 delegate?.pageCanvasDidTap(self)
+                if !isTaken {
+                    aimLens(at: point, touchType: touchObserver?.lastTouchType ?? .direct)
+                }
             }
             touchStart = nil
+        case .discarded:
+            // Die Hand, nicht der Finger: kein Tipp, kein langer Druck, keine Form.
+            cancelLongPress()
+            shapeHold.interrupt()
+            _ = holdTracker.ended(time: time)
+            endedWithHold = false
+            hasActiveTouch = false
+            touchStart = nil
         }
+    }
+
+    /// Setzt das Fenster der Lupe an die Stelle eines Fingertipps (SW-57).
+    ///
+    /// Nur, wenn die Lupe offen ist und der Finger nicht zeichnet; ein Tipp im Fenster, auf ein Auftragszeichen, ein
+    /// Textfeld oder ein Bild und neben das Blatt ändert nichts.
+    ///
+    /// - Parameters:
+    ///   - point: Ort in der Fläche.
+    ///   - touchType: Finger oder Stift.
+    func aimLens(at point: CGPoint, touchType: UITouch.TouchType) {
+        guard let lensWindow, touchType == .direct, let tool = appliedTool, !tool.isReadOnly, !tool.state.isFingerDrawingOn, !selection.isPlacing else {
+            return
+        }
+        let onPage = pagePoint(for: point)
+        guard CGRect(origin: .zero, size: pageSize).contains(onPage), !lensWindow.contains(onPage),
+              lensFrameView.mode(at: canvas.convert(point, to: lensFrameView)) == nil,
+              assignmentsView.assignmentID(at: onPage) == nil, !elementsView.elements.contains(where: { $0.frame.cgRect.contains(onPage) }) else {
+            return
+        }
+        delegate?.pageCanvas(self, didAimLensAt: onPage)
     }
 
     // MARK: - Langer Druck
@@ -1230,7 +1455,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         if lensFrameView.acceptsInterior(touchObserver?.lastTouchType ?? .pencil, at: canvas.convert(point, to: lensFrameView), view: nil) {
             return false
         }
-        return assignmentsView.assignmentID(at: onPage) == nil
+        // Der Stift schreibt und drückt auf einem Auftragszeichen wie auf freiem Papier; der Finger öffnet oder verschiebt es.
+        return touchObserver?.lastTouchType == .pencil || assignmentsView.assignmentID(at: onPage) == nil
     }
 
     /// Beginnt zu warten, ob die Berührung zum langen Druck wird.
@@ -1270,9 +1496,19 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         delegate?.pageCanvas(self, didLongPressAt: pagePoint(for: start.point), anchor: canvas.convert(start.point, to: self))
     }
 
+    /// Alle Zeichengesten der Fläche.
+    ///
+    /// PencilKit nennt nur eine (`drawingGestureRecognizer`), führt auf derselben Ansicht aber eine zweite gleicher Art. Beide
+    /// bekommen die Berührung; wer nur die erste abbricht, lässt die zweite weiterzeichnen.
+    var drawingRecognizers: [UIGestureRecognizer] {
+        let known = canvas.drawingGestureRecognizer
+        let others = known.view?.gestureRecognizers?.filter { $0 !== known && type(of: $0) == type(of: known) } ?? []
+        return [known] + others
+    }
+
     /// Bricht einen begonnenen Strich und ein begonnenes Rollen ab, ohne dass etwas davon übrig bleibt.
     func cancelInput() {
-        for recognizer in [canvas.drawingGestureRecognizer, canvas.panGestureRecognizer] where recognizer.isEnabled {
+        for recognizer in drawingRecognizers + [canvas.panGestureRecognizer] where recognizer.isEnabled {
             recognizer.isEnabled = false
             recognizer.isEnabled = true
         }
@@ -1295,6 +1531,16 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     ///   - id: Kennung des Auftrags.
     func assignmentMarks(_ view: AssignmentMarksView, didTap id: UUID) {
         delegate?.pageCanvas(self, didTapAssignment: id)
+    }
+
+    /// Gibt die neue Höhe eines verschobenen Zeichens weiter.
+    ///
+    /// - Parameters:
+    ///   - view: Ansicht der Zeichen.
+    ///   - id: Kennung des Auftrags.
+    ///   - y: neue Höhe in Seitenkoordinaten.
+    func assignmentMarks(_ view: AssignmentMarksView, didMove id: UUID, to y: Double) {
+        delegate?.pageCanvas(self, didMoveAssignment: id, to: y)
     }
 
     /// Bringt das Zeichen eines Auftrags in den sichtbaren Ausschnitt und hebt es kurz hervor.
@@ -1608,6 +1854,38 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         if isEnded {
             delegate?.pageCanvas(self, didReceive: gesture)
         }
+    }
+}
+
+extension PageCanvasView: HandGuardClient {
+    /// Die Hand liegt auf: Laufendes Rollen, Zoomen und Ziehen endet; war die Berührung eine Hand, kehrt das Blatt an die Stelle davor zurück.
+    ///
+    /// - Parameter rewinds: `true`, wenn das Blatt zurückkehrt.
+    func handWasRejected(rewinds: Bool) {
+        touchObserver?.dropRejected()
+        for recognizer in [canvas.panGestureRecognizer, canvas.pinchGestureRecognizer].compactMap({ $0 }) where recognizer.isEnabled {
+            recognizer.isEnabled = false
+            recognizer.isEnabled = true
+        }
+        let lensStart = lensDragStart
+        lensFrameView.cancelDrag()
+        assignmentsView.cancelMove()
+        guard rewinds else {
+            return
+        }
+        if let lensStart {
+            delegate?.pageCanvas(self, didMoveLensTo: lensStart.origin)
+        }
+        guard let place = restingPlace else {
+            return
+        }
+        restingPlace = nil
+        if canvas.zoomScale != place.zoom {
+            canvas.zoomScale = place.zoom
+            updateLayout()
+            refreshContentScale()
+        }
+        canvas.setContentOffset(place.offset, animated: false)
     }
 }
 
