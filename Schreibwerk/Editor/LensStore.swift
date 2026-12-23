@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 14.12.2026 (v0.1.6)
+//  Geändert: 22.12.2026 (v0.5.2: offene Lupenleiste nach dem Start, SW-56)
 //
 //  Zweck: Zustand der Lupenleiste für die Oberfläche einer geöffneten
 //  Notiz – ein- und ausgeschaltet, Fenster auf der gezeigten Seite,
@@ -58,11 +59,25 @@ final class LensStore {
     /// Liefert den sichtbaren Ausschnitt des Blatts in Seitenkoordinaten; dort erscheint der Rahmen beim ersten Einschalten.
     @ObservationIgnored var visibleRect: () -> CGRect? = { nil }
 
-    /// Legt den Zustand an; die Lupe ist aus.
+    /// Legt den Zustand an; die Lupe ist aus – außer die App setzt nach dem Start mit offener Lupenleiste fort (SW-56).
     ///
-    /// - Parameter defaults: Einstellungen des Geräts.
-    init(defaults: UserDefaults = .standard) {
+    /// - Parameters:
+    ///   - resumed: Lupenleiste, die beim letzten Mal offen war, oder `nil`.
+    ///   - defaults: Einstellungen des Geräts.
+    init(resumed: ResumeLens? = nil, defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        if let resumed {
+            placements[resumed.pageID] = resumed.placement
+            isOn = true
+        }
+    }
+
+    /// Eingeschaltete Lupe mit ihrer Lage zum Merken für den nächsten Start; `nil`, wenn sie aus ist oder noch nicht steht.
+    var resumePoint: ResumeLens? {
+        guard isOn, let page, let lens else {
+            return nil
+        }
+        return ResumeLens(pageID: page.id, placement: lens.placement)
     }
 
     /// Zuletzt benutzte Breite des Rahmens oder `nil`, wenn noch keine gewählt wurde.

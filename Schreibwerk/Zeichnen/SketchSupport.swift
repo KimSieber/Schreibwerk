@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.6)
 //  Geändert: 20.12.2026 (v0.4.4: eigene Stiftleiste beim Üben, SW-45)
+//  Geändert: 22.12.2026 (v0.5.2: Symbole im Maß echter Striche, SW-63)
 //
 //  Zweck: Bindeglied zwischen den Vorlagen des Kerns und der Oberfläche
 //  des Bereichs „Zeichnen lernen“: liest die Vorlagen aus den Ressourcen
@@ -15,7 +16,8 @@
 //  Abgrenzung: Rechnen (Punktfolgen, Prüfung) → Kern (`SketchGeometry`,
 //  `SketchCheck`); Übungsstand → `SketchModel`.
 //
-//  Abhängigkeiten: SwiftUI, PencilKit, SchreibwerkKern, InkMapping.
+//  Abhängigkeiten: SwiftUI, PencilKit, SchreibwerkKern, InkMapping,
+//  InkGauge.
 //
 
 import PencilKit
@@ -83,18 +85,25 @@ nonisolated enum SketchInk {
 
     /// Baut einen Strich aus einer Punktfolge.
     ///
+    /// Größe und Deckkraft der Punkte sind die echter Striche dieses Stifts (`InkGauge`), nicht die Breite des
+    /// Werkzeugs: Die rechnet PencilKit je Tinte anders um – mit ihr war ein Symbol in geringer Stärke unsichtbar
+    /// und sonst zu dick (SW-63).
+    ///
     /// - Parameters:
     ///   - points: Punkte in den Koordinaten der Zeichenfläche.
     ///   - pen: Stift, dessen Art, Farbe und Stärke der Strich bekommt.
+    ///   - defaults: Einstellungen des Geräts mit den gemerkten Maßen der Stifte.
     /// - Returns: Strich, der sich wie Handschrift radieren, verschieben und umfärben lässt.
-    static func stroke(through points: [CGPoint], pen: PenPreset) -> PKStroke {
-        let width = InkMapping.width(for: pen)
-        let size = CGSize(width: width, height: width)
+    static func stroke(through points: [CGPoint], pen: PenPreset, defaults: UserDefaults = .standard) -> PKStroke {
+        let tool = InkMapping.inkingTool(for: pen)
+        let measure = InkGauge.measure(for: tool, defaults: defaults)
         let controlPoints = points.enumerated().map { index, location in
-            PKStrokePoint(location: location, timeOffset: TimeInterval(index) * 0.005, size: size, opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            PKStrokePoint(
+                location: location, timeOffset: TimeInterval(index) * 0.005, size: measure.size, opacity: measure.opacity, force: 1,
+                azimuth: 0, altitude: .pi / 2
+            )
         }
-        let ink = PKInk(InkMapping.inkType(for: pen.kind), color: InkMapping.color(hex: pen.colorHex))
-        return PKStroke(ink: ink, path: PKStrokePath(controlPoints: controlPoints, creationDate: Date()))
+        return PKStroke(ink: PKInk(tool.inkType, color: tool.color), path: PKStrokePath(controlPoints: controlPoints, creationDate: Date()))
     }
 
     /// Baut die Striche einer Vorlage in einem Rahmen.
@@ -103,9 +112,12 @@ nonisolated enum SketchInk {
     ///   - template: Vorlage.
     ///   - rect: Rahmen in den Koordinaten der Zeichenfläche; die Vorlage liegt mittig und unverzerrt darin.
     ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
+    ///   - defaults: Einstellungen des Geräts mit den gemerkten Maßen der Stifte.
     /// - Returns: ein Strich je Strich der Vorlage, in ihrer Reihenfolge.
-    static func strokes(of template: SketchTemplate, in rect: CGRect, pen: PenPreset) -> [PKStroke] {
-        SketchGeometry.strokes(of: template, in: rect, spacing: spacing).filter { $0.count >= 2 }.map { stroke(through: $0, pen: pen) }
+    static func strokes(of template: SketchTemplate, in rect: CGRect, pen: PenPreset, defaults: UserDefaults = .standard) -> [PKStroke] {
+        SketchGeometry.strokes(of: template, in: rect, spacing: spacing).filter { $0.count >= 2 }.map {
+            stroke(through: $0, pen: pen, defaults: defaults)
+        }
     }
 
     /// Passt eine Übungszeichnung aus dem Zeichenfeld in einen Rahmen ein.

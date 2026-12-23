@@ -3,13 +3,15 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 22.12.2026 (v0.5.2: im Hintergrund beginnt kein Zugriff, SW-56)
 //
 //  Zweck: Führt Zugriffe auf die Ablage abseits des Hauptthreads und
 //  nacheinander aus. Die Oberfläche bleibt dadurch auch bei großen
 //  Dateien oder einem langsamen Cloud-Ordner bedienbar, und zwei
 //  Zugriffe können sich nicht überschneiden.
 //
-//  Abhängigkeiten: Foundation, SchreibwerkKern.
+//  Abhängigkeiten: Foundation, SchreibwerkKern, BackgroundKeeper
+//  (StorageGate).
 //
 
 import Foundation
@@ -19,6 +21,8 @@ import SchreibwerkKern
 actor LibraryService {
     /// Ablage, auf die zugegriffen wird.
     let store: LibraryStore
+    /// Tor vor der Ablage: Geschlossen (im Hintergrund) beginnt kein Zugriff.
+    nonisolated let gate = StorageGate()
 
     /// Legt den Dienst an.
     ///
@@ -27,12 +31,20 @@ actor LibraryService {
         self.store = store
     }
 
-    /// Führt einen Zugriff auf die Ablage aus.
+    /// Führt einen Zugriff auf die Ablage aus; ist die App im Hintergrund, erst nach der Rückkehr.
     ///
     /// - Parameter work: Zugriff; erhält die Ablage.
     /// - Returns: Ergebnis des Zugriffs.
     /// - Throws: Fehler des Zugriffs.
-    func perform<T: Sendable>(_ work: @Sendable (LibraryStore) throws -> T) throws -> T {
-        try work(store)
+    func perform<T: Sendable>(_ work: @Sendable (LibraryStore) throws -> T) async throws -> T {
+        while !gate.isOpen {
+            await gate.waitUntilOpen()
+        }
+        return try work(store)
     }
+
+    /// Kehrt zurück, sobald kein Zugriff mehr läuft.
+    ///
+    /// Zugriffe laufen nacheinander und ohne Unterbrechung; kommt dieser Aufruf an die Reihe, ist der letzte beendet.
+    func settle() {}
 }

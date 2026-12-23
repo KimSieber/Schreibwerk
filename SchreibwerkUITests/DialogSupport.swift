@@ -36,6 +36,10 @@ extension SchreibwerkUITests {
         let screen = window.frame
         let far = CGVector(dx: frame.midX < screen.midX ? 0.93 : 0.07, dy: frame.midY < screen.midY ? 0.90 : 0.13)
         window.coordinate(withNormalizedOffset: far).tap()
+        // Unter Last verschluckt das System einen Tipp, solange sich das Menü noch aufbaut; dann gilt der zweite.
+        if !entry.waitForNonExistence(timeout: 3) {
+            window.coordinate(withNormalizedOffset: far).tap()
+        }
         XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "Dialog schließt sich nicht: \(entry)", file: file, line: line)
     }
 

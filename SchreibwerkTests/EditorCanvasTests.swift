@@ -47,6 +47,13 @@ final class CanvasRecorder: PageCanvasViewDelegate {
     var lensWidths: [CGFloat] = []
     /// Gemeldete neue Striche.
     var addedStrokes: [CGRect] = []
+    /// Anzahl gemeldeter Änderungen des Ausschnitts.
+    var moves = 0
+
+    /// Zählt Rollen und Zoomen.
+    func pageCanvasDidMove(_ view: PageCanvasView) {
+        moves += 1
+    }
 
     /// Merkt den Wunsch, den Rahmen der Lupe zu verschieben.
     func pageCanvas(_ view: PageCanvasView, didMoveLensTo origin: CGPoint) {

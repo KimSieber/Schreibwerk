@@ -180,6 +180,9 @@ final class SchreibwerkUITests: XCTestCase {
         let toggle = app.buttons["ToggleSidebar"]
         if toggle.exists {
             toggle.tap()
+        } else if !isPhone {
+            // Im Hochformat trägt der Knopf diese Kennung nicht; er steht dann als erster in der Leiste.
+            app.navigationBars.buttons.firstMatch.tap()
         }
     }
 

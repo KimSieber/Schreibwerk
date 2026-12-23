@@ -91,6 +91,26 @@
         }
       }
     },
+    "10 Minuten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Minutes"
+          }
+        }
+      }
+    },
+    "5 Minuten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 Minutes"
+          }
+        }
+      }
+    },
     "A4 hoch": {
       "localizations": {
         "en": {
@@ -411,6 +431,16 @@
         }
       }
     },
+    "Aus": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        }
+      }
+    },
     "Ausklappen": {
       "localizations": {
         "en": {
@@ -577,6 +607,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose Image"
+          }
+        }
+      }
+    },
+    "Bildschirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen"
+          }
+        }
+      }
+    },
+    "Bildschirm anlassen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Screen On"
           }
         }
       }
@@ -3087,6 +3137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Immediately"
+          }
+        }
+      }
+    },
+    "Solange ein Dokument offen ist, sperrt sich der Bildschirm erst nach der gewählten Zeit ohne Eingabe. Das kostet Akku. Gilt nur für dieses Gerät.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a document is open, the screen locks only after the chosen time without input. This uses battery. Applies to this device only."
           }
         }
       }

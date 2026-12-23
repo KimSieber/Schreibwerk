@@ -3,14 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
-//  Geändert: 12.12.2026 (v0.0.4: Zeichenfläche, Stiftleiste, Seiten;
-//  v0.0.5: Textfelder, Bilder, PDF, Export); 13.12.2026 (v0.1.1:
-//  Rückfragen, wenn ein anderes Gerät die Notiz löscht oder in den
-//  Papierkorb legt; v0.1.3: Trefferleiste; v0.1.4: Seitenübersicht als
-//  Leiste oder Raster statt als Blatt); 14.12.2026 (v0.1.5: Fenster
-//  für Aufträge; v0.1.6: Lupenleiste unter dem Blatt); 15.12.2026
-//  (v0.2.1: laufende Eingabe übernommen, Bildauswahl benannt; v0.2.6:
-//  Symbol einfügen, Rückgängig am iPhone); 17.12.2026 (v0.3.2: „Wird geladen …“; v0.3.3: Leisten als Rand, Menü „Mehr“); 18.12.2026 (v0.3.4: Hinweis beim Einfügen eines Symbols; v0.3.5: Blatt „Erkannter Text“)
+//  Geändert: 12.12.2026 bis 18.12.2026 (v0.0.4 bis v0.3.5: siehe Entwicklungsdokumentationen)
+//  Geändert: 22.12.2026 (v0.5.2: setzt nach dem Start an derselben Stelle fort, Sichern in einer Hintergrundaufgabe, SW-56)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
@@ -83,8 +77,14 @@ struct NoteEditorView: View {
     @State private var isAssignmentListShown = false
     /// Auftragsliste des Notizbuchs im PDF voranstellen; das Gerät merkt sich die Wahl.
     @AppStorage(NoteEditorView.exportListKey) private var exportsList = true
-    /// Zustand der Lupe; beim Öffnen einer Notiz ist sie aus.
-    @State private var lens = LensStore()
+    /// Zustand der Lupe; beim Öffnen einer Notiz ist sie aus, beim Fortsetzen nach dem Start wie zuletzt.
+    @State private var lens: LensStore
+    /// `true`, wenn die App nach dem Start mit dieser Notiz fortsetzt.
+    private let isResumed: Bool
+    /// Ausschnitt, mit dem nach dem Start fortgesetzt wird, oder `nil`.
+    private let startViewport: SheetViewport?
+    /// Anmeldung zum Sichern beim Wechsel in den Hintergrund.
+    @State private var saver: UUID?
     /// `true`, solange die Bildschirmtastatur zu sehen ist.
     @State private var isKeyboardShown = false
     /// Abschnitt der Szene (aktiv, im Hintergrund).
@@ -101,12 +101,17 @@ struct NoteEditorView: View {
     ///   - searchQuery: Suchtext, dessen Fundstellen hervorgehoben werden, oder `nil`.
     ///   - library: Zustand der Bibliothek; geänderte Notizen werden dorthin gemeldet.
     ///   - sidebar: Sichtbarkeit der Seitenleiste der Bibliothek; sie weicht der Leiste der Seitenübersicht.
+    ///   - isResumed: `true`, wenn die App nach dem Start an derselben Stelle fortsetzt: Ausschnitt und Lupe wie zuletzt.
     init(
         noteID: UUID, initialPageID: UUID? = nil, initialAssignmentID: UUID? = nil, searchQuery: String? = nil,
-        library: LibraryModel, sidebar: SidebarState? = nil
+        library: LibraryModel, sidebar: SidebarState? = nil, isResumed: Bool = false
     ) {
         self.library = library
         self.sidebar = sidebar
+        self.isResumed = isResumed
+        let point = isResumed ? library.resume.point : nil
+        _lens = State(initialValue: LensStore(resumed: point?.lens))
+        startViewport = point?.viewport
         _model = State(initialValue: NoteEditorModel(
             noteID: noteID, service: library.service, initialPageID: initialPageID,
             initialAssignmentID: initialAssignmentID, searchQuery: searchQuery,
@@ -285,12 +290,22 @@ struct NoteEditorView: View {
         }
         .task {
             connectPendingInput()
+            connectResume()
             await model.open()
         }
         .onDisappear {
             // Erst die laufende Eingabe übernehmen – die Zeichenfläche gibt es beim Schließen womöglich schon nicht mehr.
             proxy.commitTyping()
-            Task { await model.close() }
+            library.keeper.unregister(saver)
+            library.keeper.finish { [model] in await model.close() }
+        }
+        .onChange(of: lens.resumePoint) { _, point in
+            library.resume.note(point, of: model.noteID)
+        }
+        .onChange(of: model.isResumeMissing) { _, isMissing in
+            if isMissing {
+                dismiss()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
@@ -298,10 +313,10 @@ struct NoteEditorView: View {
                 model.startWatching()
                 Task { await model.syncFromStorage() }
             case .background:
+                // Gesichert wird über die Anmeldung beim Wächter der Bibliothek, in einer Hintergrundaufgabe des Systems.
                 model.stopWatching()
-                Task { await model.flush() }
             default:
-                Task { await model.flush() }
+                library.keeper.finish { [model] in await model.flush() }
             }
         }
         // Dialog: editor.blatt.teilen
@@ -574,6 +589,23 @@ struct NoteEditorView: View {
     private func connectPendingInput() {
         model.commitPendingInput = { [weak proxy] in
             proxy?.commitTyping()
+        }
+    }
+
+    /// Verbindet die Notiz mit dem Merker für das Fortsetzen und mit dem Sichern beim Wechsel in den Hintergrund.
+    private func connectResume() {
+        guard saver == nil else {
+            return
+        }
+        let resume = library.resume
+        let id = model.noteID
+        model.isResumed = isResumed
+        proxy.startViewport = startViewport
+        proxy.onViewport = { viewport in
+            resume.note(viewport, of: id)
+        }
+        saver = library.keeper.register { [model] in
+            await model.flush()
         }
     }
 

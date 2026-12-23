@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 18.12.2026 (v0.3.6)
 //  Geändert: 20.12.2026 (v0.4.4: eigene Stiftleiste beim Üben, SW-45)
+//  Geändert: 22.12.2026 (v0.5.2: im Hintergrund beginnt kein Zugriff auf den Ordner, SW-56)
 //
 //  Zweck: Zustand der eigenen Vorlagen von „Zeichnen lernen“ (SW-35): der
 //  gewählte Ordner, die gefundenen Rubriken und Vorlagen, die
@@ -16,7 +17,7 @@
 //  nie geschrieben.
 //
 //  Abhängigkeiten: Observation, PencilKit, UIKit, SchreibwerkKern,
-//  OwnTemplateFolder, SyncSetup.
+//  OwnTemplateFolder, SyncSetup, BackgroundKeeper (StorageGate).
 //
 
 import Observation
@@ -62,6 +63,8 @@ final class OwnSketchModel {
     /// Meldung, wenn sich der gewählte Ordner nicht merken lässt.
     var errorMessage: String?
 
+    /// Tor vor dem Ordner: Geschlossen (im Hintergrund) beginnt kein Zugriff (SW-56).
+    @ObservationIgnored let gate = StorageGate()
     /// Einstellungen des Geräts mit dem Lesezeichen.
     @ObservationIgnored private let defaults: UserDefaults
     /// Zwischenspeicher der Vorschaubilder.
@@ -145,6 +148,7 @@ final class OwnSketchModel {
         guard let files else {
             return
         }
+        await gate.waitUntilOpen()
         let result = await Task.detached { Result { try OwnTemplateReader.read(root: url, files: files) } }.value
         guard root == url else {
             // Inzwischen wurde ein anderer Ordner gewählt oder der Ordner entfernt.
@@ -272,6 +276,7 @@ final class OwnSketchModel {
             return true
         }
         let cache = cache
+        await gate.waitUntilOpen()
         let outcome = await Task.detached(priority: .utility) { () -> ImageOutcome in
             if let stored = cache.load(key), let image = UIImage(data: stored) {
                 return .ready(image)
@@ -312,6 +317,7 @@ final class OwnSketchModel {
         guard let root, let files else {
             return .failed
         }
+        await gate.waitUntilOpen()
         return await Task.detached { () -> ImageOutcome in
             do {
                 let data = try OwnTemplateReader.imageData(of: template, root: root, files: files)

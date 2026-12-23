@@ -68,7 +68,10 @@ struct SketchTests {
         for stroke in small {
             #expect(stroke.ink.inkType == InkMapping.inkType(for: pen.kind))
             #expect(InkMapping.hex(for: stroke.ink.color) == "#D85A30")
-            #expect(abs((stroke.path.first?.size.width ?? 0) - InkMapping.width(for: pen)) < 0.01)
+            // Größe und Deckkraft echter Striche, nicht die Breite des Werkzeugs (SW-63).
+            let measure = InkGauge.measure(for: InkMapping.inkingTool(for: pen))
+            #expect(abs((stroke.path.first?.size.width ?? 0) - measure.size.width) < 0.01)
+            #expect(abs((stroke.path.first?.opacity ?? 0) - measure.opacity) < 0.01)
             #expect(CGRect(x: 100, y: 200, width: 160, height: 160).insetBy(dx: -6, dy: -6).contains(stroke.renderBounds))
         }
         let large = SketchInk.strokes(of: house, in: CGRect(x: 0, y: 0, width: 800, height: 400), pen: pen)

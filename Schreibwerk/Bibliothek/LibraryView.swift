@@ -7,6 +7,7 @@
 //  Geändert: 15.12.2026 (v0.2.6: Bereich „Zeichnen lernen“ in der rechten Spalte)
 //  Geändert: 17.12.2026 (v0.3.2: Prüfung der Bibliothek in Abständen, solange sie sichtbar ist)
 //  Geändert: 19.12.2026 (v0.4.2: Blatt „Zu Notizbuch hinzufügen“, SW-43)
+//  Geändert: 22.12.2026 (v0.5.2: öffnet nach dem Start das zuletzt geöffnete Dokument, SW-56)
 //
 //  Zweck: Bibliothek als zweispaltige Ansicht – links die Bereiche
 //  (LibrarySidebar), rechts die Notizen des gewählten Bereichs
@@ -17,7 +18,7 @@
 //  Einstellungen sowie die Meldung fehlgeschlagener Aktionen.
 //
 //  Abhängigkeiten: SwiftUI, SchreibwerkKern, LibraryModel, AppModel,
-//  SidebarState, LibrarySidebar, NoteGridView, NoteEditorView,
+//  ScreenAwake (InputWatcher), SidebarState, LibrarySidebar, NoteGridView, NoteEditorView,
 //  NoteFormSheet, FolderFormSheet, SettingsView.
 //
 
@@ -66,6 +67,10 @@ struct NoteRoute: Hashable {
     var searchQuery: String?
     /// Auftrag, dessen Zeichen nach dem Öffnen hervorgehoben wird, oder `nil`.
     var assignmentID: UUID?
+    /// Art des Dokuments, wenn sie nicht erst dem Stand der Bibliothek zu entnehmen ist (Fortsetzen nach dem Start).
+    var kind: NoteKind?
+    /// `true`, wenn die App das Dokument nach dem Start von selbst wieder öffnet.
+    var isResumed = false
 }
 
 /// Bibliothek mit Seitenleiste, Notizraster und geöffneter Notiz.
@@ -78,11 +83,24 @@ struct LibraryView: View {
     /// Offenes Blatt.
     @State private var sheet: LibrarySheet?
     /// Geöffnete Notiz als Pfad der rechten Spalte.
-    @State private var path: [NoteRoute] = []
+    @State private var path: [NoteRoute]
     /// Spalte, die schmale Geräte zuerst zeigen.
     @State private var compactColumn = NavigationSplitViewColumn.detail
     /// Sichtbarkeit der Seitenleiste; eine geöffnete Notiz bekommt die ganze Breite.
-    @State private var sidebar = SidebarState()
+    @State private var sidebar: SidebarState
+
+    /// Legt die Ansicht an; war zuletzt ein Dokument offen, ist es sofort wieder offen (SW-56).
+    ///
+    /// - Parameters:
+    ///   - model: Zustand der Bibliothek.
+    ///   - app: Zustand der App.
+    init(model: LibraryModel, app: AppModel) {
+        self.model = model
+        self.app = app
+        let route = model.resumeRoute()
+        _path = State(initialValue: route.map { [$0] } ?? [])
+        _sidebar = State(initialValue: SidebarState(isHidden: route != nil))
+    }
 
     /// Zweispaltige Ansicht mit Blättern und Fehlermeldung.
     var body: some View {
@@ -100,25 +118,35 @@ struct LibraryView: View {
                     }
                 }
                 .navigationDestination(for: NoteRoute.self) { route in
-                    if model.snapshot.note(route.noteID)?.kind.isBoard == true {
-                        BoardEditorView(boardID: route.noteID, searchQuery: route.searchQuery, library: model)
+                    if (model.snapshot.note(route.noteID)?.kind ?? route.kind)?.isBoard == true {
+                        BoardEditorView(boardID: route.noteID, searchQuery: route.searchQuery, library: model, isResumed: route.isResumed)
                     } else {
                         NoteEditorView(
                             noteID: route.noteID, initialPageID: route.pageID, initialAssignmentID: route.assignmentID,
-                            searchQuery: route.searchQuery, library: model, sidebar: sidebar
+                            searchQuery: route.searchQuery, library: model, sidebar: sidebar, isResumed: route.isResumed
                         )
                     }
                 }
             }
         }
-        .onChange(of: model.selectedSection) { _, _ in
+        .background(InputWatcher(awake: app.awake).accessibilityHidden(true))
+        .onChange(of: model.selectedSection) { _, section in
             path = []
+            model.resume.section = section
         }
         .task {
+            model.isVisible = path.isEmpty
+            app.awake.setDocumentOpen(!path.isEmpty)
+            if path.isEmpty {
+                // Das gemerkte Dokument liegt im Papierkorb oder ist fort: Die Bibliothek erscheint ohne Meldung.
+                model.noteOpened(nil)
+            }
             model.startWatching()
         }
         .onChange(of: path) { _, newPath in
             model.isVisible = newPath.isEmpty
+            model.noteOpened(newPath.first)
+            app.awake.setDocumentOpen(!newPath.isEmpty)
             if !newPath.isEmpty {
                 // Mit dem Öffnen eines Dokuments endet das Angebot „Rückgängig“ – es nähme sonst zurück, woran schon gearbeitet wird.
                 model.dismissAppendNotice()

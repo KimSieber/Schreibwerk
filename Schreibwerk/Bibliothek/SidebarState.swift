@@ -30,8 +30,12 @@ final class SidebarState {
         Self.isHidden(visibility)
     }
 
-    /// Legt den Zustand an: Die Ansicht entscheidet selbst über ihre Spalten.
-    init() {}
+    /// Legt den Zustand an.
+    ///
+    /// - Parameter isHidden: `true`, wenn schon beim Start ein Dokument offen ist; sonst entscheidet die Ansicht selbst über ihre Spalten.
+    init(isHidden: Bool = false) {
+        visibility = isHidden ? .detailOnly : .automatic
+    }
 
     /// Entscheidet, ob bei einer Sichtbarkeit nur die rechte Spalte zu sehen ist.
     ///

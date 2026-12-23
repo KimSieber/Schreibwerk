@@ -7,6 +7,7 @@
 //  Geändert: 17.12.2026 (v0.3.2: laufender Abgleich mit anderen Geräten, „noch nicht geladen“, woanders gelöscht)
 //  Geändert: 18.12.2026 (v0.3.5: Miniatur der kleinen Übersicht, kurz nach einer Änderung und nie während des Schreibens)
 //  Geändert: 19.12.2026 (v0.4.1: vermerkt entfernte Striche je Kachel, wendet den Vermerk beim Zusammenführen und Laden an, SW-47)
+//  Geändert: 22.12.2026 (v0.5.2: merkt den Ausschnitt laufend, Fortsetzen nach dem Start, SW-56)
 //
 //  Zweck: Zustand eines geöffneten Whiteboards – Beschreibung, Verzeichnis
 //  der Kacheln, geladene Kacheln, Textfelder und Bilder, Ausschnitt,
@@ -124,6 +125,12 @@ final class BoardModel {
     @ObservationIgnored private var isDescriptionDirty = false
     /// `true`, solange Inhalt der Fläche auf diesem Gerät noch nicht geladen ist: Die Ansicht zeigt „Wird geladen …“ und nimmt keine Eingabe an.
     private(set) var isWaitingForStorage = false
+    /// `true`, wenn die App das Dokument nach dem Start von selbst wieder öffnet; gibt es es nicht mehr, ist das kein Fehler.
+    @ObservationIgnored var isResumed = false
+    /// `true`, wenn es das Dokument, mit dem die App fortsetzen wollte, nicht mehr gibt oder es im Papierkorb liegt.
+    private(set) var isResumeMissing = false
+    /// Geplantes Merken des Ausschnitts.
+    @ObservationIgnored private var cameraTask: Task<Void, Never>?
     /// `true`, wenn die Fläche auf einem anderen Gerät gelöscht wurde; hier wird dann nichts mehr geschrieben.
     private(set) var isGone = false
     /// Kacheln im Ausschnitt, deren Zeichnung noch nicht geladen ist.
@@ -371,6 +378,11 @@ final class BoardModel {
                 stamps: try? store.boardStamps(id)
             )
         }
+        if isResumed, opened == nil ? !isWaitingForStorage : opened?.board.isTrashed == true {
+            errorMessage = nil
+            isResumeMissing = true
+            return
+        }
         guard let opened, !isLoaded else {
             return
         }
@@ -412,7 +424,6 @@ final class BoardModel {
             return
         }
         await flush()
-        defaults.set(camera.text, forKey: cameraKey)
         // Nichts schreiben, was auf einem unvollständigen Stand beruht oder eine woanders gelöschte Fläche in Teilen wieder anlegt.
         guard hasChanges, !isGone, !isWaitingForStorage else {
             return
@@ -474,6 +485,7 @@ final class BoardModel {
     /// Speichert sofort, was noch nicht gespeichert ist.
     func flush() async {
         commitPendingInput()
+        rememberCamera()
         await mind?.flush()
         saveTimer?.cancel()
         saveTimer = nil
@@ -604,6 +616,22 @@ final class BoardModel {
         self.camera = camera
         self.viewSize = viewSize
         updateTiles()
+        guard cameraTask == nil else {
+            return
+        }
+        // Gebündelt und ohne auf das Schließen zu warten: Nach einem Neustart geht es an derselben Stelle weiter (SW-56).
+        cameraTask = Task { [weak self] in
+            try? await Task.sleep(for: ResumeStore.delay)
+            self?.cameraTask = nil
+            self?.rememberCamera()
+        }
+    }
+
+    /// Merkt den gezeigten Ausschnitt in den Einstellungen des Geräts.
+    private func rememberCamera() {
+        if isLoaded, viewSize.width > 0 {
+            defaults.set(camera.text, forKey: cameraKey)
+        }
     }
 
     /// Kacheln, die für den Ausschnitt geladen sein sollen.

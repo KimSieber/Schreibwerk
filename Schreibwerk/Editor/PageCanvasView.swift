@@ -3,14 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
-//  Geändert: 13.12.2026 (v0.1.1: Übernahme fremder Striche in Schreibpausen)
-//  Geändert: 14.12.2026 (v0.1.6: Rahmen der Lupe, Striche aus dem Schreibstreifen)
-//  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ als Striche einfügen)
-//  Geändert: 16.12.2026 (v0.3.1: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen)
-//  Geändert: 17.12.2026 (v0.3.3: Leisten zählen als Rand der Anzeige, SW-31; das Blatt als eigenes Element)
-//  Geändert: 18.12.2026 (v0.3.4: eigene Auswahl von Handschrift mit Rahmen und Griffen statt des Lassos von PencilKit; ein Symbol wartet auf den Tipp, der seinen Ort bestimmt)
-//  Geändert: 19.12.2026 (v0.4.1: Laden und Übernehmen setzen eine neu aufgebaute Zeichnung, SW-47)
-//  Geändert: 20.12.2026 (v0.4.3: Formenerkennung noch vor dem Abheben, SW-44; Lupenfenster im Inneren verschieben, SW-46)
+//  Geändert: 13.12.2026 bis 20.12.2026 (v0.1.1 bis v0.4.3: siehe Entwicklungsdokumentationen)
+//  Geändert: 22.12.2026 (v0.5.2: Ausschnitt melden und wiederherstellen, SW-56)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -124,6 +118,11 @@ protocol PageCanvasViewDelegate: AnyObject {
     ///   - view: Zeichenfläche.
     ///   - bounds: Rahmen des Strichs in Seitenkoordinaten.
     func pageCanvas(_ view: PageCanvasView, didAddStrokeWith bounds: CGRect)
+
+    /// Der sichtbare Ausschnitt hat sich geändert: gerollt oder gezoomt.
+    ///
+    /// - Parameter view: Zeichenfläche.
+    func pageCanvasDidMove(_ view: PageCanvasView)
 }
 
 /// Empfänger der Handschrift des Blatts: der Schreibstreifen der Lupe.
@@ -276,11 +275,16 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             }
             let wasAtTop = canvas.contentOffset.y <= -canvas.adjustedContentInset.top + 0.5
             updateLayout()
-            if wasAtTop {
+            if restored != nil {
+                applyRestoredViewport()
+            } else if wasAtTop {
                 canvas.contentOffset.y = -canvas.adjustedContentInset.top
             }
         }
     }
+
+    /// Ausschnitt, der nach dem Start wiederhergestellt wird; er gilt, bis die Leisten stehen und der Nutzer die Fläche berührt.
+    private var restored: SheetViewport?
 
     /// Größe der Seite in Punkt.
     private(set) var pageSize = PaperFormat.a4Portrait.size
@@ -536,6 +540,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         underlay.paperStyle = background == nil ? paperStyle : .blank
         underlay.backgroundImage = background
         previewBase = nil
+        restored = nil
         selection.reset()
         isSettingDrawing = true
         // Neu aufgebaut: Die Fläche darf nichts aus einem Stand ergänzen, den sie selbst gezeichnet hatte (SW-47).
@@ -869,6 +874,10 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         } else if bounds.height != fittedSize.height {
             fittedSize = bounds.size
             updateLayout()
+            guard restored == nil else {
+                applyRestoredViewport()
+                return
+            }
             revealSelectedElement(animated: false)
             if elementsView.selectedID == nil {
                 revealLens(animated: false)
@@ -889,12 +898,87 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.zoomScale = widthScale
         updateLayout()
         canvas.contentOffset = CGPoint(x: -canvas.adjustedContentInset.left, y: -canvas.adjustedContentInset.top)
-        if let revealedFrame {
+        if restored != nil {
+            applyRestoredViewport()
+        } else if let revealedFrame {
             canvas.contentOffset = revealOffset(for: revealedFrame)
         } else if let lensWindow {
             canvas.contentOffset = revealOffset(for: PageFrame(lensWindow))
         }
         refreshContentScale()
+    }
+
+    // MARK: - Ausschnitt merken und wiederherstellen
+
+    /// Zeit nach dem Start, in der sich Leisten und Lupenleiste noch einrichten; danach gehört der Ausschnitt dem Nutzer.
+    static let restoreTime: Duration = .milliseconds(1500)
+
+    /// Gezeigter Ausschnitt der Seite.
+    ///
+    /// - Parameter pageID: Kennung der gezeigten Seite.
+    /// - Returns: Ausschnitt; `nil`, solange die Fläche keine Größe hat oder ein gemerkter Ausschnitt noch eingerichtet wird.
+    func viewport(of pageID: UUID) -> SheetViewport? {
+        guard restored == nil, canvas.bounds.width > 0, canvas.zoomScale > 0 else {
+            return nil
+        }
+        let zoom = canvas.zoomScale
+        return SheetViewport(
+            pageID: pageID, origin: CGPoint(x: canvas.contentOffset.x / zoom, y: canvas.contentOffset.y / zoom),
+            zoom: Double(zoom), viewWidth: Double(canvas.bounds.width)
+        )
+    }
+
+    /// Zeigt nach dem Start denselben Ausschnitt wie zuletzt.
+    ///
+    /// Die Leisten und die Lupenleiste erscheinen erst nach dem Blatt und ändern dabei seinen Rand und seine Höhe;
+    /// solange sie sich einrichten, wird der Ausschnitt jedes Mal neu gesetzt. Die erste Berührung beendet das.
+    ///
+    /// - Parameter viewport: gemerkter Ausschnitt der gezeigten Seite.
+    func restore(_ viewport: SheetViewport) {
+        restored = viewport
+        applyRestoredViewport()
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.restoreTime)
+            self?.finishRestoring()
+        }
+    }
+
+    /// Ab jetzt gehört der Ausschnitt dem Nutzer.
+    func finishRestoring() {
+        guard restored != nil else {
+            return
+        }
+        restored = nil
+        delegate?.pageCanvasDidMove(self)
+    }
+
+    /// Setzt Zoom und Lage des gemerkten Ausschnitts, soweit die Fläche schon eine Größe hat.
+    private func applyRestoredViewport() {
+        guard let restored, bounds.width > 2 * Self.margin, let zoom = restored.zoom(forWidth: Double(bounds.width)) else {
+            return
+        }
+        canvas.zoomScale = min(max(CGFloat(zoom), canvas.minimumZoomScale), canvas.maximumZoomScale)
+        updateLayout()
+        let inset = canvas.adjustedContentInset
+        let scale = canvas.zoomScale
+        let lowest = CGPoint(x: -inset.left, y: -inset.top)
+        let highest = CGPoint(
+            x: max(canvas.contentSize.width + inset.right - canvas.bounds.width, lowest.x),
+            y: max(canvas.contentSize.height + inset.bottom - canvas.bounds.height, lowest.y)
+        )
+        canvas.contentOffset = CGPoint(
+            x: min(max(restored.origin.x * scale, lowest.x), highest.x), y: min(max(restored.origin.y * scale, lowest.y), highest.y)
+        )
+        refreshContentScale()
+    }
+
+    /// Meldet Rollen und Zoomen.
+    ///
+    /// - Parameter scrollView: PencilKit-Fläche.
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if restored == nil {
+            delegate?.pageCanvasDidMove(self)
+        }
     }
 
     /// Legt Blatt, Inhaltsgröße und Ränder zur aktuellen Zoomstufe fest.
@@ -1038,6 +1122,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         let touchCount = touchCount ?? (phase == .ended ? 0 : 1)
         switch phase {
         case .began:
+            finishRestoring()
             hasActiveTouch = true
             endedWithHold = false
             holdTracker.began(at: point, time: time)
@@ -1385,7 +1470,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     ///
     /// - Parameter animated: `true` rollt weich.
     func revealLens(animated: Bool) {
-        guard let lensWindow, canvas.bounds.width > 0, canvas.bounds.height > 0 else {
+        guard restored == nil, let lensWindow, canvas.bounds.width > 0, canvas.bounds.height > 0 else {
             return
         }
         let offset = revealOffset(for: PageFrame(lensWindow))

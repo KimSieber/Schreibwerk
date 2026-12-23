@@ -10,6 +10,7 @@
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ einfügen)
 //  Geändert: 16.12.2026 (v0.3.1: Eingabe beenden, Auswahl behalten – `endTyping`); 17.12.2026 (v0.3.3: Höhe der Leisten)
 //  Geändert: 18.12.2026 (v0.3.4: Symbol einfügen wartet auf einen Tipp – `beginPlacing`, `cancelPlacing`, `isPlacingSymbol`)
+//  Geändert: 22.12.2026 (v0.5.2: Ausschnitt merken und nach dem Start wiederherstellen, SW-56)
 //
 //  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
 //  - `CanvasSurface`: was Stiftleiste, Stiftpalette und Leisten von einer
@@ -103,6 +104,10 @@ final class CanvasProxy {
     var openedAssignment: OpenedAssignment?
     /// `true`, solange ein Symbol auf den Tipp wartet, der seinen Ort bestimmt.
     private(set) var isPlacingSymbol = false
+    /// Ausschnitt, den das Blatt nach dem Start zeigen soll; er wird genau einmal verbraucht.
+    @ObservationIgnored var startViewport: SheetViewport?
+    /// Nimmt den gezeigten Ausschnitt entgegen, sobald gerollt oder gezoomt wurde.
+    @ObservationIgnored var onViewport: ((SheetViewport) -> Void)?
 
     /// Stelle eines langen Drucks.
     struct RingAnchor: Equatable {
@@ -300,6 +305,12 @@ struct PageCanvas: UIViewRepresentable {
                 view.load(pageSize: page.size.cgSize, paperStyle: page.paper.style, background: model.background, drawing: model.drawing)
                 view.showElements(page.elements, images: model.images)
                 coordinator.shownAssignments = -1
+                if let start = proxy.startViewport {
+                    proxy.startViewport = nil
+                    if start.pageID == page.id {
+                        view.restore(start)
+                    }
+                }
                 proxy.refresh()
             } else if coordinator.shownPage != model.pageVersion {
                 coordinator.shownPage = model.pageVersion
@@ -487,6 +498,14 @@ struct PageCanvas: UIViewRepresentable {
                     shownHighlight = board.highlightVersion
                 }
             }
+        }
+
+        /// Gibt den gezeigten Ausschnitt weiter; daran setzt die App nach einem Neustart fort.
+        func pageCanvasDidMove(_ view: PageCanvasView) {
+            guard let onViewport = proxy.onViewport, let pageID = shownPageID, let viewport = view.viewport(of: pageID) else {
+                return
+            }
+            onViewport(viewport)
         }
 
         /// Ein langer Druck öffnet die Stiftpalette an dieser Stelle.

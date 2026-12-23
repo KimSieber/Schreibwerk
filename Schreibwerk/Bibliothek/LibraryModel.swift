@@ -3,14 +3,8 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
-//  Geändert: 15.12.2026 (v0.2.1: Bereich und Sortierung gehen beim
-//  Ordnerwechsel auf die neu geöffnete Bibliothek über; v0.2.2: fehlende
-//  Vorschaubilder loser Notizen werden nachgezeichnet; v0.2.3: Merker der
-//  zuletzt gezeigten Seite gelöschter Notizen werden aufgeräumt)
-//  Geändert: 15.12.2026 (v0.2.4: Whiteboards – anlegen, suchen, Weg zum Öffnen, Erkennung je Kachel; v0.2.5: Mindmap anlegen, Handschrift ihrer Knoten erkennen)
-//  Geändert: 17.12.2026 (v0.3.2: Bibliothek übernimmt Änderungen anderer Geräte laufend; Einträge „Wird geladen …“)
-//  Geändert: 18.12.2026 (v0.3.7: Abstand des Auffrischens 10 statt 15 Sekunden – nach den Zeiten des Testabends)
-//  Geändert: 19.12.2026 (v0.4.1: Konfliktkopien der Handschrift in Kenntnis der hier entfernten Striche, SW-47; v0.4.2: lose Notiz einem Notizbuch hinzufügen, SW-43)
+//  Geändert: 15.12.2026 bis 19.12.2026 (v0.2.1 bis v0.4.2: siehe Entwicklungsdokumentationen)
+//  Geändert: 22.12.2026 (v0.5.2: Merker des geöffneten Dokuments, geordneter Wechsel in den Hintergrund, SW-56)
 //
 //  Zweck: Zustand und Aktionen der Bibliothek für die Oberfläche –
 //  geladener Stand, gewählter Bereich, Sortierung, Volltextsuche und alle
@@ -22,6 +16,7 @@
 //  Dateizugriffe → LibraryStore (Kern) über LibraryService.
 //
 //  Abhängigkeiten: Foundation, Observation, SchreibwerkKern, LibraryService,
+//  ResumeStore, BackgroundKeeper,
 //  DrawingMerger, TextRecognizer (SearchIndexer), ErrorText.
 //
 
@@ -103,6 +98,10 @@ final class LibraryModel {
 
     /// Zugriff auf die Ablage.
     let service: LibraryService
+    /// Merker des geöffneten Dokuments und des gewählten Bereichs auf diesem Gerät.
+    @ObservationIgnored let resume: ResumeStore
+    /// Bringt beim Wechsel in den Hintergrund alles in Sicherheit und hält danach die Ablage an.
+    @ObservationIgnored let keeper: BackgroundKeeper
     /// Liefert den aktuellen Zeitpunkt.
     private let now: () -> Date
     /// Einstellungen des Geräts (Merker der zuletzt gezeigten Seite je Notiz).
@@ -118,6 +117,54 @@ final class LibraryModel {
         self.service = service
         self.now = now
         self.defaults = defaults
+        resume = ResumeStore(defaults: defaults)
+        keeper = BackgroundKeeper(service: service)
+    }
+
+    // MARK: - Fortsetzen und Hintergrund
+
+    /// `true`, wenn der Stand der Bibliothek vollständig ist: Was er nicht nennt, gibt es nicht.
+    var isComplete: Bool {
+        !isIncomplete && pendingEntries.isEmpty && unreadableCount == 0
+    }
+
+    /// Ziel beim Start: das Dokument, das zuletzt offen war (SW-56).
+    ///
+    /// - Returns: Ziel mit der gemerkten Art; `nil`, wenn keines offen war, es im Papierkorb liegt oder es das Dokument nicht mehr gibt.
+    func resumeRoute() -> NoteRoute? {
+        guard let point = resume.point, ResumeRule.outcome(for: point.documentID, in: snapshot, isComplete: isComplete) == .open else {
+            return nil
+        }
+        return NoteRoute(noteID: point.documentID, pageID: nil, kind: point.kind, isResumed: true)
+    }
+
+    /// Merkt, welches Dokument offen ist; ohne Dokument beginnt der nächste Start in der Bibliothek.
+    ///
+    /// - Parameter route: Ziel des geöffneten Dokuments oder `nil`.
+    func noteOpened(_ route: NoteRoute?) {
+        guard let route else {
+            resume.closed()
+            return
+        }
+        resume.opened(route.noteID, kind: snapshot.note(route.noteID)?.kind ?? route.kind ?? .notebook)
+    }
+
+    /// Die App geht in den Hintergrund: Sichern, Hintergrundarbeit beenden, Ablage anhalten.
+    func enterBackground() {
+        stopWatching()
+        indexTask?.cancel()
+        resume.save()
+        let log = service.store.files.log
+        keeper.enterBackground {
+            log?.flush()
+        }
+    }
+
+    /// Die App ist wieder vorn: Zugriffe beginnen wieder, die Bibliothek wird aufgefrischt.
+    func enterForeground() {
+        keeper.enterForeground()
+        startWatching()
+        Task { await reload() }
     }
 
     /// Entfernt die Merker der zuletzt gezeigten Seite von Notizen, die es in der Ablage nicht mehr gibt.

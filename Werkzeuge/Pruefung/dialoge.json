@@ -287,6 +287,12 @@
           "kennung": "settings.done"
         },
         {
+          "name": "Bildschirm anlassen",
+          "wirkung": "verhindert die automatische Sperre, solange ein Dokument offen ist, bis 5 oder 10 Minuten nach der letzten Eingabe; ab Werk aus, je Gerät",
+          "test": "SchreibwerkUITests.testKeepScreenOn",
+          "kennung": "screen.awake"
+        },
+        {
           "name": "Wegwischen",
           "wirkung": "schließt die Einstellungen",
           "test": "SchreibwerkUITests.testDialogSettings",

@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 13.12.2026 (v0.1.2: Hinweis zu Cloud-Anbietern, App-Sperre)
 //  Geändert: 17.12.2026 (v0.3.2: Abschnitt „Abgleich“ mit Protokoll und Abgleichprüfung)
+//  Geändert: 22.12.2026 (v0.5.2: Abschnitt „Bildschirm“, SW-56)
 //
 //  Zweck: Einstellungen – zeigt, wo die Notizen liegen, lässt einen
 //  eigenen Ordner wählen (auch bei einem Cloud-Anbieter der Dateien-App)
@@ -20,7 +21,7 @@
 //
 //  Abhängigkeiten: SwiftUI, UniformTypeIdentifiers, SchreibwerkKern,
 //  WerkDesign, AppModel, LockModel, StorageLocation, ToolboxStore,
-//  InkMapping, AboutView.
+//  InkMapping, ScreenAwake, AboutView.
 //
 
 import SchreibwerkKern
@@ -172,6 +173,19 @@ struct SettingsView: View {
                     Text("Zeichnen lernen")
                 } footer: {
                     Text("Wähle einen Ordner mit Bildern. Jeder Unterordner wird eine Rubrik, jedes Bild darin eine Vorlage zum Durchpausen und freien Üben. Der Ordner gilt nur für dieses Gerät; Schreibwerk liest daraus und ändert nichts.")
+                }
+                .werkCardRowBackground()
+                Section {
+                    Picker("Bildschirm anlassen", selection: Bindable(app.awake).option) {
+                        ForEach(ScreenAwakeOption.allCases) { option in
+                            Text(verbatim: option.displayName).tag(option)
+                        }
+                    }
+                    .accessibilityIdentifier("screen.awake")
+                } header: {
+                    Text("Bildschirm")
+                } footer: {
+                    Text("Solange ein Dokument offen ist, sperrt sich der Bildschirm erst nach der gewählten Zeit ohne Eingabe. Das kostet Akku. Gilt nur für dieses Gerät.")
                 }
                 .werkCardRowBackground()
                 if let sync = app.sync {

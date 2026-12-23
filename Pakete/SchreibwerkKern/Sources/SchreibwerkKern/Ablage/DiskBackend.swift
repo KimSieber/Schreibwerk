@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 17.12.2026 (v0.3.2)
+//  Geändert: 22.12.2026 (v0.5.2: laufende Zugriffe lassen sich abbrechen, SW-56)
 //
 //  Zweck: Zugriff auf das Dateisystem des Geräts über die Dateikoordination
 //  des Systems, mit den Stufen des Auffrischens für Ordner bei einem
@@ -26,20 +27,67 @@
 
 import Foundation
 
+/// Verzeichnis der laufenden koordinierten Zugriffe.
+///
+/// Läuft im Hintergrund die Frist des Systems ab, darf kein Zugriff mehr offen sein: Das System beendet eine App,
+/// die es mitten in einem koordinierten Zugriff anhält (SW-56). `cancelAll` bricht ab, was noch wartet; ein schon
+/// begonnenes Lesen oder Schreiben läuft zu Ende.
+public final class ActiveCoordinations: @unchecked Sendable {
+    /// Verzeichnis der App.
+    public static let shared = ActiveCoordinations()
+
+    /// Sperre für das Verzeichnis.
+    private let lock = NSLock()
+    /// Koordinatoren der laufenden Zugriffe.
+    private var coordinators: [ObjectIdentifier: NSFileCoordinator] = [:]
+
+    /// Legt ein leeres Verzeichnis an.
+    public init() {}
+
+    /// Zahl der laufenden Zugriffe.
+    public var count: Int {
+        lock.withLock { coordinators.count }
+    }
+
+    /// Nimmt einen Zugriff auf.
+    ///
+    /// - Parameter coordinator: Koordinator des Zugriffs.
+    func begin(_ coordinator: NSFileCoordinator) {
+        lock.withLock { coordinators[ObjectIdentifier(coordinator)] = coordinator }
+    }
+
+    /// Streicht einen beendeten Zugriff.
+    ///
+    /// - Parameter coordinator: Koordinator des Zugriffs.
+    func end(_ coordinator: NSFileCoordinator) {
+        lock.withLock { coordinators[ObjectIdentifier(coordinator)] = nil }
+    }
+
+    /// Bricht alle laufenden Zugriffe ab; wer wartet, bekommt „noch nicht geladen“ und versucht es später erneut.
+    public func cancelAll() {
+        let running = lock.withLock { Array(coordinators.values) }
+        running.forEach { $0.cancel() }
+    }
+}
+
 /// Zugriff auf das Dateisystem des Geräts.
 public struct DiskBackend: FileBackend {
     /// Angemeldete Beobachter der Ordner (Stufe 2).
     public let hints: FolderHints
     /// Beginnt den Zugriff auf den gewählten Ordner neu (Stufe 4); `nil`, wenn es keinen gewählten Ordner gibt.
     private let reopen: (@Sendable () -> Void)?
+    /// Verzeichnis der laufenden Zugriffe.
+    private let active: ActiveCoordinations
 
     /// Legt den Zugriff an.
     ///
     /// - Parameters:
     ///   - hints: angemeldete Beobachter der Ordner.
+    ///   - active: Verzeichnis der laufenden Zugriffe; im Hintergrund lassen sie sich darüber abbrechen.
     ///   - reopen: beginnt den Zugriff auf den gewählten Ordner neu.
-    public init(hints: FolderHints = .shared, reopen: (@Sendable () -> Void)? = nil) {
+    public init(hints: FolderHints = .shared, active: ActiveCoordinations = .shared, reopen: (@Sendable () -> Void)? = nil) {
         self.hints = hints
+        self.active = active
         self.reopen = reopen
     }
 
@@ -90,15 +138,19 @@ public struct DiskBackend: FileBackend {
     /// - Parameters:
     ///   - url: Datei oder Ordner.
     ///   - presenter: Beobachter, in dessen Namen gelesen wird, oder `nil`.
+    ///   - active: Verzeichnis der laufenden Zugriffe.
     ///   - deadline: Frist in Sekunden.
     ///   - body: Zugriff auf die vom System freigegebene Adresse.
     /// - Returns: Ergebnis des Zugriffs oder der Ablauf der Frist.
     static func coordinatedRead<T: Sendable>(
-        _ url: URL, presenter: NSFilePresenter? = nil, deadline: TimeInterval, _ body: @escaping @Sendable (URL) throws -> T
+        _ url: URL, presenter: NSFilePresenter? = nil, active: ActiveCoordinations = .shared, deadline: TimeInterval,
+        _ body: @escaping @Sendable (URL) throws -> T
     ) -> Timed<T> {
         let carrier = Carrier(coordinator: NSFileCoordinator(filePresenter: presenter))
         let box = Box<T>()
         let done = DispatchSemaphore(value: 0)
+        active.begin(carrier.coordinator)
+        defer { active.end(carrier.coordinator) }
         DispatchQueue.global(qos: .userInitiated).async {
             var coordinationError: NSError?
             carrier.coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { granted in
@@ -121,15 +173,24 @@ public struct DiskBackend: FileBackend {
     /// - Parameters:
     ///   - url: Datei oder Ordner.
     ///   - options: Art des Schreibens.
+    ///   - active: Verzeichnis der laufenden Zugriffe.
     ///   - body: Zugriff auf die vom System freigegebene Adresse.
     /// - Throws: Fehler der Koordination oder des Zugriffs.
-    static func coordinatedWrite(_ url: URL, options: NSFileCoordinator.WritingOptions, _ body: (URL) throws -> Void) throws {
+    static func coordinatedWrite(
+        _ url: URL, options: NSFileCoordinator.WritingOptions, active: ActiveCoordinations = .shared, _ body: (URL) throws -> Void
+    ) throws {
         var outcome: Result<Void, Error>?
         var coordinationError: NSError?
-        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: options, error: &coordinationError) { granted in
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        active.begin(coordinator)
+        defer { active.end(coordinator) }
+        coordinator.coordinate(writingItemAt: url, options: options, error: &coordinationError) { granted in
             outcome = Result { try body(granted) }
         }
         guard let outcome else {
+            if let coordinationError, isCancelled(coordinationError) {
+                throw StorageError.notLoaded(url.lastPathComponent)
+            }
             throw coordinationError ?? StorageError.unreadable(url.lastPathComponent)
         }
         try outcome.get()
@@ -145,6 +206,15 @@ public struct DiskBackend: FileBackend {
             return cocoa.code == NSFileReadNoSuchFileError || cocoa.code == NSFileNoSuchFileError
         }
         return cocoa.domain == NSPOSIXErrorDomain && cocoa.code == Int(ENOENT)
+    }
+
+    /// `true`, wenn der Zugriff abgebrochen wurde (`ActiveCoordinations.cancelAll`).
+    ///
+    /// - Parameter error: Fehler der Koordination.
+    /// - Returns: `true` für „vom Aufrufer abgebrochen“.
+    static func isCancelled(_ error: Error) -> Bool {
+        let cocoa = error as NSError
+        return cocoa.domain == NSCocoaErrorDomain && cocoa.code == NSUserCancelledError
     }
 
     /// `true`, wenn der Inhalt der Datei noch nicht auf dem Gerät liegt.
@@ -203,7 +273,7 @@ public struct DiskBackend: FileBackend {
         let presenter = level >= .presented ? hints.present(directory) : nil
         let requests = level >= .requested
         let promised = level >= .reopened
-        let outcome = Self.coordinatedRead(directory, presenter: presenter, deadline: deadline) { granted -> Bool in
+        let outcome = Self.coordinatedRead(directory, presenter: presenter, active: active, deadline: deadline) { granted -> Bool in
             let manager = FileManager.default
             if requests {
                 try? manager.startDownloadingUbiquitousItem(at: granted)
@@ -237,7 +307,7 @@ public struct DiskBackend: FileBackend {
     /// - Returns: Inhalt der Datei.
     /// - Throws: `StorageError.notFound`, wenn die Datei fehlt; `StorageError.notLoaded`, wenn sie innerhalb der Frist nicht geladen ist; sonst Fehler des Dateisystems.
     public func read(_ url: URL, deadline: TimeInterval) throws -> Data {
-        switch Self.coordinatedRead(url, deadline: deadline, { try Data(contentsOf: $0) }) {
+        switch Self.coordinatedRead(url, active: active, deadline: deadline, { try Data(contentsOf: $0) }) {
         case .timedOut:
             throw StorageError.notLoaded(url.lastPathComponent)
         case .finished(.success(let data)):
@@ -246,7 +316,7 @@ public struct DiskBackend: FileBackend {
             if Self.isMissing(error) {
                 throw StorageError.notFound(url.lastPathComponent)
             }
-            if Self.isDataless(url.path) {
+            if Self.isCancelled(error) || Self.isDataless(url.path) {
                 throw StorageError.notLoaded(url.lastPathComponent)
             }
             throw error
@@ -269,6 +339,8 @@ public struct DiskBackend: FileBackend {
         let carrier = Carrier(coordinator: NSFileCoordinator(filePresenter: nil))
         let box = Box<[Result<Data, Error>]>()
         let done = DispatchSemaphore(value: 0)
+        active.begin(carrier.coordinator)
+        defer { active.end(carrier.coordinator) }
         DispatchQueue.global(qos: .userInitiated).async {
             var preparationError: NSError?
             carrier.coordinator.prepare(
@@ -294,7 +366,7 @@ public struct DiskBackend: FileBackend {
         case .success(let results):
             return results
         case .failure(let error):
-            return Array(repeating: .failure(error), count: urls.count)
+            return Array(repeating: .failure(Self.isCancelled(error) ? StorageError.notLoaded("") : error), count: urls.count)
         }
     }
 
@@ -317,7 +389,7 @@ public struct DiskBackend: FileBackend {
             if isMissing(error) {
                 return .failure(StorageError.notFound(url.lastPathComponent))
             }
-            if isDataless(url.path) {
+            if isCancelled(error) || isDataless(url.path) {
                 return .failure(StorageError.notLoaded(url.lastPathComponent))
             }
             return .failure(error)
@@ -331,7 +403,7 @@ public struct DiskBackend: FileBackend {
     ///   - url: Datei.
     /// - Throws: Fehler des Dateisystems.
     public func write(_ data: Data, to url: URL) throws {
-        try Self.coordinatedWrite(url, options: .forReplacing) { granted in
+        try Self.coordinatedWrite(url, options: .forReplacing, active: active) { granted in
             try data.write(to: granted, options: .atomic)
         }
     }
@@ -349,7 +421,7 @@ public struct DiskBackend: FileBackend {
     /// - Parameter url: Datei oder Ordner.
     /// - Throws: Fehler des Dateisystems.
     public func remove(_ url: URL) throws {
-        try Self.coordinatedWrite(url, options: .forDeleting) { granted in
+        try Self.coordinatedWrite(url, options: .forDeleting, active: active) { granted in
             try FileManager.default.removeItem(at: granted)
         }
     }
@@ -361,11 +433,14 @@ public struct DiskBackend: FileBackend {
     ///   - destination: Ziel; darf noch nicht vorhanden sein.
     /// - Throws: Fehler des Dateisystems.
     public func copy(from source: URL, to destination: URL) throws {
-        let result = Self.coordinatedRead(source, deadline: 120) { granted in
+        let result = Self.coordinatedRead(source, active: active, deadline: 120) { granted in
             try FileManager.default.copyItem(at: granted, to: destination)
             return true
         }
         guard case .finished(let outcome) = result else {
+            throw StorageError.notLoaded(source.lastPathComponent)
+        }
+        if case .failure(let error) = outcome, Self.isCancelled(error) {
             throw StorageError.notLoaded(source.lastPathComponent)
         }
         _ = try outcome.get()
@@ -378,7 +453,7 @@ public struct DiskBackend: FileBackend {
     ///   - url: Datei.
     /// - Throws: Fehler des Dateisystems.
     public func setModificationDate(_ date: Date, of url: URL) throws {
-        try Self.coordinatedWrite(url, options: .contentIndependentMetadataOnly) { granted in
+        try Self.coordinatedWrite(url, options: .contentIndependentMetadataOnly, active: active) { granted in
             try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: granted.path)
         }
     }

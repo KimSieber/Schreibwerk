@@ -7,6 +7,7 @@
 //  Ordnerwechsel stehen); 17.12.2026 (v0.3.2: Dateizugriff mit Leseweg
 //  und Abgleichprotokoll je Gerät; v0.3.3: Vermerk gezeichneter Vorschaubilder)
 //  Geändert: 19.12.2026 (v0.4.1: Ablage mit Vermerk entfernter Striche in einem Ordner des Geräts, SW-47)
+//  Geändert: 22.12.2026 (v0.5.2: gewählter Bereich nach dem Start, „Bildschirm anlassen“, SW-56)
 //  Geändert: 21.12.2026 (SW-10: Vorführinhalte für Bildschirmfotos, nur in Debug-Bauten)
 //
 //  Zweck: Zustand der App als Ganzes – findet beim Start den Ordner der
@@ -55,6 +56,8 @@ final class AppModel {
     let lock: LockModel
     /// Eigene Vorlagen von „Zeichnen lernen“: der Ordner dieses Geräts und sein Inhalt.
     let ownTemplates: OwnSketchModel
+    /// Einstellung „Bildschirm anlassen“ dieses Geräts.
+    let awake: ScreenAwake
 
     /// Schlüssel der Einstellung „Es wurde schon einmal ein Ordner gewählt“.
     nonisolated static let folderChosenKey = "storage.folderChosen"
@@ -74,6 +77,7 @@ final class AppModel {
         self.defaults = defaults
         lock = LockModel(defaults: defaults, arguments: arguments)
         ownTemplates = OwnSketchModel(defaults: defaults)
+        awake = ScreenAwake(defaults: defaults)
     }
 
     /// `true`, solange auf diesem Gerät noch nie ein eigener Ordner gewählt wurde;
@@ -119,6 +123,9 @@ final class AppModel {
         let model = LibraryModel(service: LibraryService(store: store), defaults: defaults)
         if let library {
             model.adoptViewState(of: library)
+        } else if let section = model.resume.section {
+            // Start der App: der zuletzt gewählte Bereich. Einen Ordner, den es nicht mehr gibt, ersetzt das Laden durch „Alle Notizen“.
+            model.selectedSection = section
         }
         #if DEBUG
         if location.kind == .uiTest {

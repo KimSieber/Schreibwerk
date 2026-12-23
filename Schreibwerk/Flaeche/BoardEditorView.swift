@@ -10,6 +10,7 @@
 //  v0.3.3: Knöpfe der Stiftleiste ohne Platz stehen im Menü „Mehr“)
 //  Geändert: 18.12.2026 (v0.3.4: Hinweis „Tippe auf die Stelle …“ beim Einfügen eines Symbols)
 //  Geändert: 18.12.2026 (v0.3.5: Blatt „Erkannter Text“ auf dem Whiteboard, Miniatur in der kleinen Übersicht)
+//  Geändert: 22.12.2026 (v0.5.2: Fortsetzen nach dem Start, Sichern in einer Hintergrundaufgabe, SW-56)
 //
 //  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
 //  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
@@ -177,6 +178,10 @@ struct BoardEditorView: View {
     @State private var navigator = BoardNavigator()
     /// Lineal eingeblendet.
     @State private var isRulerOn = false
+    /// `true`, wenn die App nach dem Start mit diesem Dokument fortsetzt.
+    private let isResumed: Bool
+    /// Anmeldung zum Sichern beim Wechsel in den Hintergrund.
+    @State private var saver: UUID?
     /// Kleine Übersicht eingeblendet; das Gerät merkt sich die Wahl.
     @AppStorage(BoardEditorView.minimapKey) private var isMinimapShown = true
     /// Fotoauswahl offen.
@@ -202,8 +207,10 @@ struct BoardEditorView: View {
     ///   - boardID: Kennung des Whiteboards.
     ///   - searchQuery: Suchtext, dessen Fundstellen gezeigt werden, oder `nil`.
     ///   - library: Zustand der Bibliothek; die geänderte Beschreibung wird dorthin gemeldet.
-    init(boardID: UUID, searchQuery: String? = nil, library: LibraryModel) {
+    ///   - isResumed: `true`, wenn die App nach dem Start mit diesem Dokument fortsetzt.
+    init(boardID: UUID, searchQuery: String? = nil, library: LibraryModel, isResumed: Bool = false) {
         self.library = library
+        self.isResumed = isResumed
         _model = State(initialValue: BoardModel(
             boardID: boardID, service: library.service, searchQuery: searchQuery,
             onBoardChange: { [weak library] board in
@@ -295,20 +302,35 @@ struct BoardEditorView: View {
             toolbarContent
         }
         .task {
+            if saver == nil {
+                model.isResumed = isResumed
+                saver = library.keeper.register { [model] in
+                    await model.flush()
+                }
+            }
             await model.open()
             model.startWatching()
+        }
+        .onChange(of: model.isResumeMissing) { _, isMissing in
+            if isMissing {
+                dismiss()
+            }
         }
         .onChange(of: model.isLoaded) { _, _ in
             model.startWatching()
         }
         .onDisappear {
             proxy.commitTyping()
-            Task { await model.close() }
+            library.keeper.unregister(saver)
+            library.keeper.finish { [model] in await model.close() }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active {
+            if phase == .background {
+                // Gesichert wird über die Anmeldung beim Wächter der Bibliothek, in einer Hintergrundaufgabe des Systems.
                 model.stopWatching()
-                Task { await model.flush() }
+            } else if phase != .active {
+                model.stopWatching()
+                library.keeper.finish { [model] in await model.flush() }
             } else {
                 model.startWatching()
                 Task { await model.syncFromStorage() }

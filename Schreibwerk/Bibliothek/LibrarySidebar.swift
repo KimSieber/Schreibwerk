@@ -6,6 +6,7 @@
 //  Geändert: 15.12.2026 (v0.2.4: Bereich „Whiteboards“)
 //  Geändert: 15.12.2026 (v0.2.5: Bereich „Mindmaps“)
 //  Geändert: 15.12.2026 (v0.2.6: Eintrag „Zeichnen lernen“)
+//  Geändert: 22.12.2026 (v0.5.2: gemerkter Bereich bleibt beim Start gewählt, SW-56)
 //
 //  Zweck: Seitenleiste der Bibliothek – feste Bereiche (alle Notizen,
 //  Notizbücher, lose Notizen), die Ordner mit Kennfarbe und Zähler, der
@@ -29,6 +30,8 @@ struct LibrarySidebar: View {
 
     /// Breitenklasse; schmal = iPhone bzw. geteiltes iPad.
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// `true`, sobald die Seitenleiste einmal aufgebaut war.
+    @State private var hasAppeared = false
     /// Ordner, dessen Löschen bestätigt werden soll.
     @State private var folderToDelete: LibraryFolder?
 
@@ -88,9 +91,13 @@ struct LibrarySidebar: View {
             Text("Die Notizen des Ordners bleiben erhalten.")
         }
         .onAppear {
-            if sizeClass == .compact {
+            // Auf schmalen Geräten baut das System die Seitenleiste schon beim Start unter der Notizliste auf. Erst wenn
+            // der Nutzer zu ihr zurückkehrt, ist kein Bereich mehr gewählt – sonst ginge der gemerkte Bereich verloren
+            // und das wieder geöffnete Dokument schlösse sich (SW-56).
+            if sizeClass == .compact, hasAppeared {
                 model.selectedSection = nil
             }
+            hasAppeared = true
         }
     }
 

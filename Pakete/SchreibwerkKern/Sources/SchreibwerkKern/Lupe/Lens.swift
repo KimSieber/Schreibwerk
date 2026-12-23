@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 14.12.2026 (v0.1.6)
+//  Geändert: 22.12.2026 (v0.5.2: Codable für das Fortsetzen nach dem Start, SW-56)
 //
 //  Zweck: Rechenwerk der Lupenleiste. Ein Rahmen auf dem Blatt (das
 //  „Fenster“) wird im Schreibstreifen am unteren Bildschirmrand
@@ -90,7 +91,7 @@ public struct LensContinuation: Equatable, Sendable {
 }
 
 /// Lage der Lupe auf einer Seite, wie sie für die Dauer der Sitzung gemerkt wird.
-public struct LensPlacement: Equatable, Sendable {
+public struct LensPlacement: Codable, Equatable, Sendable {
     /// Linke obere Ecke des Fensters in Seitenkoordinaten.
     public var origin: CGPoint
     /// Linker Rand: Hier beginnt die nächste Zeile.

@@ -98,6 +98,10 @@ extension SchreibwerkUITests {
     /// - Parameter template: Kennung der Vorlage.
     func pickSymbol(_ template: String) {
         tap(app.buttons["editor.insert"])
+        // Schließt sich gerade noch ein anderes Fenster, geht der Tipp auf das Menü mitunter ins Leere; dann noch einmal.
+        if !app.buttons["insert.symbol"].waitForExistence(timeout: 4) {
+            tap(app.buttons["editor.insert"])
+        }
         tap(app.buttons["insert.symbol"])
         XCTAssertTrue(app.buttons["sketch.pick.cancel"].waitForExistence(timeout: 8), "Die Auswahl der Symbole öffnet sich nicht")
         let tile = app.buttons["sketch.pick." + template]

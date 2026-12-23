@@ -10,6 +10,7 @@
 //  erste Seite des Notizbuchs, zuletzt gezeigte Seite je Gerät, Suche in der Notiz)
 //  Geändert: 17.12.2026 (v0.3.2: drei Zustände je Datei, „Wird geladen …“, erneuter Versuch, Entscheidungen im Protokoll)
 //  Geändert: 19.12.2026 (v0.4.1: vermerkt entfernte Striche, wendet den Vermerk beim Zusammenführen und Laden an, SW-47)
+//  Geändert: 22.12.2026 (v0.5.2: Fortsetzen nach dem Start ohne Fehlermeldung, wenn es die Notiz nicht mehr gibt, SW-56)
 //
 //  Zweck: Zustand und Aktionen einer geöffneten Notiz – lädt Notiz und
 //  Seiten, hält die gezeigte Seite mit Handschrift, speichert Änderungen
@@ -101,6 +102,10 @@ final class NoteEditorModel {
     private(set) var isPageLoaded = true
     /// `true`, solange Notiz oder Seite auf diesem Gerät noch nicht angekommen sind („Wird geladen …“).
     private(set) var isWaitingForStorage = false
+    /// `true`, wenn die App die Notiz nach dem Start von selbst wieder öffnet; gibt es sie nicht mehr, ist das kein Fehler.
+    @ObservationIgnored var isResumed = false
+    /// `true`, wenn es die Notiz, mit der die App fortsetzen wollte, nicht mehr gibt oder sie im Papierkorb liegt.
+    private(set) var isResumeMissing = false
     /// `true`, wenn der letzte Zugriff mit „noch nicht geladen“ endete.
     @ObservationIgnored private var lastFailureWasNotLoaded = false
     /// Geplanter neuer Versuch nach „noch nicht geladen“.
@@ -395,6 +400,12 @@ final class NoteEditorModel {
                 existing = try store.existingPageIDs(of: note)
             }
             return NoteState(note: note, existing: existing)
+        }
+        if isResumed, loaded == nil ? !lastFailureWasNotLoaded : loaded?.note.isTrashed == true {
+            errorMessage = nil
+            isWaitingForStorage = false
+            isResumeMissing = true
+            return
         }
         guard let loaded else {
             isWaitingForStorage = lastFailureWasNotLoaded
