@@ -729,6 +729,7 @@ struct NoteEditorView: View {
                     Label("Symbol", systemImage: "pencil.and.scribble")
                 }
                 .accessibilityIdentifier("insert.symbol")
+                ShapeMenu(proxy: proxy, toolbox: toolbox)
             } label: {
                 Label("Einfügen", systemImage: "plus.rectangle.on.rectangle")
             }

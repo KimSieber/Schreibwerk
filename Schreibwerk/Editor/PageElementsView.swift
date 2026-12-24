@@ -8,7 +8,9 @@
 //  melden; beim Wechsel der Seite endet die Eingabe, ohne auf die neue Seite zu wandern;
 //  v0.2.4: Die Ansicht trägt auch die Elemente einer Fläche, deren Koordinaten um die Mitte liegen)
 //
-//  Zweck: Textfelder und Bilder einer Seite als Ansichten in
+//  Geändert: 23.12.2026 (v0.5.8: Formen mit Füllung, acht Griffe, SW-61)
+//
+//  Zweck: Textfelder, Bilder und Formen einer Seite als Ansichten in
 //  Seitenkoordinaten. Im Modus „Textfelder und Bilder“ lassen sie sich
 //  auswählen, verschieben, in der Größe ändern, löschen und – Textfelder –
 //  bearbeiten; sonst werden sie nur gezeigt.
@@ -42,6 +44,61 @@ protocol PageElementsViewDelegate: AnyObject {
     func elementsViewDidChangeSelection(_ view: PageElementsView)
 }
 
+/// Zeichnet eine Form (Rechteck oder Ellipse) in ihrem Rahmen.
+final class ShapeContentView: UIView {
+    /// Fläche der Form.
+    private let fill = CAShapeLayer()
+    /// Linie der Form.
+    private let line = CAShapeLayer()
+    /// Aussehen.
+    var style: ShapeLook {
+        didSet { update() }
+    }
+
+    /// Legt die Ansicht an.
+    ///
+    /// - Parameter style: Aussehen.
+    init(style: ShapeLook) {
+        self.style = style
+        super.init(frame: .zero)
+        line.fillColor = nil
+        layer.addSublayer(fill)
+        layer.addSublayer(line)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityTraits = .image
+        accessibilityIdentifier = "element.shape"
+        update()
+    }
+
+    /// Laden aus einem Archiv wird nicht unterstützt.
+    ///
+    /// - Parameter coder: Archiv.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Der Umriss folgt dem Rahmen.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        update()
+    }
+
+    /// Übernimmt Umriss, Farben und Linienstärke, ohne überzublenden.
+    private func update() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let path = style.path(in: bounds)
+        fill.path = path
+        fill.fillColor = style.fillHex.map { InkMapping.color(hex: $0).withAlphaComponent(style.fillOpacity).cgColor }
+        line.path = path
+        line.strokeColor = style.lineHex.map { InkMapping.color(hex: $0).cgColor }
+        line.lineWidth = style.lineWidth
+        CATransaction.commit()
+        accessibilityLabel = style.outline.displayName
+    }
+}
+
 /// Ein Element der Seite mit Rahmen und Griffen.
 final class ElementItemView: UIView {
     /// Kantenlänge der Griffe in Seitenpunkten.
@@ -55,6 +112,14 @@ final class ElementItemView: UIView {
     let textView: UITextView?
     /// Bildansicht eines Bilds.
     let imageView: UIImageView?
+    /// Ansicht einer Form.
+    let shapeView: ShapeContentView?
+    /// Griffe einer Form an Ecken und Seitenmitten.
+    private(set) var shapeHandles: [ShapeHandle: UIView] = [:]
+    /// Kantenlänge der Griffe einer Form in Seitenpunkten.
+    static let shapeHandleSize: CGFloat = 18
+    /// Kürzeste Seite, an deren Mitte ein Griff Platz hat.
+    static let middleHandleSide: CGFloat = 56
     /// Griff zum Verschieben (Textfelder).
     let moveGrip = UIImageView(image: UIImage(systemName: "line.3.horizontal"))
     /// Griff zum Ändern der Größe.
@@ -92,6 +157,11 @@ final class ElementItemView: UIView {
             view.accessibilityIdentifier = "element.text"
             textView = view
             imageView = nil
+            shapeView = nil
+        } else if let style = element.shape {
+            shapeView = ShapeContentView(style: style)
+            textView = nil
+            imageView = nil
         } else {
             let view = UIImageView(image: image)
             view.contentMode = .scaleToFill
@@ -99,9 +169,10 @@ final class ElementItemView: UIView {
             view.isAccessibilityElement = true
             imageView = view
             textView = nil
+            shapeView = nil
         }
         super.init(frame: element.frame.cgRect)
-        if let content = textView ?? imageView {
+        if let content = textView ?? imageView ?? shapeView {
             content.frame = bounds
             content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(content)
@@ -128,6 +199,20 @@ final class ElementItemView: UIView {
         for chrome in [moveGrip, resizeHandle, deleteButton] {
             addSubview(chrome)
         }
+        if shapeView != nil {
+            for handle in ShapeHandle.allCases {
+                let view = UIView()
+                view.backgroundColor = .white
+                view.layer.borderColor = tintColor.cgColor
+                view.layer.borderWidth = 2
+                view.layer.cornerRadius = handle.isMiddle ? 4 : Self.shapeHandleSize / 2
+                view.isAccessibilityElement = true
+                view.accessibilityLabel = String(localized: "Größe ändern")
+                view.accessibilityIdentifier = "element.handle.\(handle)"
+                shapeHandles[handle] = view
+                addSubview(view)
+            }
+        }
         layer.borderColor = tintColor.cgColor
         apply(element)
         updateChrome()
@@ -145,6 +230,9 @@ final class ElementItemView: UIView {
     /// - Parameter element: Element.
     func apply(_ element: PageElement) {
         frame = element.frame.cgRect
+        if let style = element.shape {
+            shapeView?.style = style
+        }
         guard let textView else {
             return
         }
@@ -160,8 +248,9 @@ final class ElementItemView: UIView {
     private func updateChrome() {
         layer.borderWidth = isSelected ? 1.5 : 0
         moveGrip.isHidden = !isSelected || textView == nil
-        resizeHandle.isHidden = !isSelected
-        deleteButton.isHidden = !isSelected
+        // Eine Form hat acht Griffe; gelöscht wird sie über ihre Leiste.
+        resizeHandle.isHidden = !isSelected || shapeView != nil
+        deleteButton.isHidden = !isSelected || shapeView != nil
         setNeedsLayout()
     }
 
@@ -172,6 +261,14 @@ final class ElementItemView: UIView {
         moveGrip.frame = CGRect(x: bounds.midX - 22, y: -Self.gripHeight - 4, width: 44, height: Self.gripHeight)
         resizeHandle.frame = CGRect(x: bounds.maxX - size / 2, y: bounds.maxY - size / 2, width: size, height: size)
         deleteButton.frame = CGRect(x: bounds.maxX - size / 2, y: -size / 2, width: size, height: size)
+        let side = Self.shapeHandleSize
+        for (handle, view) in shapeHandles {
+            view.frame = CGRect(
+                x: handle.anchor.x * bounds.width - side / 2, y: handle.anchor.y * bounds.height - side / 2, width: side, height: side
+            )
+            let hasRoom = handle.anchor.x == 0.5 ? bounds.width >= Self.middleHandleSide : bounds.height >= Self.middleHandleSide
+            view.isHidden = !isSelected || (handle.isMiddle && !hasRoom)
+        }
     }
 
     /// Griffe liegen teils außerhalb des Elements und müssen trotzdem treffbar sein.
@@ -182,11 +279,20 @@ final class ElementItemView: UIView {
         guard isSelected else {
             return false
         }
-        return [moveGrip, resizeHandle, deleteButton].contains { !$0.isHidden && $0.frame.insetBy(dx: -6, dy: -6).contains(point) }
+        return ([moveGrip, resizeHandle, deleteButton] + shapeHandles.values).contains { !$0.isHidden && $0.frame.insetBy(dx: -8, dy: -8).contains(point) }
+    }
+
+    /// Ein Griff ist auch knapp daneben zu fassen.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let near = shapeHandles.values.filter { !$0.isHidden && $0.frame.insetBy(dx: -10, dy: -10).contains(point) }
+        let nearest = near.min { first, second in
+            hypot(first.center.x - point.x, first.center.y - point.y) < hypot(second.center.x - point.x, second.center.y - point.y)
+        }
+        return isUserInteractionEnabled && isSelected ? nearest ?? super.hitTest(point, with: event) : super.hitTest(point, with: event)
     }
 }
 
-/// Alle Textfelder und Bilder einer Seite.
+/// Alle Textfelder, Bilder und Formen einer Seite.
 final class PageElementsView: UIView, UITextViewDelegate {
     /// Kleinste Kantenlänge eines Elements in Seitenpunkten.
     static let minimumSide: CGFloat = 30
@@ -290,8 +396,9 @@ final class PageElementsView: UIView, UITextViewDelegate {
     /// Zeichenreihenfolge, beim gewählten Element zusätzlich seine Griffe.
     var accessibleViews: [UIView] {
         elements.compactMap { items[$0.id] }.flatMap { item -> [UIView] in
-            let content: [UIView] = [item.textView ?? item.imageView].compactMap { $0 }
-            let chrome: [UIView] = [item.moveGrip, item.resizeHandle, item.deleteButton].filter { !$0.isHidden }
+            let content: [UIView] = [item.textView ?? item.imageView ?? item.shapeView].compactMap { $0 }
+            let grips = ShapeHandle.allCases.compactMap { item.shapeHandles[$0] }
+            let chrome: [UIView] = ([item.moveGrip, item.resizeHandle, item.deleteButton] + grips).filter { !$0.isHidden }
             return content + chrome
         }
     }
@@ -318,11 +425,11 @@ final class PageElementsView: UIView, UITextViewDelegate {
         for element in elements {
             if let item = items[element.id] {
                 item.apply(element)
-                bringSubviewToFront(item)
             } else {
                 addItem(for: element)
             }
         }
+        restack()
         if let selectedID, !wanted.contains(selectedID) {
             select(nil)
         }
@@ -368,9 +475,24 @@ final class PageElementsView: UIView, UITextViewDelegate {
         let move = UIPanGestureRecognizer(target: self, action: #selector(handleMove(_:)))
         (item.textView == nil ? item : item.moveGrip).addGestureRecognizer(move)
         item.resizeHandle.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handleResize(_:))))
+        for view in item.shapeHandles.values {
+            view.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handleShape(_:))))
+        }
         items[element.id] = item
         addSubview(item)
         return item
+    }
+
+    /// Legt die Ansichten in Zeichenreihenfolge übereinander; das gewählte Element liegt oben, damit seine Griffe frei sind.
+    private func restack() {
+        for element in elements {
+            if let item = items[element.id] {
+                bringSubviewToFront(item)
+            }
+        }
+        if let selectedID, let item = items[selectedID] {
+            bringSubviewToFront(item)
+        }
     }
 
     // MARK: - Auswahl
@@ -390,8 +512,8 @@ final class PageElementsView: UIView, UITextViewDelegate {
         selectedID = id
         if let id, let item = items[id] {
             item.isSelected = true
-            bringSubviewToFront(item)
         }
+        restack()
         delegate?.elementsViewDidChangeSelection(self)
         if let previous, let element = elements.first(where: { $0.id == previous }), element.kind == .text,
            (element.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -491,13 +613,51 @@ final class PageElementsView: UIView, UITextViewDelegate {
         if let image, let name = element.attachment {
             images[name] = image
         }
-        elements.append(element)
+        elements = PageElement.layered(elements + [element])
         addItem(for: element)
         select(element.id)
         commit()
         if editing {
             beginEditing(element.id)
         }
+    }
+
+    /// Zeitpunkt des Einfügens für eine neue Form: jünger als alle vorhandenen, damit sie oben liegt.
+    ///
+    /// - Parameter now: jetziger Zeitpunkt.
+    /// - Returns: Zeitpunkt.
+    func nextShapeDate(now: Date = Date()) -> Date {
+        let latest = elements.compactMap { $0.shape?.createdAt }.max()
+        return max(now, latest.map { $0.addingTimeInterval(1) } ?? .distantPast)
+    }
+
+    /// Fügt eine Form mit ihrer Mitte an einer Stelle ein und wählt sie.
+    ///
+    /// - Parameters:
+    ///   - style: Aussehen.
+    ///   - point: Mitte in den Koordinaten der Ansicht; am Rand rückt die Form ganz auf die Fläche.
+    func addShape(_ style: ShapeLook, at point: CGPoint) {
+        let size = PageElement.newShapeSize
+        let frame = limited(CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height))
+        add(.shape(frame: frame, style: style.inserted(at: nextShapeDate())), image: nil, editing: false)
+    }
+
+    /// Dupliziert die gewählte Form; die Kopie liegt etwas versetzt darüber und ist gewählt.
+    func duplicateSelectedShape() {
+        guard let source = selectedElement, let style = source.shape else {
+            return
+        }
+        let frame = limited(source.frame.cgRect.offsetBy(dx: 20, dy: 20))
+        add(.shape(frame: frame, style: style.inserted(at: nextShapeDate())), image: nil, editing: false)
+    }
+
+    /// Setzt die Elemente nach einem Schritt der Rückgängig-Folge und meldet sie.
+    ///
+    /// - Parameter changed: Elemente in Zeichenreihenfolge.
+    func replace(_ changed: [PageElement]) {
+        endEditing(true)
+        show(changed, images: images)
+        commit()
     }
 
     /// Löscht ein Element.
@@ -573,6 +733,39 @@ final class PageElementsView: UIView, UITextViewDelegate {
             return
         }
         drag(item.elementID, translation: recognizer.translation(in: self), state: recognizer.state, resizing: true)
+    }
+
+    /// Ändert die Größe der Form, an deren Griff gezogen wird.
+    ///
+    /// - Parameter recognizer: Ziehgeste an einem der acht Griffe.
+    @objc private func handleShape(_ recognizer: UIPanGestureRecognizer) {
+        guard let view = recognizer.view, let item = view.superview as? ElementItemView,
+              let handle = item.shapeHandles.first(where: { $0.value === view })?.key else {
+            return
+        }
+        dragHandle(handle, of: item.elementID, translation: recognizer.translation(in: self), state: recognizer.state)
+    }
+
+    /// Ändert die Größe einer Form im Verlauf einer Ziehgeste; die gegenüberliegende Seite bleibt stehen.
+    ///
+    /// - Parameters:
+    ///   - handle: Griff.
+    ///   - id: Kennung der Form.
+    ///   - translation: Weg seit Beginn der Geste in Seitenpunkten.
+    ///   - state: Abschnitt der Geste.
+    func dragHandle(_ handle: ShapeHandle, of id: UUID, translation: CGPoint, state: UIGestureRecognizer.State) {
+        guard id == selectedID, let element = elements.first(where: { $0.id == id }) else {
+            return
+        }
+        if state == .began {
+            gestureStart = element.frame.cgRect
+            draggedID = id
+        }
+        setFrame(handle.frame(from: gestureStart, translation: translation, minimum: Self.minimumSide, limits: bounds), of: id)
+        if state == .ended || state == .cancelled {
+            draggedID = nil
+            commit()
+        }
     }
 
     /// Verschiebt ein Element oder ändert seine Größe im Verlauf einer Ziehgeste.
@@ -668,7 +861,7 @@ final class PageElementsView: UIView, UITextViewDelegate {
     /// - Parameter scale: Pixel je Seitenpunkt.
     func setContentScale(_ scale: CGFloat) {
         for item in items.values {
-            for view in [item, item.textView, item.imageView].compactMap({ $0 }) {
+            for view in [item, item.textView, item.imageView, item.shapeView].compactMap({ $0 }) {
                 view.contentScaleFactor = scale
                 view.layer.contentsScale = scale
                 view.setNeedsDisplay()

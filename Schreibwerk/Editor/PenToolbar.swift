@@ -194,7 +194,7 @@ struct PenToolbar: View {
         case .lasso:
             toolButton(.lasso, title: "Lasso", systemImage: "lasso", state: state)
         case .elements:
-            toolButton(.elements, title: "Textfelder und Bilder", systemImage: "textformat", state: state)
+            toolButton(.elements, title: "Textfelder, Bilder und Formen", systemImage: "textformat", state: state)
         case .shapes:
             toggleButton(title: "Formenerkennung", systemImage: "square.on.circle", isOn: state.isShapeAssistOn, identifier: "tool.shapes") {
                 toolbox.toggleShapeAssist()
@@ -765,7 +765,7 @@ struct PenToolbarOverflow: View {
                 entry("Lasso", "lasso", "tool.lasso", isOn: toolbox.state.activeTool == .lasso, toggle: Self.chooser(.lasso, toolbox))
             case .elements:
                 entry(
-                    "Textfelder und Bilder", "textformat", "tool.elements",
+                    "Textfelder, Bilder und Formen", "textformat", "tool.elements",
                     isOn: toolbox.state.activeTool == .elements, toggle: Self.chooser(.elements, toolbox)
                 )
             case .shapes:

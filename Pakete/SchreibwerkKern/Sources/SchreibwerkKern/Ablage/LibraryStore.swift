@@ -436,17 +436,29 @@ public struct LibraryStore: Sendable {
         let url = paths.pageItem(StoragePaths.pageFile, noteID, pageID)
         let page = try StorageCoding.decode(PageMetadata.self, from: try files.read(url), name: StoragePaths.pageFile)
         try StorageCoding.checkVersion(page.formatVersion)
-        return page
+        // Formen liegen in eigenen Dateien; im Speicher gehören sie zu den Elementen, unter Textfeldern und Bildern.
+        var complete = page
+        complete.elements = try loadShapes(in: paths.page(noteID, pageID)).map(\.element) + page.elements
+        return complete
     }
 
-    /// Schreibt die Beschreibung einer Seite.
+    /// Schreibt die Beschreibung einer Seite; ihre Formen kommen in eigene Dateien.
+    ///
+    /// Geschrieben werden nur Formen, die sich geändert haben. Formen, die in der Ablage liegen, hier aber fehlen,
+    /// bleiben stehen – was der Nutzer gelöscht hat, entfernt `savePage(_:replacing:noteID:)`.
     ///
     /// - Parameters:
     ///   - page: Beschreibung der Seite.
     ///   - noteID: Kennung der Notiz.
     /// - Throws: Fehler des Dateisystems.
     public func savePage(_ page: PageMetadata, noteID: UUID) throws {
-        try files.write(try StorageCoding.encode(page), to: paths.pageItem(StoragePaths.pageFile, noteID, page.id))
+        var plain = page
+        plain.elements = page.elements.filter { $0.kind != .shape }
+        let folder = paths.page(noteID, page.id)
+        for shape in page.elements where shape.kind == .shape {
+            try saveShape(shape, modifiedAt: page.modifiedAt, in: folder)
+        }
+        try files.write(try StorageCoding.encode(plain), to: paths.pageItem(StoragePaths.pageFile, noteID, page.id))
     }
 
     /// Frischt den Ordner einer Seite auf, bevor sie gezeigt oder gezeichnet wird.
@@ -596,18 +608,20 @@ public struct LibraryStore: Sendable {
             throw StorageError.notFound(pageID.uuidString)
         }
         let source = try loadPage(noteID: noteID, pageID: pageID)
+        // Die Formen kommen mit dem Ordner; sie bekommen eigene Kennungen wie die Aufträge.
         let copy = PageMetadata(
             paper: source.paper, size: source.size, background: source.background,
-            elements: source.elements, createdAt: now, modifiedAt: now
+            elements: source.elements.filter { $0.kind != .shape }, createdAt: now, modifiedAt: now
         )
         try files.ensureLoaded(paths.page(noteID, pageID))
         try files.copy(from: paths.page(noteID, pageID), to: paths.page(noteID, copy.id))
         try savePage(copy, noteID: noteID)
+        try renewShapeIDs(in: paths.page(noteID, copy.id))
         try renewAssignmentIDs(noteID: noteID, pageID: copy.id, now: now)
         note.pageIDs.insert(copy.id, at: current + 1)
         note.modifiedAt = now
         try saveNote(note)
-        return (note, copy)
+        return (note, try loadPage(noteID: noteID, pageID: copy.id))
     }
 
     /// Nimmt Seitenordner, die in der Ablage liegen, aber in der Notiz

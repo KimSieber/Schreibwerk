@@ -106,6 +106,25 @@ enum PageRenderer {
     static func draw(_ element: PageElement, images: [String: UIImage]) {
         let frame = element.frame.cgRect
         switch element.kind {
+        case .shape:
+            // Als Pfad gezeichnet: Im PDF bleibt die Form ein Vektor.
+            guard let style = element.shape, let context = UIGraphicsGetCurrentContext() else {
+                return
+            }
+            context.saveGState()
+            let path = style.path(in: frame)
+            if let hex = style.fillHex {
+                context.addPath(path)
+                context.setFillColor(InkMapping.color(hex: hex).withAlphaComponent(style.fillOpacity).cgColor)
+                context.fillPath()
+            }
+            if let hex = style.lineHex {
+                context.addPath(path)
+                context.setStrokeColor(InkMapping.color(hex: hex).cgColor)
+                context.setLineWidth(style.lineWidth)
+                context.strokePath()
+            }
+            context.restoreGState()
         case .image:
             if let name = element.attachment, let image = images[name] {
                 image.draw(in: frame)

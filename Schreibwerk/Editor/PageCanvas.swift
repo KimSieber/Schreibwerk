@@ -67,6 +67,13 @@ protocol CanvasSurface: InkUndoing {
     ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
     func beginPlacing(_ template: SketchTemplate, pen: PenPreset, done: @escaping (Bool) -> Void)
 
+    /// Wartet mit einer Form auf einen Tipp und fügt sie dort ein.
+    ///
+    /// - Parameters:
+    ///   - style: Aussehen der Form.
+    ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
+    func beginPlacing(_ style: ShapeLook, done: @escaping (Bool) -> Void)
+
     /// Beendet das Warten auf einen Tipp, ohne etwas einzufügen.
     func cancelPlacing()
 }
@@ -102,8 +109,21 @@ final class CanvasProxy {
     private(set) var ringAnchor: RingAnchor?
     /// Auftrag, dessen Fenster offen ist.
     var openedAssignment: OpenedAssignment?
-    /// `true`, solange ein Symbol auf den Tipp wartet, der seinen Ort bestimmt.
-    private(set) var isPlacingSymbol = false
+    /// Was auf den Tipp wartet, der seinen Ort bestimmt.
+    enum Placing: Equatable {
+        /// Symbol aus „Zeichnen lernen“.
+        case symbol
+        /// Form mit Füllung.
+        case shape
+    }
+
+    /// Was gerade auf einen Tipp wartet, oder `nil`.
+    private(set) var placing: Placing?
+
+    /// `true`, solange etwas auf den Tipp wartet, der seinen Ort bestimmt.
+    var isPlacingSymbol: Bool {
+        placing != nil
+    }
     /// Handballenschutz des Dokuments, gemeinsam für Zeichenfläche, Schreibstreifen und Leisten (SW-62).
     @ObservationIgnored let hand: HandGuard
     /// Zielseite, die das Loslassen gerade aufschlägt; `nil`, solange der Finger das Blatt nicht weit genug zieht.
@@ -222,10 +242,35 @@ final class CanvasProxy {
         }
         closeRing()
         surface.beginPlacing(template, pen: pen) { [weak self] _ in
-            self?.isPlacingSymbol = false
+            self?.placing = nil
             self?.refresh()
         }
-        isPlacingSymbol = true
+        placing = .symbol
+    }
+
+    /// Wartet mit einer Form auf einen Tipp; dort erscheint sie, gewählt und mit Griffen (SW-61).
+    ///
+    /// - Parameters:
+    ///   - style: Aussehen.
+    ///   - onPlace: wird nach dem Einfügen aufgerufen.
+    func beginPlacing(_ style: ShapeLook, onPlace: @escaping () -> Void) {
+        guard let surface else {
+            return
+        }
+        closeRing()
+        surface.beginPlacing(style) { [weak self] isPlaced in
+            self?.placing = nil
+            if isPlaced {
+                onPlace()
+            }
+            self?.refresh()
+        }
+        placing = .shape
+    }
+
+    /// Dupliziert die gewählte Form.
+    func duplicateSelectedShape() {
+        surface?.elementsView.duplicateSelectedShape()
     }
 
     /// Beendet das Warten auf einen Tipp, ohne etwas einzufügen.
@@ -589,6 +634,7 @@ struct PageCanvas: UIViewRepresentable {
         /// Gibt geänderte Elemente der Seite an das Modell weiter.
         func pageCanvas(_ view: PageCanvasView, didChange elements: [PageElement]) {
             model.updateElements(elements)
+            proxy.refresh()
         }
 
         /// Merkt das gewählte Element für die Oberfläche.

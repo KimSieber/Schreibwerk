@@ -799,6 +799,12 @@
           "kennung": "insert.symbol"
         },
         {
+          "name": "Form",
+          "wirkung": "öffnet das Untermenü mit Rechteck und Ellipse",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "Form"
+        },
+        {
           "name": "Schließen ohne Auswahl",
           "wirkung": "nichts geschieht",
           "test": "SchreibwerkUITests.testDialogEditorMenus",
@@ -837,7 +843,7 @@
           "kennung": "tool.lasso"
         },
         {
-          "name": "Textfelder und Bilder (wenn die Stiftleiste keinen Platz hat)",
+          "name": "Textfelder, Bilder und Formen (wenn die Stiftleiste keinen Platz hat)",
           "wirkung": "wählt das Bearbeiten von Textfeldern und Bildern; ein zweites Mal gewählt, gilt wieder der Stift",
           "test": "SchreibwerkUITests.testToolbarOrderAndOverflow",
           "kennung": "tool.elements"
@@ -1485,6 +1491,12 @@
           "kennung": "insert.symbol"
         },
         {
+          "name": "Form",
+          "wirkung": "öffnet das Untermenü mit Rechteck und Ellipse",
+          "test": "SchreibwerkUITests.testFilledShapeOnBoard",
+          "kennung": "Form"
+        },
+        {
           "name": "Schließen ohne Auswahl",
           "wirkung": "nichts geschieht",
           "test": "SchreibwerkUITests.testDialogBoard",
@@ -1505,7 +1517,7 @@
           "kennung": "tool.lasso"
         },
         {
-          "name": "Textfelder und Bilder (wenn die Stiftleiste keinen Platz hat)",
+          "name": "Textfelder, Bilder und Formen (wenn die Stiftleiste keinen Platz hat)",
           "wirkung": "wählt das Bearbeiten von Textfeldern und Bildern; ein zweites Mal gewählt, gilt wieder der Stift",
           "test": "SchreibwerkUITests.testToolbarOverflowOnBoard",
           "kennung": "tool.elements"
@@ -2376,6 +2388,124 @@
           "name": "Übrige Ziele des Teilen-Blatts",
           "wirkung": "übergibt das PDF an die gewählte App oder Aktion",
           "ausnahme": "Die Ziele stellt das System; sie hängen vom Gerät und den dort eingerichteten Apps ab und laufen außerhalb von Schreibwerk. Belegt sind Öffnen und „Schließen“; AirDrop, Drucken und „In Dateien sichern“ stehen in der Prüfliste für echte Geräte."
+        }
+      ]
+    },
+    {
+      "id": "editor.menue.form",
+      "art": "Menü",
+      "datei": "Schreibwerk/Editor/ShapeBar.swift",
+      "ausloeser": "Menü „Einfügen“ › „Form“ – in Notiz, Whiteboard und Mindmap",
+      "bedienelemente": [
+        {
+          "name": "Rechteck",
+          "wirkung": "wartet auf den Tipp, an dessen Stelle ein Rechteck erscheint, gewählt und mit Griffen",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "Rechteck"
+        },
+        {
+          "name": "Ellipse",
+          "wirkung": "wartet auf den Tipp, an dessen Stelle eine Ellipse erscheint",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "Ellipse"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "editor.fenster.formFuellung",
+      "art": "Popover",
+      "datei": "Schreibwerk/Editor/ShapeBar.swift",
+      "ausloeser": "Leiste der gewählten Form › „Füllung“",
+      "bedienelemente": [
+        {
+          "name": "Farben des Farbspeichers",
+          "wirkung": "setzt die Farbe der Füllung und schließt das Fenster",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "shape.fill.1"
+        },
+        {
+          "name": "Keine",
+          "wirkung": "entfernt die Füllung; gesperrt, wenn die Form keine Linie hat",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "shape.fill.none"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts ändert sich",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "editor.menue.formDeckkraft",
+      "art": "Menü",
+      "datei": "Schreibwerk/Editor/ShapeBar.swift",
+      "ausloeser": "Leiste der gewählten Form › Prozentwert",
+      "bedienelemente": [
+        {
+          "name": "25 %, 50 %, 100 %",
+          "wirkung": "setzt die Deckkraft der Füllung",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "100 %"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts ändert sich",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "editor.fenster.formLinie",
+      "art": "Popover",
+      "datei": "Schreibwerk/Editor/ShapeBar.swift",
+      "ausloeser": "Leiste der gewählten Form › „Linie“",
+      "bedienelemente": [
+        {
+          "name": "Farben des Farbspeichers",
+          "wirkung": "setzt die Farbe der Linie und schließt das Fenster",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "shape.line.2"
+        },
+        {
+          "name": "Keine",
+          "wirkung": "entfernt die Linie; gesperrt, wenn die Form keine Füllung hat",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "shape.line.none"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts ändert sich",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "editor.menue.formStaerke",
+      "art": "Menü",
+      "datei": "Schreibwerk/Editor/ShapeBar.swift",
+      "ausloeser": "Leiste der gewählten Form › „Linienstärke“",
+      "bedienelemente": [
+        {
+          "name": "Dünn, Mittel, Dick",
+          "wirkung": "setzt die Stärke der Linie",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "Dick"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts ändert sich",
+          "test": "SchreibwerkUITests.testFilledShapeOnSheet",
+          "kennung": "dismissWithoutChoice"
         }
       ]
     }

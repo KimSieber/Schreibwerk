@@ -14,6 +14,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ, den bekan
 | `v0.5.5` | Energie: seltener abfragen, weniger nebenbei, Aufzeichnung der Beendigungsgründe (SW-65, SW-56) | fertig |
 | `v0.5.6` | Handschrifterkennung aus den Strichen ab iOS und iPadOS 27 (SW-41) | fertig |
 | `v0.5.7` | Große PDF-Dateien ansehen; „PDF als Seiten“ abgesichert (SW-64) | fertig |
+| `v0.5.8` | Formen mit Füllung (SW-61) | fertig |
 
 ## Schritt 0.5.2 – Fehler (SW-56, SW-63)
 
@@ -282,6 +283,31 @@ Die PDF-Datei einer Notiz wird einmal geöffnet (`PDFAttachments`); Blatt, Vorsc
 - Oberfläche: `testPDFDocument`, `testPDFCard`.
 - Gegenprobe: 0.2 bis 0.5.1 lassen `Dokumente/` unberührt.
 
+## Schritt 0.5.8 – Formen mit Füllung (SW-61)
+
+### Bedienung
+
+„Einfügen“ › „Form“ bietet Rechteck und Ellipse; ein Tipp bestimmt die Stelle, danach ist die Form gewählt. Acht Griffe ändern die Größe, an den Seitenmitten nur Breite oder Höhe. Die Leiste hat Füllfarbe, Deckkraft (25, 50, 100 %), Linienfarbe, Linienstärke, Duplizieren und Löschen. Linie und Füllung können nicht beide fehlen. Die erste Form beginnt mit 25 % Füllung in der Farbe des gewählten Stifts und mittlerer Linie, jede weitere mit den zuletzt benutzten Werten (je Gerät).
+
+Formen liegen über Papier und PDF-Seite, unter Textfeldern, Bildern und Handschrift; die neuere liegt über der älteren. Der Stift schreibt darüber wie auf freiem Papier. Geändert werden sie im Modus „Textfelder, Bilder und Formen“, auf dem iPhone immer. Das gilt auf Blatt und Whiteboard; im PDF stehen sie als Vektor.
+
+### Aufbau
+
+- `ShapeElement.swift` (Kern): `ShapeLook` (Umriss, Füllung, Linie), `ShapeHandle` (Rechnung der acht Griffe), `ShapeStep` (Schritt für „Rückgängig“).
+- Im Speicher ist eine Form ein Element wie Textfeld und Bild; Auswahl, Ziehen, Zeichnen und Abgleich gelten damit auch für sie. In der Ablage steht sie in einer eigenen Datei.
+- `ShapeBar.swift`: Menü, Leiste, Farbfenster, zuletzt benutzte Werte.
+
+### Dateiformat
+
+`Formen/<UUID>.json` bei der Seite und bei der Fläche. Unbekannte Felder bleiben erhalten, bei Konflikten gilt der jüngere Stand. `seite.json` nennt Formen nicht: 0.5 könnte die Seite sonst nicht mehr lesen.
+
+### Tests
+
+- Kern: `ShapeTests` – Aussehen, Griffe, Ablage, Kopieren, Konfliktkopien, Schritte.
+- App: `ShapeBarTests` – Blatt, Whiteboard, Reihenfolge, Vorschau und PDF, Abgleich, Leiste.
+- Oberfläche: `testFilledShapeOnSheet`, `testFilledShapeOnBoard`.
+- Gegenprobe: 0.2 bis 0.5.1 lassen `Formen/` unberührt.
+
 ## Entscheidungen zur Bestätigung
 
 Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu.
@@ -342,3 +368,13 @@ Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu
 | 25 | Es läuft nur ein Hinzufügen zur Zeit | mehrere zugleich | große Dateien nähmen sich gegenseitig die Bandbreite |
 | 26 | Auf einem anderen Gerät gelöscht: Ansicht schließt sich mit Meldung | Rückfrage „Behalten“ | hier entsteht nichts, was verloren gehen könnte |
 | 27 | Ein bereits falsch eingefügtes, gedrehtes PDF bleibt, wie es ist | Seitenformat nachträglich ändern | Handschrift und Elemente lägen sonst an anderer Stelle |
+
+### Schritt 0.5.8
+
+| Nr. | Gewählt | Verworfen | Grund |
+|---|---|---|---|
+| 28 | „Rückgängig“ gilt für Formen auf Blatt und Whiteboard | nur so weit wie bei Textfeldern und Bildern, also gar nicht | der Auftrag verlangt nicht mehr; ohne „Rückgängig“ wäre eine versehentlich gelöschte Form verloren |
+| 29 | Ein Schritt hält nur den Unterschied fest | den ganzen Stand der Seite | „Rückgängig“ entfernt so keine Form, die inzwischen ein anderes Gerät eingefügt hat |
+| 30 | Langer Druck und Lupen-Tipp wirken über einer Form wie auf freiem Papier | die Form fängt sie ab | sie liegt hinter der Schrift |
+| 31 | Löschen in der Leiste, nicht am Rahmen | Löschknopf am Rahmen wie beim Bild | dort liegt schon ein Griff |
+| 32 | Griffe an den Seitenmitten erst ab 56 Punkt Seitenlänge | immer acht Griffe | auf kleinen Formen lägen sie übereinander |

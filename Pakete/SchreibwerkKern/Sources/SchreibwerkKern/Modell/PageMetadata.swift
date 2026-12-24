@@ -148,7 +148,7 @@ public struct PageBackground: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// Element auf einer Seite: Textfeld oder Bild.
+/// Element auf einer Seite: Textfeld, Bild oder Form.
 public struct PageElement: Codable, Equatable, Identifiable, Sendable {
     /// Art eines Elements.
     public enum Kind: String, Codable, Sendable {
@@ -156,11 +156,13 @@ public struct PageElement: Codable, Equatable, Identifiable, Sendable {
         case text
         /// Bild aus dem Anhangsordner.
         case image
+        /// Form mit Füllung (seit 0.6); sie steht nie in `seite.json`, sondern in einer eigenen Datei.
+        case shape
     }
 
     /// Kennung.
     public let id: UUID
-    /// Textfeld oder Bild.
+    /// Textfeld, Bild oder Form.
     public var kind: Kind
     /// Lage und Größe auf der Seite.
     public var frame: PageFrame
@@ -172,6 +174,8 @@ public struct PageElement: Codable, Equatable, Identifiable, Sendable {
     public var colorHex: String?
     /// Dateiname eines Bilds im Anhangsordner.
     public var attachment: String?
+    /// Aussehen einer Form.
+    public var shape: ShapeLook?
 
     /// Standardschriftgröße neuer Textfelder in Punkt.
     public static let defaultFontSize: Double = 16

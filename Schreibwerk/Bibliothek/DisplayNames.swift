@@ -95,6 +95,24 @@ nonisolated extension NoteKind {
     }
 }
 
+nonisolated extension ShapeLook.Outline {
+    /// SF-Symbol des Umrisses.
+    var systemImage: String {
+        switch self {
+        case .rectangle: return "rectangle"
+        case .ellipse: return "oval"
+        }
+    }
+
+    /// Anzeigename des Umrisses.
+    var displayName: String {
+        switch self {
+        case .rectangle: return String(localized: "Rechteck")
+        case .ellipse: return String(localized: "Ellipse")
+        }
+    }
+}
+
 nonisolated extension PaperFormat {
     /// Anzeigename des Formats.
     var displayName: String {

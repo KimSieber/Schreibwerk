@@ -46,6 +46,11 @@ struct BoardCompatTests {
         static let mindmap = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
         /// Knoten der Mindmap mit Handschrift.
         static let node = UUID(uuidString: "66666666-6666-4666-8666-666666666666")!
+        /// Form auf einer Seite und auf dem Whiteboard (seit 0.5.8).
+        static let shape = PageElement.shape(
+            id: UUID(uuidString: "88888888-8888-4888-8888-888888888888")!, frame: PageFrame(x: 40, y: 50, width: 160, height: 90),
+            style: ShapeLook(outline: .ellipse, fillHex: "#1D9E75", fillOpacity: 0.5, lineHex: nil, createdAt: T.at(3))
+        )
         /// PDF-Dokument (seit 0.5.7).
         static let pdf = UUID(uuidString: "77777777-7777-4777-8777-777777777777")!
         /// Erkennung, von der die Texte der Gegenprobe stammen.
@@ -110,6 +115,10 @@ struct BoardCompatTests {
         let page = try store.addPage(to: note.id, now: T.at(3)).page
         try store.saveDrawing(Data("seite".utf8), noteID: note.id, pageID: page.id)
         try store.saveRecognition(Fixture.outcome("Heftseite", drawing: "seite"), for: .page(note: note.id, page: page.id))
+        // Form (seit 0.5.8): eigene Datei im Ordner der Seite, damit eine ältere Version die Seite weiter lesen kann.
+        var shaped = page
+        shaped.elements = [Fixture.shape]
+        try store.savePage(shaped, noteID: note.id)
         // Einbandbild (seit 0.3.5): zusätzliche Datei im Ordner der Notiz.
         try store.saveCoverImage(Data("einband".utf8), noteID: note.id)
 
@@ -127,6 +136,7 @@ struct BoardCompatTests {
         try store.saveRecognition(Fixture.outcome("Tafelbild", drawing: "kachel"), for: .tile(board: board.id, tile: Fixture.tile))
         let element = PageElement.text(id: Fixture.element, frame: PageFrame(x: 0, y: 200, width: 200, height: 40), text: "Stichwort")
         try store.saveBoardElement(BoardElement(element: element, modifiedAt: T.at(5)), boardID: board.id)
+        try store.saveBoardElement(BoardElement(element: Fixture.shape, modifiedAt: T.at(5)), boardID: board.id)
         _ = try store.addBoardAttachment(Data("bild".utf8), fileExtension: "png", boardID: board.id)
         try store.saveBoardPreview(Data("vorschau".utf8), boardID: board.id)
         // Konfliktkopie des Cloud-Anbieters in der Fläche: Eine ältere Version darf sie nicht anfassen.
@@ -224,7 +234,9 @@ struct BoardCompatTests {
             #expect(try store.recognitionEngine(of: .tile(board: board.id, tile: Fixture.tile)) == Fixture.engine)
         }
         let elements = try store.loadBoardElements(board.id)
-        #expect(elements.map(\.id) == [Fixture.element] && elements.first?.element.text == "Stichwort")
+        #expect(elements.map(\.element) == [Fixture.shape] + elements.dropFirst().map(\.element), "die Form liegt unten und ist unversehrt")
+        #expect(elements.map(\.id) == [Fixture.shape.id, Fixture.element] && elements.last?.element.text == "Stichwort")
+        #expect(try store.loadPage(noteID: Fixture.note, pageID: page).elements == [Fixture.shape], "die Form der Seite ist unversehrt")
         #expect(try store.files.entryNames(in: store.paths.boardAttachments(board.id)).count == 1)
         #expect(try store.loadBoardPreview(board.id) == Data("vorschau".utf8))
         let copy = store.paths.tile(board.id, Fixture.tile).appendingPathComponent("zeichnung 2.data")

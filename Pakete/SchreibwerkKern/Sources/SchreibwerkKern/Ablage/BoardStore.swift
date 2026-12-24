@@ -322,9 +322,11 @@ extension LibraryStore {
             }
             result.append(element)
         }
-        return result.sorted { first, second in
+        result.sort { first, second in
             first.modifiedAt != second.modifiedAt ? first.modifiedAt < second.modifiedAt : first.id.uuidString < second.id.uuidString
         }
+        // Formen liegen in eigenen Dateien und unter Textfeldern und Bildern (seit 0.6).
+        return try loadShapes(in: paths.board(boardID)).map { BoardElement(element: $0.element, modifiedAt: $0.modifiedAt) } + result
     }
 
     /// Schreibt ein Textfeld oder Bild einer Fläche in seine eigene Datei.
@@ -334,6 +336,10 @@ extension LibraryStore {
     ///   - boardID: Kennung der Fläche.
     /// - Throws: Fehler des Dateisystems.
     public func saveBoardElement(_ element: BoardElement, boardID: UUID) throws {
+        guard element.element.kind != .shape else {
+            try saveShape(element.element, modifiedAt: element.modifiedAt, in: paths.board(boardID))
+            return
+        }
         try files.write(try StorageCoding.encode(element), to: paths.boardElement(element.id, boardID))
     }
 
@@ -345,6 +351,7 @@ extension LibraryStore {
     /// - Throws: Fehler des Dateisystems.
     public func removeBoardElement(_ elementID: UUID, boardID: UUID) throws {
         try files.remove(paths.boardElement(elementID, boardID))
+        try removeShape(elementID, in: paths.board(boardID))
     }
 
     /// Liest eine Datei eines Ordners, der gerade aufgelistet wurde.

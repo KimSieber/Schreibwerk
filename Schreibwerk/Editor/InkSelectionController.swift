@@ -176,12 +176,18 @@ final class InkSelectionController: NSObject {
     /// Verhältnis, um das die Bedienungshilfen die Auswahl je Schritt vergrößern.
     static let adjustFactor: CGFloat = 1.1
 
-    /// Symbol, das auf einen Tipp wartet.
+    /// Was auf einen Tipp wartet.
     struct Placement {
-        /// Vorlage aus „Zeichnen lernen“.
-        let template: SketchTemplate
-        /// Stift, dessen Art, Farbe und Stärke die Striche bekommen.
-        let pen: PenPreset
+        /// Gegenstand, der an der getippten Stelle erscheint.
+        enum Subject {
+            /// Symbol: Vorlage aus „Zeichnen lernen“ und Stift, dessen Art, Farbe und Stärke die Striche bekommen.
+            case symbol(SketchTemplate, PenPreset)
+            /// Etwas anderes als Handschrift (Form, Notizzettel): erhält die Stelle in den Inhaltskoordinaten der PencilKit-Fläche.
+            case spot((CGPoint) -> Void)
+        }
+
+        /// Gegenstand.
+        let subject: Subject
         /// Wird aufgerufen, wenn das Warten endet: `true` nach dem Einfügen, `false` nach dem Abbrechen.
         let done: (Bool) -> Void
     }
@@ -525,7 +531,7 @@ final class InkSelectionController: NSObject {
             return false
         }
         if isPlacing {
-            place(at: inkPoint(for: point))
+            place(at: point)
             return true
         }
         if covers(point) {
@@ -781,10 +787,28 @@ final class InkSelectionController: NSObject {
     ///   - pen: Stift, dessen Art, Farbe und Stärke die Striche bekommen.
     ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
     func beginPlacing(_ template: SketchTemplate, pen: PenPreset, done: @escaping (Bool) -> Void) {
+        wait(for: .symbol(template, pen), done: done)
+    }
+
+    /// Wartet auf einen Tipp, an dessen Stelle etwas anderes als Handschrift erscheint.
+    ///
+    /// - Parameters:
+    ///   - action: erhält die Stelle in den Inhaltskoordinaten der PencilKit-Fläche.
+    ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
+    func beginPlacing(_ action: @escaping (CGPoint) -> Void, done: @escaping (Bool) -> Void) {
+        wait(for: .spot(action), done: done)
+    }
+
+    /// Beginnt das Warten; ein früheres endet damit.
+    ///
+    /// - Parameters:
+    ///   - subject: Gegenstand.
+    ///   - done: wird aufgerufen, wenn das Warten endet.
+    private func wait(for subject: Placement.Subject, done: @escaping (Bool) -> Void) {
         cancelPlacing()
         endTrace()
         clear()
-        placement = Placement(template: template, pen: pen, done: done)
+        placement = Placement(subject: subject, done: done)
         refresh()
     }
 
@@ -798,19 +822,28 @@ final class InkSelectionController: NSObject {
         waiting.done(false)
     }
 
-    /// Fügt das wartende Symbol mit seiner Mitte an einer Stelle ein und wählt es aus – ein Schritt für „Rückgängig“.
+    /// Fügt das Wartende mit seiner Mitte an einer Stelle ein und wählt es aus – ein Schritt für „Rückgängig“.
     ///
-    /// - Parameter point: Mitte in den Koordinaten der Striche; am Rand rückt das Symbol ganz auf das Blatt.
-    func place(at point: CGPoint) {
+    /// - Parameter spot: Mitte in den Inhaltskoordinaten der PencilKit-Fläche; am Rand rückt ein Symbol ganz auf das Blatt.
+    func place(at spot: CGPoint) {
         guard let host, let waiting = placement else {
             return
         }
         placement = nil
+        guard case .symbol(let template, let pen) = waiting.subject else {
+            refresh()
+            if case .spot(let action) = waiting.subject {
+                action(spot)
+            }
+            waiting.done(true)
+            return
+        }
+        let point = inkPoint(for: spot)
         let limits = host.inkLimits
         let side = min(SketchInk.symbolSide, limits.width, limits.height)
         let wanted = CGRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side)
         let rect = SelectionFrame(rect: wanted).moved(by: .zero, within: limits).rect
-        let strokes = SketchInk.strokes(of: waiting.template, in: rect, pen: waiting.pen)
+        let strokes = SketchInk.strokes(of: template, in: rect, pen: pen)
         if strokes.isEmpty {
             refresh()
         } else {

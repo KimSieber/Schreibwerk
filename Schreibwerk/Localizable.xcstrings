@@ -801,6 +801,16 @@
         }
       }
     },
+    "Deckkraft der Füllung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill Opacity"
+          }
+        }
+      }
+    },
     "Deckkraft des Bilds": {
       "localizations": {
         "en": {
@@ -907,6 +917,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The folder you chose for your notes cannot be opened right now. Your notes are still stored there."
+          }
+        }
+      }
+    },
+    "Dick": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thick"
           }
         }
       }
@@ -1211,6 +1231,16 @@
         }
       }
     },
+    "Dünn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thin"
+          }
+        }
+      }
+    },
     "Eigene Farbe": {
       "localizations": {
         "en": {
@@ -1307,6 +1337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entries that cannot be read: %@"
+          }
+        }
+      }
+    },
+    "Ellipse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ellipse"
           }
         }
       }
@@ -1541,6 +1581,16 @@
         }
       }
     },
+    "Form": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shape"
+          }
+        }
+      }
+    },
     "Form zeichnen und den Stift am Ende kurz ruhen lassen": {
       "localizations": {
         "en": {
@@ -1607,6 +1657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fountain Pen"
+          }
+        }
+      }
+    },
+    "Füllung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill"
           }
         }
       }
@@ -1697,6 +1757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Basic shapes"
+          }
+        }
+      }
+    },
+    "Größe ändern": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resize"
           }
         }
       }
@@ -1901,6 +1971,16 @@
         }
       }
     },
+    "Keine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
     "Keine Einträge": {
       "localizations": {
         "en": {
@@ -2091,6 +2171,26 @@
         }
       }
     },
+    "Linie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line"
+          }
+        }
+      }
+    },
+    "Linienstärke": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line Width"
+          }
+        }
+      }
+    },
     "Liniert": {
       "localizations": {
         "en": {
@@ -2217,6 +2317,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Draw with Finger"
+          }
+        }
+      }
+    },
+    "Mittel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium"
           }
         }
       }
@@ -3021,6 +3131,16 @@
         }
       }
     },
+    "Rechteck": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rectangle"
+          }
+        }
+      }
+    },
     "Rechten Rand hier setzen": {
       "localizations": {
         "en": {
@@ -3541,12 +3661,12 @@
         }
       }
     },
-    "Textfelder und Bilder": {
+    "Textfelder, Bilder und Formen": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Text Boxes and Images"
+            "value": "Text Boxes, Images and Shapes"
           }
         }
       }
@@ -3567,6 +3687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tap where the symbol should go."
+          }
+        }
+      }
+    },
+    "Tippe auf die Stelle, an der die Form liegen soll.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap where the shape should go."
           }
         }
       }

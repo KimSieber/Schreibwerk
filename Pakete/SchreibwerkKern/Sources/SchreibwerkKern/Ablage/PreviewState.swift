@@ -50,7 +50,7 @@ public enum PreviewState {
             return true
         }
         let parts = name.split(separator: "/")
-        guard parts.count == 2, parts[0] == StoragePaths.assignmentsDirectory, parts[1].hasSuffix(".json") else {
+        guard parts.count == 2, parts[0] == StoragePaths.assignmentsDirectory || parts[0] == StoragePaths.shapesDirectory, parts[1].hasSuffix(".json") else {
             return false
         }
         return UUID(uuidString: String(parts[1].dropLast(5))) != nil

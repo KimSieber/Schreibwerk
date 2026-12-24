@@ -111,7 +111,8 @@ struct PageCopier {
         if let background = page.background {
             copy.background?.attachment = attachments[background.attachment] ?? background.attachment
         }
-        copy.elements = page.elements.map { element in
+        // Die Formen kommen mit dem Ordner der Seite und bekommen dort eigene Kennungen (`write`).
+        copy.elements = page.elements.filter { $0.kind != .shape }.map { element in
             var changed = element
             changed.attachment = element.attachment.map { attachments[$0] ?? $0 }
             return changed
@@ -129,6 +130,7 @@ struct PageCopier {
     func write(_ copy: PageMetadata, from page: PageMetadata, now: Date) throws {
         try store.files.copy(from: store.paths.page(sourceID, page.id), to: store.paths.page(targetID, copy.id))
         try store.savePage(copy, noteID: targetID)
+        try store.renewShapeIDs(in: store.paths.page(targetID, copy.id))
         try store.renewAssignmentIDs(noteID: targetID, pageID: copy.id, now: now)
     }
 }

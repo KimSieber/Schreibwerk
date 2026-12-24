@@ -147,7 +147,7 @@ public enum ConflictMerge {
             }
             elements.append(element)
         }
-        result.elements = elements
+        result.elements = PageElement.layered(elements)
         // Bleibt vom eigenen Stand nichts übrig, gilt der fremde unverändert – samt seinem Zeitpunkt; sonst würde er nur wegen der Zeit neu geschrieben.
         guard result != remote else {
             return remote
@@ -316,6 +316,7 @@ public struct ConflictResolver: Sendable {
                 merge: BoardElement.merged
             )
         }
+        try resolveShapes(in: directory, &report)
         try resolveMindNodes(boardID, &report)
     }
 
@@ -539,6 +540,7 @@ public struct ConflictResolver: Sendable {
                 try store.files.remove(directory.appendingPathComponent(derived))
             }
         }
+        try resolveShapes(in: directory, &report)
         try resolveAssignments(noteID: noteID, pageID: pageID, &report)
     }
 

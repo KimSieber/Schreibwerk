@@ -336,6 +336,10 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     let underlay = PageUnderlayView()
     /// Textfelder und Bilder der Seite.
     let elementsView = PageElementsView(frame: .zero)
+    /// Elemente nach der letzten Änderung; der Vergleich ergibt den Schritt der Rückgängig-Folge (SW-61).
+    private var knownElements: [PageElement] = []
+    /// `true`, solange „Rückgängig“ oder „Wiederholen“ einen Schritt anwendet.
+    private var isApplyingStep = false
     /// Hervorgehobene Fundstellen der Suche, über Blatt, Elementen und Handschrift.
     let marksView = SearchMarksView(frame: .zero)
     /// Zeichen der Aufträge am linken Seitenrand, über Blatt, Elementen und Handschrift.
@@ -845,6 +849,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     ///   - images: Bilder der Bildelemente nach Dateiname.
     func showElements(_ elements: [PageElement], images: [String: UIImage]) {
         elementsView.show(elements, images: images)
+        knownElements = elementsView.elements
     }
 
     /// Mitte des sichtbaren Ausschnitts in Seitenkoordinaten.
@@ -1000,6 +1005,38 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         selection.beginPlacing(template, pen: pen, done: done)
     }
 
+    /// Wartet mit einer Form auf einen Tipp; dort erscheint sie, gewählt und mit Griffen (SW-61).
+    ///
+    /// - Parameters:
+    ///   - style: Aussehen.
+    ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
+    func beginPlacing(_ style: ShapeLook, done: @escaping (Bool) -> Void) {
+        elementsView.endEditing(true)
+        elementsView.select(nil)
+        selection.beginPlacing({ [weak self] point in
+            guard let self else {
+                return
+            }
+            self.enableElementEditing()
+            self.elementsView.addShape(style, at: self.pagePoint(for: point))
+        }, done: done)
+    }
+
+    /// Merkt eine Änderung an den Formen als Schritt der Rückgängig-Folge des Blatts.
+    ///
+    /// - Parameters:
+    ///   - step: Schritt.
+    ///   - isUndo: Richtung, in die „Rückgängig“ ihn anwendet.
+    private func registerShapeStep(_ step: ShapeStep, isUndo: Bool) {
+        canvas.undoManager?.registerUndo(withTarget: self) { target in
+            // Beim Zurücknehmen angemeldet, landet der Gegenschritt in der Folge von „Wiederholen“.
+            target.registerShapeStep(step, isUndo: !isUndo)
+            target.isApplyingStep = true
+            target.elementsView.replace(step.applied(to: target.elementsView.elements, isUndo: isUndo))
+            target.isApplyingStep = false
+        }
+    }
+
     /// Beendet das Warten auf einen Tipp, ohne ein Symbol einzufügen.
     func cancelPlacing() {
         selection.cancelPlacing()
@@ -1007,6 +1044,10 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
 
     /// Gibt geänderte Elemente weiter.
     func elementsViewDidChange(_ view: PageElementsView) {
+        if !isApplyingStep, let step = ShapeStep(from: knownElements, to: view.elements) {
+            registerShapeStep(step, isUndo: true)
+        }
+        knownElements = view.elements
         delegate?.pageCanvas(self, didChange: view.elements)
         if let id = view.selectedID, view.isEditing(id) {
             revealSelectedElement(animated: false)
@@ -1393,7 +1434,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         let onPage = pagePoint(for: point)
         guard CGRect(origin: .zero, size: pageSize).contains(onPage), !lensWindow.contains(onPage),
               lensFrameView.mode(at: canvas.convert(point, to: lensFrameView)) == nil,
-              assignmentsView.assignmentID(at: onPage) == nil, !elementsView.elements.contains(where: { $0.frame.cgRect.contains(onPage) }) else {
+              assignmentsView.assignmentID(at: onPage) == nil,
+              !elementsView.elements.contains(where: { $0.kind != .shape && $0.frame.cgRect.contains(onPage) }) else {
             return
         }
         delegate?.pageCanvas(self, didAimLensAt: onPage)
@@ -1443,7 +1485,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         guard CGRect(origin: .zero, size: pageSize).contains(onPage) else {
             return false
         }
-        if elementsView.elements.contains(where: { $0.frame.cgRect.contains(onPage) }) {
+        // Über einer Form schreibt und drückt der Stift wie auf freiem Papier.
+        if elementsView.elements.contains(where: { ($0.kind != .shape || tool.isReadOnly) && $0.frame.cgRect.contains(onPage) }) {
             return false
         }
         if !lensFrameView.isHidden, lensFrameView.mode(at: canvas.convert(point, to: lensFrameView)) != nil {

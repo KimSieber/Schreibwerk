@@ -289,6 +289,7 @@ struct BoardCanvas: UIViewRepresentable {
         /// Gibt geänderte Elemente an das Modell weiter.
         func boardCanvas(_ view: BoardCanvasView, didChange elements: [PageElement]) {
             model.updateElements(elements)
+            proxy.refresh()
         }
 
         /// Merkt das gewählte Element für die Oberfläche.

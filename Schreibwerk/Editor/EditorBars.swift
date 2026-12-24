@@ -196,10 +196,19 @@ struct ElementBar: View {
         min(max(size + direction * fontStep, minimumFontSize), maximumFontSize)
     }
 
-    /// Kapsel mit Schriftgröße und Farben (nur Textfelder) und dem Löschknopf.
+    /// Leiste passend zum gewählten Element.
     var body: some View {
+        if let style = proxy.selectedElement?.shape {
+            ShapeBar(proxy: proxy, colors: toolbox.state.colors, style: style)
+        } else {
+            plainBar
+        }
+    }
+
+    /// Kapsel mit Schriftgröße und Farben (nur Textfelder) und dem Löschknopf.
+    private var plainBar: some View {
         let element = proxy.selectedElement
-        HStack(spacing: WerkSpacing.regular) {
+        return HStack(spacing: WerkSpacing.regular) {
             if element?.kind == .text {
                 barButton("Schrift kleiner", systemImage: "textformat.size.smaller", identifier: "element.smaller") {
                     changeFontSize(-1)
@@ -304,10 +313,18 @@ struct ElementBar: View {
     }
 }
 
-/// Hinweis am oberen Rand, solange ein Symbol auf den Tipp wartet, der seinen Ort bestimmt.
+/// Hinweis am oberen Rand, solange ein Symbol oder eine Form auf den Tipp wartet, der den Ort bestimmt.
 struct PlacementHint: View {
     /// Zugang zur Zeichenfläche.
     let proxy: CanvasProxy
+
+    /// Hinweistext passend zu dem, was wartet.
+    private var hint: String {
+        switch proxy.placing {
+        case .shape: String(localized: "Tippe auf die Stelle, an der die Form liegen soll.")
+        default: String(localized: "Tippe auf die Stelle, an der das Symbol liegen soll.")
+        }
+    }
 
     /// Hinweistext und „Abbrechen“.
     var body: some View {
@@ -316,7 +333,7 @@ struct PlacementHint: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text("Tippe auf die Stelle, an der das Symbol liegen soll.")
+            Text(verbatim: hint)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("symbol.hint")

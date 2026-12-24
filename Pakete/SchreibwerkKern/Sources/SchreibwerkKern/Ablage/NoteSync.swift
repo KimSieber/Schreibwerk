@@ -183,6 +183,11 @@ public extension LibraryStore {
             return .changedElsewhere(current)
         }
         try savePage(page, noteID: noteID)
+        // Gelöscht wird nur, was zum bekannten Stand gehörte: Eine Form, die ein anderes Gerät gerade eingefügt hat, bleibt.
+        let kept = Set(page.elements.map(\.id))
+        for shape in known?.elements ?? [] where shape.kind == .shape && !kept.contains(shape.id) {
+            try removeShape(shape.id, in: paths.page(noteID, page.id))
+        }
         return .written
     }
 

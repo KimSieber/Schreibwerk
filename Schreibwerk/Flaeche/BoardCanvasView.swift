@@ -272,12 +272,14 @@ final class BoardPatternView: UIView {
     }
 }
 
-/// Schritt der Rückgängig-Folge einer Fläche: Handschrift oder – in einer Mindmap – Knoten.
+/// Schritt der Rückgängig-Folge einer Fläche: Handschrift, Formen oder – in einer Mindmap – Knoten.
 enum BoardStep {
     /// Hinzugekommene und weggefallene Striche.
     case ink(InkStep)
     /// Änderung an den Knoten einer Mindmap.
     case mind(MindStep)
+    /// Änderung an den Formen.
+    case shapes(ShapeStep)
 
     /// Kacheln, auf die sich der Schritt bezieht.
     var tiles: Set<TileID> {
@@ -314,6 +316,10 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     let canvas = BoardInkView()
     /// Textfelder und Bilder.
     let elementsView = PageElementsView(frame: .zero)
+    /// Elemente nach der letzten Änderung; der Vergleich ergibt den Schritt der Rückgängig-Folge (SW-61).
+    private var knownElements: [PageElement] = []
+    /// `true`, solange „Rückgängig“ oder „Wiederholen“ einen Schritt anwendet.
+    private var isApplyingStep = false
     /// Fundstellen der Suche.
     let marksView = SearchMarksView(frame: .zero)
     /// Knotenebene einer Mindmap; `nil` auf dem Whiteboard.
@@ -854,6 +860,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     ///   - images: Bilder der Bildelemente nach Dateiname.
     func showElements(_ elements: [PageElement], images: [String: UIImage]) {
         elementsView.show(elements, images: images)
+        knownElements = elementsView.elements
     }
 
     /// Macht Textfelder und Bilder bedienbar und legt sie über die Handschrift.
@@ -923,6 +930,34 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         selection.beginPlacing(template, pen: pen, done: done)
     }
 
+    /// Wartet mit einer Form auf einen Tipp; dort erscheint sie, gewählt und mit Griffen (SW-61).
+    ///
+    /// - Parameters:
+    ///   - style: Aussehen.
+    ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
+    func beginPlacing(_ style: ShapeLook, done: @escaping (Bool) -> Void) {
+        elementsView.endEditing(true)
+        elementsView.select(nil)
+        selection.beginPlacing({ [weak self] point in
+            guard let self else {
+                return
+            }
+            self.enableElementEditing()
+            self.elementsView.addShape(style, at: self.canvas.convert(point, to: self.elementsView))
+        }, done: done)
+    }
+
+    /// Wendet einen Schritt an den Formen an.
+    ///
+    /// - Parameters:
+    ///   - step: Schritt.
+    ///   - isUndo: `true` nimmt ihn zurück.
+    private func apply(_ step: ShapeStep, isUndo: Bool) {
+        isApplyingStep = true
+        elementsView.replace(step.applied(to: elementsView.elements, isUndo: isUndo))
+        isApplyingStep = false
+    }
+
     /// Beendet das Warten auf einen Tipp, ohne ein Symbol einzufügen.
     func cancelPlacing() {
         selection.cancelPlacing()
@@ -930,6 +965,10 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
 
     /// Gibt geänderte Elemente weiter.
     func elementsViewDidChange(_ view: PageElementsView) {
+        if !isApplyingStep, let step = ShapeStep(from: knownElements, to: view.elements) {
+            history.record(.shapes(step))
+        }
+        knownElements = view.elements
         delegate?.boardCanvas(self, didChange: view.elements)
     }
 
@@ -1403,6 +1442,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         case .mind(let step):
             mindView?.model?.apply(step, isUndo: true)
             mindView?.refresh()
+        case .shapes(let step):
+            apply(step, isUndo: true)
         case nil:
             break
         }
@@ -1416,6 +1457,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         case .mind(let step):
             mindView?.model?.apply(step, isUndo: false)
             mindView?.refresh()
+        case .shapes(let step):
+            apply(step, isUndo: false)
         case nil:
             break
         }

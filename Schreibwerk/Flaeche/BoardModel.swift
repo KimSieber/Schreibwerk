@@ -1232,7 +1232,9 @@ final class BoardModel {
         for (name, data) in remote.images {
             images[name] = UIImage(data: data)
         }
-        elements = result
+        // Formen liegen unter Textfeldern und Bildern, auch die eines anderen Geräts.
+        let order = PageElement.layered(result.map(\.element)).map(\.id)
+        elements = order.compactMap { id in result.first { $0.id == id } }
         elementsVersion += 1
         logDecision("übernommen", file: StoragePaths.elementsDirectory)
     }
