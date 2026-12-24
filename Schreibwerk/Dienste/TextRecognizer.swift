@@ -25,6 +25,7 @@
 //  LibraryService, PageRenderer, PDFSupport.
 //
 
+import PDFKit
 import PencilKit
 import SchreibwerkKern
 import UIKit
@@ -127,8 +128,6 @@ enum SearchIndexer {
         let page: PageMetadata
         /// Daten der Handschrift.
         let drawing: Data?
-        /// PDF-Datei des Hintergrunds.
-        let pdf: Data?
     }
 
     /// Erkennt den Text aller Seiten einer Notiz, für die noch keiner abgelegt ist.
@@ -397,13 +396,20 @@ enum SearchIndexer {
             // Eine Seite, deren Handschrift oder PDF noch nicht geladen ist, wird nicht erkannt – sonst läge leerer Text bei ihr.
             let page = try store.loadPage(noteID: noteID, pageID: pageID)
             let drawing = try store.loadDrawing(noteID: noteID, pageID: pageID)
-            let pdf = try page.background.map { try store.loadAttachment($0.attachment, noteID: noteID) }
-            return PendingPage(page: page, drawing: drawing, pdf: pdf)
+            return PendingPage(page: page, drawing: drawing)
         }
         guard let pending else {
             return false
         }
-        return await save(recognition(of: pending.page, drawing: pending.drawing, pdf: pending.pdf), for: pending, noteID: noteID, service: service)
+        var pdf: PDFDocument?
+        if let reference = pending.page.background {
+            // Für alle Seiten dieselbe geöffnete Datei – nie mehrere Kopien im Speicher (SW-64).
+            guard let document = try? await PDFAttachments.shared.document(reference.attachment, noteID: noteID, service: service) else {
+                return false
+            }
+            pdf = document
+        }
+        return await save(recognition(of: pending.page, drawing: pending.drawing, pdf: pdf), for: pending, noteID: noteID, service: service)
     }
 
     /// Legt das Ergebnis einer Erkennung ab, wenn die Handschrift der Seite noch dieselbe ist.
@@ -466,7 +472,7 @@ enum SearchIndexer {
     ///   - drawing: Daten der Handschrift oder `nil`.
     ///   - pdf: PDF-Datei des Hintergrunds oder `nil`.
     /// - Returns: Text; leer, wenn die Seite weder Handschrift noch PDF-Text trägt.
-    static func text(of page: PageMetadata, drawing: Data?, pdf: Data?) async -> String {
+    static func text(of page: PageMetadata, drawing: Data?, pdf: PDFDocument?) async -> String {
         await recognition(of: page, drawing: drawing, pdf: pdf).text
     }
 
@@ -482,7 +488,7 @@ enum SearchIndexer {
     ///   - drawing: Daten der Handschrift oder `nil`.
     ///   - pdf: PDF-Datei des Hintergrunds oder `nil`.
     /// - Returns: Text (leer, wenn die Seite weder Handschrift noch PDF-Text trägt), Lage der Wörter und Lesarten.
-    static func recognition(of page: PageMetadata, drawing: Data?, pdf: Data?) async -> Recognition {
+    static func recognition(of page: PageMetadata, drawing: Data?, pdf: PDFDocument?) async -> Recognition {
         var handwriting = InkText(), printed = InkText()
         if let drawing, let ink = try? PKDrawing(data: drawing), !ink.strokes.isEmpty {
             handwriting = await inkText(of: ink) {
@@ -499,7 +505,7 @@ enum SearchIndexer {
         }
         if let pdf, let reference = page.background {
             printed.text = PDFSupport.text(of: pdf, pageIndex: reference.pageIndex)
-            printed.lines = PDFSupport.lines(of: pdf, pageIndex: reference.pageIndex, pageSize: page.size.cgSize)
+            printed.lines = pdf.page(at: reference.pageIndex).map { PDFSupport.lines(of: $0, pageSize: page.size.cgSize) } ?? []
         }
         return Recognition(ink: handwriting, drawing: drawing, other: printed)
     }

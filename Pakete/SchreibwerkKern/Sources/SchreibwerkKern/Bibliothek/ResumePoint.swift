@@ -156,6 +156,7 @@ public extension LibrarySection {
         case .looseNotes: return "looseNotes"
         case .whiteboards: return "whiteboards"
         case .mindmaps: return "mindmaps"
+        case .pdfs: return "pdfs"
         case .trash: return "trash"
         case .sketching: return "sketching"
         case .folder(let id): return "folder|" + id.uuidString
@@ -166,7 +167,7 @@ public extension LibrarySection {
     ///
     /// - Parameter storageText: gemerkter Text; Unbekanntes ergibt `nil`.
     init?(storageText: String) {
-        let plain: [LibrarySection] = [.all, .notebooks, .looseNotes, .whiteboards, .mindmaps, .trash, .sketching]
+        let plain: [LibrarySection] = [.all, .notebooks, .looseNotes, .whiteboards, .mindmaps, .pdfs, .trash, .sketching]
         if let found = plain.first(where: { $0.storageText == storageText }) {
             self = found
             return

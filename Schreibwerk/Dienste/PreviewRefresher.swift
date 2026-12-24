@@ -67,7 +67,7 @@ enum PreviewRefresher {
             for pageID in ids {
                 try store.refreshPage(noteID: noteID, pageID: pageID)
                 let page = try store.loadPage(noteID: noteID, pageID: pageID)
-                for name in page.referencedAttachments where attachments[name] == nil {
+                for name in page.referencedAttachments where attachments[name] == nil && name != page.background?.attachment {
                     do {
                         attachments[name] = try store.loadAttachment(name, noteID: noteID)
                     } catch where StorageError.isNotLoaded(error) {
@@ -84,7 +84,11 @@ enum PreviewRefresher {
             }
             return StoredContent(pages: pages, attachments: attachments)
         }
+        // Eine PDF-Datei wird einmal geöffnet und für alle Seiten benutzt – auch über mehrere Aufrufe hinweg (SW-64).
         var documents: [String: PDFDocument] = [:]
+        for reference in content.pages.compactMap(\.page.background) where documents[reference.attachment] == nil {
+            documents[reference.attachment] = try await PDFAttachments.shared.document(reference.attachment, noteID: noteID, service: service)
+        }
         var loadedImages: [String: UIImage] = [:]
         return try content.pages.map { item -> PageRenderInput in
             for element in item.page.elements where element.kind == .image {
@@ -94,10 +98,8 @@ enum PreviewRefresher {
             }
             let drawing = strict ? try item.drawing.map(Self.drawing) : item.drawing.flatMap { try? Self.drawing(from: $0) }
             var input = PageRenderInput(page: item.page, drawing: drawing, images: loadedImages)
-            if let reference = item.page.background, let data = content.attachments[reference.attachment] {
-                let document = documents[reference.attachment] ?? PDFDocument(data: data)
-                documents[reference.attachment] = document
-                input.pdfPage = document?.page(at: reference.pageIndex)
+            if let reference = item.page.background {
+                input.pdfPage = documents[reference.attachment]?.page(at: reference.pageIndex)
             }
             input.assignments = item.assignments
             return input

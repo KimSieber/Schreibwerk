@@ -29,8 +29,8 @@ import WerkDesign
 
 /// Seitenleiste: Seitenübersicht, blättern, Seitenzahl, neue Seite.
 struct PageBar: View {
-    /// Zustand der geöffneten Notiz.
-    let model: NoteEditorModel
+    /// Geöffnetes Dokument mit Seiten: Notiz oder PDF.
+    let model: any PagedDocument
     /// Handballenschutz des Dokuments: Die aufgelegte Hand löst keinen Knopf aus (SW-62).
     var hand = HandGuard()
     /// `true`, solange die Seitenübersicht zu sehen ist.
@@ -64,9 +64,7 @@ struct PageBar: View {
 
     /// Kapsel mit den Knöpfen.
     var body: some View {
-        let position = Self.positionText(
-            listPage: model.listPage, listCount: model.listPages.count, pageIndex: model.pageIndex, pageCount: model.pageCount
-        )
+        let position = model.positionText
         HStack(spacing: horizontalSizeClass == .compact ? 0 : WerkSpacing.xSmall) {
             button("Seitenübersicht", systemImage: "square.grid.2x2", identifier: "page.overview", isDisabled: !model.isLoaded, action: toggleOverview)
                 .foregroundStyle(isOverviewShown ? WerkTheme.accent : Color.primary)
@@ -103,10 +101,12 @@ struct PageBar: View {
             button("Letzte Seite", systemImage: "chevron.forward.to.line", identifier: "page.last", isDisabled: !model.isLoaded || model.isAtLast) {
                 Task { await model.goToLast() }
             }
-            Divider()
-                .frame(height: 22)
-            button("Neue Seite", systemImage: "plus", identifier: "page.add", isDisabled: !model.isLoaded) {
-                Task { await model.addPage() }
+            if let addPage = model.addsPage {
+                Divider()
+                    .frame(height: 22)
+                button("Neue Seite", systemImage: "plus", identifier: "page.add", isDisabled: !model.isLoaded) {
+                    Task { await addPage() }
+                }
             }
         }
         .padding(.horizontal, WerkSpacing.regular)

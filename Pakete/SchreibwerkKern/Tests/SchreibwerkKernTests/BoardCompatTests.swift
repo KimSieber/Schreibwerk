@@ -46,6 +46,8 @@ struct BoardCompatTests {
         static let mindmap = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
         /// Knoten der Mindmap mit Handschrift.
         static let node = UUID(uuidString: "66666666-6666-4666-8666-666666666666")!
+        /// PDF-Dokument (seit 0.5.7).
+        static let pdf = UUID(uuidString: "77777777-7777-4777-8777-777777777777")!
         /// Erkennung, von der die Texte der Gegenprobe stammen.
         static let engine = RecognitionEngine.strokes(version: 9)
 
@@ -149,6 +151,13 @@ struct BoardCompatTests {
             try StorageCoding.encode(node), to: store.paths.mindNodes(map.id).appendingPathComponent(node.id.uuidString + " 2.json")
         )
 
+        // PDF-Dokument (seit 0.5.7) in `Dokumente/`: Eine ältere Version kennt weder den Ordner noch die Art. Der Ordner der Bibliothek ist
+        // absichtlich keiner – die Beschreibung bleibt sonst nicht unverändert.
+        let file = root.appendingPathComponent("quelle.pdf")
+        try Data("pdf".utf8).write(to: file)
+        _ = try store.createPDF(id: Fixture.pdf, from: file, preview: Data("seite1".utf8), title: "Altes Heft", coverColorHex: "#378ADD", now: T.at(6))
+        try FileManager.default.removeItem(at: file)
+
         // Zeichnen lernen: Übungsstand einer Vorlage und die Konfliktkopie eines zweiten Geräts.
         try store.markPracticed("haus", now: T.at(9))
         try store.files.write(
@@ -177,6 +186,10 @@ struct BoardCompatTests {
         #expect(library.unreadable.isEmpty)
         // Einbandbild: Die ältere Version hat das Notizbuch umbenannt und dupliziert; das Bild liegt unverändert da.
         #expect(try store.loadCoverImage(noteID: Fixture.note) == Data("einband".utf8))
+        // PDF-Dokument: unversehrt, nur im eigenen Ordner.
+        #expect(library.notes.first { $0.id == Fixture.pdf }?.title == "Altes Heft")
+        #expect(try Data(contentsOf: store.paths.documentItem(StoragePaths.pdfFile, Fixture.pdf)) == Data("pdf".utf8))
+        #expect(try store.loadPDFPreview(Fixture.pdf) == Data("seite1".utf8))
         // Lesarten und Vermerk der Erkennung (seit 0.5.6): bei Seite und Knoten unversehrt und gültig.
         let pages = try store.existingPageIDs(of: try store.loadNote(Fixture.note))
         let page = try #require(pages.first { store.loadReadings(.page(note: Fixture.note, page: $0)) != nil })

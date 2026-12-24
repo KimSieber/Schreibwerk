@@ -43,6 +43,8 @@ struct NoteCard: View {
             Group {
                 if note.kind == .notebook {
                     NotebookCover(note: note, stamp: CoverStamp(modified: max(note.modifiedAt, previewStamp), revision: coverRevision), service: service)
+                } else if note.kind == .pdf {
+                    PDFCover(note: note, stamp: max(note.modifiedAt, previewStamp), service: service)
                 } else if note.kind.isBoard {
                     BoardCover(note: note, stamp: max(note.modifiedAt, previewStamp), service: service)
                 } else {
@@ -234,6 +236,56 @@ struct BoardCover: View {
     static func load(_ boardID: UUID, service: LibraryService) async -> UIImage? {
         let data = try? await service.perform { try $0.loadBoardPreview(boardID) }
         return data.flatMap { UIImage(data: $0) }
+    }
+}
+
+/// Karte eines PDF-Dokuments: Bild der ersten Seite mit der Kennzeichnung „PDF“ in der gewählten Farbe.
+struct PDFCover: View {
+    /// Dokument.
+    let note: NoteMetadata
+    /// Stand des Dokuments; ändert er sich, wird das Bild neu geladen.
+    let stamp: Date
+    /// Zugriff auf die Ablage.
+    let service: LibraryService
+
+    /// Geladenes Bild der ersten Seite.
+    @State private var image: UIImage?
+
+    /// Farbwert der Karte; unbekannte Werte fallen auf Blau zurück.
+    private var rgb: UInt32 {
+        WerkPalette.value(fromHex: note.coverColorHex) ?? WerkSwatch.blue.rgb
+    }
+
+    /// Erste Seite in ihrem eigenen Format, unten links die Kennzeichnung.
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                Color.white
+                    .aspectRatio(PaperFormat.a4Portrait.size.width / PaperFormat.a4Portrait.size.height, contentMode: .fit)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            Text(verbatim: "PDF")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(WerkTheme.readableForeground(on: rgb))
+                .padding(.horizontal, WerkSpacing.small)
+                .padding(.vertical, WerkSpacing.tiny)
+                .background(WerkTheme.color(rgb), in: Capsule())
+                .padding(WerkSpacing.small)
+                .accessibilityLabel(Text("PDF"))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: WerkCornerRadius.small, style: .continuous))
+        .task(id: stamp) {
+            let id = note.id
+            let data = try? await service.perform { try $0.loadPDFPreview(id) }
+            if let loaded = (data ?? nil).flatMap(UIImage.init(data:)) {
+                image = loaded
+            }
+        }
     }
 }
 

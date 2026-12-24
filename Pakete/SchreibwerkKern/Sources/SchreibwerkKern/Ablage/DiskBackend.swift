@@ -40,6 +40,8 @@ public final class ActiveCoordinations: @unchecked Sendable {
     private let lock = NSLock()
     /// Koordinatoren der laufenden Zugriffe.
     private var coordinators: [ObjectIdentifier: NSFileCoordinator] = [:]
+    /// Laufende Übertragungen großer Dateien; ihr Kopieren endet beim Abbrechen nach dem laufenden Stück.
+    private var transfers: [ObjectIdentifier: TransferControl] = [:]
 
     /// Legt ein leeres Verzeichnis an.
     public init() {}
@@ -51,21 +53,30 @@ public final class ActiveCoordinations: @unchecked Sendable {
 
     /// Nimmt einen Zugriff auf.
     ///
-    /// - Parameter coordinator: Koordinator des Zugriffs.
-    func begin(_ coordinator: NSFileCoordinator) {
-        lock.withLock { coordinators[ObjectIdentifier(coordinator)] = coordinator }
+    /// - Parameters:
+    ///   - coordinator: Koordinator des Zugriffs.
+    ///   - transfer: Steuerung, wenn eine große Datei übertragen wird.
+    func begin(_ coordinator: NSFileCoordinator, transfer: TransferControl? = nil) {
+        lock.withLock {
+            coordinators[ObjectIdentifier(coordinator)] = coordinator
+            transfers[ObjectIdentifier(coordinator)] = transfer
+        }
     }
 
     /// Streicht einen beendeten Zugriff.
     ///
     /// - Parameter coordinator: Koordinator des Zugriffs.
     func end(_ coordinator: NSFileCoordinator) {
-        lock.withLock { coordinators[ObjectIdentifier(coordinator)] = nil }
+        lock.withLock {
+            coordinators[ObjectIdentifier(coordinator)] = nil
+            transfers[ObjectIdentifier(coordinator)] = nil
+        }
     }
 
     /// Bricht alle laufenden Zugriffe ab; wer wartet, bekommt „noch nicht geladen“ und versucht es später erneut.
     public func cancelAll() {
-        let running = lock.withLock { Array(coordinators.values) }
+        let (running, copying) = lock.withLock { (Array(coordinators.values), Array(transfers.values)) }
+        copying.forEach { $0.interrupt() }
         running.forEach { $0.cancel() }
     }
 }
@@ -155,17 +166,21 @@ public struct DiskBackend: FileBackend {
     ///   - presenter: Beobachter, in dessen Namen gelesen wird, oder `nil`.
     ///   - active: Verzeichnis der laufenden Zugriffe.
     ///   - deadline: Frist in Sekunden.
+    ///   - transfer: Steuerung, wenn eine große Datei übertragen wird; ein Abbruch durch den Nutzer beendet auch das Warten.
     ///   - body: Zugriff auf die vom System freigegebene Adresse.
     /// - Returns: Ergebnis des Zugriffs oder der Ablauf der Frist.
     static func coordinatedRead<T: Sendable>(
         _ url: URL, presenter: NSFilePresenter? = nil, active: ActiveCoordinations = .shared, deadline: TimeInterval,
+        transfer: TransferControl? = nil,
         _ body: @escaping @Sendable (URL) throws -> T
     ) -> Timed<T> {
         let carrier = Carrier(coordinator: NSFileCoordinator(filePresenter: presenter))
         let box = Box<T>()
         let done = DispatchSemaphore(value: 0)
-        active.begin(carrier.coordinator)
+        active.begin(carrier.coordinator, transfer: transfer)
         defer { active.end(carrier.coordinator) }
+        transfer?.onStop { carrier.coordinator.cancel() }
+        defer { transfer?.onStop(nil) }
         Self.onOwnThread {
             var coordinationError: NSError?
             carrier.coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { granted in
@@ -459,6 +474,39 @@ public struct DiskBackend: FileBackend {
             throw StorageError.notLoaded(source.lastPathComponent)
         }
         _ = try outcome.get()
+    }
+
+    /// Holt eine große Datei als Datei: als Klon, wenn beide auf demselben Datenträger liegen, sonst Stück für Stück.
+    ///
+    /// - Parameters:
+    ///   - url: Datei.
+    ///   - local: Ziel auf dem Gerät; `nil` lädt die Datei nur.
+    ///   - deadline: Frist in Sekunden.
+    ///   - control: Fortschritt und Abbruch.
+    /// - Throws: `CancellationError`, wenn der Nutzer abbricht; `StorageError`; sonst Fehler des Dateisystems.
+    public func fetch(_ url: URL, to local: URL?, deadline: TimeInterval, control: TransferControl) throws {
+        let result = Self.coordinatedRead(url, active: active, deadline: deadline, transfer: control) { granted -> Bool in
+            if let local {
+                try control.copy(from: granted, to: local)
+            }
+            return true
+        }
+        switch result {
+        case .timedOut:
+            control.interrupt()
+            try control.check(url.lastPathComponent)
+        case .finished(.success):
+            break
+        case .finished(.failure(let error)):
+            try control.check(url.lastPathComponent)
+            if Self.isMissing(error) {
+                throw StorageError.notFound(url.lastPathComponent)
+            }
+            if Self.isCancelled(error) || Self.isDataless(url.path) {
+                throw StorageError.notLoaded(url.lastPathComponent)
+            }
+            throw error
+        }
     }
 
     /// Setzt den Änderungszeitpunkt einer Datei.

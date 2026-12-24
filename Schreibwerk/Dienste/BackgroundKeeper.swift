@@ -30,6 +30,8 @@ nonisolated final class StorageGate: @unchecked Sendable {
     private let lock = NSLock()
     /// `true`, solange kein Zugriff beginnen darf.
     private var isClosed = false
+    /// Zählt, wie oft das Tor geschlossen wurde.
+    private var closed = 0
     /// Zugriffe, die auf das Öffnen warten.
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -41,9 +43,17 @@ nonisolated final class StorageGate: @unchecked Sendable {
         lock.withLock { !isClosed }
     }
 
+    /// Zahl der Male, die das Tor geschlossen wurde: Hat sie sich während einer Übertragung geändert, war die App im Hintergrund.
+    var closings: Int {
+        lock.withLock { closed }
+    }
+
     /// Schließt das Tor; laufende Zugriffe berührt das nicht.
     func close() {
-        lock.withLock { isClosed = true }
+        lock.withLock {
+            isClosed = true
+            closed += 1
+        }
     }
 
     /// Öffnet das Tor und lässt alle wartenden Zugriffe beginnen.

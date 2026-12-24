@@ -6,7 +6,8 @@
     "PlacementHint",
     "InkSelectionBar",
     "AppendNoticeBar",
-    "ExtractNoticeBar"
+    "ExtractNoticeBar",
+    "PDFWorkBar"
   ],
   "dialoge": [
     {
@@ -646,6 +647,12 @@
           "wirkung": "öffnet das Blatt „Neue Mindmap“",
           "test": "SchreibwerkUITests.testMindmap",
           "kennung": "note.add.mindmap"
+        },
+        {
+          "name": "PDF hinzufügen …",
+          "wirkung": "öffnet die Dateiauswahl für ein PDF",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "note.add.pdf"
         },
         {
           "name": "Schließen ohne Auswahl",
@@ -2253,6 +2260,122 @@
           "wirkung": "der Hinweis verschwindet nach einigen Sekunden von selbst; es bleibt beim Herauslösen",
           "test": "SchreibwerkUITests.testExtractPage",
           "kennung": "extract.notice"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.dateiauswahl.pdf",
+      "art": "Dateiauswahl",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "Menü „Hinzufügen“ › „PDF hinzufügen …“",
+      "bedienelemente": [
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt die Dateiauswahl, nichts wird hinzugefügt",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "cancelFilePicker"
+        },
+        {
+          "name": "Datei wählen",
+          "wirkung": "öffnet das Blatt „PDF hinzufügen“ mit dem Dateinamen als Titel",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "tapLocalFile"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.blatt.pdfNeu",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
+      "ausloeser": "Auswahl einer PDF-Datei",
+      "bedienelemente": [
+        {
+          "name": "Titel",
+          "wirkung": "Titel des Dokuments; vorgeschlagen ist der Dateiname",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "note.form.title"
+        },
+        {
+          "name": "Farbe (Farbfelder)",
+          "wirkung": "Farbe der Kennzeichnung auf der Karte",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "swatch.#"
+        },
+        {
+          "name": "Ordner",
+          "wirkung": "Ordner des Dokuments oder „Ohne Ordner“",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "note.form.folder"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt das Blatt, nichts wird hinzugefügt",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "form.cancel"
+        },
+        {
+          "name": "Hinzufügen",
+          "wirkung": "schließt das Blatt und fügt die Datei mit Fortschritt hinzu",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "saveForm"
+        },
+        {
+          "name": "Wegwischen",
+          "wirkung": "schließt das Blatt, nichts wird hinzugefügt",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "swipeSheetAway"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.hinweis.pdfVorgang",
+      "art": "Eigener Dialog",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "Ein PDF wird hinzugefügt oder dupliziert",
+      "bedienelemente": [
+        {
+          "name": "Abbrechen",
+          "wirkung": "bricht den Vorgang ab; nichts bleibt liegen",
+          "ausnahme": "Im Simulator ist eine Datei sofort kopiert (Klon auf demselben Datenträger); der Hinweis steht zu kurz, um ihn zu bedienen. Belegt durch die Einzeltests „Abbrechen beim Hinzufügen“ und „Kopieren Stück für Stück“; steht in der Prüfliste für echte Geräte."
+        }
+      ]
+    },
+    {
+      "id": "pdf.menue.mehr",
+      "art": "Menü",
+      "datei": "Schreibwerk/PDF/PDFReaderView.swift",
+      "ausloeser": "Leiste des PDF › „Mehr“",
+      "bedienelemente": [
+        {
+          "name": "PDF teilen",
+          "wirkung": "öffnet das Teilen-Blatt mit der Datei unter ihrem Titel",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "pdf.share"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "pdf.blatt.teilen",
+      "art": "Teilen",
+      "datei": "Schreibwerk/PDF/PDFReaderView.swift",
+      "ausloeser": "Menü „Mehr“ › „PDF teilen“",
+      "bedienelemente": [
+        {
+          "name": "Schließen",
+          "wirkung": "schließt das Teilen-Blatt",
+          "test": "SchreibwerkUITests.testPDFDocument",
+          "kennung": "header.closeButton"
+        },
+        {
+          "name": "Übrige Ziele des Teilen-Blatts",
+          "wirkung": "übergibt das PDF an die gewählte App oder Aktion",
+          "ausnahme": "Die Ziele stellt das System; sie hängen vom Gerät und den dort eingerichteten Apps ab und laufen außerhalb von Schreibwerk. Belegt sind Öffnen und „Schließen“; AirDrop, Drucken und „In Dateien sichern“ stehen in der Prüfliste für echte Geräte."
         }
       ]
     }

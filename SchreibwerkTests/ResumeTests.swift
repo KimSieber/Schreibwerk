@@ -124,6 +124,7 @@ struct ResumeTests {
         let library = Support.library().model
         try await expectDismissal { NoteEditorView(noteID: UUID(), library: library, isResumed: true) }
         try await expectDismissal { BoardEditorView(boardID: UUID(), library: library, isResumed: true) }
+        try await expectDismissal { PDFReaderView(documentID: UUID(), library: library, isResumed: true) }
     }
 
     @Test("Gibt es das Dokument nicht mehr oder liegt es im Papierkorb, endet das Fortsetzen ohne Fehlermeldung")

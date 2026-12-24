@@ -35,10 +35,50 @@ public enum NoteKind: String, Codable, CaseIterable, Sendable {
     case whiteboard
     /// Mindmap: eine Fläche mit Knoten und Verbindungen (seit 0.3). Liegt wie das Whiteboard unter `Flaechen/`.
     case mindmap
+    /// PDF-Datei zum Ansehen (seit 0.6). Liegt unter `Dokumente/`; nur dort darf diese Art vorkommen – eine ältere Version kennt sie nicht.
+    case pdf
 
     /// `true` für Dokumentarten mit einer Fläche statt Seiten.
     public var isBoard: Bool {
         self == .whiteboard || self == .mindmap
+    }
+
+    /// `true` für Dokumentarten mit beschreibbaren Seiten (Notizbuch, lose Notiz).
+    public var hasPages: Bool {
+        self == .notebook || self == .looseNote
+    }
+
+    /// Ordner der Ablage, in dem Dokumente dieser Art liegen.
+    public var place: DocumentPlace {
+        self == .pdf ? .documents : isBoard ? .boards : .notes
+    }
+}
+
+/// Ordner der Ablage für eine Gruppe von Dokumentarten.
+public enum DocumentPlace: CaseIterable, Equatable, Sendable {
+    /// `Notizen/`: Notizbücher und lose Notizen.
+    case notes
+    /// `Flaechen/`: Whiteboards und Mindmaps.
+    case boards
+    /// `Dokumente/`: PDF-Dateien (seit 0.6).
+    case documents
+
+    /// Name des Ordners.
+    public var directoryName: String {
+        switch self {
+        case .notes: StoragePaths.notesDirectory
+        case .boards: StoragePaths.boardsDirectory
+        case .documents: StoragePaths.documentsDirectory
+        }
+    }
+
+    /// Name der Beschreibungsdatei im Ordner eines Dokuments.
+    public var fileName: String {
+        switch self {
+        case .notes: StoragePaths.noteFile
+        case .boards: StoragePaths.boardFile
+        case .documents: StoragePaths.documentFile
+        }
     }
 }
 

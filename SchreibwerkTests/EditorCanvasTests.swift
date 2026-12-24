@@ -782,15 +782,56 @@ struct PageRendererTests {
     }
 
     @Test("PDF-Hilfen: Seitengrößen, Bild und Text einer Seite")
-    func pdfSupport() {
+    func pdfSupport() throws {
         let data = Support.pdf(sizes: [CGSize(width: 300, height: 400), CGSize(width: 500, height: 200)])
-        #expect(PDFSupport.pageSizes(of: data) == [PageSize(width: 300, height: 400), PageSize(width: 500, height: 200)])
-        #expect(PDFSupport.pageSizes(of: Data("x".utf8)).isEmpty)
-        #expect(PDFSupport.image(of: data, pageIndex: 1)?.size == CGSize(width: 500, height: 200))
-        #expect(PDFSupport.image(of: data, pageIndex: 5) == nil)
-        #expect(PDFSupport.image(of: Data(), pageIndex: 0) == nil)
-        #expect(PDFSupport.text(of: data, pageIndex: 1).contains("Seite 2"))
-        #expect(PDFSupport.text(of: data, pageIndex: 9).isEmpty)
+        let file = try #require(PDFDocument(data: data))
+        #expect(PDFSupport.pageSizes(of: file) == [PageSize(width: 300, height: 400), PageSize(width: 500, height: 200)])
+        #expect(PDFSupport.pageSizes(of: PDFDocument()).isEmpty)
+        #expect(PDFSupport.image(of: file, pageIndex: 1)?.size == CGSize(width: 500, height: 200))
+        #expect(PDFSupport.image(of: file, pageIndex: 5) == nil)
+        #expect(PDFSupport.text(of: file, pageIndex: 1).contains("Seite 2"))
+        #expect(PDFSupport.text(of: file, pageIndex: 9).isEmpty)
+    }
+
+    @Test("Gedrehte PDF-Seite: Größe, Bild und Lage der Wörter gelten für die Seite, wie sie zu sehen ist")
+    func rotatedPDF() throws {
+        let file = try #require(PDFDocument(data: Support.pdf(sizes: [CGSize(width: 300, height: 400)])))
+        let page = try #require(file.page(at: 0))
+        for rotation in [0, 90, 180, 270] {
+            page.rotation = rotation
+            let size = rotation % 180 == 0 ? CGSize(width: 300, height: 400) : CGSize(width: 400, height: 300)
+            #expect(PDFSupport.shownSize(of: page) == size)
+            let word = try #require(PDFSupport.lines(of: page, pageSize: size).first?.words.first)
+            #expect(word.text == "Seite")
+            // Dunkles liegt dort, wo das Wort gemeldet wird: Bild und Lage passen zusammen.
+            let image = PDFSupport.image(of: page, area: CGRect(origin: .zero, size: size), scale: 1)
+            #expect(image.size == size)
+            let area = word.frame.cgRect.insetBy(dx: -2, dy: -2).integral
+            #expect(Self.darkest(image, in: area) < 0.5, "Drehung \(rotation): \(area)")
+            let beside = CGRect(x: size.width - area.maxX, y: size.height - area.maxY, width: area.width, height: area.height)
+            #expect(Self.darkest(image, in: beside) > 0.9, "Drehung \(rotation): gegenüber ist nichts")
+        }
+    }
+
+    /// Dunkelster Bildpunkt eines Bereichs.
+    ///
+    /// - Parameters:
+    ///   - image: Bild mit einem Bildpunkt je Punkt.
+    ///   - area: Bereich.
+    /// - Returns: Helligkeit von 0 bis 1.
+    private static func darkest(_ image: UIImage, in area: CGRect) -> Double {
+        guard let part = image.cgImage?.cropping(to: area) else {
+            return 1
+        }
+        var pixels = [UInt8](repeating: 255, count: part.width * part.height)
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(
+                data: buffer.baseAddress, width: part.width, height: part.height, bitsPerComponent: 8, bytesPerRow: part.width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+            )
+            context?.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
+        }
+        return Double(pixels.min() ?? 255) / 255
     }
 
     @Test("Export: Dateiname, Seiten in eigener Größe, PDF-Seite als Hintergrund")
@@ -910,9 +951,9 @@ struct TextRecognitionTests {
         var withPDF = plain
         withPDF.background = PageBackground(attachment: "a.pdf", pageIndex: 1)
         let pdf = Support.pdf(sizes: [CGSize(width: 300, height: 400), CGSize(width: 300, height: 400)])
-        let text = await SearchIndexer.text(of: withPDF, drawing: EditorFixture.sketch.dataRepresentation(), pdf: pdf)
+        let text = await SearchIndexer.text(of: withPDF, drawing: EditorFixture.sketch.dataRepresentation(), pdf: PDFDocument(data: pdf))
         #expect(text.contains("Seite 2"))
-        #expect(await SearchIndexer.text(of: plain, drawing: nil, pdf: pdf) == "")
+        #expect(await SearchIndexer.text(of: plain, drawing: nil, pdf: PDFDocument(data: pdf)) == "")
     }
 
     @Test("Erkannte Zeilen der Handschrift: Rahmen der Wörter in Seitenkoordinaten")

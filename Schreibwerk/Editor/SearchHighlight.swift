@@ -390,8 +390,8 @@ final class SearchMarksView: UIView {
 
 /// Suchleiste der geöffneten Notiz: Suchfeld, Zähler, Wechsel zwischen den Fundstellen und Schließen.
 struct SearchMarkBar: View {
-    /// Zustand der geöffneten Notiz; er blättert zur Seite einer Fundstelle.
-    let model: NoteEditorModel
+    /// Geöffnetes Dokument; es blättert zur Seite einer Fundstelle.
+    let model: any SearchableDocument
 
     /// Text im Suchfeld.
     @State private var text = ""
@@ -436,7 +436,7 @@ struct SearchMarkBar: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField("In der Notiz suchen", text: $text, selection: $selection)
+            TextField(model.searchPrompt, text: $text, selection: $selection)
                 .textFieldStyle(.plain)
                 .font(.subheadline)
                 .textInputAutocapitalization(.never)

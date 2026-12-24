@@ -16,6 +16,7 @@
 //
 
 import Foundation
+import PDFKit
 import PencilKit
 import SchreibwerkKern
 import SwiftUI
@@ -133,7 +134,7 @@ struct SearchHighlightTests {
     @Test("PDF-Seite: Wörter mit ihrer Lage auf der Seite der Notiz")
     func pdfLines() throws {
         let pdf = Support.pdf(sizes: [CGSize(width: 300, height: 400), CGSize(width: 300, height: 400)])
-        let lines = PDFSupport.lines(of: pdf, pageIndex: 1, pageSize: CGSize(width: 300, height: 400))
+        let lines = Support.pdfLines(pdf, page: 1, size: CGSize(width: 300, height: 400))
         #expect(lines.count == 1)
         #expect(lines.first?.source == .pdf)
         #expect(lines.first?.words.map(\.text) == ["Seite", "2"])
@@ -145,14 +146,14 @@ struct SearchHighlightTests {
         #expect(word.frame.width > 30 && word.frame.width < 60)
         #expect(number.frame.x > word.frame.x + word.frame.width - 2)
 
-        let doubled = PDFSupport.lines(of: pdf, pageIndex: 0, pageSize: CGSize(width: 600, height: 800))
+        let doubled = Support.pdfLines(pdf, page: 0, size: CGSize(width: 600, height: 800))
         let wide = try #require(doubled.first?.words.first)
         #expect(abs(wide.frame.x - 2 * word.frame.x) < 1)
         #expect(abs(wide.frame.width - 2 * word.frame.width) < 1)
         #expect(abs(wide.frame.y - 2 * word.frame.y) < 1)
 
-        #expect(PDFSupport.lines(of: pdf, pageIndex: 9, pageSize: CGSize(width: 300, height: 400)).isEmpty)
-        #expect(PDFSupport.lines(of: Data("kein PDF".utf8), pageIndex: 0, pageSize: CGSize(width: 300, height: 400)).isEmpty)
+        #expect(Support.pdfLines(pdf, page: 9, size: CGSize(width: 300, height: 400)).isEmpty)
+        #expect(Support.pdfLines(Data("kein PDF".utf8), page: 0, size: CGSize(width: 300, height: 400)).isEmpty)
     }
 
     @Test("Erkennung legt Text und Lage ab; ältere Ablagen werden nacherkannt; geänderte Handschrift wird nicht überschrieben")
@@ -185,7 +186,7 @@ struct SearchHighlightTests {
 
         let page = try fixture.store.loadPage(noteID: note.id, pageID: pdfPage)
         let pdf = try fixture.store.loadAttachment(try #require(page.background).attachment, noteID: note.id)
-        let recognition = await SearchIndexer.recognition(of: page, drawing: nil, pdf: pdf)
+        let recognition = await SearchIndexer.recognition(of: page, drawing: nil, pdf: PDFDocument(data: pdf))
         #expect(recognition.text.contains("Seite 1"))
         #expect(recognition.layout.drawingSize == 0)
         #expect(recognition.layout.lines.first?.source == .pdf)

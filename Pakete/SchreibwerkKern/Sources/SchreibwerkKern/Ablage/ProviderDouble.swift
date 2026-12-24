@@ -250,6 +250,34 @@ public final class ProviderDouble: FileBackend, @unchecked Sendable {
         return try disk.read(url, deadline: deadline)
     }
 
+    /// Holt eine große Datei; ein Platzhalter erscheint nach und nach, der Abbruch wirkt schon beim Warten.
+    ///
+    /// - Parameters:
+    ///   - url: Datei.
+    ///   - local: Ziel auf dem Gerät; `nil` lädt die Datei nur.
+    ///   - deadline: Frist in Sekunden.
+    ///   - control: Fortschritt und Abbruch.
+    /// - Throws: `CancellationError`, `StorageError`; sonst Fehler des Dateisystems.
+    public func fetch(_ url: URL, to local: URL?, deadline: TimeInterval, control: TransferControl) throws {
+        let path = relative(url)
+        let waiting: (data: Data, delay: TimeInterval)? = lock.withLock {
+            placeholders[path].map { ($0, storedDownloadDelay) }
+        }
+        if let waiting {
+            let end = Date().addingTimeInterval(min(waiting.delay, deadline))
+            while Date() < end {
+                try control.check(url.lastPathComponent)
+                Thread.sleep(forTimeInterval: 0.02)
+            }
+            guard waiting.delay <= deadline else {
+                throw StorageError.notLoaded(url.lastPathComponent)
+            }
+            try waiting.data.write(to: url)
+            lock.withLock { placeholders[path] = nil }
+        }
+        try disk.fetch(url, to: local, deadline: deadline, control: control)
+    }
+
     /// Schreibt eine Datei koordiniert und in einem Zug. (Nachbildung: über der lokalen Kopie, mit dem vorgemerkten Stand des Anbieters.)
     ///
     /// - Parameters:

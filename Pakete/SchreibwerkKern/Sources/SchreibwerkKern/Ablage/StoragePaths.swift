@@ -68,6 +68,12 @@ public struct StoragePaths: Sendable {
     public static let boardsDirectory = "Flaechen"
     /// Beschreibung einer Fläche.
     public static let boardFile = "flaeche.json"
+    /// Ordner mit allen PDF-Dokumenten (seit 0.6; ältere Versionen übergehen den Ordner).
+    public static let documentsDirectory = "Dokumente"
+    /// Beschreibung eines PDF-Dokuments.
+    public static let documentFile = "dokument.json"
+    /// PDF-Datei eines PDF-Dokuments; sie wird nach dem Hinzufügen nie geändert.
+    public static let pdfFile = "datei.pdf"
     /// Ordner mit den Kacheln einer Fläche.
     public static let tilesDirectory = "Kacheln"
     /// Angaben zum Inhalt einer Kachel (Rahmen der Striche, Anzahl).
@@ -189,6 +195,46 @@ public struct StoragePaths: Sendable {
     /// - Returns: Pfad der Datei.
     public func attachment(_ name: String, _ noteID: UUID) -> URL {
         attachments(noteID).appendingPathComponent(name, isDirectory: false)
+    }
+
+    // MARK: - Dokumente nach Ordner
+
+    /// Ordner mit allen Dokumenten einer Gruppe.
+    ///
+    /// - Parameter place: Gruppe.
+    /// - Returns: Pfad des Ordners.
+    public func directory(_ place: DocumentPlace) -> URL {
+        root.appendingPathComponent(place.directoryName, isDirectory: true)
+    }
+
+    /// Ordner eines Dokuments.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung des Dokuments.
+    ///   - place: Gruppe.
+    /// - Returns: Pfad des Ordners.
+    public func folder(_ id: UUID, in place: DocumentPlace) -> URL {
+        directory(place).appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    /// Beschreibungsdatei eines Dokuments.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung des Dokuments.
+    ///   - place: Gruppe.
+    /// - Returns: Pfad der Datei.
+    public func descriptionFile(_ id: UUID, in place: DocumentPlace) -> URL {
+        folder(id, in: place).appendingPathComponent(place.fileName, isDirectory: false)
+    }
+
+    /// Datei im Ordner eines PDF-Dokuments.
+    ///
+    /// - Parameters:
+    ///   - name: Dateiname, z. B. `StoragePaths.pdfFile`.
+    ///   - id: Kennung des Dokuments.
+    /// - Returns: Pfad der Datei.
+    public func documentItem(_ name: String, _ id: UUID) -> URL {
+        folder(id, in: .documents).appendingPathComponent(name, isDirectory: false)
     }
 
     // MARK: - Flächen

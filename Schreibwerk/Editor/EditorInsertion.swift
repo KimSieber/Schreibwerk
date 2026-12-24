@@ -52,7 +52,8 @@ struct EditorInsertion {
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        return try? Data(contentsOf: url)
+        // Eingeblendet statt eingelesen: Auch eine große PDF-Datei belegt so keinen Arbeitsspeicher (SW-64).
+        return try? Data(contentsOf: url, options: .mappedIfSafe)
     }
 
     /// Legt Bilddaten als Anhang ab und fügt das Bild auf der Seite ein.

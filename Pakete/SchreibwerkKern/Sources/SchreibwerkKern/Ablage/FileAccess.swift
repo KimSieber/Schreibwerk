@@ -430,7 +430,7 @@ public struct FileAccess: Sendable {
             if entry.isDirectory {
                 try ensureLoaded(url)
             } else if entry.isPlaceholder {
-                _ = try read(url)
+                try fetch(url)
             }
         }
     }
@@ -472,9 +472,38 @@ public struct FileAccess: Sendable {
             throw StorageError.notFound(url.lastPathComponent)
         }
         let start = now()
-        let result = Result { try backend.read(url, deadline: settings.fileDeadline) }
+        let result = Result { try backend.read(url, deadline: Self.deadline(settings.fileDeadline, bytes: found.stamp?.size ?? 0)) }
         logRead(url, found: found, start: start, result: result)
         return try result.get()
+    }
+
+    /// Langsamste Übertragung in Byte je Sekunde, mit der noch gerechnet wird.
+    static let slowestTransfer = 200_000.0
+
+    /// Frist zum Laden einer Datei; sie richtet sich nach deren Größe.
+    ///
+    /// - Parameters:
+    ///   - base: Frist für kleine Dateien in Sekunden.
+    ///   - bytes: Größe in Byte.
+    /// - Returns: Frist in Sekunden; für 60 MB gut fünf Minuten.
+    public static func deadline(_ base: TimeInterval, bytes: Int) -> TimeInterval {
+        base + Double(bytes) / slowestTransfer
+    }
+
+    /// Holt eine große Datei als Datei auf das Gerät – nie über den Arbeitsspeicher.
+    ///
+    /// - Parameters:
+    ///   - url: Datei der Ablage.
+    ///   - local: Ziel auf dem Gerät, noch nicht vorhanden; `nil` lädt die Datei nur.
+    ///   - control: Fortschritt und Abbruch.
+    /// - Throws: `CancellationError`, wenn der Nutzer abbricht; `StorageError.notFound`, wenn die Datei fehlt;
+    ///   `StorageError.notLoaded`, wenn sie sich nicht rechtzeitig laden lässt; sonst Fehler des Dateisystems.
+    public func fetch(_ url: URL, to local: URL? = nil, control: TransferControl = TransferControl()) throws {
+        guard let found = try entry(url) else {
+            throw StorageError.notFound(url.lastPathComponent)
+        }
+        control.begin(total: found.stamp?.size ?? 0)
+        try backend.fetch(url, to: local, deadline: Self.deadline(settings.fileDeadline, bytes: found.stamp?.size ?? 0), control: control)
     }
 
     /// Liest mehrere Dateien in einem Zug – für viele kleine Dateien eines Dokuments.

@@ -79,6 +79,7 @@ nonisolated extension NoteKind {
         case .looseNote: return "doc.text"
         case .whiteboard: return "scribble.variable"
         case .mindmap: return "point.3.connected.trianglepath.dotted"
+        case .pdf: return "doc.richtext"
         }
     }
 
@@ -89,6 +90,7 @@ nonisolated extension NoteKind {
         case .looseNote: return String(localized: "Notiz")
         case .whiteboard: return String(localized: "Whiteboard")
         case .mindmap: return String(localized: "Mindmap")
+        case .pdf: return String(localized: "PDF")
         }
     }
 }
@@ -126,6 +128,7 @@ nonisolated extension LibrarySection {
         case .looseNotes: return "doc.text"
         case .whiteboards: return "scribble.variable"
         case .mindmaps: return "point.3.connected.trianglepath.dotted"
+        case .pdfs: return "doc.richtext"
         case .folder: return "folder"
         case .trash: return "trash"
         case .sketching: return "pencil.and.scribble"
@@ -143,6 +146,7 @@ nonisolated extension LibrarySection {
         case .looseNotes: return String(localized: "Lose Notizen")
         case .whiteboards: return String(localized: "Whiteboards")
         case .mindmaps: return String(localized: "Mindmaps")
+        case .pdfs: return String(localized: "PDF-Dateien")
         case .folder(let id): return snapshot.folder(id)?.name ?? String(localized: "Ordner")
         case .trash: return String(localized: "Papierkorb")
         case .sketching: return String(localized: "Zeichnen lernen")
@@ -157,6 +161,7 @@ nonisolated extension LibrarySection {
         case .looseNotes: return "section.looseNotes"
         case .whiteboards: return "section.whiteboards"
         case .mindmaps: return "section.mindmaps"
+        case .pdfs: return "section.pdfs"
         case .folder: return "section.folder"
         case .trash: return "section.trash"
         case .sketching: return "section.sketching"

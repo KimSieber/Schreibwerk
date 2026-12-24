@@ -751,6 +751,16 @@
         }
       }
     },
+    "Das geschieht nur beim ersten Öffnen auf diesem Gerät.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This only happens the first time you open it on this device."
+          }
+        }
+      }
+    },
     "Das lässt sich nicht rückgängig machen.": {
       "localizations": {
         "en": {
@@ -1031,6 +1041,36 @@
         }
       }
     },
+    "Diese PDF-Datei ist beschädigt und lässt sich nicht öffnen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This PDF file is damaged and cannot be opened."
+          }
+        }
+      }
+    },
+    "Diese PDF-Datei ist leer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This PDF file is empty."
+          }
+        }
+      }
+    },
+    "Diese PDF-Datei ist mit einem Kennwort geschützt. Bitte entferne den Schutz und füge sie dann noch einmal hinzu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This PDF file is protected by a password. Please remove the protection and add it again."
+          }
+        }
+      }
+    },
     "Diese Seite": {
       "localizations": {
         "en": {
@@ -1107,6 +1147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This document was moved to the trash on another device."
+          }
+        }
+      }
+    },
+    "Dieses PDF wurde auf einem anderen Gerät gelöscht oder in den Papierkorb gelegt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This PDF was deleted or moved to the trash on another device."
           }
         }
       }
@@ -1787,6 +1837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search in Note"
+          }
+        }
+      }
+    },
+    "In der PDF-Datei suchen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search in the PDF file"
           }
         }
       }
@@ -2731,12 +2791,72 @@
         }
       }
     },
+    "PDF": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF"
+          }
+        }
+      }
+    },
     "PDF als Seiten": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "PDF as Pages"
+          }
+        }
+      }
+    },
+    "PDF bearbeiten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit PDF"
+          }
+        }
+      }
+    },
+    "PDF hinzufügen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add PDF"
+          }
+        }
+      }
+    },
+    "PDF hinzufügen …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add PDF …"
+          }
+        }
+      }
+    },
+    "PDF teilen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share PDF"
+          }
+        }
+      }
+    },
+    "PDF-Dateien": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF files"
           }
         }
       }
@@ -4017,6 +4137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” cannot be read."
+          }
+        }
+      }
+    },
+    "„%@“ wird hinzugefügt …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding “%@” …"
           }
         }
       }

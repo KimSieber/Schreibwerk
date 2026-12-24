@@ -6,7 +6,7 @@
 //
 //  Zweck: Hält die Zurück-Geste der Navigation über der Inhaltsfläche an,
 //  solange eine Fläche zu sehen ist, auf der waagerecht gezogen wird –
-//  Blatt, Whiteboard, Zeichenfeld beim Üben. Sonst gilt ein waagerechter
+//  Blatt, Whiteboard, Zeichenfeld beim Üben, PDF-Seite. Sonst gilt ein waagerechter
 //  Zug als „Zurück“ und schließt, woran gearbeitet wird. Das Wischen vom
 //  linken Bildschirmrand und der Zurück-Knopf bleiben erhalten.
 //

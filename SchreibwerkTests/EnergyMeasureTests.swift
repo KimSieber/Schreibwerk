@@ -104,6 +104,12 @@ final class CountingBackend: FileBackend, @unchecked Sendable {
         try disk.copy(from: source, to: destination)
     }
 
+    /// Zählt das Holen einer großen Datei als Lesen.
+    func fetch(_ url: URL, to local: URL?, deadline: TimeInterval, control: TransferControl) throws {
+        count("lesen")
+        try disk.fetch(url, to: local, deadline: deadline, control: control)
+    }
+
     /// Zählt das Setzen des Zeitpunkts als Schreiben.
     func setModificationDate(_ date: Date, of url: URL) throws {
         count("schreiben")

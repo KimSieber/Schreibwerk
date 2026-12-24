@@ -13,6 +13,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ, den bekan
 | `v0.5.4` | Notizbuch: Seite als eigene Notiz, verschieben oder kopieren (SW-51); Auftragsliste nur bei Aufträgen (SW-53) | fertig |
 | `v0.5.5` | Energie: seltener abfragen, weniger nebenbei, Aufzeichnung der Beendigungsgründe (SW-65, SW-56) | fertig |
 | `v0.5.6` | Handschrifterkennung aus den Strichen ab iOS und iPadOS 27 (SW-41) | fertig |
+| `v0.5.7` | Große PDF-Dateien ansehen; „PDF als Seiten“ abgesichert (SW-64) | fertig |
 
 ## Schritt 0.5.2 – Fehler (SW-56, SW-63)
 
@@ -245,6 +246,42 @@ Fehlt die Datei, stammt der Text aus dem Bild. Hat 0.5 den Text inzwischen selbs
 - Gegenprobe: Lesarten bei Seite, Kachel und Knoten; 0.2 bis 0.5.1 übergehen sie.
 - App: `ContentPopHoldTests` – Zurück-Geste beim Üben. Oberfläche: `testPracticeOverflow` zieht zusätzlich rasch über das Zeichenfeld.
 
+## Schritt 0.5.7 – Große PDF-Dateien (SW-64)
+
+### Dokumentart „PDF“
+
+Eingescannte Notizbücher stehen als eigene Dokumente in der Bibliothek, zum Ansehen, nicht zum Beschreiben: „Hinzufügen“ › „PDF hinzufügen …“, Dateiauswahl, Formular mit Titel (vorbelegt mit dem Dateinamen), Farbe und Ordner. Die Karte zeigt die erste Seite mit der Kennzeichnung „PDF“; die Seitenleiste hat den Bereich „PDF-Dateien“. Umbenennen, Ordner, Papierkorb, Duplizieren und Sortieren sind wie bei anderen Dokumenten.
+
+Die Ansicht zeigt eine Seite zur Zeit, mit derselben Seitenleiste (ohne „Neue Seite“), denselben Regeln beim Blättern mit dem Finger, Übersicht als Leiste oder Raster, Zoom bis zum Sechsfachen, Suche im Text der Datei und „PDF teilen“ unter „Mehr“. Seite, Zoom und Ausschnitt überstehen den Neustart.
+
+Die Zurück-Geste über der Inhaltsfläche ruht auch hier (`ContentPopHold`), weil derselbe Zug blättert. Das ist Vorsorge: Ohne sie schlossen zehn rasche Züge im Simulator das Dokument nicht.
+
+### Umgang mit der Größe
+
+- **Übertragen als Datei** (`TransferControl`, `DiskBackend.fetch`): ein Klon, wenn Quelle und Ziel auf demselben Datenträger liegen, sonst in Stücken von 1 MB mit Fortschritt. Die Datei steht nie ganz im Speicher.
+- **Neben den übrigen Zugriffen** (`PDFFiles.transfer`): Ein langer Download hält die Bibliothek nicht auf. Geht die App in den Hintergrund, ruht er und beginnt danach von vorn.
+- **Frist** 20 Sekunden zuzüglich der Größe bei 200 kB je Sekunde, für 60 MB gut fünf Minuten. Sie gilt jetzt für jedes Lesen, auch für Anhänge.
+- **Kopie auf dem Gerät** (`LocalFileCache`): Jedes Gerät lädt eine Datei einmal. Höchstens 500 MB, geleert wird vom Ältesten her. Die Datei in der Ablage wird nie geändert; eine vorhandene Kopie gilt deshalb.
+- **Ein `PDFDocument` je Datei** (`PDFSource`), alle Zugriffe nacheinander und abseits des Hauptthreads. Im Speicher stehen ein Bild der ganzen Seite und beim Vergrößern eines des Ausschnitts, je höchstens 12 Millionen Bildpunkte.
+- **Unterbrochenes Hinzufügen** räumt der nächste Start weg.
+
+**Messung** mit einer erzeugten Bild-PDF (71 MB, 120 Seiten; iPad-Simulator): 62 MB vor und nach dem Hinzufügen; dreimal öffnen, je 50 Seiten blättern und schließen 73, 79, 76 MB; Höchstwert 79 MB.
+
+### „PDF als Seiten“
+
+Die PDF-Datei einer Notiz wird einmal geöffnet (`PDFAttachments`); Blatt, Vorschaubilder, Texterkennung und Export benutzen dasselbe Dokument. Vorher las jedes Blättern sie neu, und die Texterkennung hielt je Seite eine Kopie. Dabei behoben: Seiten, die in der PDF-Datei um 90 oder 270 Grad gedreht sind – bei Scans üblich –, bekommen beim Einfügen das richtige Format.
+
+### Dateiformat
+
+`Dokumente/<UUID>/` mit `dokument.json` (Beschreibung wie `notiz.json`, Art `pdf`), `datei.pdf` und `vorschau.jpg`. Die neue Art gilt nur in diesem Ordner; ältere Versionen übergehen ihn. Geschrieben wird zuerst die Datei, zuletzt die Beschreibung.
+
+### Tests
+
+- Kern: `PDFStoreTests` – Lebenslauf, Abbruch, langsamer Anbieter, Zwischenspeicher, Konfliktkopien.
+- App: `PDFReaderTests` – hinzufügen, beschädigte, leere und geschützte Datei, Abbruch, langsamer Anbieter, Hintergrund, lesen, suchen, Rollfläche, 71-MB-Datei, „PDF als Seiten“; `rotatedPDF` in den Tests der PDF-Hilfen.
+- Oberfläche: `testPDFDocument`, `testPDFCard`.
+- Gegenprobe: 0.2 bis 0.5.1 lassen `Dokumente/` unberührt.
+
 ## Entscheidungen zur Bestätigung
 
 Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu.
@@ -294,3 +331,14 @@ Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu
 | 19 | Liest die neue Erkennung nichts, gilt Vision | leerer Text | nie weniger Fundstellen als bisher |
 | 20 | Aus dem Bild erkannter Text wird nicht eigens vermerkt | Vermerk für jede Erkennung | so gilt aller Bestand ohne Umschreiben als alt |
 | 21 | Einzelne Zeichen zählen nicht als weitere Lesart | alles übernehmen | die Erkennung liefert auch gesperrte Schreibweisen („M i“), die jede Suche nach einem Buchstaben träfe |
+
+### Schritt 0.5.7
+
+| Nr. | Gewählt | Verworfen | Grund |
+|---|---|---|---|
+| 22 | Eigener Bereich „PDF-Dateien“ in der Seitenleiste | nur unter „Alle Notizen“ | jede andere Dokumentart hat ihren Bereich |
+| 23 | Eigene Rollfläche mit gezeichneten Bildern | `PDFView` des Systems | Blättern über den Rand, Leisten als Rand und Fundstellen sollen wie auf dem Blatt sein; dafür bräuchte es Zugriff auf das Innere von `PDFView` |
+| 24 | Fortschritt am unteren Rand der Bibliothek | im Formular | der Rest der App bleibt bedienbar |
+| 25 | Es läuft nur ein Hinzufügen zur Zeit | mehrere zugleich | große Dateien nähmen sich gegenseitig die Bandbreite |
+| 26 | Auf einem anderen Gerät gelöscht: Ansicht schließt sich mit Meldung | Rückfrage „Behalten“ | hier entsteht nichts, was verloren gehen könnte |
+| 27 | Ein bereits falsch eingefügtes, gedrehtes PDF bleibt, wie es ist | Seitenformat nachträglich ändern | Handschrift und Elemente lägen sonst an anderer Stelle |

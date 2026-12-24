@@ -490,7 +490,8 @@ final class NoteEditorModel {
             try store.refreshPage(noteID: id, pageID: pageID)
             let page = try store.loadPage(noteID: id, pageID: pageID)
             var attachments: [String: Data] = [:]
-            for name in page.referencedAttachments {
+            // Die PDF-Datei des Hintergrunds wird nicht mitgelesen: Sie ist einmal für die ganze Notiz geöffnet (SW-64).
+            for name in page.referencedAttachments where name != page.background?.attachment {
                 do {
                     attachments[name] = try store.loadAttachment(name, noteID: id)
                 } catch where StorageError.isNotLoaded(error) {
@@ -510,6 +511,22 @@ final class NoteEditorModel {
             }
             return
         }
+        var backgroundImage: UIImage?
+        if currentPageID == pageID, let reference = content.page.background {
+            do {
+                backgroundImage = try await PDFAttachments.shared.document(reference.attachment, noteID: id, service: service)
+                    .flatMap { PDFSupport.image(of: $0, pageIndex: reference.pageIndex) }
+            } catch {
+                if currentPageID == pageID {
+                    if StorageError.isNotLoaded(error) {
+                        clearUnloadedPage(pageID)
+                    } else {
+                        errorMessage = ErrorText.message(for: error)
+                    }
+                }
+                return
+            }
+        }
         guard currentPageID == pageID else {
             return
         }
@@ -517,9 +534,7 @@ final class NoteEditorModel {
         isWaitingForStorage = false
         page = content.page
         drawing = content.drawing.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
-        background = content.page.background.flatMap { reference in
-            content.attachments[reference.attachment].flatMap { PDFSupport.image(of: $0, pageIndex: reference.pageIndex) }
-        }
+        background = backgroundImage
         var loadedImages: [String: UIImage] = [:]
         for element in content.page.elements where element.kind == .image {
             if let name = element.attachment, let data = content.attachments[name], let image = UIImage(data: data) {
@@ -603,6 +618,7 @@ final class NoteEditorModel {
             }
         }
         await flush()
+        PDFAttachments.shared.closeAll()
         guard hasChanges, !isSuspended else {
             return
         }
@@ -1315,7 +1331,7 @@ final class NoteEditorModel {
     /// - Parameters:
     ///   - text: Text des Suchfelds.
     ///   - delay: Pause, in der weitere Eingaben die Suche noch einmal aufschieben.
-    func setSearchText(_ text: String, delay: Duration = .milliseconds(300)) {
+    func setSearchText(_ text: String, delay: Duration) {
         guard search.setQuery(text) else {
             return
         }
@@ -2145,7 +2161,7 @@ final class NoteEditorModel {
     /// - Returns: Anzahl der eingefügten Seiten.
     @discardableResult
     func importPDF(_ data: Data) async -> Int {
-        let sizes = PDFSupport.pageSizes(of: data)
+        let sizes = PDFDocument(data: data).map(PDFSupport.pageSizes) ?? []
         guard !sizes.isEmpty else {
             errorMessage = String(localized: "Diese Datei ist kein PDF, das Schreibwerk lesen kann.")
             return 0

@@ -18,41 +18,61 @@ import SchreibwerkKern
 import UIKit
 
 /// Hilfen für PDF-Dateien.
-enum PDFSupport {
+nonisolated enum PDFSupport {
     /// Auflösung des Hintergrundbilds in Pixel je Seitenpunkt.
     static let backgroundScale: CGFloat = 2.5
 
+    /// Größe einer Seite, wie sie zu sehen ist: Bei einer um 90 oder 270 Grad gedrehten Seite sind Breite und Höhe vertauscht.
+    ///
+    /// - Parameter page: Seite.
+    /// - Returns: Größe in Punkt; `nil`, wenn die Seite keine brauchbare Größe nennt.
+    static func shownSize(of page: PDFPage) -> CGSize? {
+        let size = page.bounds(for: .cropBox).size
+        guard size.width > 0, size.height > 0 else {
+            return nil
+        }
+        return page.rotation % 180 == 0 ? size : CGSize(width: size.height, height: size.width)
+    }
+
     /// Größen aller Seiten einer PDF-Datei.
     ///
-    /// - Parameter data: Inhalt der PDF-Datei.
-    /// - Returns: Größe je Seite in Punkt; leer, wenn sich die Datei nicht lesen lässt.
-    static func pageSizes(of data: Data) -> [PageSize] {
-        guard let document = PDFDocument(data: data) else {
-            return []
-        }
-        return (0..<document.pageCount).compactMap { index in
-            document.page(at: index).map { PageSize($0.bounds(for: .cropBox).size) }
+    /// - Parameter document: PDF-Datei.
+    /// - Returns: Größe je Seite in Punkt; leer ohne Seiten.
+    static func pageSizes(of document: PDFDocument) -> [PageSize] {
+        (0..<document.pageCount).compactMap { index in
+            document.page(at: index).map { PageSize(shownSize(of: $0) ?? PaperFormat.a4Portrait.size) }
         }
     }
 
-    /// Bild einer PDF-Seite.
+    /// Bild einer PDF-Seite in der Auflösung des Hintergrunds.
     ///
     /// - Parameters:
-    ///   - data: Inhalt der PDF-Datei.
+    ///   - document: PDF-Datei.
     ///   - pageIndex: Seite, gezählt ab 0.
     /// - Returns: Bild der Seite auf weißem Grund oder `nil`, wenn die Seite fehlt.
-    static func image(of data: Data, pageIndex: Int) -> UIImage? {
-        guard let document = PDFDocument(data: data), let page = document.page(at: pageIndex) else {
+    static func image(of document: PDFDocument, pageIndex: Int) -> UIImage? {
+        guard let page = document.page(at: pageIndex), let size = shownSize(of: page) else {
             return nil
         }
-        let bounds = page.bounds(for: .cropBox)
+        return image(of: page, area: CGRect(origin: .zero, size: size), scale: backgroundScale)
+    }
+
+    /// Bild eines Ausschnitts einer PDF-Seite.
+    ///
+    /// - Parameters:
+    ///   - page: Seite.
+    ///   - area: Ausschnitt in Punkt, Ursprung oben links.
+    ///   - scale: Bildpunkte je Punkt.
+    /// - Returns: Bild auf weißem Grund.
+    static func image(of page: PDFPage, area: CGRect, scale: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
-        format.scale = backgroundScale
+        format.scale = scale
         format.opaque = true
-        return UIGraphicsImageRenderer(size: bounds.size, format: format).image { context in
+        let height = (shownSize(of: page) ?? area.size).height
+        return UIGraphicsImageRenderer(size: area.size, format: format).image { context in
             UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: bounds.size))
-            context.cgContext.translateBy(x: 0, y: bounds.height)
+            context.fill(CGRect(origin: .zero, size: area.size))
+            context.cgContext.translateBy(x: -area.minX, y: height - area.minY)
             context.cgContext.scaleBy(x: 1, y: -1)
             page.draw(with: .cropBox, to: context.cgContext)
         }
@@ -61,35 +81,32 @@ enum PDFSupport {
     /// Text einer PDF-Seite.
     ///
     /// - Parameters:
-    ///   - data: Inhalt der PDF-Datei.
+    ///   - document: PDF-Datei.
     ///   - pageIndex: Seite, gezählt ab 0.
     /// - Returns: Text der Seite; leer, wenn die Seite fehlt oder keinen Text trägt.
-    static func text(of data: Data, pageIndex: Int) -> String {
-        PDFDocument(data: data)?.page(at: pageIndex)?.string ?? ""
+    static func text(of document: PDFDocument, pageIndex: Int) -> String {
+        document.page(at: pageIndex)?.string ?? ""
     }
 
     /// Wörter einer PDF-Seite mit ihrer Lage auf der Seite der Notiz.
     ///
     /// Verarbeitung: Der Text der Seite wird zeilenweise an Leerraum in
     /// Wörter zerlegt; den Rahmen jedes Worts liefert die PDF-Datei. Die
-    /// Rahmen werden vom Ausschnitt der PDF-Seite (Ursprung unten links)
-    /// auf die Seite der Notiz (Ursprung oben links) umgerechnet.
+    /// Rahmen werden vom Ausschnitt der PDF-Seite (Ursprung unten links,
+    /// vor dem Drehen) auf die gezeigte Seite (Ursprung oben links)
+    /// umgerechnet.
     ///
     /// - Parameters:
-    ///   - data: Inhalt der PDF-Datei.
-    ///   - pageIndex: Seite, gezählt ab 0.
-    ///   - pageSize: Größe der Seite der Notiz in Punkt.
-    /// - Returns: Zeilen mit Wörtern; leer, wenn die Seite fehlt oder keinen Text trägt.
-    static func lines(of data: Data, pageIndex: Int, pageSize: CGSize) -> [RecognizedLine] {
-        guard let document = PDFDocument(data: data), let page = document.page(at: pageIndex), let string = page.string else {
+    ///   - page: Seite.
+    ///   - pageSize: Größe der gezeigten Seite in Punkt.
+    /// - Returns: Zeilen mit Wörtern; leer, wenn die Seite keinen Text trägt.
+    static func lines(of page: PDFPage, pageSize: CGSize) -> [RecognizedLine] {
+        guard let string = page.string, let shown = shownSize(of: page) else {
             return []
         }
-        let box = page.bounds(for: .cropBox)
-        guard box.width > 0, box.height > 0 else {
-            return []
-        }
-        let scaleX = pageSize.width / box.width
-        let scaleY = pageSize.height / box.height
+        let transform = page.transform(for: .cropBox)
+        let scaleX = pageSize.width / shown.width
+        let scaleY = pageSize.height / shown.height
         let text = string as NSString
         var lines: [RecognizedLine] = []
         text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byLines, .substringNotRequired]) { _, lineRange, _, _ in
@@ -98,11 +115,12 @@ enum PDFSupport {
             for range in TextRecognizer.wordRanges(in: line) {
                 var wordRange = NSRange(range, in: line)
                 wordRange.location += lineRange.location
-                guard let bounds = page.selection(for: wordRange)?.bounds(for: page), bounds.width > 0, bounds.height > 0 else {
+                guard let found = page.selection(for: wordRange)?.bounds(for: page), found.width > 0, found.height > 0 else {
                     continue
                 }
+                let bounds = found.applying(transform)
                 words.append(RecognizedWord(text: String(line[range]), frame: PageFrame(
-                    x: (bounds.minX - box.minX) * scaleX, y: (box.maxY - bounds.maxY) * scaleY,
+                    x: bounds.minX * scaleX, y: (shown.height - bounds.maxY) * scaleY,
                     width: bounds.width * scaleX, height: bounds.height * scaleY
                 )))
             }

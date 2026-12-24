@@ -30,6 +30,8 @@ import WerkDesign
 enum LibrarySheet: Identifiable {
     /// Neue Notiz der angegebenen Art.
     case newNote(NoteKind)
+    /// Gewählte PDF-Datei als Dokument hinzufügen.
+    case newPDF(URL)
     /// Notiz bearbeiten.
     case editNote(NoteMetadata)
     /// Neuer Ordner.
@@ -47,6 +49,7 @@ enum LibrarySheet: Identifiable {
     var id: String {
         switch self {
         case .newNote(let kind): return "new-" + kind.rawValue
+        case .newPDF(let url): return "new-pdf-" + url.lastPathComponent
         case .editNote(let note): return "edit-" + note.id.uuidString
         case .newFolder: return "new-folder"
         case .editFolder(let folder): return "folder-" + folder.id.uuidString
@@ -118,7 +121,10 @@ struct LibraryView: View {
                     }
                 }
                 .navigationDestination(for: NoteRoute.self) { route in
-                    if (model.snapshot.note(route.noteID)?.kind ?? route.kind)?.isBoard == true {
+                    let kind = model.snapshot.note(route.noteID)?.kind ?? route.kind
+                    if kind == .pdf {
+                        PDFReaderView(documentID: route.noteID, library: model, sidebar: sidebar, isResumed: route.isResumed)
+                    } else if kind?.isBoard == true {
                         BoardEditorView(boardID: route.noteID, searchQuery: route.searchQuery, library: model, isResumed: route.isResumed)
                     } else {
                         NoteEditorView(
@@ -155,11 +161,13 @@ struct LibraryView: View {
                 sidebar.visibility = newPath.isEmpty ? .automatic : .detailOnly
             }
         }
-        // Dialog: bibliothek.blatt.notizNeu, bibliothek.blatt.notizBearbeiten, bibliothek.blatt.ordnerNeu, bibliothek.blatt.ordnerBearbeiten, bibliothek.blatt.einstellungen, bibliothek.blatt.auftraege, bibliothek.blatt.zuNotizbuch
+        // Dialog: bibliothek.blatt.notizNeu, bibliothek.blatt.pdfNeu, bibliothek.blatt.notizBearbeiten, bibliothek.blatt.ordnerNeu, bibliothek.blatt.ordnerBearbeiten, bibliothek.blatt.einstellungen, bibliothek.blatt.auftraege, bibliothek.blatt.zuNotizbuch
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .newNote(let kind):
                 NoteFormSheet(model: model, mode: .create(kind))
+            case .newPDF(let url):
+                NoteFormSheet(model: model, mode: .addPDF(url))
             case .editNote(let note):
                 NoteFormSheet(model: model, mode: .edit(note))
             case .newFolder:

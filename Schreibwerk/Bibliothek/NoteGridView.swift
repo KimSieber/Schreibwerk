@@ -20,6 +20,7 @@
 
 import SchreibwerkKern
 import SwiftUI
+import UniformTypeIdentifiers
 import WerkDesign
 
 /// Raster der Notizen eines Bereichs.
@@ -39,6 +40,9 @@ struct NoteGridView: View {
     @State private var isEmptyTrashShown = false
     /// Notizbuch, über dem gerade eine gezogene Notiz schwebt.
     @State private var dropTarget: UUID?
+
+    /// `true`, solange die Dateiauswahl für ein PDF offen ist.
+    @State private var isPDFPickerShown = false
 
     /// Spalten des Rasters: so viele Karten, wie in die Breite passen.
     private let columns = [
@@ -77,8 +81,12 @@ struct NoteGridView: View {
             LibraryNotices(model: model)
         }
         .overlay(alignment: .bottom) {
-            // Dialog: bibliothek.hinweis.hinzugefuegt
-            AppendNoticeBar(model: model)
+            VStack(spacing: 0) {
+                // Dialog: bibliothek.hinweis.pdfVorgang
+                PDFWorkBar(pdfs: model.pdfs)
+                // Dialog: bibliothek.hinweis.hinzugefuegt
+                AppendNoticeBar(model: model)
+            }
         }
         .overlay {
             if notes.isEmpty, model.visiblePending.isEmpty {
@@ -103,6 +111,12 @@ struct NoteGridView: View {
         }
         .toolbar {
             toolbarContent
+        }
+        // Dialog: bibliothek.dateiauswahl.pdf
+        .fileImporter(isPresented: $isPDFPickerShown, allowedContentTypes: [.pdf]) { result in
+            if case .success(let url) = result {
+                sheet = .newPDF(url)
+            }
         }
         // Dialog: bibliothek.rueckfrage.notizImPapierkorb
         .confirmationDialog(
@@ -250,6 +264,14 @@ struct NoteGridView: View {
                         Label("Neue Mindmap", systemImage: NoteKind.mindmap.systemImage)
                     }
                     .accessibilityIdentifier("note.add.mindmap")
+                    Divider()
+                    Button {
+                        isPDFPickerShown = true
+                    } label: {
+                        Label("PDF hinzufügen …", systemImage: NoteKind.pdf.systemImage)
+                    }
+                    .disabled(model.pdfs.work != nil)
+                    .accessibilityIdentifier("note.add.pdf")
                 } label: {
                     Label("Hinzufügen", systemImage: "plus")
                 }
@@ -285,7 +307,7 @@ struct NoteGridView: View {
             } label: {
                 Label("Bearbeiten", systemImage: "pencil")
             }
-            if !note.kind.isBoard {
+            if note.kind.hasPages {
                 Button {
                     sheet = .assignments(note)
                 } label: {

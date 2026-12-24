@@ -29,6 +29,8 @@ struct NoteFormSheet: View {
     enum Mode {
         /// Neue Notiz der angegebenen Art.
         case create(NoteKind)
+        /// Gewählte PDF-Datei als Dokument hinzufügen.
+        case addPDF(URL)
         /// Bestehende Notiz bearbeiten.
         case edit(NoteMetadata)
     }
@@ -85,12 +87,16 @@ struct NoteFormSheet: View {
         self.model = model
         self.mode = mode
         switch mode {
-        case .create:
+        case .create, .addPDF:
             var folder: UUID?
             if case .folder(let id) = model.section {
                 folder = id
             }
-            _title = State(initialValue: "")
+            var name = ""
+            if case .addPDF(let url) = mode {
+                name = url.deletingPathExtension().lastPathComponent
+            }
+            _title = State(initialValue: name)
             _swatch = State(initialValue: WerkSwatch.allCases.randomElement() ?? .blue)
             _style = State(initialValue: Self.initialStyle(for: mode))
             _format = State(initialValue: PaperSettings.standard.format)
@@ -108,6 +114,7 @@ struct NoteFormSheet: View {
     private var kind: NoteKind {
         switch mode {
         case .create(let kind): return kind
+        case .addPDF: return .pdf
         case .edit(let note): return note.kind
         }
     }
@@ -125,11 +132,13 @@ struct NoteFormSheet: View {
         switch (isEditing, kind) {
         case (true, .whiteboard): return String(localized: "Whiteboard bearbeiten")
         case (true, .mindmap): return String(localized: "Mindmap bearbeiten")
+        case (true, .pdf): return String(localized: "PDF bearbeiten")
         case (true, _): return String(localized: "Notiz bearbeiten")
         case (false, .notebook): return String(localized: "Neues Notizbuch")
         case (false, .looseNote): return String(localized: "Neue Notiz")
         case (false, .whiteboard): return String(localized: "Neues Whiteboard")
         case (false, .mindmap): return String(localized: "Neue Mindmap")
+        case (false, .pdf): return String(localized: "PDF hinzufügen")
         }
     }
 
@@ -160,11 +169,13 @@ struct NoteFormSheet: View {
                     }
                     .werkCardRowBackground()
                 }
-                if kind.isBoard {
+                if !kind.hasPages {
                     Section("Farbe") {
                         SwatchGrid(selection: $swatch)
                     }
                     .werkCardRowBackground()
+                }
+                if kind.isBoard {
                     Section {
                         Picker("Hintergrund", selection: $style) {
                             ForEach(PaperStyle.boardStyles) { style in
@@ -174,7 +185,7 @@ struct NoteFormSheet: View {
                         .accessibilityIdentifier("note.form.background")
                     }
                     .werkCardRowBackground()
-                } else {
+                } else if kind.hasPages {
                     paperSection
                 }
                 Section {
@@ -212,7 +223,7 @@ struct NoteFormSheet: View {
                     .accessibilityIdentifier("form.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isEditing ? "Sichern" : "Anlegen") {
+                    Button(isEditing ? "Sichern" : kind == .pdf ? "Hinzufügen" : "Anlegen") {
                         save()
                     }
                     .disabled(isSaving)
@@ -268,7 +279,7 @@ struct NoteFormSheet: View {
         switch mode {
         case .edit(let existing):
             note = existing
-        case .create(let kind):
+        case .create, .addPDF:
             note = NoteMetadata(kind: kind, title: "", coverColorHex: swatch.rawValue, createdAt: Date(), modifiedAt: Date())
         }
         note.coverColorHex = swatch.rawValue
@@ -320,6 +331,9 @@ struct NoteFormSheet: View {
         let paper = PaperSettings(style: style, format: format)
         Task {
             switch mode {
+            case .addPDF(let url):
+                // Das Blatt schließt sich sofort; der Fortschritt steht in der Bibliothek, die bedienbar bleibt.
+                Task { await model.addPDF(url, title: title, coverColorHex: swatch.rawValue, folderID: folderID) }
             case .create(let kind):
                 var picked: Data?
                 if case .chosen(let data) = cover, kind == .notebook {

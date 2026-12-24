@@ -116,7 +116,7 @@ public struct LibraryStore: Sendable {
     @discardableResult
     public func prepare(now: Date) throws -> StorageMarker {
         let present = Set((try files.listing(of: paths.root, maxAge: 0) ?? []).map(\.name))
-        for directory in [paths.notes, paths.folders, paths.boards] where !present.contains(directory.lastPathComponent) {
+        for directory in [paths.notes, paths.folders, paths.boards, paths.directory(.documents)] where !present.contains(directory.lastPathComponent) {
             try files.createDirectory(directory)
         }
         if present.contains(StoragePaths.markerName) {
@@ -152,20 +152,21 @@ public struct LibraryStore: Sendable {
                 contents.unreadable.append(name)
             }
         }
-        for (directory, isBoard) in [(paths.notes, false), (paths.boards, true)] {
-            for name in try files.entryNames(in: directory) {
+        for place in DocumentPlace.allCases {
+            for name in try files.entryNames(in: paths.directory(place)) {
                 guard let id = UUID(uuidString: name) else {
                     continue
                 }
                 do {
                     let note = try loadNote(id)
-                    if note.kind.isBoard == isBoard {
+                    // Eine Art darf nur in ihrem Ordner vorkommen.
+                    if note.kind.place == place {
                         contents.notes.append(note)
                     } else {
                         contents.unreadable.append(name)
                     }
                 } catch StorageError.notLoaded, StorageError.notFound {
-                    contents.pending.append(PendingEntry(id: id, isBoard: isBoard))
+                    contents.pending.append(PendingEntry(id: id, isBoard: place == .boards))
                 } catch {
                     contents.unreadable.append(name)
                 }
@@ -186,12 +187,9 @@ public struct LibraryStore: Sendable {
         for (name, stamp) in try files.stamps(under: paths.folders) {
             result[StoragePaths.foldersDirectory + "/" + name] = stamp
         }
-        let documents = [
-            (paths.notes, StoragePaths.notesDirectory, StoragePaths.noteFile),
-            (paths.boards, StoragePaths.boardsDirectory, StoragePaths.boardFile),
-        ]
         var left = files.settings.rotation
-        for (directory, prefix, file) in documents {
+        for place in DocumentPlace.allCases {
+            let directory = paths.directory(place), prefix = place.directoryName, file = place.fileName
             for name in try files.entryNames(in: directory) where UUID(uuidString: name) != nil {
                 // Die Ordner der einzelnen Dokumente kommen reihum an die Reihe; fehlt die Beschreibung am Gerät, sofort.
                 files.rotate(directory.appendingPathComponent(name, isDirectory: true), left: &left, restAge: restAge)
@@ -227,7 +225,7 @@ public struct LibraryStore: Sendable {
         var copied = 0
         let pairs = [
             (paths.folders, destination.paths.folders), (paths.notes, destination.paths.notes),
-            (paths.boards, destination.paths.boards),
+            (paths.boards, destination.paths.boards), (paths.directory(.documents), destination.paths.directory(.documents)),
         ]
         for (sourceDirectory, targetDirectory) in pairs {
             for name in try files.entryNames(in: sourceDirectory) {
@@ -290,10 +288,8 @@ public struct LibraryStore: Sendable {
     /// - Returns: Beschreibung der Notiz.
     /// - Throws: `StorageError`, wenn die Datei fehlt, beschädigt oder zu neu ist.
     public func loadNote(_ id: UUID) throws -> NoteMetadata {
-        let isBoard = isBoard(id)
-        let url = isBoard ? paths.boardFile(id) : paths.noteFile(id)
-        let name = isBoard ? StoragePaths.boardFile : StoragePaths.noteFile
-        let note = try StorageCoding.decode(NoteMetadata.self, from: try files.read(url), name: name)
+        let place = place(of: id)
+        let note = try StorageCoding.decode(NoteMetadata.self, from: try files.read(paths.descriptionFile(id, in: place)), name: place.fileName)
         try StorageCoding.checkVersion(note.formatVersion)
         return note
     }
@@ -303,15 +299,29 @@ public struct LibraryStore: Sendable {
     /// - Parameter id: Kennung einer Notiz oder Fläche.
     /// - Returns: `true` für eine Fläche.
     public func isBoard(_ id: UUID) -> Bool {
-        (try? files.isPresent(paths.board(id))) ?? files.exists(paths.board(id))
+        place(of: id) == .boards
     }
 
-    /// Ordner eines Dokuments: der Notizordner oder der Ordner der Fläche.
+    /// Gruppe, zu der ein Dokument gehört: der Ordner der Ablage, in dem es liegt.
     ///
-    /// - Parameter id: Kennung der Notiz oder Fläche.
+    /// - Parameter id: Kennung des Dokuments.
+    /// - Returns: Gruppe; `notes`, wenn es weder unter `Flaechen/` noch unter `Dokumente/` liegt.
+    public func place(of id: UUID) -> DocumentPlace {
+        for place in [DocumentPlace.boards, .documents] {
+            let folder = paths.folder(id, in: place)
+            if (try? files.isPresent(folder)) ?? files.exists(folder) {
+                return place
+            }
+        }
+        return .notes
+    }
+
+    /// Ordner eines Dokuments.
+    ///
+    /// - Parameter id: Kennung des Dokuments.
     /// - Returns: Pfad des Ordners.
     func documentFolder(_ id: UUID) -> URL {
-        isBoard(id) ? paths.board(id) : paths.note(id)
+        paths.folder(id, in: place(of: id))
     }
 
     /// Schreibt die Beschreibung einer Notiz.
@@ -319,8 +329,7 @@ public struct LibraryStore: Sendable {
     /// - Parameter note: Beschreibung der Notiz.
     /// - Throws: Fehler des Dateisystems.
     public func saveNote(_ note: NoteMetadata) throws {
-        let url = note.kind.isBoard ? paths.boardFile(note.id) : paths.noteFile(note.id)
-        try files.write(try StorageCoding.encode(note), to: url)
+        try files.write(try StorageCoding.encode(note), to: paths.descriptionFile(note.id, in: note.kind.place))
     }
 
     /// Ändert die Beschreibung einer Notiz und setzt ihren Änderungszeitpunkt.
@@ -385,7 +394,7 @@ public struct LibraryStore: Sendable {
             occupied: source.occupied
         )
         try files.ensureLoaded(documentFolder(id))
-        try files.copy(from: documentFolder(id), to: source.kind.isBoard ? paths.board(copy.id) : paths.note(copy.id))
+        try files.copy(from: documentFolder(id), to: paths.folder(copy.id, in: source.kind.place))
         try saveNote(copy)
         return copy
     }
@@ -408,8 +417,9 @@ public struct LibraryStore: Sendable {
     /// - Parameter id: Kennung der Notiz.
     /// - Throws: Fehler des Dateisystems.
     public func deleteNote(_ id: UUID) throws {
-        try files.remove(paths.note(id))
-        try files.remove(paths.board(id))
+        for place in DocumentPlace.allCases {
+            try files.remove(paths.folder(id, in: place))
+        }
         removalLedger?.forget(document: id)
     }
 

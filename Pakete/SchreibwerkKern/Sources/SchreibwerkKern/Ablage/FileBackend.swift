@@ -172,6 +172,16 @@ public protocol FileBackend: Sendable {
     ///   - url: vorhandene Datei.
     /// - Throws: Fehler des Dateisystems.
     func setModificationDate(_ date: Date, of url: URL) throws
+
+    /// Holt eine große Datei als Datei – nie über den Arbeitsspeicher; ein Platzhalter wird dabei geladen (seit 0.6).
+    ///
+    /// - Parameters:
+    ///   - url: Datei.
+    ///   - local: Ziel auf dem Gerät, noch nicht vorhanden; `nil` lädt die Datei nur.
+    ///   - deadline: Frist in Sekunden.
+    ///   - control: Fortschritt und Abbruch.
+    /// - Throws: `CancellationError`, wenn der Nutzer abbricht; `StorageError.notLoaded` nach Ablauf der Frist; sonst Fehler des Dateisystems.
+    func fetch(_ url: URL, to local: URL?, deadline: TimeInterval, control: TransferControl) throws
 }
 
 public extension FileBackend {

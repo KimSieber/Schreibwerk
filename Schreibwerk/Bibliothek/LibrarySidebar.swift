@@ -44,6 +44,7 @@ struct LibrarySidebar: View {
                 row(.looseNotes)
                 row(.whiteboards)
                 row(.mindmaps)
+                row(.pdfs)
             }
             Section("Ordner") {
                 ForEach(model.snapshot.sortedFolders) { folder in

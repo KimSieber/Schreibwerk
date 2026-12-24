@@ -5,7 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 17.12.2026 (v0.3.2: auch für die Marke v0.3; Abgleichprotokoll und Proben bleiben unberührt)
 //  Geändert: 18.12.2026 (v0.3.5: Einbandbild und Bild eines Knotens bleiben unberührt)
-//  Geändert: 22.12.2026 (v0.5.6: Lesarten bei Seite und Knoten bleiben unberührt)
+//  Geändert: 22.12.2026 (v0.5.6: Lesarten bei Seite und Knoten bleiben unberührt; v0.5.7: ebenso `Dokumente/`)
 //
 //  Zweck: Mittlerer Schritt der Gegenprobe zum Dateiformat. Die Datei wird
 //  von `Werkzeuge/Pruefung/altversion_pruefen.sh` in die Tests des Kerns
@@ -63,6 +63,9 @@ struct AltablageTests {
         let logged = snapshot(of: logs)
         #expect(before.count >= 7, "die Ablage enthält ein Whiteboard mit Kachel, Element, Anhang, Vorschau und Konfliktkopie")
         #expect(logged.count == 5, "die Ablage enthält Tagesdatei, Konfliktkopie und Proben des Abgleichprotokolls")
+        let documents = root.appendingPathComponent("Dokumente", isDirectory: true)
+        let filed = snapshot(of: documents)
+        #expect(filed.count == 3, "die Ablage enthält ein PDF-Dokument mit Beschreibung, Datei und Vorschaubild")
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let store = LibraryStore(root: root)
 
@@ -122,6 +125,8 @@ struct AltablageTests {
         let picture = root.appendingPathComponent("Flaechen/55555555-5555-4555-8555-555555555555/Knoten/66666666-6666-4666-8666-666666666666.jpg")
         #expect((try? Data(contentsOf: picture)) == Data("knotenbild".utf8), "das Bild des Knotens wurde nicht geändert oder gelöscht")
 
+        // PDF-Dokumente (seit 0.5.7): unberührt.
+        #expect(snapshot(of: documents) == filed, "keine Datei unter Dokumente/ wurde geändert, gelöscht oder ergänzt")
         // Lesarten (seit 0.5.6): unberührt.
         #expect(unknown() == additions, "die Lesarten wurden nicht geändert oder gelöscht")
 

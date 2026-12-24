@@ -233,6 +233,11 @@ public struct ConflictResolver: Sendable {
                 try resolveBoard(boardID, &report)
             }
         }
+        for name in try store.files.entryNames(in: store.paths.directory(.documents)) {
+            if let id = UUID(uuidString: name) {
+                try resolveDocument(id, &report)
+            }
+        }
         try resolvePractice(&report)
         return report
     }
@@ -253,6 +258,31 @@ public struct ConflictResolver: Sendable {
                 SketchPractice.self, expected: id + StoragePaths.practiceSuffix, in: directory, &report,
                 merge: SketchPractice.merged
             )
+        }
+    }
+
+    /// Löst die Konfliktkopien eines PDF-Dokuments auf: Beschreibung nach jüngerem Stand; Kopien von Vorschaubild und PDF-Datei
+    /// entfallen, solange es die eigentliche Datei gibt – sie wird nach dem Hinzufügen nie geändert. Gelesen wird die PDF-Datei nicht.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung des Dokuments.
+    ///   - report: Zähler, der fortgeschrieben wird.
+    /// - Throws: Fehler des Dateisystems.
+    func resolveDocument(_ id: UUID, _ report: inout Report) throws {
+        let directory = store.paths.folder(id, in: .documents)
+        try resolveDescription(
+            NoteMetadata.self, expected: StoragePaths.documentFile, in: directory, &report, merge: ConflictMerge.notes
+        )
+        let names = try store.files.entryNames(in: directory)
+        for file in [StoragePaths.previewFile, StoragePaths.pdfFile] {
+            for copyName in ConflictNaming.conflictCopies(of: file, in: names) {
+                guard names.contains(file) else {
+                    report.unresolved += 1
+                    continue
+                }
+                try store.files.remove(directory.appendingPathComponent(copyName))
+                report.resolved += 1
+            }
         }
     }
 

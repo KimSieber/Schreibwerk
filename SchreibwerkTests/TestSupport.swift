@@ -14,6 +14,7 @@
 //
 
 import Foundation
+import PDFKit
 import PencilKit
 import SchreibwerkKern
 import SwiftUI
@@ -198,6 +199,49 @@ extension Support {
             for (index, size) in sizes.enumerated() {
                 context.beginPage(withBounds: CGRect(origin: .zero, size: size), pageInfo: [:])
                 ("Seite \(index + 1)" as NSString).draw(at: CGPoint(x: 20, y: 20), withAttributes: [.font: UIFont.systemFont(ofSize: 18)])
+            }
+        }
+    }
+}
+
+extension Support {
+    /// Wörter einer PDF-Seite mit ihrer Lage.
+    ///
+    /// - Parameters:
+    ///   - data: Inhalt der PDF-Datei.
+    ///   - page: Position ab 0.
+    ///   - size: Größe der gezeigten Seite.
+    /// - Returns: Zeilen; leer, wenn die Datei kein PDF ist oder die Seite fehlt.
+    static func pdfLines(_ data: Data, page: Int, size: CGSize) -> [RecognizedLine] {
+        PDFDocument(data: data)?.page(at: page).map { PDFSupport.lines(of: $0, pageSize: size) } ?? []
+    }
+
+    /// Schreibt eine PDF-Datei aus Bildern, die sich kaum verdichten lassen – wie ein eingescanntes Notizbuch.
+    ///
+    /// - Parameters:
+    ///   - pages: Zahl der Seiten.
+    ///   - url: Zieldatei.
+    /// - Throws: Fehler des Dateisystems.
+    static func writeScan(pages: Int, to url: URL) throws {
+        let width = 1000, height = 1400
+        let sheet = CGRect(x: 0, y: 0, width: 595, height: 842)
+        try UIGraphicsPDFRenderer(bounds: sheet).writePDF(to: url) { context in
+            for index in 0..<pages {
+                autoreleasepool {
+                    var noise = [UInt8](repeating: 0, count: width * height)
+                    arc4random_buf(&noise, noise.count)
+                    let gray = CGImage(
+                        width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
+                        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0), provider: CGDataProvider(data: Data(noise) as CFData)!,
+                        decode: nil, shouldInterpolate: false, intent: .defaultIntent
+                    )!
+                    // Als JPEG eingebettet, wie ein Scanner es tut.
+                    let jpeg = UIImage(cgImage: gray).jpegData(compressionQuality: 0.35)!
+                    let image = CGImage(jpegDataProviderSource: CGDataProvider(data: jpeg as CFData)!, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
+                    context.beginPage()
+                    context.cgContext.draw(image, in: sheet)
+                    ("Blatt \(index + 1)" as NSString).draw(at: CGPoint(x: 40, y: 40), withAttributes: [.font: UIFont.systemFont(ofSize: 30)])
+                }
             }
         }
     }

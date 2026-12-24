@@ -104,6 +104,8 @@ final class LibraryModel {
 
     /// Zugriff auf die Ablage.
     let service: LibraryService
+    /// Hinzufügen, Duplizieren und Öffnen von PDF-Dokumenten.
+    let pdfs: PDFLibrary
     /// Merker des geöffneten Dokuments und des gewählten Bereichs auf diesem Gerät.
     @ObservationIgnored let resume: ResumeStore
     /// Bringt beim Wechsel in den Hintergrund alles in Sicherheit und hält danach die Ablage an.
@@ -124,6 +126,7 @@ final class LibraryModel {
         self.now = now
         self.defaults = defaults
         resume = ResumeStore(defaults: defaults)
+        pdfs = PDFLibrary(files: PDFFiles(service: service), defaults: defaults)
         keeper = BackgroundKeeper(service: service)
     }
 
@@ -232,6 +235,7 @@ final class LibraryModel {
     func reload() async {
         isLoading = true
         defer { isLoading = false }
+        await pdfs.removeUnfinished()
         let time = now()
         let loaded: (contents: LibraryContents, stamps: [String: FileStamp]?)
         do {
@@ -315,7 +319,10 @@ final class LibraryModel {
             guard parts.count == 2, let id = UUID(uuidString: parts[1]) else {
                 return nil
             }
-            let url = parts[0] == StoragePaths.boardsDirectory ? store.paths.boardFile(id) : store.paths.noteFile(id)
+            guard let place = DocumentPlace.allCases.first(where: { $0.directoryName == parts[0] }) else {
+                return nil
+            }
+            let url = store.paths.descriptionFile(id, in: place)
             guard store.files.isOwnStamp(stamps[key], of: url) else {
                 return nil
             }
@@ -369,7 +376,7 @@ final class LibraryModel {
             }
         }
         let paths = service.store.paths
-        let watched = Set([paths.root, paths.notes, paths.folders, paths.boards].map(\.standardizedFileURL.path))
+        let watched = Set([paths.root, paths.notes, paths.folders, paths.boards, paths.directory(.documents)].map(\.standardizedFileURL.path))
         hintListener = FolderHints.shared.addListener { [weak self] directory in
             guard watched.contains(directory.standardizedFileURL.path) else {
                 return
@@ -439,7 +446,7 @@ final class LibraryModel {
                     ? NoteSearch.boardHit(
                         for: terms, in: note, texts: store.boardSearchTexts(note.id), readings: store.boardSearchReadings(note.id)
                     )
-                    : NoteSearch.hit(for: terms, in: note, pages: store.searchTexts(of: note))
+                    : NoteSearch.hit(for: terms, in: note, pages: note.kind.hasPages ? store.searchTexts(of: note) : [])
                 if let hit {
                     found[note.id] = hit
                 }
@@ -517,7 +524,8 @@ final class LibraryModel {
                 return
             }
             var recognized = 0
-            for note in notes {
+            // Ein PDF-Dokument wird in der Bibliothek nach dem Titel gefunden; seinen Text durchsucht erst die geöffnete Datei.
+            for note in notes where note.kind != .pdf {
                 await WritingActivity.shared.waitForPause()
                 if Task.isCancelled {
                     return
@@ -535,7 +543,7 @@ final class LibraryModel {
             guard !Task.isCancelled else {
                 return
             }
-            startRereading(notes)
+            startRereading(notes.filter { $0.kind != .pdf })
         }
     }
 
@@ -719,6 +727,42 @@ final class LibraryModel {
         }
     }
 
+    // MARK: - PDF-Dokumente
+
+    /// Fügt eine PDF-Datei als Dokument hinzu (SW-64); der Fortschritt steht in `pdfs.work`.
+    ///
+    /// - Parameters:
+    ///   - url: gewählte Datei.
+    ///   - title: Titel; leer = Dateiname.
+    ///   - coverColorHex: Farbe der Karte als Hex-Text.
+    ///   - folderID: Ordner oder `nil`.
+    /// - Returns: neues Dokument; `nil`, wenn abgebrochen wurde oder es scheiterte (dann steht die Meldung bereit).
+    @discardableResult
+    func addPDF(_ url: URL, title: String, coverColorHex: String, folderID: UUID?) async -> NoteMetadata? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalTitle = trimmed.isEmpty ? resolvedTitle(url.deletingPathExtension().lastPathComponent, kind: .pdf) : trimmed
+        return await takePDF { [now] in
+            try await self.pdfs.add(url, title: finalTitle, coverColorHex: coverColorHex, folderID: folderID, now: now())
+        }
+    }
+
+    /// Nimmt ein entstandenes PDF-Dokument in den Stand auf.
+    ///
+    /// - Parameter work: lässt das Dokument entstehen.
+    /// - Returns: Dokument oder `nil`.
+    private func takePDF(_ work: () async throws -> NoteMetadata?) async -> NoteMetadata? {
+        do {
+            let note = try await work()
+            if let note {
+                snapshot.upsert(note)
+            }
+            return note
+        } catch {
+            errorMessage = ErrorText.message(for: error)
+            return nil
+        }
+    }
+
     /// Legt eine Notiz in den Papierkorb oder holt sie zurück.
     ///
     /// - Parameters:
@@ -745,6 +789,7 @@ final class LibraryModel {
         if done == true {
             snapshot.removeNote(id)
             defaults.removeObject(forKey: PageMemory.key(for: id))
+            pdfs.files.cache.remove(id)
         }
     }
 
@@ -766,6 +811,10 @@ final class LibraryModel {
         }
         let title = snapshot.uniqueTitle(base: String(localized: "\(source.title) Kopie"))
         let time = now()
+        if source.kind == .pdf {
+            // Die Datei ist groß: Sie wird mit Fortschritt neben den übrigen Zugriffen kopiert.
+            return await takePDF { try await self.pdfs.duplicate(source, title: title, now: time) }
+        }
         let copy = await run { store in
             try store.duplicateNote(id, title: title, now: time)
         }

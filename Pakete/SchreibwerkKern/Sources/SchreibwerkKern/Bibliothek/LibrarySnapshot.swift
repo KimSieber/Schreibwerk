@@ -28,6 +28,8 @@ public enum LibrarySection: Hashable, Sendable {
     case whiteboards
     /// Nur Mindmaps.
     case mindmaps
+    /// PDF-Dateien (seit 0.6).
+    case pdfs
     /// Notizen eines Ordners.
     case folder(UUID)
     /// Papierkorb.
@@ -86,6 +88,8 @@ public struct LibrarySnapshot: Equatable, Sendable {
             return !note.isTrashed && note.kind == .whiteboard
         case .mindmaps:
             return !note.isTrashed && note.kind == .mindmap
+        case .pdfs:
+            return !note.isTrashed && note.kind == .pdf
         case .folder(let id):
             return !note.isTrashed && note.folderID == id
         case .sketching:
