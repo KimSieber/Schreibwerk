@@ -41,6 +41,8 @@ enum PreviewRefresher {
         let drawing: Data?
         /// Aufträge der Seite.
         let assignments: [Assignment]
+        /// Notizzettel der Seite.
+        let slips: [StoredSlip]
     }
 
     /// Seiten samt Anhängen als Ergebnis eines Zugriffs auf die Ablage.
@@ -79,7 +81,7 @@ enum PreviewRefresher {
                 }
                 pages.append(StoredPage(
                     page: page, drawing: try store.loadDrawing(noteID: noteID, pageID: pageID),
-                    assignments: store.loadAssignments(noteID: noteID, pageID: pageID)
+                    assignments: store.loadAssignments(noteID: noteID, pageID: pageID), slips: try store.loadSlips(noteID: noteID, pageID: pageID)
                 ))
             }
             return StoredContent(pages: pages, attachments: attachments)
@@ -102,6 +104,10 @@ enum PreviewRefresher {
                 input.pdfPage = documents[reference.attachment]?.page(at: reference.pageIndex)
             }
             input.assignments = item.assignments
+            input.slips = try item.slips.map { stored in
+                let ink = strict ? try stored.ink.map(Self.drawing) : stored.ink.flatMap { try? Self.drawing(from: $0) }
+                return Slip(note: stored.note, drawing: ink ?? PKDrawing())
+            }
             return input
         }
     }

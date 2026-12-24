@@ -534,6 +534,7 @@ struct LensStripTests {
         #expect(pane.observer.delegate === pane && !pane.observer.canBePrevented(by: drawingGesture))
         #expect(pane.gestureRecognizer(pane.observer, shouldRecognizeSimultaneouslyWith: drawingGesture))
         #expect(LensPane(coder: NSCoder()) == nil)
+        #expect(LensCanvasView().inputView?.bounds.isEmpty == true, "PencilKit ruft hier keine Bildschirmtastatur")
         #expect(LensStripView(coder: NSCoder()) == nil)
         window.isHidden = true
     }

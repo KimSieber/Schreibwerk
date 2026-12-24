@@ -47,6 +47,15 @@ final class LensCanvasView: PKCanvasView {
     override var undoManager: UndoManager? {
         discardedUndo
     }
+
+    /// Leere Eingabefläche.
+    private let emptyInput = UIView(frame: .zero)
+
+    /// Statt der Bildschirmtastatur: nichts. PencilKit nimmt nach einer Berührung die Texteingabe an sich; ohne dies
+    /// erschiene die Tastatur, sobald sich danach ein Menü öffnet.
+    override var inputView: UIView? {
+        emptyInput
+    }
 }
 
 /// Untergrund einer Schreibfläche: der Ausschnitt der Seite ohne Handschrift.
@@ -89,12 +98,57 @@ final class LensUnderlayView: UIView {
     }
 }
 
+/// Notizzettel über der Handschrift im Schreibstreifen: Sie sind zu sehen, aber dort nicht beschreibbar (SW-60).
+final class LensSlipCover: UIView {
+    /// Zettel der Seite.
+    var slips: [Slip] = [] {
+        didSet { setNeedsDisplay() }
+    }
+
+    /// Gezeigtes Fenster in Seitenkoordinaten.
+    var shownWindow = CGRect.zero {
+        didSet {
+            if shownWindow != oldValue {
+                setNeedsDisplay()
+            }
+        }
+    }
+
+    /// Bildpunkte der Ansicht je Seitenpunkt.
+    private var scale: CGFloat {
+        shownWindow.width > 0 ? bounds.width / shownWindow.width : 0
+    }
+
+    /// Nimmt Berührungen auf Zetteln an und verwirft sie damit: Der Streifen schreibt auf das Blatt.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard scale > 0 else {
+            return false
+        }
+        let onPage = CGPoint(x: shownWindow.minX + point.x / scale, y: shownWindow.minY + point.y / scale)
+        return slips.contains { $0.note.frame.cgRect.contains(onPage) }
+    }
+
+    /// Zeichnet die Zettel, die im Fenster liegen.
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext(), scale > 0 else {
+            return
+        }
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: -shownWindow.minX, y: -shownWindow.minY)
+        for slip in slips where slip.note.frame.cgRect.intersects(shownWindow) {
+            SlipPainter.draw(slip, in: context, inkScale: scale * max(contentScaleFactor, 1))
+        }
+    }
+}
+
 /// Eine Schreibfläche samt Untergrund, auf ein Fenster der Seite eingestellt.
 final class LensPane: UIView, UIGestureRecognizerDelegate {
     /// Untergrund: Papier, Hintergrund, Elemente.
     let underlay = LensUnderlayView()
     /// PencilKit-Fläche mit der Handschrift.
     let canvas = LensCanvasView()
+    /// Notizzettel über der Handschrift.
+    let slipCover = LensSlipCover()
     /// Beobachter der Berührungen.
     let observer = TouchObserver(target: nil, action: nil)
     /// Gezeigtes Fenster in Seitenkoordinaten.
@@ -139,6 +193,11 @@ final class LensPane: UIView, UIGestureRecognizerDelegate {
         canvas.showsHorizontalScrollIndicator = false
         canvas.contentInsetAdjustmentBehavior = .never
         addSubview(canvas)
+        slipCover.backgroundColor = .clear
+        slipCover.isOpaque = false
+        slipCover.contentMode = .redraw
+        slipCover.isHidden = true
+        addSubview(slipCover)
         observer.cancelsTouchesInView = false
         observer.delaysTouchesBegan = false
         observer.delaysTouchesEnded = false
@@ -190,6 +249,7 @@ final class LensPane: UIView, UIGestureRecognizerDelegate {
         self.stripSize = stripSize
         let area = CGRect(origin: .zero, size: stripSize)
         underlay.frame = area
+        slipCover.frame = area
         canvas.frame = area
         let scale = stripSize.width / window.width
         canvas.minimumZoomScale = min(canvas.minimumZoomScale, scale)
@@ -204,6 +264,7 @@ final class LensPane: UIView, UIGestureRecognizerDelegate {
             x: canvas.contentOffset.x / scale, y: canvas.contentOffset.y / scale,
             width: window.width, height: window.height
         )
+        slipCover.shownWindow = underlay.shownWindow
     }
 
     /// Setzt die Zeichnung vom Programm aus.
@@ -354,6 +415,8 @@ final class LensStripView: UIView, PKCanvasViewDelegate, PageDrawingMirror {
         underlay?.assignments = input?.assignments ?? []
         for pane in panes {
             pane.underlay.input = underlay
+            pane.slipCover.slips = input?.slips ?? []
+            pane.slipCover.isHidden = input?.slips.isEmpty ?? true
         }
     }
 

@@ -129,6 +129,8 @@ final class NoteEditorModel {
     let search: SearchHighlight
     /// Aufträge der Notiz: die der gezeigten Seite, ihre Änderung und die Listen.
     let assignments: AssignmentBoard
+    /// Notizzettel der gezeigten Seite.
+    let slips: SlipBoard
 
     /// Wird aufgerufen, wenn fremde Striche auf das Zusammenführen warten; die Zeichenfläche
     /// ruft dann `mergeRemoteDrawing()`, sobald gerade nicht geschrieben wird.
@@ -252,6 +254,7 @@ final class NoteEditorModel {
         self.initialAssignmentID = initialAssignmentID
         search = SearchHighlight(query: searchQuery)
         assignments = AssignmentBoard(noteID: noteID, service: service, writer: writer, now: now)
+        slips = SlipBoard(noteID: noteID, service: service, writer: writer, now: now)
         self.now = now
         self.onNoteChange = onNoteChange
         assignments.onError = { [weak self] message in
@@ -261,6 +264,15 @@ final class NoteEditorModel {
             self?.assignmentsChanged(on: pageID)
         }
         assignments.canWrite = { [weak self] in
+            !(self?.isSuspended ?? false)
+        }
+        slips.onError = { [weak self] message in
+            self?.errorMessage = message
+        }
+        slips.onChange = { [weak self] pages in
+            self?.slipsChanged(on: pages)
+        }
+        slips.canWrite = { [weak self] in
             !(self?.isSuspended ?? false)
         }
     }
@@ -294,6 +306,7 @@ final class NoteEditorModel {
         page.map { shown in
             var input = PageRenderInput(page: shown, drawing: drawing, background: background, images: images)
             input.assignments = assignments.pageID == shown.id ? assignments.items : []
+            input.slips = slips.pageID == shown.id ? slips.items : []
             return input
         }
     }
@@ -477,6 +490,8 @@ final class NoteEditorModel {
         let drawingStamp: FileStamp?
         /// Aufträge der Seite.
         let assignments: [Assignment]
+        /// Notizzettel der Seite.
+        let slips: [StoredSlip]
     }
 
     /// Lädt Beschreibung, Handschrift und Anhänge der gezeigten Seite.
@@ -503,7 +518,8 @@ final class NoteEditorModel {
             let drawing = try store.loadDrawing(noteID: id, pageID: pageID)
             let stamp = store.files.stamp(store.paths.pageItem(StoragePaths.drawingFile, id, pageID))
             let assignments = store.loadAssignments(noteID: id, pageID: pageID)
-            return PageContent(page: page, drawing: drawing, attachments: attachments, drawingStamp: stamp, assignments: assignments)
+            let slips = try store.loadSlips(noteID: id, pageID: pageID)
+            return PageContent(page: page, drawing: drawing, attachments: attachments, drawingStamp: stamp, assignments: assignments, slips: slips)
         }
         guard let content else {
             if lastFailureWasNotLoaded, currentPageID == pageID {
@@ -554,6 +570,7 @@ final class NoteEditorModel {
         wroteWhilePageMissing = false
         remember()
         assignments.adopt(pageID: pageID, items: content.assignments)
+        slips.adopt(pageID: pageID, stored: content.slips)
         contentVersion += 1
         layoutTask?.cancel()
         layoutRequestedFor = nil
@@ -590,6 +607,7 @@ final class NoteEditorModel {
         pendingRemoteDrawing = nil
         basePage = nil
         assignments.adopt(pageID: pageID, items: [])
+        slips.adopt(pageID: nil, stored: [])
         contentVersion += 1
     }
 
@@ -799,6 +817,7 @@ final class NoteEditorModel {
         await saveDrawing(forced: true)
         await pageSaveTask?.value
         await assignments.waitForWrites()
+        await slips.flush()
         await previewTask?.value
         guard isPageDirty, !isSuspended, let pageID = currentPageID, let input = renderInput else {
             return
@@ -1487,6 +1506,7 @@ final class NoteEditorModel {
         let id = noteID
         let terms = search.terms
         let stored = (try? await service.perform { $0.loadRecognizedLayout(noteID: id, pageID: pageID) }) ?? nil
+        let slipMarks = (try? await service.perform { $0.slipMarks(for: terms, noteID: id, pageID: pageID) }) ?? []
         guard search.terms == terms, currentPageID == pageID else {
             return
         }
@@ -1504,7 +1524,7 @@ final class NoteEditorModel {
             for: terms, in: signs, placements: AssignmentLayout.placements(for: signs, pageSize: shown.size)
         )
         search.setInput(
-            layoutMarks: (layout.map { NoteSearch.marks(for: terms, in: $0) } ?? []) + signMarks, elementRanges: ranges, pageID: pageID
+            layoutMarks: (layout.map { NoteSearch.marks(for: terms, in: $0) } ?? []) + slipMarks + signMarks, elementRanges: ranges, pageID: pageID
         )
         if layout == nil, layoutRequestedFor != pageID {
             layoutRequestedFor = pageID
@@ -1649,6 +1669,17 @@ final class NoteEditorModel {
         return stamps.filter { $0.key.hasPrefix(prefix) }
     }
 
+    /// Stände der Notizzettel einer Seite aus den Ständen aller Dateien.
+    ///
+    /// - Parameters:
+    ///   - stamps: Stände aller Dateien der Notiz.
+    ///   - pageID: Kennung der Seite.
+    /// - Returns: nur die Einträge der Zettel dieser Seite.
+    static func slipStamps(_ stamps: [String: FileStamp], of pageID: UUID) -> [String: FileStamp] {
+        let prefix = StoragePaths.pagesDirectory + "/" + pageID.uuidString + "/" + StoragePaths.slipsDirectory + "/"
+        return stamps.filter { $0.key.hasPrefix(prefix) }
+    }
+
     /// Gleicht die geöffnete Notiz mit der Ablage ab und übernimmt, was ein anderes Gerät geändert hat.
     ///
     /// Verarbeitung:
@@ -1731,6 +1762,7 @@ final class NoteEditorModel {
         }
         let listDiffers = Self.assignmentStamps(state.stamps) != Self.assignmentStamps(known)
         let assignmentsDiffer = pageID.map { Self.assignmentStamps(state.stamps, of: $0) != Self.assignmentStamps(known, of: $0) } ?? false
+        let slipsDiffer = pageID.map { Self.slipStamps(state.stamps, of: $0) != Self.slipStamps(known, of: $0) } ?? false
         knownStamps = state.stamps
         guard await adoptRemoteNote(diskNote, state: state, shownPage: pageID) else {
             return
@@ -1747,6 +1779,12 @@ final class NoteEditorModel {
         }
         if assignmentsDiffer {
             await assignments.reload()
+            guard pageID == currentPageID, version == contentVersion else {
+                return
+            }
+        }
+        if slipsDiffer {
+            await slips.reload()
             guard pageID == currentPageID, version == contentVersion else {
                 return
             }
@@ -1914,6 +1952,7 @@ final class NoteEditorModel {
         pageIndex = pageIDs.firstIndex(of: pageID) ?? pageIndex
         settle(drawing: kept, data: data, page: snapshot)
         assignments.rewriteItems()
+        slips.rewriteItems()
         if announcing {
             errorMessage = String(localized: "Diese Seite wurde auf einem anderen Gerät gelöscht. Weil du sie gerade geändert hast, bleibt sie erhalten.")
         }
@@ -2125,6 +2164,7 @@ final class NoteEditorModel {
         pageIndex = shown.flatMap { pageIDs.firstIndex(of: $0) } ?? 0
         settle(drawing: kept, data: data, page: snapshot)
         assignments.rewriteItems()
+        slips.rewriteItems()
         isPageDirty = true
         knownStamps = [:]
     }
@@ -2275,6 +2315,23 @@ final class NoteEditorModel {
         previewTask = Task { [weak self] in
             await previous?.value
             await self?.redrawPreview(of: pageID)
+        }
+    }
+
+    /// Reagiert auf eine eigene Änderung an den Notizzetteln.
+    ///
+    /// - Parameter pages: Seiten, deren Zettel sich geändert haben; beim Wechsel eines Zettels sind es zwei.
+    private func slipsChanged(on pages: [UUID]) {
+        hasChanges = true
+        for pageID in pages where pageID != currentPageID {
+            let previous = previewTask
+            previewTask = Task { [weak self] in
+                await previous?.value
+                await self?.redrawPreview(of: pageID)
+            }
+        }
+        if pages.contains(where: { $0 == currentPageID }) {
+            isPageDirty = true
         }
     }
 

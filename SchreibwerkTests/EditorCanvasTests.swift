@@ -72,6 +72,14 @@ final class CanvasRecorder: PageCanvasViewDelegate {
         pulls.append((direction, isReleased))
     }
 
+    /// Anzahl gemeldeter Änderungen an Notizzetteln.
+    var slipChanges = 0
+
+    /// Zählt Änderungen an Notizzetteln.
+    func pageCanvasDidChangeSlips(_ view: PageCanvasView) {
+        slipChanges += 1
+    }
+
     /// Zählt Rollen und Zoomen.
     func pageCanvasDidMove(_ view: PageCanvasView) {
         moves += 1

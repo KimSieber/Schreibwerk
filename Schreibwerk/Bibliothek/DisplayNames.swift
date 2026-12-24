@@ -95,6 +95,19 @@ nonisolated extension NoteKind {
     }
 }
 
+nonisolated extension StickyColor {
+    /// Anzeigename der Farbe.
+    var displayName: String {
+        switch self {
+        case .yellow: return String(localized: "Gelb")
+        case .pink: return String(localized: "Rosa")
+        case .blue: return String(localized: "Blau")
+        case .green: return String(localized: "Grün")
+        case .orange: return String(localized: "Orange")
+        }
+    }
+}
+
 nonisolated extension ShapeLook.Outline {
     /// SF-Symbol des Umrisses.
     var systemImage: String {

@@ -131,6 +131,7 @@ struct PageCopier {
         try store.files.copy(from: store.paths.page(sourceID, page.id), to: store.paths.page(targetID, copy.id))
         try store.savePage(copy, noteID: targetID)
         try store.renewShapeIDs(in: store.paths.page(targetID, copy.id))
+        try store.renewSlipIDs(noteID: targetID, pageID: copy.id)
         try store.renewAssignmentIDs(noteID: targetID, pageID: copy.id, now: now)
     }
 }
@@ -263,6 +264,9 @@ extension LibraryStore {
     /// - Returns: `true` für eine abgeleitete Datei.
     private static func isDerived(_ path: String) -> Bool {
         let name = (path as NSString).lastPathComponent
+        if StoragePaths.isDerivedSlipFile(path) {
+            return true
+        }
         return [StoragePaths.previewFile, StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.readingsFile].contains(name)
     }
 

@@ -7,7 +7,8 @@
     "InkSelectionBar",
     "AppendNoticeBar",
     "ExtractNoticeBar",
-    "PDFWorkBar"
+    "PDFWorkBar",
+    "SlipNoticeBar"
   ],
   "dialoge": [
     {
@@ -803,6 +804,12 @@
           "wirkung": "öffnet das Untermenü mit Rechteck und Ellipse",
           "test": "SchreibwerkUITests.testFilledShapeOnSheet",
           "kennung": "Form"
+        },
+        {
+          "name": "Notizzettel",
+          "wirkung": "wartet auf den Tipp, an dessen Stelle ein Notizzettel in der zuletzt benutzten Farbe erscheint",
+          "test": "SchreibwerkUITests.testSlip",
+          "kennung": "insert.slip"
         },
         {
           "name": "Schließen ohne Auswahl",
@@ -2506,6 +2513,78 @@
           "wirkung": "nichts ändert sich",
           "test": "SchreibwerkUITests.testFilledShapeOnSheet",
           "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "editor.menue.zettelSeite",
+      "art": "Menü",
+      "datei": "Schreibwerk/Editor/SlipBar.swift",
+      "ausloeser": "Leiste des gewählten Notizzettels › „Auf andere Seite“",
+      "bedienelemente": [
+        {
+          "name": "Vorige Seite",
+          "wirkung": "bringt den Zettel an gleicher Stelle auf die vorige Seite; der Hinweis mit „Rückgängig“ erscheint",
+          "test": "SchreibwerkUITests.testSlip",
+          "kennung": "slip.move.previous"
+        },
+        {
+          "name": "Nächste Seite",
+          "wirkung": "bringt den Zettel an gleicher Stelle auf die nächste Seite; der Hinweis mit „Rückgängig“ erscheint",
+          "test": "SchreibwerkUITests.testSlip",
+          "kennung": "slip.move.next"
+        },
+        {
+          "name": "Seite wählen …",
+          "wirkung": "öffnet die Auswahl mit den Miniaturen aller Seiten",
+          "test": "SchreibwerkUITests.testSlip",
+          "kennung": "slip.move.choose"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "nichts geschieht",
+          "test": "SchreibwerkUITests.testSlip",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "editor.blatt.zettelSeite",
+      "art": "Blatt",
+      "datei": "Schreibwerk/Editor/SlipBar.swift",
+      "ausloeser": "Leiste des gewählten Notizzettels › „Auf andere Seite“ › „Seite wählen …“",
+      "bedienelemente": [
+        {
+          "name": "Miniatur einer Seite",
+          "wirkung": "bringt den Zettel auf diese Seite und schließt das Blatt; die gezeigte Seite ist gesperrt",
+          "test": "SchreibwerkUITests.testSlip",
+          "kennung": "slip.page.2"
+        },
+        {
+          "name": "Abbrechen",
+          "wirkung": "schließt das Blatt; der Zettel bleibt, wo er ist",
+          "test": "SchreibwerkUITests.testSlip",
+          "kennung": "slip.page.cancel"
+        }
+      ]
+    },
+    {
+      "id": "editor.hinweis.zettelSeite",
+      "art": "Eigener Dialog",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Ein Notizzettel wurde auf eine andere Seite gebracht",
+      "bedienelemente": [
+        {
+          "name": "Rückgängig",
+          "wirkung": "bringt den Zettel an seine alte Stelle auf der alten Seite zurück",
+          "test": "SchreibwerkUITests.testSlip",
+          "kennung": "slip.undo"
+        },
+        {
+          "name": "Ohne Eingabe",
+          "wirkung": "der Hinweis verschwindet nach einigen Sekunden von selbst; der Zettel bleibt auf der neuen Seite",
+          "test": "SchreibwerkUITests.testSlip",
+          "kennung": "slip.notice"
         }
       ]
     }

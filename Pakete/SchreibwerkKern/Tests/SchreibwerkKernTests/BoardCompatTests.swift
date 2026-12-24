@@ -51,6 +51,11 @@ struct BoardCompatTests {
             id: UUID(uuidString: "88888888-8888-4888-8888-888888888888")!, frame: PageFrame(x: 40, y: 50, width: 160, height: 90),
             style: ShapeLook(outline: .ellipse, fillHex: "#1D9E75", fillOpacity: 0.5, lineHex: nil, createdAt: T.at(3))
         )
+        /// Notizzettel auf einer Seite (seit 0.5.9).
+        static let slip = StickyNote(
+            id: UUID(uuidString: "99999999-9999-4999-8999-999999999999")!, frame: PageFrame(x: 40, y: 50, width: 160, height: 160),
+            color: .green, createdAt: T.at(3)
+        )
         /// PDF-Dokument (seit 0.5.7).
         static let pdf = UUID(uuidString: "77777777-7777-4777-8777-777777777777")!
         /// Erkennung, von der die Texte der Gegenprobe stammen.
@@ -119,6 +124,10 @@ struct BoardCompatTests {
         var shaped = page
         shaped.elements = [Fixture.shape]
         try store.savePage(shaped, noteID: note.id)
+        // Notizzettel (seit 0.5.9): Beschreibung, Handschrift, erkannter Text und Lesarten im Ordner der Seite.
+        try store.saveSlip(Fixture.slip, noteID: note.id, pageID: page.id)
+        try store.saveSlipInk(Data("zettel".utf8), replacing: nil, merge: { $0 }, id: Fixture.slip.id, noteID: note.id, pageID: page.id)
+        try store.saveRecognition(Fixture.outcome("Merker", drawing: "zettel"), for: .slip(note: note.id, page: page.id, slip: Fixture.slip.id))
         // Einbandbild (seit 0.3.5): zusätzliche Datei im Ordner der Notiz.
         try store.saveCoverImage(Data("einband".utf8), noteID: note.id)
 
@@ -237,6 +246,8 @@ struct BoardCompatTests {
         #expect(elements.map(\.element) == [Fixture.shape] + elements.dropFirst().map(\.element), "die Form liegt unten und ist unversehrt")
         #expect(elements.map(\.id) == [Fixture.shape.id, Fixture.element] && elements.last?.element.text == "Stichwort")
         #expect(try store.loadPage(noteID: Fixture.note, pageID: page).elements == [Fixture.shape], "die Form der Seite ist unversehrt")
+        #expect(try store.loadSlips(noteID: Fixture.note, pageID: page) == [StoredSlip(note: Fixture.slip, ink: Data("zettel".utf8))])
+        #expect(try store.recognitionEngine(of: .slip(note: Fixture.note, page: page, slip: Fixture.slip.id)) == Fixture.engine)
         #expect(try store.files.entryNames(in: store.paths.boardAttachments(board.id)).count == 1)
         #expect(try store.loadBoardPreview(board.id) == Data("vorschau".utf8))
         let copy = store.paths.tile(board.id, Fixture.tile).appendingPathComponent("zeichnung 2.data")

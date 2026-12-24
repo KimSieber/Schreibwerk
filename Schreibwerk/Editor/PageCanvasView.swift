@@ -71,6 +71,11 @@ protocol PageCanvasViewDelegate: AnyObject {
     ///   - elements: Elemente in Zeichenreihenfolge.
     func pageCanvas(_ view: PageCanvasView, didChange elements: [PageElement])
 
+    /// Ein Notizzettel wurde geändert – ein Schritt der Rückgängig-Folge.
+    ///
+    /// - Parameter view: Zeichenfläche.
+    func pageCanvasDidChangeSlips(_ view: PageCanvasView)
+
     /// Die Auswahl eines Textfelds oder Bilds hat sich geändert.
     ///
     /// - Parameters:
@@ -340,6 +345,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private var knownElements: [PageElement] = []
     /// `true`, solange „Rückgängig“ oder „Wiederholen“ einen Schritt anwendet.
     private var isApplyingStep = false
+    /// Notizzettel, über Blatt, Elementen und Handschrift (SW-60).
+    let slipsView = SlipsView(frame: .zero)
     /// Hervorgehobene Fundstellen der Suche, über Blatt, Elementen und Handschrift.
     let marksView = SearchMarksView(frame: .zero)
     /// Zeichen der Aufträge am linken Seitenrand, über Blatt, Elementen und Handschrift.
@@ -522,7 +529,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             guard let self, let view else {
                 return false
             }
-            return self.selection.owns(view) || (view !== self.elementsView && view.isDescendant(of: self.elementsView))
+            return self.selection.owns(view) || view.isDescendant(of: self.slipsView)
+                || (view !== self.elementsView && view.isDescendant(of: self.elementsView))
         }
         lensFrameView.isWriting = { [weak self] in
             self?.isUsingTool ?? false
@@ -533,6 +541,19 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         // Der Finger fasst das Fenster auch im Inneren (SW-46); das Blatt rollt dann nicht.
         canvas.addGestureRecognizer(lensFrameView.interiorRecognizer)
         canvas.panGestureRecognizer.require(toFail: lensFrameView.interiorRecognizer)
+        slipsView.hand = hand
+        slipsView.pen.hand = hand
+        slipsView.isForeign = { [weak self] point in
+            guard let self else {
+                return false
+            }
+            return self.assignmentsView.assignmentID(at: self.pagePoint(for: point)) != nil
+        }
+        canvas.addSubview(slipsView)
+        // Wer einen Zettel zieht, rollt das Blatt nicht.
+        for recognizer in [slipsView.bodyRecognizer, slipsView.edgeRecognizer] {
+            canvas.panGestureRecognizer.require(toFail: recognizer)
+        }
         assignmentsView.delegate = self
         canvas.addSubview(assignmentsView)
         connectSigns()
@@ -624,7 +645,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             let inset = canvas.adjustedContentInset
             // Es zählt die Lage beim Aufsetzen des Fingers; beim Beginn der Geste ist das Blatt schon ein Stück gefolgt.
             let start = restingPlace?.offset.x ?? canvas.contentOffset.x
-            pullEdges = allowsPulling && touches == 1 && elementsView.draggedID == nil ? SheetEdges(
+            pullEdges = allowsPulling && touches == 1 && elementsView.draggedID == nil && !slipsView.isBusy ? SheetEdges(
                 offset: start, lowest: -inset.left, highest: canvas.contentSize.width + inset.right - canvas.bounds.width
             ) : nil
             showPull(nil)
@@ -663,7 +684,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// Bedienungshilfen weiter; deshalb nennt diese Ansicht sie selbst.
     override var accessibilityElements: [Any]? {
         get {
-            [underlay, canvas] + elementsView.accessibleViews + assignmentsView.signViews + (lensFrameView.isHidden ? [] : [lensFrameView])
+            [underlay, canvas] + elementsView.accessibleViews + slipsView.accessibleViews + assignmentsView.signViews + (lensFrameView.isHidden ? [] : [lensFrameView])
                 + selection.accessibleViews
         }
         set {}
@@ -785,6 +806,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         // Beim Ansehen (iPhone) zeichnet der Finger nie: Mit „anyInput“ gehörte ein Finger PencilKit, und das Blatt rollte erst mit zweien.
         canvas.drawingPolicy = state.isFingerDrawingOn && !isReadOnly ? .anyInput : .pencilOnly
         lensFrameView.allowsInteriorDrag = !state.isFingerDrawingOn && !isReadOnly
+        slipsView.apply(state, isReadOnly: isReadOnly)
         hand.isActive = !state.isFingerDrawingOn && !isReadOnly
         // Ein Finger zieht das Blatt auch dann über den Rand, wenn es ganz in die Breite passt.
         canvas.alwaysBounceHorizontal = isReadOnly || !state.isFingerDrawingOn
@@ -824,6 +846,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
 
     /// Legt die Zeichen der Aufträge, darüber die Fundstellen der Suche, – solange er zu sehen ist – den Rahmen der Lupe und zuoberst die Auswahl über alles andere auf der Seite.
     private func raiseOverlays() {
+        canvas.bringSubviewToFront(slipsView)
         canvas.bringSubviewToFront(assignmentsView)
         canvas.bringSubviewToFront(marksView)
         if !lensFrameView.isHidden {
@@ -837,7 +860,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// - Parameter view: Ansicht, die die Berührung trifft.
     /// - Returns: `true` für den Rahmen der Lupe. Auf dem Zeichen eines Auftrags wählt der Stift aus wie auf freiem Papier.
     func claimsTouch(_ view: UIView?) -> Bool {
-        view?.isDescendant(of: lensFrameView) ?? false
+        view.map { $0.isDescendant(of: lensFrameView) || $0.isDescendant(of: slipsView) } ?? false
     }
 
     // MARK: - Textfelder und Bilder
@@ -1019,6 +1042,89 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             }
             self.enableElementEditing()
             self.elementsView.addShape(style, at: self.pagePoint(for: point))
+        }, done: done)
+    }
+
+    // MARK: - Notizzettel
+
+    /// Zeigt die Notizzettel der Seite und nimmt ihre Schritte in die Rückgängig-Folge des Blatts auf.
+    ///
+    /// - Parameter board: Zustand der Zettel.
+    func showSlips(_ board: SlipBoard) {
+        if slipsView.board !== board {
+            board.onStep = { [weak self, weak board] step in
+                guard let self, let board else {
+                    return
+                }
+                self.recordSlipStep(step, on: board)
+            }
+            board.isBusy = { [weak self] in
+                self?.slipsView.isBusy ?? false
+            }
+        }
+        let wasSelected = hasSelectedSlip
+        slipsView.show(board, pageSize: pageSize)
+        if wasSelected != hasSelectedSlip {
+            updateLayout()
+        }
+    }
+
+    /// `true`, solange ein Notizzettel gewählt ist.
+    private var hasSelectedSlip: Bool {
+        slipsView.board?.selectedID != nil
+    }
+
+    /// Merkt einen Schritt an einem Zettel; jeder steht für sich, auch wenn mehrere im selben Augenblick entstehen (Originalstrich und Form).
+    ///
+    /// - Parameters:
+    ///   - step: Schritt.
+    ///   - board: Zustand der Zettel.
+    private func recordSlipStep(_ step: SlipStep, on board: SlipBoard) {
+        lastActivity = uptime
+        let manager = canvas.undoManager
+        guard let manager, manager.groupingLevel == 0 else {
+            registerSlipStep(step, on: board, isUndo: true)
+            delegate?.pageCanvasDidChangeSlips(self)
+            return
+        }
+        let grouped = manager.groupsByEvent
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        registerSlipStep(step, on: board, isUndo: true)
+        manager.endUndoGrouping()
+        manager.groupsByEvent = grouped
+        delegate?.pageCanvasDidChangeSlips(self)
+    }
+
+    /// Meldet einen Schritt bei der Rückgängig-Folge des Blatts an; beim Anwenden entsteht der Gegenschritt.
+    ///
+    /// - Parameters:
+    ///   - step: Schritt.
+    ///   - board: Zustand der Zettel.
+    ///   - isUndo: Richtung, in die er angewandt wird.
+    private func registerSlipStep(_ step: SlipStep, on board: SlipBoard, isUndo: Bool) {
+        canvas.undoManager?.registerUndo(withTarget: self) { [weak board] target in
+            guard let board else {
+                return
+            }
+            target.registerSlipStep(step, on: board, isUndo: !isUndo)
+            board.apply(step, isUndo: isUndo)
+        }
+    }
+
+    /// Wartet mit einem Notizzettel auf einen Tipp; dort entsteht er und ist gewählt.
+    ///
+    /// - Parameters:
+    ///   - color: Farbe.
+    ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
+    func beginPlacing(_ color: StickyColor, done: @escaping (Bool) -> Void) {
+        elementsView.endEditing(true)
+        elementsView.select(nil)
+        selection.beginPlacing({ [weak self] point in
+            guard let self, let board = self.slipsView.board else {
+                return
+            }
+            board.add(color, at: self.pagePoint(for: point), on: PageSize(self.pageSize))
         }, done: done)
     }
 
@@ -1222,7 +1328,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         }
         let horizontal = max((bounds.width - content.width) / 2, Self.margin)
         // Die Leisten zählen als Rand der Anzeige: Das Blatt lässt sich ganz unter ihnen hervorschieben (SW-31).
-        let bottomCover = elementsView.selectedID == nil ? Self.bottomSpace : Self.elementBarSpace
+        slipsView.frame = CGRect(origin: .zero, size: content)
+        slipsView.layout(zoom: zoom, inkScale: nil)
+        let bottomCover = elementsView.selectedID == nil && !hasSelectedSlip ? Self.bottomSpace : Self.elementBarSpace
         let visibleHeight = bounds.height - safeAreaInsets.top - safeAreaInsets.bottom - topCover
         let vertical = max((visibleHeight - content.height) / 2, Self.margin)
         canvas.contentInset = UIEdgeInsets(top: vertical + topCover, left: horizontal, bottom: vertical + bottomCover, right: horizontal)
@@ -1237,6 +1345,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         underlay.contentScaleFactor = scale
         underlay.setNeedsDisplay()
         elementsView.setContentScale(scale)
+        slipsView.layout(zoom: canvas.zoomScale, inkScale: scale)
         assignmentsView.setContentScale(scale)
     }
 
@@ -1266,7 +1375,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
 
     /// `true`, wenn gerade keine Eingabe läuft und die letzte lange genug zurückliegt.
     var isIdle: Bool {
-        !hasActiveTouch && !isUsingTool && !selection.isDragging && mirror?.isBusy != true && uptime - lastActivity >= Self.quietTime
+        !hasActiveTouch && !isUsingTool && !slipsView.isBusy && !selection.isDragging && mirror?.isBusy != true && uptime - lastActivity >= Self.quietTime
     }
 
     /// Führt eine Aktion aus, sobald auf der Fläche nicht geschrieben wird.
@@ -1401,7 +1510,10 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             endedWithHold = holdTracker.ended(time: time) && !didLongPress
             if let start = touchStart, !didLongPress, time - start.time <= Self.tapDuration,
                max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y)) <= Self.tapDistance {
-                let isTaken = selection.tap(at: point)
+                let isTaken = selection.tap(at: point) || slipsView.covers(pagePoint(for: point))
+                if !isTaken {
+                    slipsView.board?.select(nil)
+                }
                 delegate?.pageCanvasDidTap(self)
                 if !isTaken {
                     aimLens(at: point, touchType: touchObserver?.lastTouchType ?? .direct)
@@ -1486,6 +1598,10 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             return false
         }
         // Über einer Form schreibt und drückt der Stift wie auf freiem Papier.
+        // Auf einem Notizzettel gilt die Berührung ihm.
+        if slipsView.covers(onPage) {
+            return false
+        }
         if elementsView.elements.contains(where: { ($0.kind != .shape || tool.isReadOnly) && $0.frame.cgRect.contains(onPage) }) {
             return false
         }
@@ -1912,6 +2028,7 @@ extension PageCanvasView: HandGuardClient {
         let lensStart = lensDragStart
         lensFrameView.cancelDrag()
         assignmentsView.cancelMove()
+        slipsView.cancelDrag()
         guard rewinds else {
             return
         }

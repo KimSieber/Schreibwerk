@@ -401,6 +401,16 @@
         }
       }
     },
+    "Auf andere Seite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To Another Page"
+          }
+        }
+      }
+    },
     "Auf diesem Gerät ist weder Face ID oder Touch ID noch ein Code eingerichtet. Richte eines davon in den Einstellungen des Geräts ein, um Schreibwerk sperren zu können.": {
       "localizations": {
         "en": {
@@ -857,6 +867,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The content has not arrived on this device yet. It will be tried again automatically."
+          }
+        }
+      }
+    },
+    "Der Notizzettel liegt jetzt auf Seite %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sticky note is now on page %@"
           }
         }
       }
@@ -1707,6 +1727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Objects and symbols"
+          }
+        }
+      }
+    },
+    "Gelb": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yellow"
           }
         }
       }
@@ -2721,6 +2751,26 @@
         }
       }
     },
+    "Notizzettel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticky Note"
+          }
+        }
+      }
+    },
+    "Notizzettel, %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticky note, %@"
+          }
+        }
+      }
+    },
     "Nächste Seite": {
       "localizations": {
         "en": {
@@ -2797,6 +2847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No Folder"
+          }
+        }
+      }
+    },
+    "Orange": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orange"
           }
         }
       }
@@ -3381,6 +3441,16 @@
         }
       }
     },
+    "Seite wählen …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Page …"
+          }
+        }
+      }
+    },
     "Seiten": {
       "localizations": {
         "en": {
@@ -3687,6 +3757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tap where the symbol should go."
+          }
+        }
+      }
+    },
+    "Tippe auf die Stelle, an der der Notizzettel liegen soll.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap where the sticky note should go."
           }
         }
       }

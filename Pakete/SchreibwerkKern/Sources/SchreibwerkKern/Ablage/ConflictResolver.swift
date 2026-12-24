@@ -541,6 +541,7 @@ public struct ConflictResolver: Sendable {
             }
         }
         try resolveShapes(in: directory, &report)
+        try resolveSlips(noteID: noteID, pageID: pageID, &report)
         try resolveAssignments(noteID: noteID, pageID: pageID, &report)
     }
 

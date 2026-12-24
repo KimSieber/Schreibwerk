@@ -643,6 +643,7 @@ public struct FileAccess: Sendable {
                 return true
             }
             let isDerived = [StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.readingsFile].contains { name.hasSuffix("/" + $0) }
+                || StoragePaths.isDerivedSlipFile(name)
             return memory.isOwn(current[name], at: base + name, by: isDerived ? nil : writer)
         }
     }

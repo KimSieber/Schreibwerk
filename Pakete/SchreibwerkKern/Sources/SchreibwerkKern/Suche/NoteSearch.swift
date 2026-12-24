@@ -167,10 +167,11 @@ public extension LibraryStore {
             let recognized = (try? loadRecognizedText(noteID: note.id, pageID: pageID)) ?? nil
             let typed = (try? loadPage(noteID: note.id, pageID: pageID))?.typedText ?? ""
             let assigned = loadAssignments(noteID: note.id, pageID: pageID).map(\.searchText)
-            let parts = ([recognized ?? "", typed] + assigned).filter { !$0.isEmpty }
+            let slips = slipTexts(noteID: note.id, pageID: pageID)
+            let parts = ([recognized ?? "", typed] + slips.map(\.text) + assigned).filter { !$0.isEmpty }
             return PageText(
                 pageID: pageID, text: parts.joined(separator: "\n"),
-                readings: searchReadings(.page(note: note.id, page: pageID), text: recognized)
+                readings: searchReadings(.page(note: note.id, page: pageID), text: recognized) + slips.flatMap(\.readings)
             )
         }
     }
@@ -372,6 +373,7 @@ public extension LibraryStore {
                layout.matches(drawing: (try? loadDrawing(noteID: note.id, pageID: pageID)) ?? nil) {
                 count += NoteSearch.marks(for: queryTerms, in: layout).count
             }
+            count += slipMarks(for: queryTerms, noteID: note.id, pageID: pageID).count
             if let page = try? loadPage(noteID: note.id, pageID: pageID) {
                 for element in page.elements where element.kind == .text {
                     count += NoteSearch.ranges(of: queryTerms, in: element.text ?? "").count

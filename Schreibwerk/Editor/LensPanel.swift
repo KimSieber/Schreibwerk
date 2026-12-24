@@ -149,7 +149,7 @@ struct LensStrip: UIViewRepresentable {
         let coordinator = context.coordinator
         let shown = Coordinator.Shown(
             page: model.page, content: model.contentVersion, images: model.images.count,
-            assignments: model.assignments.pageID == model.currentPageID ? model.assignments.version : -1
+            assignments: model.assignments.pageID == model.currentPageID ? model.assignments.version : -1, slips: model.slips.version
         )
         if shown != coordinator.shown {
             coordinator.shown = shown
@@ -171,6 +171,8 @@ struct LensStrip: UIViewRepresentable {
             let images: Int
             /// Stand der Aufträge der Seite.
             let assignments: Int
+            /// Stand der Notizzettel.
+            let slips: Int
         }
 
         /// Stand, den die Schreibfläche zeigt.

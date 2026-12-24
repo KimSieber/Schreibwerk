@@ -87,6 +87,7 @@ nonisolated enum StorageLocationResolver {
                 defaults.removeObject(forKey: LibraryModel.rereadKey)
                 defaults.removeObject(forKey: PDFLibrary.unfinishedKey)
                 defaults.removeObject(forKey: ShapeMemory.key)
+                defaults.removeObject(forKey: SlipMemory.key)
                 defaults.removeObject(forKey: SyncSetup.logKey)
                 defaults.removeObject(forKey: SyncSetup.logUntilKey)
                 defaults.removeObject(forKey: SyncSetup.retiredLevelKey)

@@ -5,7 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 17.12.2026 (v0.3.2: auch für die Marke v0.3; Abgleichprotokoll und Proben bleiben unberührt)
 //  Geändert: 18.12.2026 (v0.3.5: Einbandbild und Bild eines Knotens bleiben unberührt)
-//  Geändert: 22.12.2026 (v0.5.6: Lesarten bei Seite und Knoten bleiben unberührt; v0.5.7: ebenso `Dokumente/`; v0.5.8: ebenso `Formen/`)
+//  Geändert: 22.12.2026 (v0.5.6: Lesarten bei Seite und Knoten bleiben unberührt; v0.5.7: ebenso `Dokumente/`; v0.5.8: ebenso `Formen/`; v0.5.9: ebenso `Zettel/`)
 //
 //  Zweck: Mittlerer Schritt der Gegenprobe zum Dateiformat. Die Datei wird
 //  von `Werkzeuge/Pruefung/altversion_pruefen.sh` in die Tests des Kerns
@@ -54,13 +54,13 @@ struct AltablageTests {
         let boards = root.appendingPathComponent("Flaechen", isDirectory: true)
         let logs = root.appendingPathComponent("Protokoll", isDirectory: true)
         let before = snapshot(of: boards)
-        // Zusätzliche Dateien, die auch 0.5.1 nicht kennt: Lesarten der Handschrift bei Seite und Knoten, Formen auf Seite und Whiteboard.
+        // Zusätzliche Dateien, die auch 0.5.1 nicht kennt: Lesarten der Handschrift bei Seite und Knoten, Formen auf Seite und Whiteboard, Notizzettel.
         let unknown = { self.snapshot(of: root).filter { file in
-            file.key.hasSuffix(".lesarten") || (file.key.hasSuffix("/lesarten.json") && file.key.contains("/11111111-1111-4111-8111-111111111111/"))
+            (file.key.contains("/Zettel/") && file.key.contains("/11111111-")) || (file.key.hasSuffix(".lesarten") && file.key.contains("/Flaechen/")) || (file.key.hasSuffix("/lesarten.json") && file.key.contains("/11111111-1111-4111-8111-111111111111/"))
                 || (file.key.contains("/Formen/") && (file.key.contains("/11111111-") || file.key.contains("/Flaechen/")))
         } }
         let additions = unknown()
-        #expect(additions.count == 4, "die Ablage enthält die Lesarten einer Seite und eines Knotens und zwei Formen")
+        #expect(additions.count == 9, "die Ablage enthält die Lesarten einer Seite und eines Knotens, zwei Formen und einen Notizzettel mit fünf Dateien")
         let logged = snapshot(of: logs)
         #expect(before.count >= 7, "die Ablage enthält ein Whiteboard mit Kachel, Element, Anhang, Vorschau und Konfliktkopie")
         #expect(logged.count == 5, "die Ablage enthält Tagesdatei, Konfliktkopie und Proben des Abgleichprotokolls")
@@ -128,8 +128,8 @@ struct AltablageTests {
 
         // PDF-Dokumente (seit 0.5.7): unberührt.
         #expect(snapshot(of: documents) == filed, "keine Datei unter Dokumente/ wurde geändert, gelöscht oder ergänzt")
-        // Lesarten (seit 0.5.6) und Formen (seit 0.5.8): unberührt.
-        #expect(unknown() == additions, "Lesarten und Formen wurden nicht geändert oder gelöscht")
+        // Lesarten (seit 0.5.6), Formen (seit 0.5.8) und Notizzettel (seit 0.5.9): unberührt.
+        #expect(unknown() == additions, "Lesarten, Formen und Notizzettel wurden nicht geändert oder gelöscht")
 
         try Data().write(to: root.appendingPathComponent("altversion-fertig"))
     }

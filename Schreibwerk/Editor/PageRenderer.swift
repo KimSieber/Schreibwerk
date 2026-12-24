@@ -35,6 +35,8 @@ struct PageRenderInput {
     var pdfPage: PDFPage?
     /// Aufträge der Seite; ihre Zeichen erscheinen am linken Rand über der Handschrift.
     var assignments: [Assignment] = []
+    /// Notizzettel der Seite, der unterste zuerst; sie verdecken, was unter ihnen liegt.
+    var slips: [Slip] = []
 
     /// Legt die Eingabe an.
     ///
@@ -90,6 +92,9 @@ enum PageRenderer {
                 ink = drawing.image(from: rect, scale: inkScale)
             }
             ink?.draw(in: rect)
+        }
+        for slip in input.slips {
+            SlipPainter.draw(slip, in: context, inkScale: inkScale)
         }
         if !input.assignments.isEmpty {
             AssignmentPainter.draw(input.assignments, placements: AssignmentLayout.placements(for: input.assignments, pageSize: input.page.size))

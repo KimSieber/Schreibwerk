@@ -115,6 +115,8 @@ final class CanvasProxy {
         case symbol
         /// Form mit Füllung.
         case shape
+        /// Notizzettel.
+        case slip
     }
 
     /// Was gerade auf einen Tipp wartet, oder `nil`.
@@ -268,6 +270,26 @@ final class CanvasProxy {
         placing = .shape
     }
 
+    /// Wartet mit einem Notizzettel auf einen Tipp; dort erscheint er und ist gewählt (SW-60).
+    ///
+    /// - Parameters:
+    ///   - color: Farbe.
+    ///   - onPlace: wird nach dem Einfügen aufgerufen.
+    func beginPlacing(_ color: StickyColor, onPlace: @escaping () -> Void) {
+        guard let view else {
+            return
+        }
+        closeRing()
+        view.beginPlacing(color) { [weak self] isPlaced in
+            self?.placing = nil
+            if isPlaced {
+                onPlace()
+            }
+            self?.refresh()
+        }
+        placing = .slip
+    }
+
     /// Dupliziert die gewählte Form.
     func duplicateSelectedShape() {
         surface?.elementsView.duplicateSelectedShape()
@@ -378,6 +400,11 @@ struct PageCanvas: UIViewRepresentable {
         view.topCover = topCover
         view.isUserInteractionEnabled = !isCovered
         view.accessibilityElementsHidden = isCovered
+        if model.page != nil, coordinator.shownSlips != model.slips.version || coordinator.shownSlipContent != model.contentVersion {
+            coordinator.shownSlips = model.slips.version
+            coordinator.shownSlipContent = model.contentVersion
+            view.showSlips(model.slips)
+        }
         coordinator.updateAssignments(on: view)
         coordinator.updateSearch(on: view)
         coordinator.updateLens(on: view)
@@ -395,6 +422,10 @@ struct PageCanvas: UIViewRepresentable {
         var shownContent = -1
         /// Seite, die die Fläche zeigt.
         var shownPageID: UUID?
+        /// Stand der Notizzettel, den die Fläche zeigt.
+        var shownSlips = -1
+        /// Stand des Seiteninhalts, zu dem die gezeigten Notizzettel gehören.
+        var shownSlipContent = -1
         /// Stand von Papier und Elementen, den die Fläche zeigt.
         var shownPage = -1
         /// Stand der Fundstellen, den die Fläche zuletzt angeordnet hat.
@@ -634,6 +665,12 @@ struct PageCanvas: UIViewRepresentable {
         /// Gibt geänderte Elemente der Seite an das Modell weiter.
         func pageCanvas(_ view: PageCanvasView, didChange elements: [PageElement]) {
             model.updateElements(elements)
+            proxy.refresh()
+        }
+
+        /// Ein Notizzettel wurde geändert: Die Knöpfe für „Rückgängig“ folgen.
+        func pageCanvasDidChangeSlips(_ view: PageCanvasView) {
+            model.search.clear()
             proxy.refresh()
         }
 

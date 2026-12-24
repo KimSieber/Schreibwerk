@@ -151,7 +151,39 @@ enum SearchIndexer {
                 indexed += 1
             }
         }
+        for unit in (try? await service.perform({ try $0.slipsNeedingText(of: note) })) ?? [] {
+            await WritingActivity.shared.waitForPause()
+            if Task.isCancelled {
+                break
+            }
+            if case .slip(_, let pageID, let id) = unit, await indexSlip(id, noteID: noteID, pageID: pageID, service: service) {
+                indexed += 1
+            }
+        }
         return indexed
+    }
+
+    /// Erkennt die Handschrift eines Notizzettels neu und legt das Ergebnis ab, wenn sie noch dieselbe ist.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung des Zettels.
+    ///   - noteID: Kennung der Notiz.
+    ///   - pageID: Kennung der Seite.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: `true`, wenn geschrieben wurde.
+    @discardableResult
+    static func indexSlip(_ id: UUID, noteID: UUID, pageID: UUID, service: LibraryService) async -> Bool {
+        guard let drawing = (try? await service.perform({ try $0.loadSlipInk(id, noteID: noteID, pageID: pageID) })) ?? nil else {
+            return false
+        }
+        let outcome = await tileRecognition(drawing: drawing).outcome
+        let saved: Bool? = try? await service.perform { store in
+            guard try store.loadSlipInk(id, noteID: noteID, pageID: pageID) == drawing else {
+                return false
+            }
+            return try store.saveRecognition(outcome, for: .slip(note: noteID, page: pageID, slip: id))
+        }
+        return saved == true
     }
 
     /// Liest Einheiten, deren Text von einer schlechteren Erkennung stammt, noch einmal – nur in Schreibpausen.
@@ -176,6 +208,7 @@ enum SearchIndexer {
             case .page(let noteID, let page): await indexPage(page, noteID: noteID, service: service)
             case .tile(let board, let tile): await indexTile(tile, boardID: board, service: service)
             case .node(let board, let node): await indexNode(node, boardID: board, service: service)
+            case .slip(let noteID, let page, let slip): await indexSlip(slip, noteID: noteID, pageID: page, service: service)
             }
             done += isSaved ? 1 : 0
         }

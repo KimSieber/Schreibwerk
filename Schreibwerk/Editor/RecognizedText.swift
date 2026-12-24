@@ -51,7 +51,12 @@ enum RecognizedTextReader {
     static func pageEntries(noteID: UUID, pages: [(id: UUID, number: Int)], showsNumbers: Bool, service: LibraryService) async -> [RecognizedEntry] {
         let ids = pages.map(\.id)
         let texts = (try? await service.perform { store in
-            ids.map { try? store.loadRecognizedText(noteID: noteID, pageID: $0) }
+            // Auf die Handschrift der Seite folgt die ihrer Notizzettel.
+            ids.map { id -> String? in
+                (try? store.loadRecognizedText(noteID: noteID, pageID: id)).map { text in
+                    ([text] + store.slipTexts(noteID: noteID, pageID: id).map(\.text)).filter { !$0.isEmpty }.joined(separator: "\n")
+                }
+            }
         }) ?? []
         return pages.enumerated().map { index, page in
             RecognizedEntry(id: page.id.uuidString, pageNumber: showsNumbers ? page.number : nil, text: index < texts.count ? texts[index] : nil)
@@ -70,6 +75,12 @@ enum RecognizedTextReader {
     static func recognizePages(noteID: UUID, pageIDs: [UUID], again: Bool, service: LibraryService) async -> Int {
         var done = 0
         for pageID in pageIDs {
+            for slip in (try? await service.perform({ try $0.loadSlipNotes(noteID: noteID, pageID: pageID) })) ?? [] {
+                let isKnown = try? await service.perform { try $0.hasSlipText(slip.id, noteID: noteID, pageID: pageID) }
+                if again || isKnown == false {
+                    await SearchIndexer.indexSlip(slip.id, noteID: noteID, pageID: pageID, service: service)
+                }
+            }
             if !again {
                 let known = try? await service.perform { try $0.loadRecognizedText(noteID: noteID, pageID: pageID) }
                 if known != nil {

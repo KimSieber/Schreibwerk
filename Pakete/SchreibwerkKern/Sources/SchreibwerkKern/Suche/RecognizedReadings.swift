@@ -275,6 +275,8 @@ public enum RecognitionUnit: Equatable, Hashable, Sendable {
     case tile(board: UUID, tile: TileID)
     /// Knoten einer Mindmap.
     case node(board: UUID, node: UUID)
+    /// Notizzettel auf einer Seite.
+    case slip(note: UUID, page: UUID, slip: UUID)
 }
 
 /// Ergebnis einer Erkennung, bereit zum Ablegen.
@@ -315,6 +317,12 @@ public extension LibraryStore {
         case .node(let board, let node):
             let item = { paths.mindNode(node, $0, board) }
             return (item(StoragePaths.nodeInkSuffix), item(StoragePaths.nodeTextSuffix), nil, item(StoragePaths.nodeReadingsSuffix))
+        case .slip(let note, let page, let slip):
+            let item = { paths.slip(slip, $0, note, page) }
+            return (
+                item(StoragePaths.nodeInkSuffix), item(StoragePaths.nodeTextSuffix), item(StoragePaths.slipLayoutSuffix),
+                item(StoragePaths.nodeReadingsSuffix)
+            )
         }
     }
 
@@ -399,7 +407,7 @@ public extension LibraryStore {
                 .compactMap { UUID(uuidString: String($0.dropLast(StoragePaths.nodeInkSuffix.count))) }
             units = try boardTileIDs(note.id).map { .tile(board: note.id, tile: $0) } + nodes.map { .node(board: note.id, node: $0) }
         } else {
-            units = try existingPageIDs(of: note).map { .page(note: note.id, page: $0) }
+            units = try existingPageIDs(of: note).map { .page(note: note.id, page: $0) } + slipUnits(of: note)
         }
         return try units.filter { unit in
             let urls = recognitionFiles(unit)

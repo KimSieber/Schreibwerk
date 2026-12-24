@@ -15,6 +15,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ, den bekan
 | `v0.5.6` | Handschrifterkennung aus den Strichen ab iOS und iPadOS 27 (SW-41) | fertig |
 | `v0.5.7` | Große PDF-Dateien ansehen; „PDF als Seiten“ abgesichert (SW-64) | fertig |
 | `v0.5.8` | Formen mit Füllung (SW-61) | fertig |
+| `v0.5.9` | Notizzettel (SW-60) | fertig |
 
 ## Schritt 0.5.2 – Fehler (SW-56, SW-63)
 
@@ -308,6 +309,35 @@ Formen liegen über Papier und PDF-Seite, unter Textfeldern, Bildern und Handsch
 - Oberfläche: `testFilledShapeOnSheet`, `testFilledShapeOnBoard`.
 - Gegenprobe: 0.2 bis 0.5.1 lassen `Formen/` unberührt.
 
+## Schritt 0.5.9 – Notizzettel (SW-60)
+
+### Bedienung
+
+„Einfügen“ › „Notizzettel“, ein Tipp bestimmt die Stelle, 160 × 160 Punkt. Der Zettel verdeckt, was unter ihm liegt. Der Stift schreibt und radiert direkt darauf. Ein Strich, der auf dem Zettel beginnt, gehört dem Zettel und endet an seinem Rand; einer, der auf dem Blatt beginnt, gehört dem Blatt.
+
+Verschoben wird am Klebestreifen mit Finger oder Stift, im Inneren mit dem Finger, wenn er nicht zeichnet; der Griff unten rechts ändert die Größe. Ein Fingertipp wählt den Zettel (zeichnet der Finger, dann am Klebestreifen). Die Leiste hat fünf Farben, „Auf andere Seite“, Duplizieren und Löschen. Auf dem iPhone gilt alles außer dem Schreiben.
+
+### Aufbau
+
+- `StickyNote.swift` (Kern): Beschreibung, Regeln für Lage und Größe, Ablage, Wechsel der Seite, Suche, Konfliktkopien.
+- `SlipBoard`: Zettel der gezeigten Seite, Speichern, Zusammenführen, Wechsel der Seite.
+- `SlipsView`: Zettel auf dem Blatt und ihre Gesten; `SlipPainter` zeichnet sie für Vorschaubild, PDF und Lupe.
+- `SlipPen`: **eine** PencilKit-Fläche für alle Zettel. Sie wird beim Aufsetzen auf den berührten Zettel gelegt, noch bevor die Berührung zugestellt ist; der erste Strich geht so nicht verloren. Die übrigen Zettel zeigen ein Bild.
+- **Rückgängig:** Jede Änderung am Zettel ist ein Schritt in der Folge des Blatts. PencilKit führt für die Schreibfläche der Zettel keine eigene. Die Formenerkennung legt wie auf dem Blatt zwei Schritte an.
+- **Zusammenführen:** Handschrift strichweise, Beschreibung nach jüngerem Stand; `RemovalLedger` führt je Zettel eine eigene Einheit. Wird ein Zettel woanders gelöscht, während hier Striche ungespeichert sind, bleibt er.
+- **Bildschirmtastatur:** Nach einer Berührung nimmt PencilKit die Texteingabe an sich; öffnete sich danach ein Menü, erschien die Tastatur. `LensCanvasView` hat jetzt eine leere Eingabefläche. Das gilt auch für den Schreibstreifen der Lupe.
+
+### Dateiformat
+
+`Zettel/<UUID>.json` (Lage, Größe, Farbe) im Ordner der Seite, daneben `.data` (Handschrift), `.txt` (erkannter Text), `.rahmen` (Lage der Wörter) und `.lesarten`. Beim Wechsel der Seite wird zuerst am Ziel geschrieben, dann an der Quelle entfernt.
+
+### Tests
+
+- Kern: `StickyNoteTests` – Regeln, Ablage, Kopieren, Wechsel der Seite mit Abbruch, Erkennung und Suche, Konfliktkopien, Entferntes.
+- App: `SlipTests` – bedienen, schreiben, Rand, Rückgängig quer über Blatt und Zettel, Formenerkennung, Berührungen, zwei Geräte, andere Seite, Abbruch beim Seitenwechsel, Vorschau, PDF, Lupe, Suche, 20 Zettel.
+- Oberfläche: `testSlip` (iPad und iPhone), `testSlipWriting` (iPad).
+- Gegenprobe: 0.2 bis 0.5.1 lassen `Zettel/` unberührt.
+
 ## Entscheidungen zur Bestätigung
 
 Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu.
@@ -378,3 +408,16 @@ Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu
 | 30 | Langer Druck und Lupen-Tipp wirken über einer Form wie auf freiem Papier | die Form fängt sie ab | sie liegt hinter der Schrift |
 | 31 | Löschen in der Leiste, nicht am Rahmen | Löschknopf am Rahmen wie beim Bild | dort liegt schon ein Griff |
 | 32 | Griffe an den Seitenmitten erst ab 56 Punkt Seitenlänge | immer acht Griffe | auf kleinen Formen lägen sie übereinander |
+
+### Schritt 0.5.9
+
+| Nr. | Gewählt | Verworfen | Grund |
+|---|---|---|---|
+| 33 | Zeichnet der Finger, wählt ein Tipp auf den Klebestreifen; im Inneren entsteht ein Punkt | Tipp im Inneren wählt immer | sonst ließen sich mit dem Finger keine Punkte setzen |
+| 34 | Schreiben hebt die Auswahl auf; ein Tipp auf das Blatt auch | Auswahl bleibt | Rahmen und Leiste stören beim Schreiben |
+| 35 | Der jüngere Zettel liegt oben, der gewählte vorn, solange er gewählt ist | eigene Reihenfolge zum Umordnen | der Griff muss frei liegen; mehr verlangt der Auftrag nicht |
+| 36 | Der Wechsel auf eine andere Seite wird über den Hinweis zurückgenommen, nicht über „Rückgängig“ der Leiste | in der Folge des Blatts | die Folge gehört zu einer Seite; ältere Schritte holen einen weggezogenen Zettel deshalb nicht zurück |
+| 37 | Nach dem Einfügen ist ein Stift gewählt, falls es keiner war | Werkzeug bleibt | auf einen neuen Zettel wird meist gleich geschrieben |
+| 38 | Neue Zettel beginnen mit der zuletzt gewählten Farbe, je Gerät | immer Gelb | wie bei den Formen |
+| 39 | Ein Auftragszeichen über einem Zettel geht vor | der Zettel geht vor | sonst wäre das Zeichen dort nicht zu bedienen |
+| 40 | Lasso und langer Druck wirken auf einem Zettel nicht | auch auf dem Zettel | der Auftrag nennt dort nur Stift und Radierer |

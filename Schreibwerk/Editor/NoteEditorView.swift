@@ -466,6 +466,13 @@ struct NoteEditorView: View {
                     ElementBar(proxy: proxy, toolbox: toolbox)
                         .padding(.bottom, PageCanvasView.hasBottomBar ? 0 : WerkSpacing.large)
                 }
+                if model.slips.selectedID != nil, !isSheetCovered {
+                    SlipBar(model: model)
+                        .padding(.bottom, PageCanvasView.hasBottomBar ? 0 : WerkSpacing.large)
+                }
+                // Dialog: editor.hinweis.zettelSeite
+                SlipNoticeBar(model: model)
+                    .padding(.bottom, PageCanvasView.hasBottomBar ? 0 : WerkSpacing.xLarge)
                 // Dialog: editor.hinweis.alsNotiz
                 ExtractNoticeBar(model: model)
                     .padding(.bottom, PageCanvasView.hasBottomBar ? 0 : WerkSpacing.xLarge)
@@ -730,6 +737,12 @@ struct NoteEditorView: View {
                 }
                 .accessibilityIdentifier("insert.symbol")
                 ShapeMenu(proxy: proxy, toolbox: toolbox)
+                Button {
+                    insertSlip()
+                } label: {
+                    Label("Notizzettel", systemImage: "note.text")
+                }
+                .accessibilityIdentifier("insert.slip")
             } label: {
                 Label("Einfügen", systemImage: "plus.rectangle.on.rectangle")
             }
@@ -816,6 +829,17 @@ struct NoteEditorView: View {
             get: { model.page?.paper.format ?? .a4Portrait },
             set: { format in Task { await model.setPaper(format: format) } }
         )
+    }
+
+    /// Wartet mit einem Notizzettel auf den Tipp, der seine Stelle bestimmt.
+    ///
+    /// Danach kann der Stift gleich darauf schreiben; war der Modus für Textfelder, Bilder und Formen gewählt, kommt der Stift zurück.
+    private func insertSlip() {
+        proxy.beginPlacing(SlipMemory.color()) {
+            if !isReadOnly, toolbox.state.activeTool != .pen {
+                toolbox.update { $0.select(.pen) }
+            }
+        }
     }
 
     /// Wechselt auf dem iPad in den Modus „Textfelder und Bilder“.

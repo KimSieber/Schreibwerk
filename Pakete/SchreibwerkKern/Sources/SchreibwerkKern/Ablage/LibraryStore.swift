@@ -617,6 +617,7 @@ public struct LibraryStore: Sendable {
         try files.copy(from: paths.page(noteID, pageID), to: paths.page(noteID, copy.id))
         try savePage(copy, noteID: noteID)
         try renewShapeIDs(in: paths.page(noteID, copy.id))
+        try renewSlipIDs(noteID: noteID, pageID: copy.id)
         try renewAssignmentIDs(noteID: noteID, pageID: copy.id, now: now)
         note.pageIDs.insert(copy.id, at: current + 1)
         note.modifiedAt = now

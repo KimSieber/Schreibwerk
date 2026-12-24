@@ -313,7 +313,7 @@ struct ElementBar: View {
     }
 }
 
-/// Hinweis am oberen Rand, solange ein Symbol oder eine Form auf den Tipp wartet, der den Ort bestimmt.
+/// Hinweis am oberen Rand, solange ein Symbol, eine Form oder ein Notizzettel auf den Tipp wartet, der den Ort bestimmt.
 struct PlacementHint: View {
     /// Zugang zur Zeichenfläche.
     let proxy: CanvasProxy
@@ -322,6 +322,7 @@ struct PlacementHint: View {
     private var hint: String {
         switch proxy.placing {
         case .shape: String(localized: "Tippe auf die Stelle, an der die Form liegen soll.")
+        case .slip: String(localized: "Tippe auf die Stelle, an der der Notizzettel liegen soll.")
         default: String(localized: "Tippe auf die Stelle, an der das Symbol liegen soll.")
         }
     }
