@@ -140,34 +140,15 @@ enum SearchIndexer {
     @discardableResult
     static func indexMissingPages(of note: NoteMetadata, service: LibraryService) async -> Int {
         let noteID = note.id
-        let pending = (try? await service.perform { store -> [PendingPage] in
-            try store.pagesNeedingRecognition(of: note).compactMap { pageID in
-                // Eine Seite, deren Handschrift noch nicht geladen ist, wird nicht erkannt – sonst läge leerer Text bei ihr.
-                guard let page = try? store.loadPage(noteID: noteID, pageID: pageID) else {
-                    return nil
-                }
-                let drawing: Data?
-                do {
-                    drawing = try store.loadDrawing(noteID: noteID, pageID: pageID)
-                } catch {
-                    return nil
-                }
-                var pdf: Data?
-                if let background = page.background {
-                    guard let loaded = try? store.loadAttachment(background.attachment, noteID: noteID) else {
-                        return nil
-                    }
-                    pdf = loaded
-                }
-                return PendingPage(page: page, drawing: drawing, pdf: pdf)
-            }
-        }) ?? []
+        let pending = (try? await service.perform { try $0.pagesNeedingRecognition(of: note) }) ?? []
         var indexed = 0
-        for item in pending {
+        for pageID in pending {
+            // Während geschrieben wird, ruht die Erkennung; geladen wird Seite für Seite, nie alles auf einmal (SW-64, SW-65).
+            await WritingActivity.shared.waitForPause()
             if Task.isCancelled {
                 break
             }
-            if await save(recognition(of: item.page, drawing: item.drawing, pdf: item.pdf), for: item, noteID: noteID, service: service) {
+            if await indexPage(pageID, noteID: noteID, service: service) {
                 indexed += 1
             }
         }
@@ -202,6 +183,7 @@ enum SearchIndexer {
         }) ?? []
         var indexed = 0
         for item in pending {
+            await WritingActivity.shared.waitForPause()
             if Task.isCancelled {
                 break
             }
@@ -243,6 +225,7 @@ enum SearchIndexer {
         }) ?? []
         var indexed = 0
         for item in pending {
+            await WritingActivity.shared.waitForPause()
             if Task.isCancelled {
                 break
             }
@@ -334,9 +317,10 @@ enum SearchIndexer {
     @discardableResult
     static func indexPage(_ pageID: UUID, noteID: UUID, service: LibraryService) async -> Bool {
         let pending = try? await service.perform { store -> PendingPage in
+            // Eine Seite, deren Handschrift oder PDF noch nicht geladen ist, wird nicht erkannt – sonst läge leerer Text bei ihr.
             let page = try store.loadPage(noteID: noteID, pageID: pageID)
             let drawing = try store.loadDrawing(noteID: noteID, pageID: pageID)
-            let pdf = page.background.flatMap { try? store.loadAttachment($0.attachment, noteID: noteID) }
+            let pdf = try page.background.map { try store.loadAttachment($0.attachment, noteID: noteID) }
             return PendingPage(page: page, drawing: drawing, pdf: pdf)
         }
         guard let pending else {

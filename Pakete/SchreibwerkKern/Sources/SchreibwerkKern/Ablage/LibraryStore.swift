@@ -177,10 +177,11 @@ public struct LibraryStore: Sendable {
     /// Stände der Beschreibungen aller Ordner, Notizen und Flächen – eine billige Abfrage, an der die
     /// App erkennt, ob sich in der Bibliothek etwas geändert hat.
     ///
+    /// - Parameter restAge: Höchstalter der Ordner der einzelnen Dokumente in Sekunden; `nil` = laut Einstellungen.
     /// - Returns: Stand je Beschreibung, benannt mit dem Pfad relativ zur Ablage; ein Eintrag ohne
     ///   Beschreibung steht mit leerem Stand darin.
     /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner der Bibliothek nicht auffrischen lässt.
-    public func libraryStamps() throws -> [String: FileStamp] {
+    public func libraryStamps(restAge: TimeInterval? = nil) throws -> [String: FileStamp] {
         var result: [String: FileStamp] = [:]
         for (name, stamp) in try files.stamps(under: paths.folders) {
             result[StoragePaths.foldersDirectory + "/" + name] = stamp
@@ -193,7 +194,7 @@ public struct LibraryStore: Sendable {
         for (directory, prefix, file) in documents {
             for name in try files.entryNames(in: directory) where UUID(uuidString: name) != nil {
                 // Die Ordner der einzelnen Dokumente kommen reihum an die Reihe; fehlt die Beschreibung am Gerät, sofort.
-                files.rotate(directory.appendingPathComponent(name, isDirectory: true), left: &left)
+                files.rotate(directory.appendingPathComponent(name, isDirectory: true), left: &left, restAge: restAge)
                 let stamp = try files.freshStamp(directory.appendingPathComponent(name).appendingPathComponent(file))
                 result[prefix + "/" + name] = stamp ?? FileStamp(modified: .distantPast, size: 0)
             }

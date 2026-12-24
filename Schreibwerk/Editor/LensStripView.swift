@@ -61,7 +61,12 @@ final class LensUnderlayView: UIView {
 
     /// Gezeigtes Fenster in Seitenkoordinaten.
     var shownWindow = CGRect.zero {
-        didSet { setNeedsDisplay() }
+        didSet {
+            // Jede Änderung der Bedienoberfläche nennt das Fenster erneut; gezeichnet wird nur, wenn es ein anderes ist (SW-65).
+            if shownWindow != oldValue {
+                setNeedsDisplay()
+            }
+        }
     }
 
     /// Zeichnet den Ausschnitt der Seite in der Vergrößerung des Streifens.

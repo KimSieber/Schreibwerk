@@ -418,12 +418,13 @@ extension LibraryStore {
     /// - Parameters:
     ///   - boardID: Kennung der Fläche.
     ///   - tiles: geladene Kacheln, deren Ordner bei jedem Aufruf aufgefrischt werden.
+    ///   - restAge: Höchstalter der Ordner der übrigen Kacheln in Sekunden; `nil` = laut Einstellungen.
     /// - Returns: Stand je Datei, benannt mit dem Pfad relativ zum Ordner der Fläche; leer, wenn der Ordner fehlt.
     /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner, der aufgefrischt sein muss, nicht auffrischen lässt.
-    public func boardStamps(_ boardID: UUID, focus tiles: [TileID] = []) throws -> [String: FileStamp] {
+    public func boardStamps(_ boardID: UUID, focus tiles: [TileID] = [], restAge: TimeInterval? = nil) throws -> [String: FileStamp] {
         try files.stamps(
             under: paths.board(boardID), skipping: [StoragePaths.attachmentsDirectory],
-            focus: tiles.map { paths.tileItem(StoragePaths.drawingFile, boardID, $0).deletingLastPathComponent() }
+            focus: tiles.map { paths.tileItem(StoragePaths.drawingFile, boardID, $0).deletingLastPathComponent() }, restAge: restAge
         )
     }
 

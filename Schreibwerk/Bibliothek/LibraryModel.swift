@@ -69,18 +69,20 @@ final class LibraryModel {
     @ObservationIgnored private var pendingSince: [UUID: Date] = [:]
     /// Stände der Beschreibungen beim letzten Laden.
     @ObservationIgnored private var knownStamps: [String: FileStamp]?
-    /// Auffrischen in Abständen.
-    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    /// Auffrischen in Abständen (SW-65).
+    @ObservationIgnored let poll = PollClock(.library)
+    /// Anmeldung beim Stromsparmodus.
+    @ObservationIgnored private var powerListener: UUID?
+    /// `true`, wenn Texterkennung und Vorschaubilder wegen des Stromsparmodus noch ausstehen.
+    @ObservationIgnored private var isIndexingDeferred = false
     /// Geplantes Auffrischen nach einer Meldung des Systems.
     @ObservationIgnored private var hintTask: Task<Void, Never>?
     /// Anmeldung bei den Beobachtern der Ordner.
     @ObservationIgnored private var hintListener: UUID?
     /// Sekunden, nach denen ein Eintrag ohne Beschreibung nicht mehr als „wird geladen“, sondern als unlesbar gilt.
     static let pendingPatience: TimeInterval = 60
-    /// Abstand des Auffrischens, solange die Bibliothek zu sehen ist. Am Testabend (18.12.2026, 15 Sekunden) erschien
-    /// Neues nach 19 bis 33 Sekunden: Der Anbieter liefert erst nach dem Durchgang, der ihn anstößt. Mit 10 Sekunden
-    /// bleibt es unter den geforderten 30; ein Durchgang kostete auf den Geräten um 0,1 Sekunden abseits der Oberfläche.
-    nonisolated(unsafe) static var refreshInterval: Duration = .seconds(10)
+    /// `true`, wenn der Text für die laufende Suche im Stromsparmodus schon erkannt wird oder wurde.
+    @ObservationIgnored private var isSearchIndexing = false
     /// Treffer der Volltextsuche je Notiz; `nil`, solange kein Ergebnis zum Suchtext vorliegt.
     private(set) var searchHits: [UUID: SearchHit]?
     /// Zeitpunkt, zu dem zuletzt Vorschaubilder nachgezeichnet wurden; die Karten laden ihre Vorschau danach neu.
@@ -277,28 +279,88 @@ final class LibraryModel {
             await reload()
             return
         }
-        let stamps = try? await service.perform { try $0.libraryStamps() }
-        if stamps == nil {
+        let restAge = poll.restAge
+        guard let stamps = try? await service.perform({ try $0.libraryStamps(restAge: restAge) }) else {
             isIncomplete = true
-        } else if stamps != knownStamps {
-            await reload()
+            return
         }
+        guard stamps != knownStamps else {
+            return
+        }
+        if let known = knownStamps, let own = ownNotes(from: known, to: stamps) {
+            // Nur eigenes Schreiben (SW-65): Es genügt, die eigenen Beschreibungen nachzulesen.
+            await adoptOwn(own, stamps: stamps)
+            return
+        }
+        poll.noteForeignChange()
+        await reload()
+    }
+
+    /// Notizen und Flächen, deren Beschreibung sich seit dem bekannten Stand geändert hat, wenn alle Änderungen vom eigenen Schreiben stammen.
+    ///
+    /// - Parameters:
+    ///   - known: bekannte Stände.
+    ///   - stamps: jetzige Stände.
+    /// - Returns: Kennungen; `nil`, wenn ein anderes Gerät beteiligt war oder sich ein Ordner der Bibliothek geändert hat.
+    private func ownNotes(from known: [String: FileStamp], to stamps: [String: FileStamp]) -> [UUID]? {
+        var changed: [UUID] = []
+        let store = service.store
+        for key in Set(known.keys).union(stamps.keys) where known[key] != stamps[key] {
+            let parts = key.split(separator: "/").map(String.init)
+            guard parts.count == 2, let id = UUID(uuidString: parts[1]) else {
+                return nil
+            }
+            let url = parts[0] == StoragePaths.boardsDirectory ? store.paths.boardFile(id) : store.paths.noteFile(id)
+            guard store.files.isOwnStamp(stamps[key], of: url) else {
+                return nil
+            }
+            changed.append(id)
+        }
+        return changed
+    }
+
+    /// Liest selbst geschriebene Beschreibungen nach; selbst gelöschte Notizen verschwinden.
+    ///
+    /// - Parameters:
+    ///   - ids: Kennungen.
+    ///   - stamps: Stände, zu denen sie gehören.
+    private func adoptOwn(_ ids: [UUID], stamps: [String: FileStamp]) async {
+        let read = try? await service.perform { store in
+            try ids.map { id -> (id: UUID, note: NoteMetadata?) in
+                do {
+                    return (id, try store.loadNote(id))
+                } catch StorageError.notFound {
+                    return (id, nil)
+                }
+            }
+        }
+        guard let read else {
+            return
+        }
+        for item in read {
+            if let note = item.note {
+                snapshot.upsert(note)
+            } else {
+                snapshot.removeNote(item.id)
+            }
+        }
+        knownStamps = stamps
     }
 
     /// Beginnt, die Bibliothek in Abständen aufzufrischen und auf Meldungen des Systems zu den Ordnern der Bibliothek zu hören.
     func startWatching() {
-        guard refreshTask == nil else {
+        guard !poll.isRunning else {
             return
         }
-        refreshTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: Self.refreshInterval)
-                guard !Task.isCancelled, let model = self else {
-                    return
-                }
-                if model.isVisible {
-                    await model.refreshIfChanged()
-                }
+        poll.start { [weak self] in
+            if self?.isVisible == true {
+                await self?.refreshIfChanged()
+            }
+        }
+        powerListener = PowerState.shared.addListener { [weak self] in
+            // Der Stromsparmodus ist aus: Aufgeschobenes nachholen.
+            if self?.isIndexingDeferred == true, !PowerState.shared.isLowPower() {
+                self?.startIndexing()
             }
         }
         let paths = service.store.paths
@@ -315,7 +377,7 @@ final class LibraryModel {
 
     /// Plant das Auffrischen kurz nach einer Meldung des Systems; mehrere Meldungen werden gebündelt.
     func scheduleRefresh() {
-        guard hintTask == nil, refreshTask != nil, isVisible else {
+        guard hintTask == nil, poll.isRunning, isVisible else {
             return
         }
         hintTask = Task { [weak self] in
@@ -337,8 +399,9 @@ final class LibraryModel {
 
     /// Beendet das Auffrischen in Abständen (App im Hintergrund).
     func stopWatching() {
-        refreshTask?.cancel()
-        refreshTask = nil
+        poll.stop()
+        PowerState.shared.removeListener(powerListener)
+        powerListener = nil
         hintTask?.cancel()
         hintTask = nil
         if let hintListener {
@@ -360,6 +423,7 @@ final class LibraryModel {
         let terms = NoteSearch.terms(query)
         guard !terms.isEmpty else {
             searchHits = nil
+            isSearchIndexing = false
             return
         }
         let notes = snapshot.notes
@@ -377,6 +441,11 @@ final class LibraryModel {
         }
         if let hits, query == searchText {
             searchHits = hits
+        }
+        if isIndexingDeferred, PowerState.shared.isLowPower(), !isSearchIndexing {
+            // Im Stromsparmodus wird Text erst erkannt, wenn jemand sucht.
+            isSearchIndexing = true
+            startIndexing()
         }
     }
 
@@ -411,12 +480,22 @@ final class LibraryModel {
     /// oder ist es älter als die Seite, wird es hier gezeichnet – auch wenn die Notiz auf diesem Gerät
     /// nie geöffnet war. Kam Text hinzu, wird eine laufende Suche danach wiederholt, damit neue
     /// Fundstellen erscheinen.
+    ///
+    /// Während geschrieben wird, ruht beides. Im Stromsparmodus entsteht nur, was gerade gebraucht wird:
+    /// Vorschaubilder, solange die Bibliothek zu sehen ist, und Text, solange gesucht wird (SW-65).
     func startIndexing() {
         let notes = snapshot.notes.filter { !$0.isTrashed }
         let service = service
+        let isLowPower = PowerState.shared.isLowPower()
+        let needsText = !isLowPower || !NoteSearch.terms(searchText).isEmpty
+        isIndexingDeferred = isLowPower
         indexTask?.cancel()
         indexTask = Task {
+            await WritingActivity.shared.waitForPause()
             var redrawn = 0
+            guard !isLowPower || isVisible else {
+                return
+            }
             for note in notes where note.kind == .looseNote {
                 if Task.isCancelled {
                     return
@@ -426,8 +505,12 @@ final class LibraryModel {
             if redrawn > 0 {
                 previewStamp = now()
             }
+            guard needsText else {
+                return
+            }
             var recognized = 0
             for note in notes {
+                await WritingActivity.shared.waitForPause()
                 if Task.isCancelled {
                     return
                 }

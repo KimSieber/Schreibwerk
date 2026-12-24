@@ -65,6 +65,7 @@ public struct SyncEvent: Codable, Equatable, Sendable {
         case milliseconds = "dauer_ms"
         case result = "ergebnis"
         case detail = "angabe"
+        case values = "werte"
     }
 
     /// Zeitpunkt (ISO 8601 mit Tausendstelsekunden); setzt das Protokoll beim Aufnehmen.
@@ -85,6 +86,8 @@ public struct SyncEvent: Codable, Equatable, Sendable {
     public var result: String?
     /// Weitere Angabe, z. B. ein Fehler im Wortlaut.
     public var detail: String?
+    /// Messwerte nach Bezeichnung (tägliche Werte des Systems).
+    public var values: [String: String]?
 
     /// Legt einen Vorgang an.
     ///
@@ -97,10 +100,12 @@ public struct SyncEvent: Codable, Equatable, Sendable {
     ///   - milliseconds: Dauer in Tausendstelsekunden.
     ///   - result: Ergebnis.
     ///   - detail: weitere Angabe.
+    ///   - values: Messwerte nach Bezeichnung.
     public init(
         kind: String, path: String? = nil, level: Int? = nil, before: [String]? = nil, after: [String]? = nil,
-        milliseconds: Int? = nil, result: String? = nil, detail: String? = nil
+        milliseconds: Int? = nil, result: String? = nil, detail: String? = nil, values: [String: String]? = nil
     ) {
+        self.values = values
         self.kind = kind
         self.path = path
         self.level = level

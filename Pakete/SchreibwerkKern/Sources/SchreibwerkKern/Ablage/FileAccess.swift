@@ -63,6 +63,76 @@ public struct FileAccess: Sendable {
         private var loggedAt: [String: Date] = [:]
         /// Zuletzt protokollierter Stand je gelesener Datei.
         private var read: [String: FileStamp?] = [:]
+        /// Letztes eigenes Schreiben einer Datei.
+        private struct Written {
+            /// Stand der Datei danach; `nil` heißt „selbst gelöscht“.
+            let stamp: FileStamp?
+            /// Wer geschrieben hat (`FileAccess.writer`).
+            let writer: UUID?
+        }
+
+        /// Letztes eigenes Schreiben je Datei.
+        private var written: [String: Written] = [:]
+        /// Ordner, die mit ihrem ganzen Inhalt selbst gelöscht wurden, und wer es war.
+        private var removedFolders: [String: UUID?] = [:]
+
+        /// Vermerkt eigenes Schreiben.
+        ///
+        /// - Parameters:
+        ///   - stamp: Stand der Datei danach.
+        ///   - path: Pfad der Datei.
+        func noteWritten(_ stamp: FileStamp?, at path: String) {
+            lock.withLock { written[path] = Written(stamp: stamp, writer: FileAccess.writer) }
+        }
+
+        /// Vermerkt eigenes Löschen einer Datei oder eines Ordners.
+        ///
+        /// Löscht ein anderer Teil der App, was ein geöffnetes Dokument geschrieben hat, bleibt dessen Vermerk stehen:
+        /// Es findet seine Datei dann nicht mehr vor und liest nach.
+        ///
+        /// - Parameters:
+        ///   - path: Pfad.
+        ///   - isDirectory: `true` für einen Ordner; er zählt mit seinem ganzen Inhalt.
+        func noteRemoved(_ path: String, isDirectory: Bool) {
+            lock.withLock {
+                let writer = FileAccess.writer
+                if written[path].map({ $0.writer == nil || $0.writer == writer }) ?? true {
+                    written[path] = Written(stamp: nil, writer: writer)
+                }
+                if isDirectory {
+                    removedFolders[path] = .some(writer)
+                    written = written.filter { !$0.key.hasPrefix(path + "/") || ($0.value.writer != nil && $0.value.writer != writer) }
+                }
+            }
+        }
+
+        /// Dateien unter einem Ordner, die jemand geschrieben und seither niemand in der App gelöscht hat.
+        ///
+        /// - Parameters:
+        ///   - base: Pfad des Ordners mit „/“ am Ende.
+        ///   - writer: wer geschrieben hat.
+        /// - Returns: Pfade relativ zum Ordner.
+        func filesWritten(under base: String, by writer: UUID) -> [String] {
+            lock.withLock {
+                written.compactMap { $0.key.hasPrefix(base) && $0.value.writer == writer && $0.value.stamp != nil ? String($0.key.dropFirst(base.count)) : nil }
+            }
+        }
+
+        /// Prüft, ob der Stand einer Datei vom eigenen Schreiben oder Löschen stammt.
+        ///
+        /// - Parameters:
+        ///   - stamp: jetziger Stand; `nil`, wenn die Datei fehlt.
+        ///   - path: Pfad der Datei.
+        ///   - writer: nur was dieser geschrieben hat; `nil` = gleich, wer in der App.
+        /// - Returns: `true`, wenn er genau dem Stand nach dem letzten eigenen Zugriff entspricht.
+        func isOwn(_ stamp: FileStamp?, at path: String, by writer: UUID?) -> Bool {
+            lock.withLock {
+                if let known = written[path] {
+                    return known.stamp == stamp && (writer == nil || known.writer == writer)
+                }
+                return stamp == nil && removedFolders.contains { path.hasPrefix($0.key + "/") && (writer == nil || $0.value == writer) }
+            }
+        }
 
         /// `true`, wenn der Ordner vor höchstens `maxAge` Sekunden aufgefrischt wurde.
         ///
@@ -497,6 +567,55 @@ public struct FileAccess: Sendable {
     public func write(_ data: Data, to url: URL) throws {
         try createDirectory(url.deletingLastPathComponent())
         try backend.write(data, to: url)
+        noteWritten(url)
+    }
+
+    /// Vermerkt den Stand einer Datei nach dem eigenen Schreiben: Der Abgleich erkennt ihn wieder und liest nicht zurück, was hier entstanden ist.
+    ///
+    /// - Parameter url: geschriebene Datei.
+    private func noteWritten(_ url: URL) {
+        memory.noteWritten(backend.entry(url)?.stamp, at: url.standardizedFileURL.path)
+    }
+
+    /// Prüft, ob der Stand einer Datei vom eigenen Schreiben oder Löschen stammt.
+    ///
+    /// - Parameters:
+    ///   - stamp: jetziger Stand; `nil`, wenn die Datei fehlt.
+    ///   - url: Datei.
+    /// - Returns: `true`, wenn er genau dem Stand nach dem letzten eigenen Zugriff entspricht.
+    public func isOwnStamp(_ stamp: FileStamp?, of url: URL) -> Bool {
+        memory.isOwn(stamp, at: url.standardizedFileURL.path, by: nil)
+    }
+
+    /// Wer gerade schreibt: das Modell eines geöffneten Dokuments. Es erkennt daran seine eigenen Stände wieder; was
+    /// ein anderer Teil der App in dasselbe Dokument schreibt, muss es lesen wie die Änderung eines anderen Geräts.
+    @TaskLocal public static var writer: UUID?
+
+    /// Prüft, ob alle Unterschiede zwischen zwei Ständen eines Ordners vom eigenen Schreiben stammen (SW-65).
+    ///
+    /// - Parameters:
+    ///   - known: bekannte Stände, je Datei mit Pfad relativ zum Ordner.
+    ///   - current: jetzige Stände.
+    ///   - directory: Ordner.
+    ///   - writer: wer geschrieben haben muss. Erkannter Text und Lage der Wörter zählen von jedem Teil der App: Sie
+    ///     entstehen im Hintergrund und ändern nichts am Gezeigten.
+    /// - Returns: `true`, wenn kein anderes Gerät und kein anderer Teil der App beteiligt war.
+    public func isOwnChange(from known: [String: FileStamp], to current: [String: FileStamp], in directory: URL, by writer: UUID) -> Bool {
+        let base = directory.standardizedFileURL.path + "/"
+        // Was der Schreiber selbst angelegt hat, muss noch da sein: Ein anderes Gerät kann es gelöscht haben, bevor es je in den bekannten Ständen stand.
+        let isGone = memory.filesWritten(under: base, by: writer).contains {
+            current[$0] == nil && !$0.hasPrefix(StoragePaths.attachmentsDirectory + "/")
+        }
+        guard !isGone else {
+            return false
+        }
+        return Set(known.keys).union(current.keys).allSatisfy { name in
+            guard known[name] != current[name] else {
+                return true
+            }
+            let isDerived = name.hasSuffix("/" + StoragePaths.textFile) || name.hasSuffix("/" + StoragePaths.layoutFile)
+            return memory.isOwn(current[name], at: base + name, by: isDerived ? nil : writer)
+        }
     }
 
     /// Setzt den Änderungszeitpunkt einer Datei.
@@ -507,6 +626,7 @@ public struct FileAccess: Sendable {
     /// - Throws: Fehler des Dateisystems.
     public func setModificationDate(_ date: Date, of url: URL) throws {
         try backend.setModificationDate(date, of: url)
+        noteWritten(url)
     }
 
     /// Löscht eine Datei oder einen Ordner samt Inhalt; Fehlendes wird übergangen.
@@ -514,10 +634,11 @@ public struct FileAccess: Sendable {
     /// - Parameter url: Datei oder Ordner.
     /// - Throws: Fehler des Dateisystems.
     public func remove(_ url: URL) throws {
-        guard exists(url) else {
+        guard let found = backend.entry(url) else {
             return
         }
         try backend.remove(url)
+        memory.noteRemoved(url.standardizedFileURL.path, isDirectory: found.isDirectory)
     }
 
     /// Kopiert eine Datei oder einen Ordner samt Inhalt.
@@ -593,13 +714,14 @@ public struct FileAccess: Sendable {
     ///   - skipping: Namen von Unterordnern der obersten Ebene, die übergangen werden.
     ///   - maxAge: Höchstalter der aufgefrischten Ordner in Sekunden; `nil` = laut Einstellungen.
     ///   - focus: tiefere Unterordner, die bei jedem Aufruf aufgefrischt werden.
+    ///   - restAge: Höchstalter der übrigen Unterordner in Sekunden; `nil` = laut Einstellungen.
     /// - Returns: Stand je Datei, benannt mit dem Pfad relativ zum Ordner; leer, wenn der Ordner fehlt.
     /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner, ein unmittelbarer Unterordner oder einer im Blick nicht auffrischen lässt.
     public func stamps(
-        under directory: URL, skipping: Set<String> = [], maxAge: TimeInterval? = nil, focus: [URL] = []
+        under directory: URL, skipping: Set<String> = [], maxAge: TimeInterval? = nil, focus: [URL] = [], restAge: TimeInterval? = nil
     ) throws -> [String: FileStamp] {
         var result: [String: FileStamp] = [:]
-        var walk = Walk(focus: Set(focus.map(\.standardizedFileURL.path)), left: settings.rotation, maxAge: maxAge)
+        var walk = Walk(focus: Set(focus.map(\.standardizedFileURL.path)), left: settings.rotation, maxAge: maxAge, restAge: restAge)
         try collectStamps(in: directory.standardizedFileURL, prefix: "", depth: 0, skipping: skipping, walk: &walk, into: &result)
         return result
     }
@@ -639,13 +761,15 @@ public struct FileAccess: Sendable {
     /// - Parameters:
     ///   - directory: Unterordner.
     ///   - left: Zahl der Ordner, die dieser Durchgang noch auffrischen darf; wird heruntergezählt.
-    public func rotate(_ directory: URL, left: inout Int) {
+    ///   - restAge: Höchstalter in Sekunden; `nil` = laut Einstellungen.
+    public func rotate(_ directory: URL, left: inout Int, restAge: TimeInterval? = nil) {
         let directory = directory.standardizedFileURL
-        guard settings.level > .plain, left > 0, !memory.isFresh(directory.path, maxAge: settings.restAge, now: now()) else {
+        let age = restAge ?? settings.restAge
+        guard settings.level > .plain, left > 0, !memory.isFresh(directory.path, maxAge: age, now: now()) else {
             return
         }
         left -= 1
-        _ = try? freshen(directory, maxAge: settings.restAge)
+        _ = try? freshen(directory, maxAge: age)
     }
 
     /// Zustand eines Durchgangs durch die Unterordner.
@@ -656,6 +780,8 @@ public struct FileAccess: Sendable {
         var left: Int
         /// Höchstalter der aufgefrischten Ordner.
         let maxAge: TimeInterval?
+        /// Höchstalter der übrigen Unterordner.
+        let restAge: TimeInterval?
     }
 
     /// Sammelt die Stände eines Ordners und seiner Unterordner.
@@ -675,7 +801,7 @@ public struct FileAccess: Sendable {
         if depth <= 1 || walk.focus.contains(directory.path) || walk.focus.contains(directory.deletingLastPathComponent().path) {
             entries = try listing(of: directory, maxAge: walk.maxAge)
         } else {
-            rotate(directory, left: &walk.left)
+            rotate(directory, left: &walk.left, restAge: walk.restAge)
             entries = backend.entries(in: directory)
         }
         for entry in entries ?? [] {

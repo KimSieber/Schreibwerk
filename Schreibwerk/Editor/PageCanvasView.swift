@@ -163,12 +163,20 @@ protocol PageDrawingMirror: AnyObject {
 final class PageUnderlayView: UIView {
     /// Lineatur des Papiers.
     var paperStyle: PaperStyle = .blank {
-        didSet { setNeedsDisplay() }
+        didSet {
+            if paperStyle != oldValue {
+                setNeedsDisplay()
+            }
+        }
     }
 
     /// Bild der PDF-Seite, die den Hintergrund bildet, oder `nil`.
     var backgroundImage: UIImage? {
-        didSet { setNeedsDisplay() }
+        didSet {
+            if backgroundImage !== oldValue {
+                setNeedsDisplay()
+            }
+        }
     }
 
     /// Zeichnet Papier und Hintergrundbild in Seitenkoordinaten.
@@ -760,8 +768,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         if underlay.backgroundImage == nil {
             underlay.paperStyle = paperStyle
         }
-        underlay.setNeedsDisplay()
+        // Papier und PDF-Seite werden nur neu gezeichnet, wenn sie sich geändert haben – nicht bei jedem Textfeld (SW-65).
         if sizeChanged {
+            underlay.setNeedsDisplay()
             showAssignments(shownAssignments)
             fittedSize = .zero
             fitToWidth()
@@ -1291,6 +1300,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// - Parameter canvasView: PencilKit-Fläche.
     func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
         isUsingTool = true
+        WritingActivity.shared.note()
     }
 
     /// PencilKit hat das Werkzeug abgesetzt.
@@ -1298,6 +1308,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// - Parameter canvasView: PencilKit-Fläche.
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
         isUsingTool = false
+        WritingActivity.shared.note()
         lastActivity = uptime
     }
 
@@ -1793,6 +1804,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     ///   - held: `true`, wenn der Strich mit ruhig gehaltenem Stift endete.
     func applyMirroredDrawing(_ drawing: PKDrawing, addedStroke bounds: CGRect?, endedWithHold held: Bool) {
         lastActivity = uptime
+        WritingActivity.shared.note()
         setDrawing(drawing, undoingTo: canvas.drawing)
         guard let bounds else {
             return

@@ -49,9 +49,6 @@ import UIKit
 /// Zustand eines geöffneten Whiteboards.
 @Observable
 final class BoardModel {
-    /// Verzögerung, nach der eine Änderung gespeichert wird.
-    static let saveDelay: Duration = .milliseconds(900)
-
     /// Stand einer geladenen Kachel.
     struct TileState {
         /// Striche der Datei, wie sie zuletzt gelesen oder geschrieben wurden (Flächenkoordinaten).
@@ -69,6 +66,8 @@ final class BoardModel {
     let boardID: UUID
     /// Zugang zur Ablage.
     @ObservationIgnored let service: LibraryService
+    /// Kennung, unter der dieses Modell schreibt; daran erkennt der Abgleich eigene Stände wieder.
+    @ObservationIgnored let writer = UUID()
     /// Einstellungen des Geräts (gemerkter Ausschnitt).
     @ObservationIgnored private let defaults: UserDefaults
     /// Liefert den aktuellen Zeitpunkt.
@@ -141,8 +140,10 @@ final class BoardModel {
     @ObservationIgnored private var knownStamps: [String: FileStamp]?
     /// Beobachter des Ordners der Fläche.
     @ObservationIgnored private var watcher: NoteWatcher?
-    /// Prüfung in Abständen.
-    @ObservationIgnored private var pollTask: Task<Void, Never>?
+    /// Prüfung in Abständen (SW-65).
+    @ObservationIgnored let poll = PollClock(.document)
+    /// Wartezeit bis zum Speichern: kurz nach der letzten Änderung, spätestens nach 15 Sekunden.
+    @ObservationIgnored private var saveDelay = SaveDelay()
     /// Geplanter erneuter Versuch nach „noch nicht geladen“.
     @ObservationIgnored private var retryTask: Task<Void, Never>?
     /// `true`, solange ein Abgleich läuft.
@@ -151,8 +152,6 @@ final class BoardModel {
     @ObservationIgnored private var isClosed = false
     /// Meldet, ob gerade ein Textfeld oder Bild gewählt ist; dann warten fremde Änderungen an den Elementen.
     @ObservationIgnored var isElementSelected: () -> Bool = { false }
-    /// Abstand der Prüfung, ob ein anderes Gerät die Fläche geändert hat.
-    static var pollInterval: Duration = .seconds(4)
     /// Abstand, in dem nach „noch nicht geladen“ erneut versucht wird.
     static var retryInterval: Duration = .seconds(2)
     /// Wartendes Speichern.
@@ -238,7 +237,7 @@ final class BoardModel {
     /// - Returns: Ergebnis oder `nil`, wenn der Zugriff fehlschlug.
     private func run<T: Sendable>(_ work: @Sendable (LibraryStore) throws -> T) async -> T? {
         do {
-            return try await service.perform(work)
+            return try await service.perform(as: writer, work)
         } catch where StorageError.isNotLoaded(error) {
             // Kein Fehler: Der Stand der Ablage ist auf diesem Gerät noch nicht geladen. Es wird erneut versucht.
             if !isLoaded {
@@ -441,7 +440,7 @@ final class BoardModel {
     ///   - loaded: Knoten, Handschrift und erkannter Text aus der Ablage.
     /// - Returns: Zustand der Knoten.
     private func makeMind(board: NoteMetadata, loaded: MindModel.Loaded) -> MindModel {
-        let mind = MindModel(board: board, loaded: loaded, service: service, now: now)
+        let mind = MindModel(board: board, loaded: loaded, service: service, writer: writer, now: now)
         mind.onChange = { [weak self] in
             self?.scheduleSave()
         }
@@ -497,8 +496,9 @@ final class BoardModel {
         hasChanges = true
         isDescriptionDirty = true
         saveTimer?.cancel()
+        let delay = saveDelay.noteChange(at: ProcessInfo.processInfo.systemUptime)
         saveTimer = Task { [weak self] in
-            try? await Task.sleep(for: Self.saveDelay)
+            try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else {
                 return
             }
@@ -523,6 +523,7 @@ final class BoardModel {
         guard isDirty, await ensurePresent() else {
             return
         }
+        saveDelay.noteSaved()
         for tile in dirtyTiles.sorted() {
             dirtyTiles.remove(tile)
             if await !saveTile(tile) {
@@ -1051,14 +1052,10 @@ final class BoardModel {
         }
         created.start()
         watcher = created
-        pollTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: Self.pollInterval)
-                guard !Task.isCancelled, let model = self else {
-                    return
-                }
-                await model.syncFromStorage()
-            }
+        poll.start { [weak self] in
+            self?.isWriting() ?? false
+        } check: { [weak self] in
+            await self?.syncFromStorage()
         }
     }
 
@@ -1066,8 +1063,7 @@ final class BoardModel {
     func stopWatching() {
         watcher?.stop()
         watcher = nil
-        pollTask?.cancel()
-        pollTask = nil
+        poll.stop()
     }
 
     /// Übernimmt, was ein anderes Gerät an der Fläche geändert hat, ohne dass sie neu geöffnet wird.
@@ -1090,9 +1086,16 @@ final class BoardModel {
         defer { isSyncing = false }
         let id = boardID
         let focus = Array(tiles.keys)
-        guard let stamps = try? await service.perform({ store in try store.boardStamps(id, focus: focus) }), stamps != knownStamps else {
+        let restAge = poll.restAge
+        guard let stamps = try? await service.perform({ store in try store.boardStamps(id, focus: focus, restAge: restAge) }), stamps != knownStamps else {
             return
         }
+        if let known = knownStamps, service.store.files.isOwnChange(from: known, to: stamps, in: service.store.paths.board(id), by: writer) {
+            // Nur eigenes Schreiben: Der Stand ist bekannt, gelesen wird nichts (SW-65).
+            knownStamps = stamps
+            return
+        }
+        poll.noteForeignChange()
         await saving?.value
         let shown = tiles.filter { !dirtyTiles.contains($0.key) }.map { (tile: $0.key, stamp: $0.value.stamp) }
         let held = Set(images.keys)

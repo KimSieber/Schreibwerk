@@ -40,6 +40,8 @@ final class SyncProbeModel {
     /// `true`, wenn die Ablage in einem vom Nutzer gewählten Ordner liegt, an dem ein Dateianbieter beteiligt sein kann.
     let isProviderInvolved: Bool
 
+    /// Wird aufgerufen, sobald das Protokoll eingeschaltet wird: Die täglichen Werte des Systems kommen nach.
+    @ObservationIgnored var onLogEnabled: () -> Void = {}
     /// `true`, solange das Abgleichprotokoll geschrieben wird.
     private(set) var isLogEnabled: Bool
     /// Sekunden bis zur nächsten Nachschau, solange „Proben suchen“ auf sie wartet; sonst `nil`.
@@ -86,6 +88,9 @@ final class SyncProbeModel {
         }
         log.isEnabled = isOn
         isLogEnabled = isOn
+        if isOn {
+            onLogEnabled()
+        }
     }
 
     /// Schaltet das Protokoll für die Dauer der Abgleichprüfung ein (24 Stunden), sofern es nicht ohnehin läuft.
@@ -96,6 +101,7 @@ final class SyncProbeModel {
         defaults.set(now().addingTimeInterval(SyncSetup.probeLogDuration), forKey: SyncSetup.logUntilKey)
         log.isEnabled = true
         isLogEnabled = true
+        onLogEnabled()
     }
 
     /// Schreibt eine Probe in die Ablage: neuer Ordner mit Datei, tiefer Unterordner mit Datei, Zählerdatei.

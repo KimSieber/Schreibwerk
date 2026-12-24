@@ -52,6 +52,8 @@ final class AssignmentBoard {
     @ObservationIgnored var canWrite: () -> Bool = { true }
     /// Liefert den aktuellen Zeitpunkt.
     @ObservationIgnored private let now: () -> Date
+    /// Kennung des Notizmodells, in dessen Namen geschrieben wird.
+    @ObservationIgnored private let writer: UUID
     /// Letzter geplanter Schreibvorgang; jeder weitere wartet auf ihn.
     @ObservationIgnored private var writeTask: Task<Void, Never>?
     /// Zählt eigene Änderungen, damit ein währenddessen gelesener Stand der Ablage verworfen wird.
@@ -62,10 +64,12 @@ final class AssignmentBoard {
     /// - Parameters:
     ///   - noteID: Kennung der Notiz.
     ///   - service: Zugriff auf die Ablage.
+    ///   - writer: Kennung des Notizmodells, in dessen Namen geschrieben wird.
     ///   - now: liefert den aktuellen Zeitpunkt.
-    init(noteID: UUID, service: LibraryService, now: @escaping () -> Date = Date.init) {
+    init(noteID: UUID, service: LibraryService, writer: UUID = UUID(), now: @escaping () -> Date = Date.init) {
         self.noteID = noteID
         self.service = service
+        self.writer = writer
         self.now = now
     }
 
@@ -246,11 +250,12 @@ final class AssignmentBoard {
         }
         let previous = writeTask
         let service = service
+        let writer = writer
         writeTask = Task { [weak self] in
             await previous?.value
             for attempt in 1...Self.maximumAttempts {
                 do {
-                    try await service.perform(work)
+                    try await service.perform(as: writer, work)
                     return
                 } catch where StorageError.isNotLoaded(error) && attempt < Self.maximumAttempts {
                     // Der Ordner ist gerade nicht erreichbar, oder der Zugriff wurde im Hintergrund abgebrochen: erneut versuchen.

@@ -127,6 +127,8 @@ final class MindModel {
     let boardID: UUID
     /// Zugang zur Ablage.
     @ObservationIgnored let service: LibraryService
+    /// Kennung des Flächenmodells, in dessen Namen geschrieben wird.
+    @ObservationIgnored private let writer: UUID
     /// Liefert den aktuellen Zeitpunkt.
     @ObservationIgnored private let now: () -> Date
 
@@ -199,10 +201,12 @@ final class MindModel {
     ///   - board: Beschreibung der Mindmap.
     ///   - loaded: Knoten, Handschrift und erkannter Text aus der Ablage.
     ///   - service: Zugang zur Ablage.
+    ///   - writer: Kennung des Flächenmodells, in dessen Namen geschrieben wird.
     ///   - now: liefert den aktuellen Zeitpunkt.
-    init(board: NoteMetadata, loaded: Loaded, service: LibraryService, now: @escaping () -> Date = Date.init) {
+    init(board: NoteMetadata, loaded: Loaded, service: LibraryService, writer: UUID = UUID(), now: @escaping () -> Date = Date.init) {
         boardID = board.id
         self.service = service
+        self.writer = writer
         self.now = now
         let tree = MindTree(rootID: board.id, title: board.title, nodes: loaded.nodes, now: now())
         self.tree = tree
@@ -427,7 +431,7 @@ final class MindModel {
     /// - Returns: Ergebnis oder `nil`, wenn der Zugriff fehlschlug.
     private func run<T: Sendable>(_ work: @Sendable (LibraryStore) throws -> T) async -> T? {
         do {
-            return try await service.perform(work)
+            return try await service.perform(as: writer, work)
         } catch where StorageError.isNotLoaded(error) {
             // Kein Fehler: Der Stand der Ablage ist noch nicht geladen. Was zu schreiben ist, bleibt stehen.
             onRetryNeeded()

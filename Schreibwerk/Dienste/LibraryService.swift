@@ -43,6 +43,21 @@ actor LibraryService {
         return try work(store)
     }
 
+    /// Führt einen Zugriff im Namen eines geöffneten Dokuments aus: Der Abgleich erkennt daran, was es selbst geschrieben hat (SW-65).
+    ///
+    /// - Parameters:
+    ///   - writer: Kennung des Dokumentmodells.
+    ///   - work: Zugriff; erhält die Ablage.
+    /// - Returns: Ergebnis des Zugriffs.
+    /// - Throws: Fehler des Zugriffs.
+    func perform<T: Sendable>(as writer: UUID, _ work: @Sendable (LibraryStore) throws -> T) async throws -> T {
+        try await perform { store in
+            try FileAccess.$writer.withValue(writer) {
+                try work(store)
+            }
+        }
+    }
+
     /// Kehrt zurück, sobald kein Zugriff mehr läuft.
     ///
     /// Zugriffe laufen nacheinander und ohne Unterbrechung; kommt dieser Aufruf an die Reihe, ist der letzte beendet.

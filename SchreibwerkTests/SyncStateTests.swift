@@ -194,8 +194,7 @@ struct LibrarySyncTests {
         let fixture = try ProviderFixture()
         let model = LibraryModel(service: fixture.service, now: fixture.clock.next, defaults: fixture.defaults)
         await model.reload()
-        LibraryModel.refreshInterval = .milliseconds(60)
-        defer { LibraryModel.refreshInterval = .seconds(15) }
+        model.poll.fixedInterval = .milliseconds(60)
         model.startWatching()
         model.startWatching()
 
@@ -206,6 +205,9 @@ struct LibrarySyncTests {
 
         // Solange ein Dokument geöffnet ist, ruht die Prüfung.
         model.isVisible = false
+        // Eine Prüfung, die gerade läuft, darf noch zu Ende gehen; erst danach kommt die zweite Notiz.
+        try await Task.sleep(for: .milliseconds(250))
+        await fixture.service.settle()
         let second = NoteMetadata(kind: .looseNote, title: "Zweite", coverColorHex: "#378ADD", createdAt: Date(), modifiedAt: Date())
         fixture.double.remoteWrite(try StorageCoding.encode(second), at: "Notizen/\(second.id.uuidString)/notiz.json")
         try await Task.sleep(for: .milliseconds(250))
@@ -216,7 +218,7 @@ struct LibrarySyncTests {
 
         // Der Hinweis des Systems zu einem Ordner der Bibliothek stößt das Auffrischen an; andere Ordner nicht.
         model.isVisible = true
-        LibraryModel.refreshInterval = .seconds(600)
+        model.poll.fixedInterval = .seconds(600)
         model.stopWatching()
         model.startWatching()
         FolderHints.shared.report(fixture.root.appendingPathComponent("Fremd"))

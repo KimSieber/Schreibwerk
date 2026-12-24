@@ -11,6 +11,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ, den bekan
 | `v0.5.2` | Fehler: Fortsetzen an derselben Stelle, geordneter Wechsel in den Hintergrund, „Bildschirm anlassen“ (SW-56); eingefügte Symbole sind zu sehen (SW-63) | fertig |
 | `v0.5.3` | Stift, Finger und Hand: Seitenleiste oben und Handballenschutz (SW-62), blättern mit dem Finger (SW-54), Lupe tippen (SW-57), Auftragszeichen (SW-58, SW-59) | fertig |
 | `v0.5.4` | Notizbuch: Seite als eigene Notiz, verschieben oder kopieren (SW-51); Auftragsliste nur bei Aufträgen (SW-53) | fertig |
+| `v0.5.5` | Energie: seltener abfragen, weniger nebenbei, Aufzeichnung der Beendigungsgründe (SW-65, SW-56) | fertig |
 
 ## Schritt 0.5.2 – Fehler (SW-56, SW-63)
 
@@ -147,6 +148,50 @@ Bricht der Vorgang ab, bleibt bis zum dritten Schritt nichts Sichtbares und dana
 - App: `ExtractTests`, `ListPageTests`, `AppendTests`, `EditorAdditionsTests`.
 - Oberfläche: `testExtractPage`, `testAppendCopy`, `testAppendNoteToNotebook`, `testListPage`, `testLastShownPage`.
 
+## Schritt 0.5.5 – Energie (SW-65)
+
+### Seltener abfragen
+
+Die Abstände stehen im Kern (`PollPlan`), die App führt sie aus (`PollClock`): 3, 15 und 30 Sekunden für Dokumente, 10, 30 und 60 für die Bibliothek, wie im Auftrag. Während geschrieben wird, ruht die Abfrage und wird in der nächsten Schreibpause nachgeholt. Eine Meldung des Beobachters, das Öffnen und die Rückkehr in den Vordergrund prüfen sofort. Ein Wechsel des Zustands (fremde Änderung, Stromsparmodus) wirkt sofort, auch mitten im Warten.
+
+Die Stufe des Auffrischens bleibt die höchste. Zusätzlich zum Auftrag richtet sich nach dem Zustand, wie oft die Ordner **nicht gezeigter** Seiten und Kacheln reihum an die Reihe kommen: 30 Sekunden nach einer fremden Änderung, sonst 90, im Stromsparmodus 120. Der Ordner der gezeigten Seite wird bei jeder Abfrage aufgefrischt.
+
+### Weniger Arbeit nebenbei
+
+- **Eigenes Schreiben** erkennt der Abgleich am Stand der Datei und am Schreiber: Jedes geöffnete Dokument schreibt unter eigener Kennung. Nur was es selbst geschrieben hat, gilt als bekannt; schreibt ein anderer Teil der App (Bibliothek, Texterkennung) in dasselbe Dokument, ist das weiter eine Änderung. Was das Dokument selbst angelegt hat und was dann fehlt, gilt als fremde Änderung.
+- **Speichern** 0,9 Sekunden nach der letzten Änderung, spätestens alle 15 Sekunden.
+- **Texterkennung und Vorschaubilder** warten auf eine Schreibpause von 3 Sekunden und laufen Seite für Seite. Im Stromsparmodus entstehen Vorschaubilder nur bei sichtbarer Bibliothek und Text nur, wenn gesucht wird; mit dem Ende des Stromsparmodus wird nachgeholt.
+- **Neuzeichnen geprüft:** Die Miniatur zeichnet nur geänderte Kacheln, das Aufleuchten ist eine Animation des Systems und endet nach 0,4 Sekunden. Der Untergrund von Blatt und Schreibstreifen wurde dagegen bei jedem Auffrischen der Oberfläche neu gezeichnet, samt PDF-Seite; er zeichnet jetzt nur noch bei einer Änderung.
+
+### Messwerte
+
+iPad-Simulator, Notizbuch mit 12 Seiten, je eine Minute, dieselben Tests mit 0.5.1 und mit diesem Schritt (`EnergyMeasureTests`, läuft nur auf Anforderung):
+
+| Zustand | Dateizugriffe je Minute: 0.5.1 → jetzt | Prozessorzeit je Minute: 0.5.1 → jetzt |
+|---|---|---|
+| Notiz offen, unberührt | 627 → 112 (18 %) | 0,68 s → 0,27 s |
+| beim Schreiben | 2829 → 477 (17 %) | 2,04 s → 0,94 s |
+| Bibliothek | 192 → 44 (23 %) | 0,34 s → 0,19 s |
+
+Das Ziel „höchstens ein Viertel“ für die unberührte Notiz ist erreicht. `PollTests` hält es fest, gerechnet über fünf gestellte Minuten: 662 → 137 Zugriffe je Minute, im Stromsparmodus 78.
+
+**Das belegt weniger Arbeit, nicht eine längere Akkulaufzeit.** Wie viel davon am Akku ankommt, zeigt erst das Gerät; der Bildschirm hat daran einen großen Anteil.
+
+### Aufzeichnung am Gerät
+
+Bei eingeschaltetem Abgleichprotokoll schreibt die App die täglichen Berichte des Systems (MetricKit) dazu: Gründe für das Beenden der App, Prozessorzeit, Laufzeit, Speicher, Schreibvolumen, Abstürze und Hänger mit den ersten Stellen des Aufrufwegs (`MetricSummary`, `MetricLog`, `art` = „metrik“). Sie liegen nur in `Protokoll/` der eigenen Ablage. Wird das Protokoll später eingeschaltet, kommt nach, was das System noch vorhält. Auswertung:
+
+```
+python3 Werkzeuge/Pruefung/protokolle_pruefen.py --werte <Ablageordner>
+```
+
+Das System liefert die Berichte einmal am Tag; der Simulator liefert keine.
+
+### Tests
+
+- Kern: `PollPlanTests`, `MetricSummaryTests`. Die Tests mit `ProviderDouble` bestehen unverändert.
+- App: `PollTests`, `MetricLogTests`, `EnergyMeasureTests`; angepasst `BoardSyncTests`, `SyncStateTests`.
+
 ## Entscheidungen zur Bestätigung
 
 Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu.
@@ -177,3 +222,12 @@ Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu
 | 10 | Ist die Auftragsliste gemerkt, gibt es sie aber nicht mehr, öffnet das Notizbuch mit Seite 1 | mit der letzten Seite | die Liste lag vor Seite 1; wer dort war, ist am Anfang |
 | 11 | Erkannter Text und Vorschaubild der neuen Notiz zählen bei „Rückgängig“ nicht als fremde Änderung | jede Änderung zählt | sie entstehen von selbst; die Notiz landete sonst fast immer im Papierkorb |
 | 12 | Der Hinweis „Als eigene Notiz gespeichert“ verschwindet nach derselben Zeit wie der beim Hinzufügen | eigene Dauer | ein Verhalten für beide Richtungen |
+
+### Schritt 0.5.5
+
+| Nr. | Gewählt | Verworfen | Grund |
+|---|---|---|---|
+| 13 | „Eigene Änderung“ gilt je Schreiber, nicht je App | alles, was die App schreibt, gilt als bekannt | sonst übersähe der Editor, was Bibliothek oder Texterkennung am selben Dokument ändern |
+| 14 | Nicht gezeigte Seiten und Kacheln werden im Ruhezustand seltener aufgefrischt (90 statt 30 s) | nur die Abstände des Auftrags | allein damit blieben 207 Zugriffe je Minute, mehr als ein Viertel |
+| 15 | Beim Speichern ohne Pause gilt die Grenze von 15 s ab der ersten ungespeicherten Änderung | ab dem letzten Speichern | nie liegen mehr als 15 s Arbeit nur im Speicher |
+| 16 | Die Berichte des Systems werden abschnittsweise übernommen, nicht Feld für Feld | feste Liste bekannter Gründe | nennt eine neuere Systemversion weitere Gründe, stehen auch sie im Protokoll |

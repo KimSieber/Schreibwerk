@@ -56,6 +56,8 @@ final class AppModel {
     let lock: LockModel
     /// Eigene Vorlagen von „Zeichnen lernen“: der Ordner dieses Geräts und sein Inhalt.
     let ownTemplates: OwnSketchModel
+    /// Schreibt die täglichen Werte des Systems in das Abgleichprotokoll.
+    private let metrics: MetricLog
     /// Einstellung „Bildschirm anlassen“ dieses Geräts.
     let awake: ScreenAwake
 
@@ -78,6 +80,7 @@ final class AppModel {
         lock = LockModel(defaults: defaults, arguments: arguments)
         ownTemplates = OwnSketchModel(defaults: defaults)
         awake = ScreenAwake(defaults: defaults)
+        metrics = MetricLog(defaults: defaults)
     }
 
     /// `true`, solange auf diesem Gerät noch nie ein eigener Ordner gewählt wurde;
@@ -136,6 +139,10 @@ final class AppModel {
         self.location = location
         library = model
         sync = files.log.map { SyncProbeModel(files: files, log: $0, isProviderInvolved: location.kind == .custom, defaults: defaults) }
+        sync?.onLogEnabled = { [metrics] in
+            metrics.writePast()
+        }
+        metrics.start(log: files.log)
         phase = .ready
     }
 

@@ -56,10 +56,6 @@ import UIKit
 /// Zustand und Aktionen einer geöffneten Notiz.
 @Observable
 final class NoteEditorModel {
-    /// Pause nach der letzten Änderung, bevor gespeichert wird.
-    static let saveDelay: Duration = .milliseconds(900)
-    /// Abstand, in dem die Dateien der Notiz zusätzlich zum Beobachter geprüft werden.
-    static let pollInterval: Duration = .seconds(3)
     /// Höchstzahl der Versuche, einen Stand zu schreiben, wenn dabei fremde Änderungen dazwischenkommen.
     static let maximumSaveAttempts = 4
 
@@ -75,6 +71,8 @@ final class NoteEditorModel {
     let noteID: UUID
     /// Zugriff auf die Ablage.
     let service: LibraryService
+    /// Kennung, unter der dieses Modell schreibt; daran erkennt der Abgleich eigene Stände wieder.
+    let writer = UUID()
 
     /// Beschreibung der Notiz, sobald geladen.
     private(set) var note: NoteMetadata?
@@ -221,8 +219,10 @@ final class NoteEditorModel {
     private var previewTask: Task<Void, Never>?
     /// Beobachter der Dateien der Notiz.
     private var watcher: NoteWatcher?
-    /// Regelmäßige Prüfung der Dateien der Notiz.
-    private var pollTask: Task<Void, Never>?
+    /// Prüfung der Dateien der Notiz in Abständen, zusätzlich zum Beobachter (SW-65).
+    @ObservationIgnored let poll = PollClock(.document)
+    /// Wartezeit bis zum Speichern: kurz nach der letzten Änderung, spätestens nach 15 Sekunden.
+    @ObservationIgnored private var saveDelay = SaveDelay()
 
     /// Legt das Modell an.
     ///
@@ -251,7 +251,7 @@ final class NoteEditorModel {
         self.initialPageID = initialPageID
         self.initialAssignmentID = initialAssignmentID
         search = SearchHighlight(query: searchQuery)
-        assignments = AssignmentBoard(noteID: noteID, service: service, now: now)
+        assignments = AssignmentBoard(noteID: noteID, service: service, writer: writer, now: now)
         self.now = now
         self.onNoteChange = onNoteChange
         assignments.onError = { [weak self] message in
@@ -304,7 +304,7 @@ final class NoteEditorModel {
     /// - Returns: Ergebnis oder `nil`, wenn der Zugriff fehlschlug.
     private func run<T: Sendable>(_ work: @Sendable (LibraryStore) throws -> T) async -> T? {
         do {
-            let result = try await service.perform(work)
+            let result = try await service.perform(as: writer, work)
             lastFailureWasNotLoaded = false
             return result
         } catch where StorageError.isNotLoaded(error) {
@@ -661,8 +661,9 @@ final class NoteEditorModel {
     /// Plant das Speichern der Handschrift nach einer kurzen Pause; eine frühere Planung verfällt.
     private func scheduleSave() {
         saveTask?.cancel()
+        let delay = saveDelay.noteChange(at: ProcessInfo.processInfo.systemUptime)
         saveTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.saveDelay)
+            try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled {
                 await self?.saveDrawing(forced: false)
             }
@@ -717,6 +718,7 @@ final class NoteEditorModel {
                 return
             }
             hasUnsavedDrawing = false
+            saveDelay.noteSaved()
             let snapshot = drawing
             let data = snapshot.dataRepresentation()
             let id = noteID
@@ -1590,14 +1592,10 @@ final class NoteEditorModel {
         }
         created.start()
         watcher = created
-        pollTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: Self.pollInterval)
-                guard !Task.isCancelled, let model = self else {
-                    return
-                }
-                await model.syncFromStorage()
-            }
+        poll.start { [weak self] in
+            !(self?.isCanvasIdle?() ?? true)
+        } check: { [weak self] in
+            await self?.syncFromStorage()
         }
     }
 
@@ -1605,8 +1603,7 @@ final class NoteEditorModel {
     func stopWatching() {
         watcher?.stop()
         watcher = nil
-        pollTask?.cancel()
-        pollTask = nil
+        poll.stop()
     }
 
     /// Stände der Vorschaubilder aus den Ständen aller Dateien.
@@ -1640,7 +1637,8 @@ final class NoteEditorModel {
     ///
     /// Verarbeitung:
     /// 1. Haben sich Änderungszeit und Größe keiner Datei geändert, ist nichts zu tun
-    ///    (sind keine Stände bekannt, wird immer gelesen).
+    ///    (sind keine Stände bekannt, wird immer gelesen); stammen alle Änderungen vom eigenen
+    ///    Schreiben, werden nur die neuen Stände übernommen.
     /// 2. Konfliktkopien der Notiz werden aufgelöst, dann wird der Stand gelesen.
     /// 3. Wurde währenddessen selbst geschrieben oder geblättert, wird das
     ///    Gelesene verworfen und sofort neu gelesen (höchstens dreimal;
@@ -1675,11 +1673,18 @@ final class NoteEditorModel {
         let id = noteID
         let pageID = currentPageID
         let known = knownStamps
+        let writer = writer
+        let restAge = poll.restAge
         let generation = writeGeneration
         let version = contentVersion
         let read: NoteDiskState? = try? await service.perform { store -> NoteDiskState? in
-            guard try known.isEmpty || store.noteStamps(id, focus: pageID) != known else {
+            let current = try store.noteStamps(id, focus: pageID, restAge: restAge)
+            guard known.isEmpty || current != known else {
                 return nil
+            }
+            if !known.isEmpty, store.files.isOwnChange(from: known, to: current, in: store.paths.note(id), by: writer) {
+                // Nur eigenes Schreiben: Der Stand ist bekannt, gelesen wird nichts (SW-65).
+                return NoteDiskState(stamps: current, isOwn: true)
             }
             let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1, removed: $2) }
             _ = try? resolver.resolveCopies(of: id)
@@ -1688,6 +1693,13 @@ final class NoteEditorModel {
         guard let state = read else {
             return
         }
+        if state.isOwn {
+            if generation == writeGeneration {
+                knownStamps = state.stamps
+            }
+            return
+        }
+        poll.noteForeignChange()
         guard generation == writeGeneration, version == contentVersion, pageID == currentPageID else {
             logDecision("verworfen", file: nil, detail: "gelesener Stand verworfen: inzwischen selbst geschrieben oder geblättert")
             readWasDiscarded = true

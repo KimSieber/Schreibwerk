@@ -190,8 +190,7 @@ struct BoardSyncTests {
     func removedElsewhere() async throws {
         let fixture = try await BoardFixture()
         let (model, _, _) = try await Self.opened(fixture)
-        BoardModel.pollInterval = .milliseconds(50)
-        defer { BoardModel.pollInterval = .seconds(4) }
+        model.poll.fixedInterval = .milliseconds(50)
         model.startWatching()
         model.startWatching()
         try FileManager.default.removeItem(at: fixture.paths.board(fixture.boardID))
@@ -228,8 +227,7 @@ struct BoardSyncTests {
     func polling() async throws {
         let fixture = try await BoardFixture()
         let (model, surface, first) = try await Self.opened(fixture)
-        BoardModel.pollInterval = .milliseconds(50)
-        defer { BoardModel.pollInterval = .seconds(4) }
+        model.poll.fixedInterval = .milliseconds(50)
         model.startWatching()
         try await fixture.writeTile([first, BoardSupport.stroke(x: 300, y: 300, created: 1)], tile: Self.home)
         #expect(await fixture.wait { surface.strokes[Self.home]?.count == 2 })

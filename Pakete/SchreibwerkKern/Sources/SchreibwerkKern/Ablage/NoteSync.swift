@@ -31,6 +31,8 @@ import Foundation
 public struct NoteDiskState: Equatable, Sendable {
     /// Stände aller Dateien der Notiz (siehe `LibraryStore.noteStamps`).
     public var stamps: [String: FileStamp]
+    /// `true`, wenn sich seit dem bekannten Stand nur durch eigenes Schreiben etwas geändert hat; mehr als die Stände ist dann nicht gelesen.
+    public var isOwn = false
     /// Beschreibung der Notiz; `nil`, wenn ihre Datei fehlt.
     public var note: NoteMetadata?
     /// Vorhandene Seiten in der Reihenfolge der Notiz.
@@ -48,13 +50,16 @@ public struct NoteDiskState: Equatable, Sendable {
     ///   - existingPageIDs: vorhandene Seiten.
     ///   - page: Beschreibung der gefragten Seite oder `nil`.
     ///   - drawing: Handschrift der gefragten Seite oder `nil`.
+    ///   - isOwn: `true`, wenn nur eigenes Schreiben etwas geändert hat.
     public init(
         stamps: [String: FileStamp] = [:],
         note: NoteMetadata? = nil,
         existingPageIDs: [UUID] = [],
         page: PageMetadata? = nil,
-        drawing: Data? = nil
+        drawing: Data? = nil,
+        isOwn: Bool = false
     ) {
+        self.isOwn = isOwn
         self.stamps = stamps
         self.note = note
         self.existingPageIDs = existingPageIDs
@@ -94,11 +99,13 @@ public extension LibraryStore {
     /// - Parameters:
     ///   - noteID: Kennung der Notiz.
     ///   - pageID: gezeigte Seite, deren Ordner bei jedem Aufruf aufgefrischt wird, oder `nil`.
+    ///   - restAge: Höchstalter der Ordner der übrigen Seiten in Sekunden; `nil` = laut Einstellungen.
     /// - Returns: Stand je Datei, benannt mit dem Pfad relativ zum Notizordner; leer, wenn der Ordner fehlt.
     /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner, der aufgefrischt sein muss, nicht auffrischen lässt.
-    func noteStamps(_ noteID: UUID, focus pageID: UUID? = nil) throws -> [String: FileStamp] {
+    func noteStamps(_ noteID: UUID, focus pageID: UUID? = nil, restAge: TimeInterval? = nil) throws -> [String: FileStamp] {
         try files.stamps(
-            under: paths.note(noteID), skipping: [StoragePaths.attachmentsDirectory], focus: pageID.map { [paths.page(noteID, $0)] } ?? []
+            under: paths.note(noteID), skipping: [StoragePaths.attachmentsDirectory], focus: pageID.map { [paths.page(noteID, $0)] } ?? [],
+            restAge: restAge
         )
     }
 

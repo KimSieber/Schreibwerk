@@ -40,7 +40,7 @@ struct SyncSettingsSection: View {
         } header: {
             Text("Abgleich")
         } footer: {
-            Text("Das Protokoll hält fest, wann welche Datei aufgefrischt und gelesen wurde. Es liegt im gewählten Ordner unter „Protokoll“ und enthält Dateinamen der Ablage, aber keine Inhalte. Protokolle, die älter als 14 Tage sind, löscht dieses Gerät.")
+            Text("Das Protokoll hält fest, wann welche Datei aufgefrischt und gelesen wurde. Es liegt im gewählten Ordner unter „Protokoll“ und enthält Dateinamen der Ablage, aber keine Inhalte. Dazu kommen einmal täglich Werte des Systems: Gründe für das Beenden der App, Prozessorzeit, Schreibvolumen, Abstürze und Hänger. Übertragen wird nichts. Protokolle, die älter als 14 Tage sind, löscht dieses Gerät.")
         }
         .werkCardRowBackground()
     }

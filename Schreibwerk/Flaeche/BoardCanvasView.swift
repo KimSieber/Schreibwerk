@@ -1149,6 +1149,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     /// - Parameter canvasView: PencilKit-Fläche.
     func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
         isUsingTool = true
+        WritingActivity.shared.note()
     }
 
     /// PencilKit hat das Werkzeug abgesetzt.
@@ -1156,6 +1157,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     /// - Parameter canvasView: PencilKit-Fläche.
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
         isUsingTool = false
+        WritingActivity.shared.note()
         lastActivity = uptime
     }
 
