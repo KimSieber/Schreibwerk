@@ -1,6 +1,8 @@
 # Schreibwerk v0.6 – Entwicklungsdokumentation
 
-Stand: 22.12.2026. Version 0.6 „Befunde und Wünsche aus dem Gebrauch von 0.5“ entsteht in Zwischenschritten nach `Documentation/Schreibwerk_v0.6_Auftrag.md`; jeder Schritt wird auf iPad- und iPhone-Simulator geprüft und markiert. Es gibt keinen Testbuild zwischendurch; der Test auf echten Geräten folgt mit der Abnahme von 0.6.
+Stand: 24.12.2026. Version 0.6 (Build 15) „Befunde und Wünsche aus dem Gebrauch von 0.5“ ist nach `Documentation/Schreibwerk_v0.6_Auftrag.md` umgesetzt und im Simulator geprüft. **Der Test auf echten Geräten steht aus.** Alle acht Zwischenschritte sind enthalten.
+
+Das signierte Release-Archiv aus der Marke `v0.6` ist auf der Kommandozeile erstellt und erscheint in Xcode unter „Organizer“. Das Hochladen zu TestFlight (Organizer › Distribute App) steht aus.
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
@@ -16,6 +18,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ, den bekan
 | `v0.5.7` | Große PDF-Dateien ansehen; „PDF als Seiten“ abgesichert (SW-64) | fertig |
 | `v0.5.8` | Formen mit Füllung (SW-61) | fertig |
 | `v0.5.9` | Notizzettel (SW-60) | fertig |
+| `v0.6` | Gesamtprüfung, Abschluss der Dokumentation (Build 15) | fertig |
 
 ## Schritt 0.5.2 – Fehler (SW-56, SW-63)
 
@@ -421,3 +424,39 @@ Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu
 | 38 | Neue Zettel beginnen mit der zuletzt gewählten Farbe, je Gerät | immer Gelb | wie bei den Formen |
 | 39 | Ein Auftragszeichen über einem Zettel geht vor | der Zettel geht vor | sonst wäre das Zeichen dort nicht zu bedienen |
 | 40 | Lasso und langer Druck wirken auf einem Zettel nicht | auch auf dem Zettel | der Auftrag nennt dort nur Stift und Radierer |
+
+## Bekannte Grenzen
+
+- **Nicht auf echten Geräten geprüft.** Warum das System die App nach dem Ruhezustand beendet, ist nicht belegt; behoben ist, was danach geschieht, und ein möglicher Auslöser (Dateizugriffe im Hintergrund).
+- Die Werte des Handballenschutzes sind Annahmen. Der Simulator kennt weder echte Auflageflächen noch Berührungen des Stifts. Seine festen Ersatzwerte (32 und 37 Punkt) liegen nahe an den Schwellen (35 und 28 Punkt); ob ein gewöhnlicher Finger auf dem echten Gerät deutlich darunter bleibt, zeigt erst der Test.
+- Der Vergleich der Handschrifterkennung beruht auf erzeugter Schrift. Auf Geräten mit iOS oder iPadOS 26 bleibt es bei der Erkennung aus dem Bild.
+- Belegt ist weniger Arbeit der App, nicht eine längere Akkulaufzeit.
+- Früher unsichtbar abgelegte Symbole und falsch eingefügte gedrehte PDF-Seiten bleiben, wie sie sind.
+- PDF-Dokumente werden nur angesehen. Die Bibliothek findet sie nach dem Titel; der Text wird in der geöffneten Datei durchsucht, Scans ohne Textebene nicht. Kennwortgeschützte Dateien werden abgelehnt.
+- Formen: kein Drehen, keine runden Ecken; Radierer und Lasso erfassen sie nicht.
+- Notizzettel: nur auf dem Blatt; Lasso und langer Druck wirken dort nicht. Der Wechsel auf eine andere Seite ist nur über den Hinweis umkehrbar, solange er steht.
+- Bearbeitet eine ältere Version eine Seite, bleiben Formen und Zettel erhalten, im Vorschaubild dieser Version fehlen sie.
+
+## Schritt 0.6 – Abschluss
+
+- Version `0.6`, Build 15. Gegenüber `v0.5.9` ändern sich nur Dokumente und Versionsnummer.
+- **Prüflauf 0.6** (`pruefen.sh`, iPad Pro 13" und iPhone, 24.12.2026): 865 Einzeltests (368 Kern, 14 Erscheinungsbild, 483 App) und 85 Oberflächentests bestanden (auf dem iPhone 26 davon übersprungen: was den Stift oder die Stiftleiste der Notizen braucht; dazu auf beiden Geräten die 7 Läufe für Bildschirmfotos, die nur auf Anforderung laufen); Zeilenabdeckung 98,4 % (iPad-Simulator), 97,4 % (iPhone-Simulator), 182 Dateien, keine Datei unter 90 %, jede Funktion aufgerufen oder begründet ausgenommen (10 Ausnahmen); Dialogverzeichnis in Ordnung (83 Dialoge, 320 Bedienelemente); Dokumentationsprüfung 0 Lücken, Textprüfung 438 von 438; Vorlagenprüfung 94 Vorlagen ohne Beanstandung; Gegenprobe zum Dateiformat gegen die Versionen 0.2, 0.3, 0.4 und 0.5.1 bestanden; Archivieren (Release) ohne Warnung. Danach sind nur noch diese Ergebnisse in die Dokumente eingetragen.
+- **Zwischenschritte:** Jede Marke von `v0.5.2` bis `v0.5.9` hat einen eigenen vollen Lauf auf beiden Simulatoren bestanden.
+- **Berichtigung:** Die Nachricht zur Marke `v0.5.3` ordnet mehrere SW-Nummern falsch zu; richtig stehen sie in der Tabelle oben und in der Nachricht zu `v0.5.4`.
+
+## Prüfliste für echte Geräte
+
+1. **Ruhezustand:** beim Schreiben das iPad in den Ruhezustand gehen lassen, im Stromsparmodus, einmal kurz und einmal länger als 30 Minuten. Danach dieselbe Stelle. Dasselbe nach dem Beenden über den App-Umschalter.
+2. **„Bildschirm anlassen“** mit 5 und 10 Minuten.
+3. **Symbole** mit allen genutzten Stiften, besonders dem Fineliner in geringer Stärke.
+4. **Aufgelegte Hand und einzelner Finger:** eine Seite oben und unten beschreiben, mit „Normal“ und „Stark“. Ohne Stift mit einem Finger rollen, blättern und die Lupe verschieben, auch mit dem Daumen: Das muss immer wirken. Wirkt es nicht, ist die Schwelle zu niedrig; bis zu einer Korrektur hilft „Aus“. Bei eingeschaltetem Abgleichprotokoll stehen Grund und Auflagefläche verworfener Berührungen darin.
+5. **Mit dem Finger blättern,** auch vergrößert; Lupe tippen; mit zwei Fingern zoomen.
+6. **Auftragszeichen:** mit dem Stift daneben und darüber schreiben, mit dem Finger verschieben.
+7. **Seite herauslösen und Notiz hinzufügen,** je Verschieben und Kopieren, mit „Rückgängig“; Notizbuch mit und ohne Aufträge.
+8. **Abgleich** zwischen iPad und iPhone mit den neuen Abständen, normal und im Stromsparmodus; auch für Formen, Zettel und PDF.
+9. **Erkannter Text** einer eigenen Seite, Vergleich mit 0.5; Suche danach.
+10. **Eingescanntes Notizbuch** von etwa 60 MB hinzufügen, auf beiden Geräten öffnen und durchblättern; ein Hinzufügen abbrechen; „PDF teilen“ an eine andere App.
+11. **Formen und Notizzettel mit dem Stift:** auf und neben dem Zettel schreiben, über den Rand hinaus, radieren, Formenerkennung, am Klebestreifen ziehen; Zettel auf eine andere Seite.
+12. **Akku:** einen Arbeitstag mit eingeschaltetem Abgleichprotokoll; danach Anteil von Schreibwerk in den Batterie-Einstellungen und `protokolle_pruefen.py --werte`.
+13. **Eigene Vorlagen beim Cloud-Anbieter:** einen Ordner mit mindestens acht Bildern öffnen, die noch nicht auf dem Gerät liegen, und währenddessen weiterarbeiten. Alle Bilder erscheinen, nichts bleibt stehen.
+14. **Üben ohne Fingerzeichnen:** mit dem Stift zeichnen, dann mit dem Finger oder der Hand waagerecht über das Feld wischen. Das Üben bleibt offen, die Zeichnung erhalten.
