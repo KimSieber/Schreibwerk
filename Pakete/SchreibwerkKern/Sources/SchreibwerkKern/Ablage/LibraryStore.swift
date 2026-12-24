@@ -681,6 +681,7 @@ public struct LibraryStore: Sendable {
     public func removeRecognizedText(noteID: UUID, pageID: UUID) throws {
         try files.remove(paths.pageItem(StoragePaths.textFile, noteID, pageID))
         try files.remove(paths.pageItem(StoragePaths.layoutFile, noteID, pageID))
+        try files.remove(paths.pageItem(StoragePaths.readingsFile, noteID, pageID))
     }
 
     /// Liest das Vorschaubild einer Seite.

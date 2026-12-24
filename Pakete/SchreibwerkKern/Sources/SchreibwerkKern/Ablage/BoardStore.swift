@@ -229,6 +229,7 @@ extension LibraryStore {
         try files.write(try StorageCoding.encode(summary), to: paths.tileItem(StoragePaths.tileFile, boardID, tile))
         try files.remove(paths.tileItem(StoragePaths.textFile, boardID, tile))
         try files.remove(paths.tileItem(StoragePaths.layoutFile, boardID, tile))
+        try files.remove(paths.tileItem(StoragePaths.readingsFile, boardID, tile))
     }
 
     /// Entfernt eine Kachel, die keine Striche mehr hat, samt allem, was zu ihr gehört.
@@ -264,13 +265,7 @@ extension LibraryStore {
     ///   - tile: Kachel.
     /// - Throws: Fehler des Dateisystems.
     public func saveTileText(_ text: String, layout: RecognizedLayout?, boardID: UUID, tile: TileID) throws {
-        try files.write(Data(text.utf8), to: paths.tileItem(StoragePaths.textFile, boardID, tile))
-        let layoutURL = paths.tileItem(StoragePaths.layoutFile, boardID, tile)
-        if let layout {
-            try files.write(try StorageCoding.encode(layout), to: layoutURL)
-        } else {
-            try files.remove(layoutURL)
-        }
+        try saveRecognition(RecognitionOutcome(text: text, layout: layout), for: .tile(board: boardID, tile: tile))
     }
 
     /// Liest die Lage der erkannten Wörter einer Kachel.
@@ -283,7 +278,8 @@ extension LibraryStore {
         guard let data = try? files.readIfPresent(paths.tileItem(StoragePaths.layoutFile, boardID, tile)) else {
             return nil
         }
-        return try? StorageCoding.decode(RecognizedLayout.self, from: data, name: StoragePaths.layoutFile)
+        return (try? StorageCoding.decode(RecognizedLayout.self, from: data, name: StoragePaths.layoutFile))
+            .map { withReadings($0, of: .tile(board: boardID, tile: tile)) }
     }
 
     /// Kacheln einer Fläche, deren Handschrift noch nicht erkannt ist.

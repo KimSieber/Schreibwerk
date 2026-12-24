@@ -103,7 +103,10 @@ public extension LibraryStore {
     ///   - boardID: Kennung der Fläche.
     /// - Throws: Fehler des Dateisystems.
     func removeMindNode(_ nodeID: UUID, boardID: UUID) throws {
-        for suffix in [StoragePaths.nodeSuffix, StoragePaths.nodeInkSuffix, StoragePaths.nodeTextSuffix, StoragePaths.nodeImageSuffix] {
+        for suffix in [
+            StoragePaths.nodeSuffix, StoragePaths.nodeInkSuffix, StoragePaths.nodeTextSuffix, StoragePaths.nodeReadingsSuffix,
+            StoragePaths.nodeImageSuffix,
+        ] {
             try files.remove(paths.mindNode(nodeID, suffix, boardID))
         }
     }
@@ -151,6 +154,7 @@ public extension LibraryStore {
             try files.remove(url)
         }
         try files.remove(paths.mindNode(nodeID, StoragePaths.nodeTextSuffix, boardID))
+        try files.remove(paths.mindNode(nodeID, StoragePaths.nodeReadingsSuffix, boardID))
     }
 
     /// Liest den erkannten Text zur Handschrift eines Knotens.
@@ -172,7 +176,7 @@ public extension LibraryStore {
     ///   - boardID: Kennung der Fläche.
     /// - Throws: Fehler des Dateisystems.
     func saveMindInkText(_ text: String, nodeID: UUID, boardID: UUID) throws {
-        try files.write(Data(text.utf8), to: paths.mindNode(nodeID, StoragePaths.nodeTextSuffix, boardID))
+        try saveRecognition(RecognitionOutcome(text: text, layout: nil), for: .node(board: boardID, node: nodeID))
     }
 
     /// Knoten, deren Handschrift noch nicht erkannt ist.
@@ -202,6 +206,23 @@ public extension LibraryStore {
             if let id = UUID(uuidString: String(name.dropLast(StoragePaths.nodeTextSuffix.count))),
                let text = loadMindInkText(nodeID: id, boardID: boardID), !text.isEmpty {
                 result[id] = text
+            }
+        }
+        return result
+    }
+
+    /// Weitere Lesarten der Handschrift je Knoten.
+    ///
+    /// - Parameters:
+    ///   - texts: erkannter Text je Kennung (siehe `mindInkTexts`).
+    ///   - boardID: Kennung der Fläche.
+    /// - Returns: Lesarten je Kennung, ohne Knoten, die keine haben.
+    func mindInkReadings(_ texts: [UUID: String], boardID: UUID) -> [UUID: [RecognizedReading]] {
+        var result: [UUID: [RecognizedReading]] = [:]
+        for (id, text) in texts {
+            let readings = searchReadings(.node(board: boardID, node: id), text: text)
+            if !readings.isEmpty {
+                result[id] = readings
             }
         }
         return result
@@ -268,7 +289,10 @@ public extension LibraryStore {
     ///   - boardID: Kennung der Fläche.
     /// - Returns: Kennungen der Knoten, nach Kennung geordnet (siehe `NoteSearch.nodeMatches`).
     func mindMatches(for queryTerms: [String], boardID: UUID) -> [UUID] {
-        NoteSearch.nodeMatches(for: queryTerms, nodes: (try? loadMindNodes(boardID)) ?? [], inkTexts: mindInkTexts(boardID))
+        let texts = mindInkTexts(boardID)
+        return NoteSearch.nodeMatches(
+            for: queryTerms, nodes: (try? loadMindNodes(boardID)) ?? [], inkTexts: texts, readings: mindInkReadings(texts, boardID: boardID)
+        )
     }
 }
 
@@ -279,14 +303,17 @@ public extension NoteSearch {
     ///   - queryTerms: vereinheitlichte Suchwörter (siehe `terms`).
     ///   - nodes: Knoten der Mindmap.
     ///   - inkTexts: erkannter Text der Handschrift je Knoten.
+    ///   - readings: weitere Lesarten der Handschrift je Knoten.
     /// - Returns: Kennungen der Knoten, nach Kennung geordnet; leer ohne Suchwörter.
-    static func nodeMatches(for queryTerms: [String], nodes: [MindNode], inkTexts: [UUID: String]) -> [UUID] {
+    static func nodeMatches(
+        for queryTerms: [String], nodes: [MindNode], inkTexts: [UUID: String], readings: [UUID: [RecognizedReading]] = [:]
+    ) -> [UUID] {
         guard !queryTerms.isEmpty else {
             return []
         }
         return nodes.filter { node in
             let text = normalize(node.text + "\n" + (inkTexts[node.id] ?? ""))
-            return queryTerms.contains { text.contains($0) }
+            return queryTerms.contains { term in text.contains(term) || (readings[node.id] ?? []).contains { $0.contains(term) } }
         }
         .map(\.id)
         .sorted { $0.uuidString < $1.uuidString }

@@ -155,6 +155,34 @@ enum SearchIndexer {
         return indexed
     }
 
+    /// Liest Einheiten, deren Text von einer schlechteren Erkennung stammt, noch einmal – nur in Schreibpausen.
+    ///
+    /// - Parameters:
+    ///   - note: Notiz, Whiteboard oder Mindmap.
+    ///   - limit: höchstens so viele Einheiten.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: Zahl der neu abgelegten Einheiten und ob danach noch welche übrig sind.
+    static func reread(_ note: NoteMetadata, limit: Int, service: LibraryService) async -> (done: Int, isMore: Bool) {
+        let engine = StrokeReader.engine
+        guard let pending = try? await service.perform({ try $0.unitsToReread(of: note, with: engine) }) else {
+            return (0, true)
+        }
+        var done = 0
+        for unit in pending.prefix(limit) {
+            await WritingActivity.shared.waitForPause()
+            if Task.isCancelled || PowerState.shared.isLowPower() {
+                return (done, true)
+            }
+            let isSaved = switch unit {
+            case .page(let noteID, let page): await indexPage(page, noteID: noteID, service: service)
+            case .tile(let board, let tile): await indexTile(tile, boardID: board, service: service)
+            case .node(let board, let node): await indexNode(node, boardID: board, service: service)
+            }
+            done += isSaved ? 1 : 0
+        }
+        return (done, pending.count > limit)
+    }
+
     /// Größte Auflösung, in der die Handschrift einer Kachel erkannt wird, in Bildpunkten je Punkt (wie bei einer A4-Seite).
     static let tileScale: CGFloat = 2.5
     /// Größte Kantenlänge des Bilds einer Kachel in Bildpunkten.
@@ -171,33 +199,17 @@ enum SearchIndexer {
     /// - Returns: Anzahl der Kacheln, deren Text neu abgelegt wurde.
     @discardableResult
     static func indexMissingTiles(of boardID: UUID, service: LibraryService) async -> Int {
-        let pending = (try? await service.perform { store -> [(tile: TileID, drawing: Data)] in
-            try store.tilesNeedingText(boardID).compactMap { tile in
-                // Vorausgewählt wird nach dem Stand am Gerät; erkannt wird nur, wenn der Text auch am aufgefrischten Ordner fehlt.
-                guard (try? store.needsTileText(boardID: boardID, tile: tile)) == true,
-                      let drawing = try? store.loadTileDrawing(boardID: boardID, tile: tile) else {
-                    return nil
-                }
-                return (tile, drawing)
-            }
+        let pending = (try? await service.perform { store in
+            // Vorausgewählt wird nach dem Stand am Gerät; erkannt wird nur, wenn der Text auch am aufgefrischten Ordner fehlt.
+            try store.tilesNeedingText(boardID).filter { (try? store.needsTileText(boardID: boardID, tile: $0)) == true }
         }) ?? []
         var indexed = 0
-        for item in pending {
+        for tile in pending {
             await WritingActivity.shared.waitForPause()
             if Task.isCancelled {
                 break
             }
-            let recognition = await tileRecognition(drawing: item.drawing)
-            let tile = item.tile
-            let recognized = item.drawing
-            let saved: Bool? = try? await service.perform { store in
-                guard try store.loadTileDrawing(boardID: boardID, tile: tile) == recognized else {
-                    return false
-                }
-                try store.saveTileText(recognition.text, layout: recognition.layout, boardID: boardID, tile: tile)
-                return true
-            }
-            if saved == true {
+            if await indexTile(tile, boardID: boardID, service: service) {
                 indexed += 1
             }
         }
@@ -215,50 +227,88 @@ enum SearchIndexer {
     /// - Returns: Anzahl der Knoten, deren Text neu abgelegt wurde.
     @discardableResult
     static func indexMissingNodes(of boardID: UUID, service: LibraryService) async -> Int {
-        let pending = (try? await service.perform { store -> [(node: UUID, drawing: Data)] in
-            try store.mindNodesNeedingText(boardID).compactMap { node in
-                guard let drawing = try? store.loadMindInk(nodeID: node, boardID: boardID) else {
-                    return nil
-                }
-                return (node, drawing)
-            }
-        }) ?? []
+        let pending = (try? await service.perform { try $0.mindNodesNeedingText(boardID) }) ?? []
         var indexed = 0
-        for item in pending {
+        for node in pending {
             await WritingActivity.shared.waitForPause()
             if Task.isCancelled {
                 break
             }
-            let text = await tileRecognition(drawing: item.drawing).text
-            let node = item.node
-            let recognized = item.drawing
-            let saved: Bool? = try? await service.perform { store in
-                guard try store.loadMindInk(nodeID: node, boardID: boardID) == recognized else {
-                    return false
-                }
-                try store.saveMindInkText(text, nodeID: node, boardID: boardID)
-                return true
-            }
-            if saved == true {
+            if await indexNode(node, boardID: boardID, service: service) {
                 indexed += 1
             }
         }
         return indexed
     }
 
+    /// Erkennt die Handschrift einer Kachel neu und legt das Ergebnis ab, wenn sie noch dieselbe ist.
+    ///
+    /// - Parameters:
+    ///   - tile: Kachel.
+    ///   - boardID: Kennung der Fläche.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: `true`, wenn geschrieben wurde.
+    @discardableResult
+    static func indexTile(_ tile: TileID, boardID: UUID, service: LibraryService) async -> Bool {
+        guard let drawing = try? await service.perform({ try $0.loadTileDrawing(boardID: boardID, tile: tile) }) else {
+            return false
+        }
+        let outcome = await tileRecognition(drawing: drawing).outcome
+        let saved: Bool? = try? await service.perform { store in
+            // Hat der Editor die Kachel inzwischen geändert, gilt der Text nicht mehr.
+            guard try store.loadTileDrawing(boardID: boardID, tile: tile) == drawing else {
+                return false
+            }
+            return try store.saveRecognition(outcome, for: .tile(board: boardID, tile: tile))
+        }
+        return saved == true
+    }
+
+    /// Erkennt die Handschrift eines Knotens neu und legt das Ergebnis ab, wenn sie noch dieselbe ist.
+    ///
+    /// - Parameters:
+    ///   - node: Kennung des Knotens.
+    ///   - boardID: Kennung der Fläche.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: `true`, wenn geschrieben wurde.
+    @discardableResult
+    static func indexNode(_ node: UUID, boardID: UUID, service: LibraryService) async -> Bool {
+        guard let drawing = (try? await service.perform({ try $0.loadMindInk(nodeID: node, boardID: boardID) })) ?? nil else {
+            return false
+        }
+        var outcome = await tileRecognition(drawing: drawing).outcome
+        // Fundstellen markieren den ganzen Knoten; die Lage der Wörter braucht es nicht.
+        outcome.layout = nil
+        let result = outcome
+        let saved: Bool? = try? await service.perform { store in
+            guard try store.loadMindInk(nodeID: node, boardID: boardID) == drawing else {
+                return false
+            }
+            return try store.saveRecognition(result, for: .node(board: boardID, node: node))
+        }
+        return saved == true
+    }
+
     /// Erkannte Handschrift einer Kachel und die Lage ihrer Wörter auf der Fläche.
     ///
-    /// Verarbeitung: Gezeichnet wird der Bereich, den die Striche der
-    /// Kachel belegen – sie können über die Kachel hinausreichen –, auf
-    /// weißem Grund; die Rahmen der Wörter werden vom Bild auf die Fläche
-    /// umgerechnet.
-    ///
     /// - Parameter drawing: Daten der Zeichnung in Flächenkoordinaten.
-    /// - Returns: Text (leer, wenn nichts erkannt wurde) und Lage der Wörter.
+    /// - Returns: Text (leer, wenn nichts erkannt wurde), Lage der Wörter und Lesarten.
     static func tileRecognition(drawing: Data) async -> Recognition {
         guard let ink = try? PKDrawing(data: drawing), !ink.strokes.isEmpty else {
-            return Recognition(text: "", layout: RecognizedLayout(drawing: drawing, lines: []))
+            return Recognition(ink: InkText(), drawing: drawing)
         }
+        return Recognition(ink: await inkText(of: ink) { await imageLines(of: ink) }, drawing: drawing)
+    }
+
+    /// Erkennt Handschrift aus dem Bild des Bereichs, den die Striche belegen.
+    ///
+    /// Verarbeitung: Gezeichnet wird auf weißem Grund – die Striche einer
+    /// Kachel können über sie hinausreichen –; die Rahmen der Wörter werden
+    /// vom Bild auf die Fläche umgerechnet.
+    ///
+    /// - Parameter ink: Zeichnung in Flächenkoordinaten, nicht leer.
+    /// - Returns: Text und Zeilen mit der Lage ihrer Wörter.
+    private static func imageLines(of ink: PKDrawing) async -> InkText {
         let area = ink.bounds.insetBy(dx: -12, dy: -12)
         let scale = min(tileScale, tileImageSide / max(area.width, area.height))
         let format = UIGraphicsImageRendererFormat()
@@ -276,12 +326,39 @@ enum SearchIndexer {
             picture?.draw(in: CGRect(origin: .zero, size: size))
         }
         guard let cgImage = image.cgImage else {
-            return Recognition(text: "", layout: RecognizedLayout(drawing: drawing, lines: []))
+            return InkText()
         }
         let recognized = await TextRecognizer.recognizeLines(cgImage)
-        let text = recognized.map(\.text).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        let lines = boardLines(recognized, in: area)
-        return Recognition(text: text, layout: RecognizedLayout(drawing: drawing, lines: lines))
+        return InkText(text: recognized.map(\.text).joined(separator: "\n"), lines: boardLines(recognized, in: area))
+    }
+
+    /// Erkannte Handschrift ohne Bezug zu einer Datei.
+    struct InkText: Sendable {
+        /// Text; leer, wenn nichts erkannt wurde.
+        var text = ""
+        /// Zeilen mit der Lage ihrer Wörter.
+        var lines: [RecognizedLine] = []
+        /// Wörter mit weiteren Lesarten.
+        var readings: [RecognizedReading] = []
+    }
+
+    /// Erkennt Handschrift mit der besten Erkennung des Geräts.
+    ///
+    /// Verarbeitung: Ab iOS und iPadOS 27 werden die Striche gelesen. Liefert
+    /// das nichts, liest wie bisher die Erkennung aus dem Bild; fehlt nur die
+    /// Lage einzelner Wörter, ergänzt sie das Bild, damit sich Fundstellen
+    /// hervorheben lassen.
+    ///
+    /// - Parameters:
+    ///   - ink: Zeichnung, nicht leer.
+    ///   - fromImage: Erkennung aus dem Bild.
+    /// - Returns: Text, Lage der Wörter und Lesarten.
+    private static func inkText(of ink: PKDrawing, fromImage: () async -> InkText) async -> InkText {
+        guard let read = await StrokeReader.read(ink) else {
+            return await fromImage()
+        }
+        let lines = read.isComplete ? read.lines : StrokeReading.supplement(read.lines, with: await fromImage().lines)
+        return InkText(text: read.text, lines: lines, readings: read.readings)
     }
 
     /// Rechnet erkannte Zeilen der Handschrift vom Bild auf die Fläche um.
@@ -343,12 +420,12 @@ enum SearchIndexer {
     private static func save(_ recognition: Recognition, for item: PendingPage, noteID: UUID, service: LibraryService) async -> Bool {
         let pageID = item.page.id
         let recognized = item.drawing
+        let outcome = recognition.outcome
         let saved: Bool? = try? await service.perform { store in
             guard try store.loadDrawing(noteID: noteID, pageID: pageID) == recognized else {
                 return false
             }
-            try store.saveRecognition(text: recognition.text, layout: recognition.layout, noteID: noteID, pageID: pageID)
-            return true
+            return try store.saveRecognition(outcome, for: .page(note: noteID, page: pageID))
         }
         return saved == true
     }
@@ -359,6 +436,27 @@ enum SearchIndexer {
         let text: String
         /// Lage der erkannten Wörter.
         let layout: RecognizedLayout
+        /// Weitere Lesarten mit dem Vermerk der Erkennung; `nil`, wenn aus dem Bild erkannt wurde oder keine Handschrift da ist.
+        let readings: RecognizedReadings?
+
+        /// Legt ein Ergebnis an und vermerkt, womit erkannt wurde.
+        ///
+        /// - Parameters:
+        ///   - ink: erkannte Handschrift.
+        ///   - drawing: Daten der Handschrift oder `nil`.
+        ///   - other: weiterer Text der Seite mit seinen Zeilen (PDF).
+        init(ink: InkText, drawing: Data?, other: InkText = InkText()) {
+            text = [ink.text, other.text].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
+            layout = RecognizedLayout(drawing: drawing, lines: (ink.lines + other.lines).filter { !$0.words.isEmpty })
+            let engine = StrokeReader.engine
+            let text = text
+            readings = engine == .image ? nil : drawing.map { RecognizedReadings(engine: engine, drawing: $0, text: text, readings: ink.readings) }
+        }
+
+        /// Ergebnis zum Ablegen.
+        var outcome: RecognitionOutcome {
+            RecognitionOutcome(text: text, layout: layout, readings: readings)
+        }
     }
 
     /// Durchsuchbarer Text einer Seite: erkannte Handschrift und Text der PDF-Seite.
@@ -375,36 +473,35 @@ enum SearchIndexer {
     /// Durchsuchbarer Text einer Seite und die Lage seiner Wörter.
     ///
     /// Verarbeitung: Die Handschrift wird ohne Papier, Hintergrund und
-    /// Elemente gezeichnet und erkannt; die Rahmen der Wörter werden vom
-    /// Bild auf die Seite umgerechnet. Vom PDF-Hintergrund kommen Text und
-    /// Rahmen aus der PDF-Datei selbst.
+    /// Elemente gelesen; aus dem Bild erkannte Rahmen werden auf die Seite
+    /// umgerechnet. Vom PDF-Hintergrund kommen Text und Rahmen aus der
+    /// PDF-Datei selbst.
     ///
     /// - Parameters:
     ///   - page: Beschreibung der Seite.
     ///   - drawing: Daten der Handschrift oder `nil`.
     ///   - pdf: PDF-Datei des Hintergrunds oder `nil`.
-    /// - Returns: Text (leer, wenn die Seite weder Handschrift noch PDF-Text trägt) und Lage der Wörter.
+    /// - Returns: Text (leer, wenn die Seite weder Handschrift noch PDF-Text trägt), Lage der Wörter und Lesarten.
     static func recognition(of page: PageMetadata, drawing: Data?, pdf: Data?) async -> Recognition {
-        var parts: [String] = []
-        var lines: [RecognizedLine] = []
+        var handwriting = InkText(), printed = InkText()
         if let drawing, let ink = try? PKDrawing(data: drawing), !ink.strokes.isEmpty {
-            var plain = page
-            plain.paper.style = .blank
-            plain.background = nil
-            plain.elements = []
-            let image = PageRenderer.image(PageRenderInput(page: plain, drawing: ink), width: recognitionWidth)
-            if let cgImage = image.cgImage {
-                let recognized = await TextRecognizer.recognizeLines(cgImage)
-                parts.append(recognized.map(\.text).joined(separator: "\n"))
-                lines += handwritingLines(recognized, pageSize: page.size)
+            handwriting = await inkText(of: ink) {
+                var plain = page
+                plain.paper.style = .blank
+                plain.background = nil
+                plain.elements = []
+                guard let image = PageRenderer.image(PageRenderInput(page: plain, drawing: ink), width: recognitionWidth).cgImage else {
+                    return InkText()
+                }
+                let recognized = await TextRecognizer.recognizeLines(image)
+                return InkText(text: recognized.map(\.text).joined(separator: "\n"), lines: handwritingLines(recognized, pageSize: page.size))
             }
         }
         if let pdf, let reference = page.background {
-            parts.append(PDFSupport.text(of: pdf, pageIndex: reference.pageIndex))
-            lines += PDFSupport.lines(of: pdf, pageIndex: reference.pageIndex, pageSize: page.size.cgSize)
+            printed.text = PDFSupport.text(of: pdf, pageIndex: reference.pageIndex)
+            printed.lines = PDFSupport.lines(of: pdf, pageIndex: reference.pageIndex, pageSize: page.size.cgSize)
         }
-        let text = parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
-        return Recognition(text: text, layout: RecognizedLayout(drawing: drawing, lines: lines.filter { !$0.words.isEmpty }))
+        return Recognition(ink: handwriting, drawing: drawing, other: printed)
     }
 
     /// Rechnet erkannte Zeilen der Handschrift vom Bild auf die Seite um.

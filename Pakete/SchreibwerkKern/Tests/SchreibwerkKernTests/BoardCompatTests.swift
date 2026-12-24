@@ -46,6 +46,24 @@ struct BoardCompatTests {
         static let mindmap = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
         /// Knoten der Mindmap mit Handschrift.
         static let node = UUID(uuidString: "66666666-6666-4666-8666-666666666666")!
+        /// Erkennung, von der die Texte der Gegenprobe stammen.
+        static let engine = RecognitionEngine.strokes(version: 9)
+
+        /// Ergebnis der Strich-Erkennung mit einer weiteren Lesart (seit 0.5.6).
+        ///
+        /// - Parameters:
+        ///   - text: erkannter Text.
+        ///   - drawing: Handschrift.
+        /// - Returns: Ergebnis mit der Lesart „Lesart“.
+        static func outcome(_ text: String, drawing: String) -> RecognitionOutcome {
+            let frame = PageFrame(x: 0, y: 0, width: 80, height: 20), drawing = Data(drawing.utf8)
+            return RecognitionOutcome(
+                text: text, layout: RecognizedLayout(drawing: drawing, lines: []),
+                readings: RecognizedReadings(
+                    engine: engine, drawing: drawing, text: text, readings: [RecognizedReading(word: text, others: ["Lesart"], frame: frame)]
+                )
+            )
+        }
     }
 
     /// Ordner aus der Umgebungsvariable der Gegenprobe oder `nil`.
@@ -89,6 +107,7 @@ struct BoardCompatTests {
         try store.saveNote(note)
         let page = try store.addPage(to: note.id, now: T.at(3)).page
         try store.saveDrawing(Data("seite".utf8), noteID: note.id, pageID: page.id)
+        try store.saveRecognition(Fixture.outcome("Heftseite", drawing: "seite"), for: .page(note: note.id, page: page.id))
         // Einbandbild (seit 0.3.5): zusätzliche Datei im Ordner der Notiz.
         try store.saveCoverImage(Data("einband".utf8), noteID: note.id)
 
@@ -102,7 +121,8 @@ struct BoardCompatTests {
             Data("kachel".utf8), summary: TileSummary(bounds: PageFrame(x: -900, y: 100, width: 300, height: 80), strokeCount: 2),
             boardID: board.id, tile: Fixture.tile
         )
-        try store.saveTileText("Tafelbild", layout: nil, boardID: board.id, tile: Fixture.tile)
+        // Seit 0.5.6: Lesarten und Vermerk der Erkennung neben dem Text – bei Kachel, Knoten und Seite.
+        try store.saveRecognition(Fixture.outcome("Tafelbild", drawing: "kachel"), for: .tile(board: board.id, tile: Fixture.tile))
         let element = PageElement.text(id: Fixture.element, frame: PageFrame(x: 0, y: 200, width: 200, height: 40), text: "Stichwort")
         try store.saveBoardElement(BoardElement(element: element, modifiedAt: T.at(5)), boardID: board.id)
         _ = try store.addBoardAttachment(Data("bild".utf8), fileExtension: "png", boardID: board.id)
@@ -121,7 +141,7 @@ struct BoardCompatTests {
         node.inkSize = MindVector(x: 120, y: 40)
         try store.saveMindNode(node, boardID: map.id)
         try store.saveMindInk(Data("knotenschrift".utf8), nodeID: node.id, boardID: map.id)
-        try store.saveMindInkText("Schrift", nodeID: node.id, boardID: map.id)
+        try store.saveRecognition(Fixture.outcome("Schrift", drawing: "knotenschrift"), for: .node(board: map.id, node: node.id))
         try store.saveMindImage(Data("knotenbild".utf8), nodeID: node.id, boardID: map.id)
         node.text = "Erster Punkt, geändert"
         node.modifiedAt = T.at(8)
@@ -157,6 +177,13 @@ struct BoardCompatTests {
         #expect(library.unreadable.isEmpty)
         // Einbandbild: Die ältere Version hat das Notizbuch umbenannt und dupliziert; das Bild liegt unverändert da.
         #expect(try store.loadCoverImage(noteID: Fixture.note) == Data("einband".utf8))
+        // Lesarten und Vermerk der Erkennung (seit 0.5.6): bei Seite und Knoten unversehrt und gültig.
+        let pages = try store.existingPageIDs(of: try store.loadNote(Fixture.note))
+        let page = try #require(pages.first { store.loadReadings(.page(note: Fixture.note, page: $0)) != nil })
+        for unit in [RecognitionUnit.page(note: Fixture.note, page: page), .node(board: Fixture.mindmap, node: Fixture.node)] {
+            #expect(try store.recognitionEngine(of: unit) == Fixture.engine)
+            #expect(store.loadReadings(unit)?.readings.first?.others == ["Lesart"])
+        }
         // Abgleichprotokoll: Tagesdatei, Probe und Konfliktkopie liegen unverändert da; die Bibliothek zeigt davon nichts.
         let logs = root.appendingPathComponent(SyncLog.directoryName, isDirectory: true)
         let logged = snapshot(of: logs)
@@ -181,6 +208,7 @@ struct BoardCompatTests {
             // Das Zusammenführen verwirft Reichweite und erkannten Text der Kachel; beides entsteht beim nächsten Öffnen neu.
             #expect(store.loadTileSummary(boardID: board.id, tile: Fixture.tile)?.strokeCount == 2)
             #expect(try store.loadTileText(boardID: board.id, tile: Fixture.tile) == "Tafelbild")
+            #expect(try store.recognitionEngine(of: .tile(board: board.id, tile: Fixture.tile)) == Fixture.engine)
         }
         let elements = try store.loadBoardElements(board.id)
         #expect(elements.map(\.id) == [Fixture.element] && elements.first?.element.text == "Stichwort")
@@ -199,7 +227,7 @@ struct BoardCompatTests {
         #expect(try store.loadMindInk(nodeID: Fixture.node, boardID: map.id) == Data("knotenschrift".utf8))
         #expect(store.loadMindInkText(nodeID: Fixture.node, boardID: map.id) == "Schrift")
         #expect(try store.loadMindImage(nodeID: Fixture.node, boardID: map.id) == Data("knotenbild".utf8), "das Bild des Knotens ist unversehrt")
-        #expect(try store.files.entryNames(in: store.paths.mindNodes(map.id)).count == (isMerged ? 5 : 6), "die Konfliktkopie des Knotens liegt noch da")
+        #expect(try store.files.entryNames(in: store.paths.mindNodes(map.id)).count == (isMerged ? 6 : 7), "die Konfliktkopie des Knotens liegt noch da")
 
         // Zeichnen lernen: Übungsstand und Konfliktkopie sind unversehrt.
         #expect(try store.files.entryNames(in: store.paths.practice) == (isMerged ? ["haus.json"] : ["haus 2.json", "haus.json"]))
@@ -210,6 +238,7 @@ struct BoardCompatTests {
         let report = try resolver.resolveAll(now: T.at(101))
         #expect(report.resolved == (isMerged ? 0 : 3) && report.unresolved == 0)
         #expect(snapshot(of: logs) == logged, "die Konfliktkopie im Protokoll bleibt liegen; das Protokoll ist kein Teil der Bibliothek")
+        #expect(try store.recognitionEngine(of: .tile(board: board.id, tile: Fixture.tile)) == nil, "zur zusammengeführten Kachel gibt es noch keinen Text")
         #expect(store.loadPractice("haus").sessions == [T.at(7), T.at(9)], "die Markierungen beider Geräte bleiben")
         #expect(try store.loadTileDrawing(boardID: board.id, tile: Fixture.tile) == Data("kachel+kopie".utf8))
         #expect(try store.loadMindTree(map, now: T.at(102)).node(Fixture.node)?.text == "Erster Punkt, geändert", "je Knoten gilt der jüngere Stand")

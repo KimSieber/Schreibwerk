@@ -116,19 +116,7 @@ enum RecognizedTextReader {
         let tiles = (try? await service.perform { try $0.boardTileIDs(boardID) }) ?? []
         var done = 0
         for tile in tiles {
-            guard let drawing = try? await service.perform({ try $0.loadTileDrawing(boardID: boardID, tile: tile) }) else {
-                continue
-            }
-            let recognition = await SearchIndexer.tileRecognition(drawing: drawing)
-            let saved: Bool? = try? await service.perform { store in
-                // Hat der Editor die Kachel inzwischen geändert, gilt der Text nicht mehr.
-                guard try store.loadTileDrawing(boardID: boardID, tile: tile) == drawing else {
-                    return false
-                }
-                try store.saveTileText(recognition.text, layout: recognition.layout, boardID: boardID, tile: tile)
-                return true
-            }
-            if saved == true {
+            if await SearchIndexer.indexTile(tile, boardID: boardID, service: service) {
                 done += 1
             }
         }

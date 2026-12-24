@@ -24,10 +24,11 @@ public extension NoteSearch {
     ///   - queryTerms: vereinheitlichte Suchwörter (siehe `terms`).
     ///   - board: Beschreibung der Fläche.
     ///   - texts: durchsuchbare Texte der Fläche (siehe `LibraryStore.boardSearchTexts`).
+    ///   - readings: weitere Lesarten der Handschrift (siehe `LibraryStore.boardSearchReadings`).
     /// - Returns: Fundstelle ohne Seite, mit dem Textausschnitt um das erste gefundene Suchwort;
     ///   `nil`, wenn nicht alle Suchwörter vorkommen oder keine angegeben sind.
-    static func boardHit(for queryTerms: [String], in board: NoteMetadata, texts: [String]) -> SearchHit? {
-        let parts = texts.map { PageText(pageID: board.id, text: $0) }
+    static func boardHit(for queryTerms: [String], in board: NoteMetadata, texts: [String], readings: [RecognizedReading] = []) -> SearchHit? {
+        let parts = texts.map { PageText(pageID: board.id, text: $0) } + [PageText(pageID: board.id, text: "", readings: readings)]
         guard let found = hit(for: queryTerms, in: board, pages: parts) else {
             return nil
         }
@@ -47,6 +48,17 @@ public extension LibraryStore {
         return (tiles + typed).filter { !$0.isEmpty } + mindSearchTexts(boardID)
     }
 
+    /// Weitere Lesarten der Handschrift einer Fläche: Kacheln und Knoten.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Wörter mit weiteren Lesarten.
+    func boardSearchReadings(_ boardID: UUID) -> [RecognizedReading] {
+        let tiles = ((try? boardTileIDs(boardID)) ?? []).flatMap { tile in
+            searchReadings(.tile(board: boardID, tile: tile), text: (try? loadTileText(boardID: boardID, tile: tile)) ?? nil)
+        }
+        return tiles + mindInkReadings(mindInkTexts(boardID), boardID: boardID).values.flatMap { $0 }
+    }
+
     /// Fundstellen der Suchwörter auf einer Fläche.
     ///
     /// Verarbeitung: In der Handschrift ist jedes erkannte Wort, das ein
@@ -63,7 +75,8 @@ public extension LibraryStore {
             return []
         }
         let texts = boardSearchTexts(boardID).map(NoteSearch.normalize)
-        guard queryTerms.allSatisfy({ term in texts.contains { $0.contains(term) } }) else {
+        let readings = boardSearchReadings(boardID)
+        guard queryTerms.allSatisfy({ term in texts.contains { $0.contains(term) } || readings.contains { $0.contains(term) } }) else {
             return []
         }
         var marks: [SearchMark] = []

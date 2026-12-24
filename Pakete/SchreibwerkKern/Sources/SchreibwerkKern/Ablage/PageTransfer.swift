@@ -261,7 +261,7 @@ extension LibraryStore {
     /// - Returns: `true` für eine abgeleitete Datei.
     private static func isDerived(_ path: String) -> Bool {
         let name = (path as NSString).lastPathComponent
-        return [StoragePaths.previewFile, StoragePaths.textFile, StoragePaths.layoutFile].contains(name)
+        return [StoragePaths.previewFile, StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.readingsFile].contains(name)
     }
 
     /// Prüft, ob eine Seite noch leer ist, wie sie beim Herauslösen der einzigen Seite entstand.
@@ -274,7 +274,9 @@ extension LibraryStore {
     private func isUntouched(_ pageID: UUID, of noteID: UUID) throws -> Bool {
         let page = try loadPage(noteID: noteID, pageID: pageID)
         let names = Set(try files.entryNames(in: paths.page(noteID, pageID)))
-        let derived: Set<String> = [StoragePaths.pageFile, StoragePaths.previewFile, StoragePaths.textFile, StoragePaths.layoutFile]
+        let derived: Set<String> = [
+            StoragePaths.pageFile, StoragePaths.previewFile, StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.readingsFile,
+        ]
         return page.elements.isEmpty && page.background == nil && names.isSubset(of: derived)
     }
 }

@@ -50,6 +50,13 @@ public struct RecognizedWord: Codable, Equatable, Sendable {
     public var text: String
     /// Rahmen in Seitenkoordinaten.
     public var frame: PageFrame
+    /// Weitere Lesarten für die Suche; sie stehen in einer eigenen Datei (`RecognizedReadings`).
+    public var readings: [String] = []
+
+    /// Namen der Felder in der Datei.
+    private enum CodingKeys: String, CodingKey {
+        case text, frame
+    }
 
     /// Legt ein erkanntes Wort an.
     ///
@@ -165,8 +172,8 @@ public struct SearchMark: Equatable, Sendable {
 public extension NoteSearch {
     /// Fundstellen der Suchwörter in den erkannten Wörtern einer Seite.
     ///
-    /// Ein Wort ist Fundstelle, wenn sein vereinheitlichter Text eines der
-    /// Suchwörter enthält; markiert wird das ganze Wort.
+    /// Ein Wort ist Fundstelle, wenn sein vereinheitlichter Text oder eine
+    /// weitere Lesart eines der Suchwörter enthält; markiert wird das ganze Wort.
     ///
     /// - Parameters:
     ///   - queryTerms: vereinheitlichte Suchwörter (siehe `terms`).
@@ -180,8 +187,8 @@ public extension NoteSearch {
         for line in layout.lines {
             let origin: SearchMark.Origin = line.source == .pdf ? .pdf : .handwriting
             for word in line.words {
-                let text = normalize(word.text)
-                if queryTerms.contains(where: { text.contains($0) }) {
+                let texts = [normalize(word.text)] + word.readings.map(normalize)
+                if queryTerms.contains(where: { term in texts.contains { $0.contains(term) } }) {
                     found.append(SearchMark(frame: word.frame, origin: origin))
                 }
             }
@@ -251,18 +258,18 @@ public extension LibraryStore {
     /// - Parameters:
     ///   - noteID: Kennung der Notiz.
     ///   - pageID: Kennung der Seite.
-    /// - Returns: Lage der Wörter; `nil`, wenn die Datei fehlt oder sich nicht lesen lässt.
+    /// - Returns: Lage der Wörter mit ihren weiteren Lesarten; `nil`, wenn die Datei fehlt oder sich nicht lesen lässt.
     func loadRecognizedLayout(noteID: UUID, pageID: UUID) -> RecognizedLayout? {
         guard let data = try? files.readIfPresent(paths.pageItem(StoragePaths.layoutFile, noteID, pageID)) else {
             return nil
         }
-        return try? JSONDecoder().decode(RecognizedLayout.self, from: data)
+        return (try? JSONDecoder().decode(RecognizedLayout.self, from: data)).map { withReadings($0, of: .page(note: noteID, page: pageID)) }
     }
 
     /// Schreibt den erkannten Text einer Seite und die Lage seiner Wörter.
     ///
     /// Die Lage wird zuerst geschrieben: Eine Seite gilt erst als erkannt,
-    /// wenn beide Dateien vorliegen.
+    /// wenn beide Dateien vorliegen. Ein besseres Ergebnis bleibt stehen.
     ///
     /// - Parameters:
     ///   - text: erkannter Text (für die Suche).
@@ -271,9 +278,6 @@ public extension LibraryStore {
     ///   - pageID: Kennung der Seite.
     /// - Throws: Fehler des Dateisystems.
     func saveRecognition(text: String, layout: RecognizedLayout, noteID: UUID, pageID: UUID) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        try files.write(try encoder.encode(layout), to: paths.pageItem(StoragePaths.layoutFile, noteID, pageID))
-        try saveRecognizedText(text, noteID: noteID, pageID: pageID)
+        try saveRecognition(RecognitionOutcome(text: text, layout: layout), for: .page(note: noteID, page: pageID))
     }
 }

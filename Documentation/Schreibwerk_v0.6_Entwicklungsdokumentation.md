@@ -12,6 +12,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ, den bekan
 | `v0.5.3` | Stift, Finger und Hand: Seitenleiste oben und Handballenschutz (SW-62), blättern mit dem Finger (SW-54), Lupe tippen (SW-57), Auftragszeichen (SW-58, SW-59) | fertig |
 | `v0.5.4` | Notizbuch: Seite als eigene Notiz, verschieben oder kopieren (SW-51); Auftragsliste nur bei Aufträgen (SW-53) | fertig |
 | `v0.5.5` | Energie: seltener abfragen, weniger nebenbei, Aufzeichnung der Beendigungsgründe (SW-65, SW-56) | fertig |
+| `v0.5.6` | Handschrifterkennung aus den Strichen ab iOS und iPadOS 27 (SW-41) | fertig |
 
 ## Schritt 0.5.2 – Fehler (SW-56, SW-63)
 
@@ -192,6 +193,58 @@ Das System liefert die Berichte einmal am Tag; der Simulator liefert keine.
 - Kern: `PollPlanTests`, `MetricSummaryTests`. Die Tests mit `ProviderDouble` bestehen unverändert.
 - App: `PollTests`, `MetricLogTests`, `EnergyMeasureTests`; angepasst `BoardSyncTests`, `SyncStateTests`.
 
+## Schritt 0.5.6 – Handschrifterkennung (SW-41)
+
+### Prüfung und Vergleich
+
+**Deutsch wird unterstützt.** `PKStrokeRecognizer.supportedLanguages` nennt im Simulator (iOS 27.2) Deutsch und 19 weitere Sprachen, Erkennungsversion 9. Das ist die Aussage des Simulators; am Gerät prüft die App selbst: Fehlt Deutsch dort, bleibt es bei der Erkennung aus dem Bild.
+
+Vergleich auf denselben Strichen, Schrift der Vorführinhalte, 49 Wörter auf drei Blättern (`StrokeRecognitionTests`):
+
+| | richtig gelesene Wörter | Beispiele |
+|---|---|---|
+| aus dem Bild (Vision, bisher) | 38 | „Häse“, „Regonjacke“, „fanuar“, „dia Brücke“ |
+| aus den Strichen (neu) | 45 | „Fri Wiederholung“, „antuckern“ |
+| aus den Strichen mit weiteren Lesarten | 49 | – |
+
+**Das belegt, dass der Weg trägt, nicht die Güte bei echter Handschrift**: Die Schrift ist erzeugt. Die Ablage des Nutzers wurde dafür nicht gelesen.
+
+### Einbau
+
+Ab iOS und iPadOS 27 liest `StrokeReader` die Striche mit Deutsch und Englisch, je Zeichnung mit einem eigenen Erkenner; auf 26 bleibt Vision. Das gilt für Seiten, Kacheln und Knoten.
+
+- **Text:** `text.txt` enthält weiter den wahrscheinlichsten Text. Die neue Erkennung hängt Zeilen manchmal aneinander; beginnt ein Wort links unter dem vorigen, beginnt eine neue Zeile.
+- **Lage der Wörter:** Jedes Wort und jede Lesart wird einzeln in der Zeichnung gesucht; das liefert die Rahmen für `rahmen.json` (58 Wörter in etwa 0,1 s). Fehlt die Lage eines Worts, ergänzt Vision. Liest die neue Erkennung gar nichts, gilt wie bisher Vision.
+- **Weitere Lesarten** liegen in einer eigenen Datei daneben und dienen nur der Suche. Sie sind ihrem Wort zugeordnet: Wer „Vase“ sucht, findet die als „Käse“ gelesene Stelle hervorgehoben, und der Ausschnitt zeigt den erkannten Text.
+- **Vermerk:** Dieselbe Datei nennt Erkennung und Version und trägt Prüfwerte von Handschrift und Text. Gehört beides noch zusammen, überschreibt ein Gerät mit der alten Erkennung nichts.
+- **Bestand:** Sechs Seiten, Kacheln oder Knoten je Durchgang, dann zwei Minuten Pause; nur in Schreibpausen, nie im Stromsparmodus. Durchgesehene Dokumente merkt sich das Gerät bis zu ihrer nächsten Änderung. „Neu erkennen“ geht sofort.
+
+### Dateiformat
+
+Formatversion weiter 1. Neu, von älteren Versionen übergangen:
+
+| Datei | Inhalt |
+|---|---|
+| `lesarten.json` im Ordner einer Seite oder Kachel | Erkennung mit Version, Prüfwerte von Handschrift und Text, je Wort die weiteren Lesarten mit Rahmen |
+| `Knoten/<UUID>.lesarten` | dasselbe für einen Knoten |
+
+Fehlt die Datei, stammt der Text aus dem Bild. Hat 0.5 den Text inzwischen selbst neu erkannt, passt der Prüfwert nicht mehr, und die Datei gilt nicht.
+
+### Übung geht beim Wischen verloren (nebenbei gefunden)
+
+**Befund:** Ist beim Üben in „Zeichnen lernen“ das Zeichnen mit dem Finger ausgeschaltet, gilt ein waagerechter Zug mit dem Finger über das Zeichenfeld als „Zurück“. Das Üben schließt sich, und die Zeichnung ist verloren. Der Fehler besteht, seit sich das Fingerzeichnen beim Üben ausschalten lässt (0.4.4). Er zeigt sich nicht bei jedem Zug; in früheren Prüfläufen blieb er unbemerkt. Mit raschen Zügen ist er im Simulator nachgestellt.
+
+**Ursache:** Blatt und Whiteboard halten die Zurück-Geste über der Inhaltsfläche an, das Zeichenfeld tat es nicht.
+
+**Behoben:** Auch das Zeichenfeld hält sie an. `ContentPopHold` vermerkt je Geste, welche Flächen sie anhalten; frei wird sie erst mit der letzten. Das Wischen vom linken Bildschirmrand und der Zurück-Knopf bleiben.
+
+### Tests
+
+- Kern: `RecognizedReadingsTests` – Zusammensetzen, Rang, Vorrang, Bestand, Suche auf Seite, Kachel und Knoten.
+- App: `StrokeRecognitionTests` – Vergleich, Ablage, altes gegen neues Gerät, Nachlesen, Stromsparmodus.
+- Gegenprobe: Lesarten bei Seite, Kachel und Knoten; 0.2 bis 0.5.1 übergehen sie.
+- App: `ContentPopHoldTests` – Zurück-Geste beim Üben. Oberfläche: `testPracticeOverflow` zieht zusätzlich rasch über das Zeichenfeld.
+
 ## Entscheidungen zur Bestätigung
 
 Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu.
@@ -231,3 +284,13 @@ Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu
 | 14 | Nicht gezeigte Seiten und Kacheln werden im Ruhezustand seltener aufgefrischt (90 statt 30 s) | nur die Abstände des Auftrags | allein damit blieben 207 Zugriffe je Minute, mehr als ein Viertel |
 | 15 | Beim Speichern ohne Pause gilt die Grenze von 15 s ab der ersten ungespeicherten Änderung | ab dem letzten Speichern | nie liegen mehr als 15 s Arbeit nur im Speicher |
 | 16 | Die Berichte des Systems werden abschnittsweise übernommen, nicht Feld für Feld | feste Liste bekannter Gründe | nennt eine neuere Systemversion weitere Gründe, stehen auch sie im Protokoll |
+
+### Schritt 0.5.6
+
+| Nr. | Gewählt | Verworfen | Grund |
+|---|---|---|---|
+| 17 | Lesarten mit Rahmen je Wort ablegen | nur als Text | sonst fände die Suche eine Notiz, ohne die Stelle zu zeigen |
+| 18 | Zeilen nach der Lage der Wörter trennen | Text der Erkennung unverändert übernehmen | Listen stünden im Blatt „Erkannter Text“ sonst in einer Zeile |
+| 19 | Liest die neue Erkennung nichts, gilt Vision | leerer Text | nie weniger Fundstellen als bisher |
+| 20 | Aus dem Bild erkannter Text wird nicht eigens vermerkt | Vermerk für jede Erkennung | so gilt aller Bestand ohne Umschreiben als alt |
+| 21 | Einzelne Zeichen zählen nicht als weitere Lesart | alles übernehmen | die Erkennung liefert auch gesperrte Schreibweisen („M i“), die jede Suche nach einem Buchstaben träfe |

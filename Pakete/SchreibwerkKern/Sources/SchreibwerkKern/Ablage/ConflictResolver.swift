@@ -314,12 +314,14 @@ public struct ConflictResolver: Sendable {
                 in: directory, names: names, file: id.uuidString + StoragePaths.nodeInkSuffix,
                 document: boardID, unit: RemovalLedger.unit(node: id), &report
             )
-            for copyName in ConflictNaming.conflictCopies(of: text, in: names) {
-                try store.files.remove(directory.appendingPathComponent(copyName))
-                report.resolved += 1
-            }
-            if inkChanged {
-                try store.files.remove(directory.appendingPathComponent(text))
+            for derived in [text, id.uuidString + StoragePaths.nodeReadingsSuffix] {
+                for copyName in ConflictNaming.conflictCopies(of: derived, in: names) {
+                    try store.files.remove(directory.appendingPathComponent(copyName))
+                    report.resolved += 1
+                }
+                if inkChanged {
+                    try store.files.remove(directory.appendingPathComponent(derived))
+                }
             }
             try keepNewestCopy(of: id.uuidString + StoragePaths.nodeImageSuffix, in: directory, names: names, &report)
         }
@@ -369,7 +371,7 @@ public struct ConflictResolver: Sendable {
         let directory = store.paths.tile(boardID, tile)
         let names = try store.files.entryNames(in: directory)
         let drawingChanged = try mergeDrawingCopies(in: directory, names: names, document: boardID, unit: RemovalLedger.unit(tile: tile), &report)
-        for derived in [StoragePaths.tileFile, StoragePaths.textFile, StoragePaths.layoutFile] {
+        for derived in [StoragePaths.tileFile, StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.readingsFile] {
             for copyName in ConflictNaming.conflictCopies(of: derived, in: names) {
                 try store.files.remove(directory.appendingPathComponent(copyName))
                 report.resolved += 1
@@ -498,7 +500,7 @@ public struct ConflictResolver: Sendable {
         )
         let names = try store.files.entryNames(in: directory)
         let drawingChanged = try mergeDrawingCopies(in: directory, names: names, document: noteID, unit: RemovalLedger.unit(page: pageID), &report)
-        for derived in [StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.previewFile] {
+        for derived in [StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.readingsFile, StoragePaths.previewFile] {
             for copyName in ConflictNaming.conflictCopies(of: derived, in: names) {
                 try store.files.remove(directory.appendingPathComponent(copyName))
                 report.resolved += 1

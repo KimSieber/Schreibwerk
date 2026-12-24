@@ -265,7 +265,9 @@ final class MindModel {
         }
         let texts = store.mindInkTexts(boardID)
         return Loaded(
-            nodes: nodes, inks: inks, inkTexts: texts, matches: NoteSearch.nodeMatches(for: terms, nodes: nodes, inkTexts: texts), images: images
+            nodes: nodes, inks: inks, inkTexts: texts, matches: NoteSearch.nodeMatches(
+                for: terms, nodes: nodes, inkTexts: texts, readings: terms.isEmpty ? [:] : store.mindInkReadings(texts, boardID: boardID)
+            ), images: images
         )
     }
 

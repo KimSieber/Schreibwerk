@@ -693,19 +693,6 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         }
     }
 
-    /// Schaltet die Zurück-Geste über der Inhaltsfläche der umgebenden Navigation ein oder aus.
-    ///
-    /// - Parameter enabled: `true` = Geste erlaubt.
-    func setContentPopGesture(enabled: Bool) {
-        var responder: UIResponder? = self
-        while let current = responder {
-            if let navigation = current as? UINavigationController {
-                Self.contentPopGesture(of: navigation)?.isEnabled = enabled
-            }
-            responder = current.next
-        }
-    }
-
     /// Zurück-Geste über der Inhaltsfläche einer Navigation.
     ///
     /// - Parameter object: Navigation (oder ein anderes Objekt).

@@ -5,6 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.6)
 //  Geändert: 17.12.2026 (v0.3.2: Anzeige „Wird geladen …“ für den Übungsstand)
 //  Geändert: 20.12.2026 (v0.4.4: eigene Stiftleiste beim Üben, SW-45)
+//  Geändert: 24.12.2026 (v0.5.6: ein Zug mit dem Finger schließt das Üben nicht mehr)
 //
 //  Zweck: Üben einer Vorlage des Bereichs „Zeichnen lernen“ in drei
 //  Arten: Schritt für Schritt (die Vorlage entsteht Strich für Strich –
@@ -21,7 +22,8 @@
 //  System Tinten um.
 //
 //  Abhängigkeiten: SwiftUI, PencilKit, SchreibwerkKern, WerkDesign,
-//  SketchModel, SketchSupport, PracticePens, InkMapping, LibraryModel.
+//  SketchModel, SketchSupport, PracticePens, InkMapping, LibraryModel,
+//  ContentPopHold.
 //
 
 import PencilKit
@@ -38,6 +40,25 @@ final class SketchCanvasView: PKCanvasView {
     /// Rückgängig-Folge dieser Fläche: die verworfene.
     override var undoManager: UndoManager? {
         discardedUndo
+    }
+
+    /// Gibt die Zurück-Geste der Navigation wieder frei, wenn das Zeichenfeld das Fenster verlässt.
+    ///
+    /// - Parameter newWindow: Fenster, in das das Feld kommt, oder `nil` beim Entfernen.
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            setContentPopGesture(enabled: true)
+        }
+    }
+
+    /// Hält die Zurück-Geste über der Inhaltsfläche an, sobald das Zeichenfeld in einem Fenster liegt: Zeichnet der
+    /// Finger nicht, schlösse ein waagerechter Zug sonst das Üben, und die Zeichnung wäre verloren.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            setContentPopGesture(enabled: false)
+        }
     }
 }
 

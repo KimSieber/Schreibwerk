@@ -58,6 +58,8 @@ public struct StoragePaths: Sendable {
     public static let textFile = "text.txt"
     /// Lage der erkannten Wörter einer Seite (seit 0.2; ältere Versionen übergehen die Datei).
     public static let layoutFile = "rahmen.json"
+    /// Weitere Lesarten der Handschrift und der Vermerk, womit erkannt wurde (seit 0.6; ältere Versionen übergehen die Datei).
+    public static let readingsFile = "lesarten.json"
     /// Vorschaubild einer Seite.
     public static let previewFile = "vorschau.jpg"
     /// Dateiname des Einbandbilds eines Notizbuchs (seit 0.4).
@@ -80,6 +82,8 @@ public struct StoragePaths: Sendable {
     public static let nodeInkSuffix = ".data"
     /// Endung des erkannten Texts zur Handschrift eines Knotens.
     public static let nodeTextSuffix = ".txt"
+    /// Endung der Lesarten zur Handschrift eines Knotens (seit 0.6).
+    public static let nodeReadingsSuffix = ".lesarten"
     /// Endung des Bilds eines Knotens (seit 0.4).
     public static let nodeImageSuffix = ".jpg"
 

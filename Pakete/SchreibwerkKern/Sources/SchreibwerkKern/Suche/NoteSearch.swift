@@ -25,15 +25,27 @@ public struct PageText: Equatable, Sendable {
     public let pageID: UUID
     /// Erkannte Handschrift, PDF-Text und Textfelder der Seite.
     public let text: String
+    /// Weitere Lesarten der Handschrift.
+    public let readings: [RecognizedReading]
 
     /// Legt den Text einer Seite an.
     ///
     /// - Parameters:
     ///   - pageID: Kennung der Seite.
     ///   - text: durchsuchbarer Text.
-    public init(pageID: UUID, text: String) {
+    ///   - readings: weitere Lesarten der Handschrift.
+    public init(pageID: UUID, text: String, readings: [RecognizedReading] = []) {
         self.pageID = pageID
         self.text = text
+        self.readings = readings
+    }
+
+    /// Prüft, ob ein Suchwort in einer weiteren Lesart vorkommt.
+    ///
+    /// - Parameter term: vereinheitlichtes Suchwort.
+    /// - Returns: `true`, wenn es vorkommt.
+    func readingsContain(_ term: String) -> Bool {
+        readings.contains { $0.contains(term) }
     }
 }
 
@@ -116,7 +128,7 @@ public enum NoteSearch {
         let title = normalize(note.title)
         let texts = pages.map { normalize($0.text) }
         for term in queryTerms {
-            guard title.contains(term) || texts.contains(where: { $0.contains(term) }) else {
+            guard title.contains(term) || texts.contains(where: { $0.contains(term) }) || pages.contains(where: { $0.readingsContain(term) }) else {
                 return nil
             }
         }
@@ -124,6 +136,15 @@ public enum NoteSearch {
             for (index, page) in pages.enumerated() {
                 if let snippet = snippet(of: page.text, around: term) {
                     return SearchHit(noteID: note.id, pageID: page.pageID, pageNumber: index + 1, snippet: snippet)
+                }
+            }
+        }
+        // Nur eine weitere Lesart passt: Gezeigt wird die Stelle mit dem Wort, wie es im erkannten Text steht.
+        for term in queryTerms where !title.contains(term) {
+            for (index, page) in pages.enumerated() {
+                if let reading = page.readings.first(where: { $0.contains(term) }) {
+                    let excerpt = reading.word.isEmpty ? nil : pages.lazy.compactMap { snippet(of: $0.text, around: normalize(reading.word)) }.first
+                    return SearchHit(noteID: note.id, pageID: page.pageID, pageNumber: index + 1, snippet: excerpt ?? reading.word)
                 }
             }
         }
@@ -147,7 +168,10 @@ public extension LibraryStore {
             let typed = (try? loadPage(noteID: note.id, pageID: pageID))?.typedText ?? ""
             let assigned = loadAssignments(noteID: note.id, pageID: pageID).map(\.searchText)
             let parts = ([recognized ?? "", typed] + assigned).filter { !$0.isEmpty }
-            return PageText(pageID: pageID, text: parts.joined(separator: "\n"))
+            return PageText(
+                pageID: pageID, text: parts.joined(separator: "\n"),
+                readings: searchReadings(.page(note: note.id, page: pageID), text: recognized)
+            )
         }
     }
 
@@ -315,8 +339,9 @@ public extension LibraryStore {
         guard !queryTerms.isEmpty else {
             return false
         }
-        let texts = searchTexts(of: note).map { NoteSearch.normalize($0.text) }
-        return queryTerms.allSatisfy { term in texts.contains { $0.contains(term) } }
+        let pages = searchTexts(of: note)
+        let texts = pages.map { NoteSearch.normalize($0.text) }
+        return queryTerms.allSatisfy { term in texts.contains { $0.contains(term) } || pages.contains { $0.readingsContain(term) } }
     }
 
     /// Zählt die Fundstellen je Seite für die Suche in der geöffneten Notiz.

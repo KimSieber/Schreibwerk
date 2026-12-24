@@ -600,19 +600,6 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         }
     }
 
-    /// Schaltet die Zurück-Geste über der Inhaltsfläche der umgebenden Navigation ein oder aus.
-    ///
-    /// - Parameter enabled: `true` = Geste erlaubt.
-    func setContentPopGesture(enabled: Bool) {
-        var responder: UIResponder? = self
-        while let current = responder {
-            if let navigation = current as? UINavigationController {
-                PageCanvasView.contentPopGesture(of: navigation)?.isEnabled = enabled
-            }
-            responder = current.next
-        }
-    }
-
     // MARK: - Ausschnitt
 
     /// Gezeigter Ausschnitt: Mitte der Ansicht in Flächenkoordinaten und Zoomstufe.

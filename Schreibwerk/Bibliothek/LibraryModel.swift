@@ -97,6 +97,10 @@ final class LibraryModel {
     @ObservationIgnored private var appendNoticeTask: Task<Void, Never>?
     /// Laufende Hintergrundarbeit: Vorschaubilder nachzeichnen, Text für die Suche erkennen.
     private var indexTask: Task<Void, Never>?
+    /// Laufendes Nachlesen des Bestands mit der besseren Erkennung.
+    private var rereadTask: Task<Void, Never>?
+    /// Schlüssel des Merkers, welche Dokumente mit welcher Erkennung durchgesehen sind.
+    nonisolated static let rereadKey = "recognition.checked"
 
     /// Zugriff auf die Ablage.
     let service: LibraryService
@@ -155,6 +159,7 @@ final class LibraryModel {
     func enterBackground() {
         stopWatching()
         indexTask?.cancel()
+        rereadTask?.cancel()
         resume.save()
         let log = service.store.files.log
         keeper.enterBackground {
@@ -431,7 +436,9 @@ final class LibraryModel {
             var found: [UUID: SearchHit] = [:]
             for note in notes {
                 let hit = note.kind.isBoard
-                    ? NoteSearch.boardHit(for: terms, in: note, texts: store.boardSearchTexts(note.id))
+                    ? NoteSearch.boardHit(
+                        for: terms, in: note, texts: store.boardSearchTexts(note.id), readings: store.boardSearchReadings(note.id)
+                    )
                     : NoteSearch.hit(for: terms, in: note, pages: store.searchTexts(of: note))
                 if let hit {
                     found[note.id] = hit
@@ -490,6 +497,7 @@ final class LibraryModel {
         let needsText = !isLowPower || !NoteSearch.terms(searchText).isEmpty
         isIndexingDeferred = isLowPower
         indexTask?.cancel()
+        rereadTask?.cancel()
         indexTask = Task {
             await WritingActivity.shared.waitForPause()
             var redrawn = 0
@@ -524,7 +532,71 @@ final class LibraryModel {
             if recognized > 0, !Task.isCancelled {
                 await runSearch()
             }
+            guard !Task.isCancelled else {
+                return
+            }
+            startRereading(notes)
         }
+    }
+
+    /// Einheiten, die ein Durchgang mit einer besseren Erkennung nachliest.
+    static let rereadLimit = 6
+    /// Pause zwischen zwei Durchgängen; Tests kürzen sie.
+    var rereadPause: Duration = .seconds(120)
+
+    /// Beginnt das Nachlesen des Bestands neben allem Übrigen.
+    ///
+    /// - Parameter notes: Dokumente außerhalb des Papierkorbs.
+    private func startRereading(_ notes: [NoteMetadata]) {
+        rereadTask = Task { [weak self] in
+            await self?.rereadStock(notes)
+        }
+    }
+
+    /// Liest vorhandene Handschrift nach und nach mit der besseren Erkennung dieses Geräts neu (SW-41).
+    ///
+    /// Verarbeitung: je Durchgang wenige Seiten, Kacheln oder Knoten, dann eine Pause; nur in Schreibpausen und nie
+    /// im Stromsparmodus. Was in einem Dokument schon erledigt ist, merkt sich das Gerät bis zur nächsten Änderung.
+    ///
+    /// - Parameter notes: Dokumente außerhalb des Papierkorbs.
+    private func rereadStock(_ notes: [NoteMetadata]) async {
+        let engine = StrokeReader.engine
+        guard engine != .image else {
+            return
+        }
+        var checked = (defaults.dictionary(forKey: Self.rereadKey) as? [String: String] ?? [:]).filter { entry in
+            notes.contains { $0.id.uuidString == entry.key }
+        }
+        var left = Self.rereadLimit
+        for note in notes {
+            let mark = "\(engine.name) \(engine.version) \(Int(note.modifiedAt.timeIntervalSince1970))"
+            var isMore = checked[note.id.uuidString] != mark
+            while isMore {
+                guard !Task.isCancelled, !PowerState.shared.isLowPower() else {
+                    return
+                }
+                let result = await SearchIndexer.reread(note, limit: left, service: service)
+                left -= result.done
+                isMore = result.isMore
+                if !isMore {
+                    checked[note.id.uuidString] = mark
+                    defaults.set(checked, forKey: Self.rereadKey)
+                } else if result.done == 0 {
+                    // Noch nicht geladen oder unterbrochen: Der nächste Anstoß holt es nach.
+                    break
+                }
+                if left <= 0 {
+                    try? await Task.sleep(for: rereadPause)
+                    left = Self.rereadLimit
+                }
+            }
+        }
+    }
+
+    /// Wartet, bis das Nachlesen des Bestands beendet ist (für Tests).
+    func waitForReread() async {
+        await indexTask?.value
+        await rereadTask?.value
     }
 
     /// Wartet, bis die laufende Texterkennung abgeschlossen ist.
