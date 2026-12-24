@@ -41,6 +41,16 @@
         }
       }
     },
+    "%@ – Seite %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – Page %@"
+          }
+        }
+      }
+    },
     "%@, Probe %@": {
       "localizations": {
         "en": {
@@ -267,6 +277,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy as Text"
+          }
+        }
+      }
+    },
+    "Als eigene Notiz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As Separate Note"
+          }
+        }
+      }
+    },
+    "Als eigene Notiz gespeichert": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved as a separate note"
           }
         }
       }
@@ -1701,6 +1731,16 @@
         }
       }
     },
+    "In Notizbuch kopieren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy to Notebook"
+          }
+        }
+      }
+    },
     "In Ordner bewegen": {
       "localizations": {
         "en": {
@@ -1847,6 +1887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy"
+          }
+        }
+      }
+    },
+    "Kopieren …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy…"
           }
         }
       }
@@ -3461,6 +3511,26 @@
         }
       }
     },
+    "Verschieben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move"
+          }
+        }
+      }
+    },
+    "Verschieben …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move…"
+          }
+        }
+      }
+    },
     "Version %@ (%@)": {
       "localizations": {
         "en": {
@@ -3727,16 +3797,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add to Notebook"
-          }
-        }
-      }
-    },
-    "Zu Notizbuch hinzufügen …": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add to Notebook …"
           }
         }
       }

@@ -466,6 +466,9 @@ struct NoteEditorView: View {
                     ElementBar(proxy: proxy, toolbox: toolbox)
                         .padding(.bottom, PageCanvasView.hasBottomBar ? 0 : WerkSpacing.large)
                 }
+                // Dialog: editor.hinweis.alsNotiz
+                ExtractNoticeBar(model: model)
+                    .padding(.bottom, PageCanvasView.hasBottomBar ? 0 : WerkSpacing.xLarge)
                 if PageCanvasView.hasBottomBar {
                     pageBar
                         .padding(.bottom, WerkSpacing.large)
@@ -643,6 +646,9 @@ struct NoteEditorView: View {
         let id = model.noteID
         model.isResumed = isResumed
         proxy.hand.record(in: library.service.store.files.log)
+        model.onNoteRemoved = { [weak library] id in
+            library?.forget(id)
+        }
         proxy.startViewport = startViewport
         proxy.onViewport = { viewport in
             resume.note(viewport, of: id)

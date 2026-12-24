@@ -150,6 +150,30 @@ public extension LibraryStore {
         return entries
     }
 
+    /// Alle Aufträge einer Notiz und ob das schon alle sind.
+    ///
+    /// Solange ein Ordner nicht aufgefrischt oder ein Auftrag nicht geladen ist, heißt „keiner gefunden“ nicht „es gibt keinen“.
+    ///
+    /// - Parameter note: Notiz.
+    /// - Returns: Einträge wie `assignmentEntries` und `true`, wenn alles geladen ist.
+    func assignmentListing(of note: NoteMetadata) -> (entries: [AssignmentEntry], isComplete: Bool) {
+        var isComplete = true
+        for pageID in note.pageIDs {
+            let directory = paths.assignments(note.id, pageID)
+            do {
+                for name in try files.entryNames(in: directory) where StoragePaths.assignmentID(ofFile: name)?.isCopy == false {
+                    _ = try files.read(directory.appendingPathComponent(name))
+                }
+            } catch where StorageError.isNotLoaded(error) {
+                isComplete = false
+            } catch {
+                // Unlesbar oder inzwischen entfernt: Das ändert sich durch Warten nicht.
+                continue
+            }
+        }
+        return (assignmentEntries(of: note), isComplete)
+    }
+
     /// Empfänger, die in den Delegationen dieser Ablage stehen.
     ///
     /// Verarbeitung: Durchsucht werden die Aufträge aller Notizen, auch der

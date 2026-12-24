@@ -225,7 +225,7 @@ struct AppendTests {
         let item = NoteDragItem(noteID: made.loose.id)
         let coded = try JSONDecoder().decode(NoteDragItem.self, from: try JSONEncoder().encode(item))
         #expect(coded.noteID == made.loose.id)
-        #expect(LibrarySheet.addToNotebook(made.loose).id == "append-" + made.loose.id.uuidString)
+        #expect(LibrarySheet.addToNotebook(made.loose, isMove: true).id == "append-" + made.loose.id.uuidString)
 
         // Ablegen: Whiteboards und Unbekanntes nimmt das Notizbuch nicht an; die lose Notiz schon.
         let refused = NoteAppendDragging.drop([NoteDragItem(noteID: board.id), NoteDragItem(noteID: UUID())], on: made.notebook.id, model: model)

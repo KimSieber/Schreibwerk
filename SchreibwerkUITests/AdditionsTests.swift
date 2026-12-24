@@ -105,7 +105,7 @@ extension SchreibwerkUITests {
     }
 
     /// Auftragsliste als erste Seite (Auftrag 3.5): Blättern mit den Knöpfen „Zur Auftragsliste“ und „Letzte Seite“,
-    /// leerer Zustand, Einträge mit Sprung zur Seite und Fenster des Auftrags, Miniatur in der Übersicht,
+    /// ohne Aufträge keine Liste, Einträge mit Sprung zur Seite und Fenster des Auftrags, Miniatur in der Übersicht,
     /// gesperrte Werkzeuge, neue Seite von der Liste aus, Export mit und ohne Liste, lose Notiz ohne Liste.
     func testListPage() throws {
         let canvas = openNewNotebook("Planung")
@@ -114,27 +114,43 @@ extension SchreibwerkUITests {
         let previous = app.buttons["page.previous"], next = app.buttons["page.next"]
         let list = element("list.page")
         XCTAssertTrue(first.waitForExistence(timeout: 8))
-        XCTAssertEqual(first.label, "Zur Auftragsliste")
+        // Ohne Aufträge gibt es keine Liste (SW-53): nicht beim Blättern, nicht in der Übersicht, nicht im Menü.
+        XCTAssertEqual(first.label, "Erste Seite")
+        XCTAssertFalse(first.isEnabled)
+        XCTAssertFalse(previous.isEnabled, "Vor der ersten Seite kommt nichts")
         XCTAssertEqual(last.label, "Letzte Seite")
         XCTAssertFalse(last.isEnabled, "Die einzige Seite ist die letzte")
+        tap(app.buttons["page.overview"])
+        XCTAssertTrue(app.buttons["overview.page.1"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["overview.list"].exists, "Ohne Aufträge steht keine Liste in der Übersicht")
+        tap(app.buttons["page.overview"])
+        tap(app.buttons["editor.more"])
+        XCTAssertTrue(app.buttons["editor.export"].waitForExistence(timeout: 5))
+        XCTAssertFalse(element("editor.export.list").exists, "Ohne Aufträge fehlt der Schalter „Auftragsliste im PDF“")
+        dismissWithoutChoice(app.buttons["editor.export"])
+
+        // Mit dem ersten Auftrag kommt sie hinzu; die gezeigte Seite und die Seitenzahl bleiben.
+        addAssignment("ring.assignment", note: "Angebot einholen", at: 0.30, on: canvas)
+        XCTAssertTrue(waitUntil(timeout: 8) { first.label == "Zur Auftragsliste" }, "Die Liste kommt mit dem ersten Auftrag")
+        XCTAssertTrue(waitForValue("1 / 1", of: indicator))
         XCTAssertTrue(previous.isEnabled, "Vor der ersten Seite steht die Auftragsliste")
 
-        // Leere Liste, gesperrte Werkzeuge.
+        // Liste, gesperrte Werkzeuge.
         tap(first)
         XCTAssertTrue(list.waitForExistence(timeout: 8), "Die Auftragsliste erscheint nicht")
         XCTAssertTrue(waitForValue("Aufträge", of: indicator))
-        XCTAssertTrue(element("list.empty").waitForExistence(timeout: 8), "Hinweis der leeren Liste fehlt")
+        XCTAssertTrue(app.buttons["list.entry.1"].waitForExistence(timeout: 8), "Eintrag des Auftrags fehlt")
         XCTAssertFalse(first.isEnabled)
         XCTAssertFalse(previous.isEnabled)
         XCTAssertFalse(app.buttons["editor.insert"].isEnabled, "Auf der Auftragsliste lässt sich nichts einfügen")
         if !isPhone {
             XCTAssertFalse(app.buttons["pen.1"].exists, "Auf der Auftragsliste gibt es keine Stiftleiste")
         }
-        shot("60-Auftragsliste-leer")
+        shot("60-Auftragsliste-kurz")
         // Zwei Finger vergrößern und verkleinern die Liste; sie bleibt dabei stehen.
         list.pinch(withScale: 1.6, velocity: 1.5)
         list.pinch(withScale: 0.6, velocity: -1.5)
-        XCTAssertTrue(list.exists && element("list.empty").exists, "Die Auftragsliste übersteht das Zoomen")
+        XCTAssertTrue(list.exists && app.buttons["list.entry.1"].exists, "Die Auftragsliste übersteht das Zoomen")
         tap(next)
         XCTAssertTrue(waitForValue("1 / 1", of: indicator))
         XCTAssertTrue(list.waitForNonExistence(timeout: 8))
@@ -144,7 +160,6 @@ extension SchreibwerkUITests {
         XCTAssertTrue(waitForValue("1 / 1", of: indicator))
 
         // Zwei Seiten mit einem Auftrag und einer Delegation.
-        addAssignment("ring.assignment", note: "Angebot einholen", at: 0.30, on: canvas)
         XCTAssertTrue(element("assignment.sign.1").waitForExistence(timeout: 8))
         tap(app.buttons["page.add"])
         XCTAssertTrue(waitForValue("2 / 2", of: indicator))
@@ -290,7 +305,13 @@ extension SchreibwerkUITests {
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Die Suche endet nicht mit dem Tipp auf das Blatt")
 
-        // Von der Auftragsliste aus: Der Wechsel führt zur ersten Fundstelle der Notiz.
+        // Von der Auftragsliste aus: Der Wechsel führt zur ersten Fundstelle der Notiz. Die Liste gibt es erst mit einem Auftrag (SW-51).
+        if !isPhone {
+            // Nach dem Textfeld ist dessen Modus noch gewählt; der lange Druck gilt mit dem Stift.
+            tap(app.buttons["pen.0"])
+        }
+        addAssignment("ring.assignment", note: "Zirkel kaufen", at: 0.60, on: canvas)
+        XCTAssertTrue(element("assignment.sign.1").waitForExistence(timeout: 8))
         tap(app.buttons["page.first"])
         XCTAssertTrue(waitForValue("Aufträge", of: indicator))
         openNoteSearch().typeText("alltag")
@@ -445,6 +466,7 @@ extension SchreibwerkUITests {
     /// Auftragsliste; ohne gemerkte Seite die letzte; ein Aufruf mit Ziel geht vor; ist die Seite gelöscht, die nächstgelegene.
     func testLastShownPage() throws {
         let opened = try openNotebookWithThreePages("Merken")
+        addAssignment("ring.assignment", note: "Merken", at: 0.35, on: element("editor.canvas"))
         let indicator = element("page.indicator")
         let card = app.buttons["note.Merken"]
         tap(app.buttons["page.previous"])

@@ -45,6 +45,8 @@ struct NotebookChooserSheet: View {
     let model: LibraryModel
     /// Lose Notiz.
     let note: NoteMetadata
+    /// `true` verschiebt die Notiz, `false` kopiert sie.
+    var isMove = true
 
     /// Schließt das Blatt.
     @Environment(\.dismiss) private var dismiss
@@ -65,7 +67,7 @@ struct NotebookChooserSheet: View {
                     List(targets) { notebook in
                         Button {
                             dismiss()
-                            Task { await model.append(note.id, to: notebook.id) }
+                            Task { await model.append(note.id, to: notebook.id, isMove: isMove) }
                         } label: {
                             HStack(spacing: WerkSpacing.regular) {
                                 RoundedRectangle(cornerRadius: 3, style: .continuous)
@@ -84,7 +86,7 @@ struct NotebookChooserSheet: View {
                     }
                 }
             }
-            .navigationTitle(Text("Zu Notizbuch hinzufügen"))
+            .navigationTitle(isMove ? Text("Zu Notizbuch hinzufügen") : Text("In Notizbuch kopieren"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -98,19 +100,22 @@ struct NotebookChooserSheet: View {
     }
 }
 
-/// Hinweis nach dem Hinzufügen: „Zu „…“ hinzugefügt“ mit „Rückgängig“. Er liegt über dem unteren Rand des Rasters,
-/// nimmt nur auf seiner eigenen Fläche Berührungen an und verschwindet von selbst.
-struct AppendNoticeBar: View {
-    /// Zustand der Bibliothek.
-    let model: LibraryModel
+/// Hinweis mit „Rückgängig“ über dem unteren Rand; er nimmt nur auf seiner eigenen Fläche Berührungen an.
+struct UndoNotice: View {
+    /// Text des Hinweises; `nil` blendet ihn aus.
+    let text: String?
+    /// Anfang der Kennungen für Oberflächentests: `<Anfang>.notice` und `<Anfang>.undo`.
+    let identifier: String
+    /// Nimmt den Vorgang zurück.
+    let undo: () -> Void
 
-    /// Leiste mit Text und Knopf; ohne Hinweis leer.
+    /// Kapsel mit Text und Knopf.
     var body: some View {
         Group {
-            if let notice = model.appendNotice {
+            if let text {
                 HStack(spacing: WerkSpacing.large) {
                     Label {
-                        Text("Zu „\(notice.notebookTitle)“ hinzugefügt")
+                        Text(verbatim: text)
                             .lineLimit(2)
                     } icon: {
                         Image(systemName: "checkmark.circle.fill")
@@ -118,27 +123,50 @@ struct AppendNoticeBar: View {
                             .accessibilityHidden(true)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("append.notice")
-                    Button("Rückgängig") {
-                        Task { await model.undoAppend() }
-                    }
-                    .fontWeight(.semibold)
-                    .accessibilityIdentifier("append.undo")
+                    .accessibilityIdentifier(identifier + ".notice")
+                    Button("Rückgängig", action: undo)
+                        .fontWeight(.semibold)
+                        .accessibilityIdentifier(identifier + ".undo")
                 }
                 .font(.subheadline)
                 .padding(.horizontal, WerkSpacing.xLarge)
                 .padding(.vertical, WerkSpacing.large)
                 .background(.regularMaterial, in: Capsule())
                 .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                .padding(WerkSpacing.xLarge)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .onAppear {
-                    UIAccessibility.post(
-                        notification: .announcement, argument: String(localized: "Zu „\(notice.notebookTitle)“ hinzugefügt")
-                    )
+                    UIAccessibility.post(notification: .announcement, argument: text)
                 }
             }
         }
-        .animation(WerkAnimation.standard, value: model.appendNotice)
+        .animation(WerkAnimation.standard, value: text)
+    }
+}
+
+/// Hinweis nach dem Hinzufügen: „Zu „…“ hinzugefügt“ mit „Rückgängig“. Er liegt über dem unteren Rand des Rasters
+/// und verschwindet von selbst.
+struct AppendNoticeBar: View {
+    /// Zustand der Bibliothek.
+    let model: LibraryModel
+
+    /// Hinweis; ohne Vorgang leer.
+    var body: some View {
+        UndoNotice(text: model.appendNotice.map { String(localized: "Zu „\($0.notebookTitle)“ hinzugefügt") }, identifier: "append") {
+            Task { await model.undoAppend() }
+        }
+        .padding(WerkSpacing.xLarge)
+    }
+}
+
+/// Hinweis nach dem Herauslösen einer Seite: „Als eigene Notiz gespeichert“ mit „Rückgängig“ (SW-51).
+struct ExtractNoticeBar: View {
+    /// Zustand der geöffneten Notiz.
+    let model: NoteEditorModel
+
+    /// Hinweis; ohne Vorgang leer.
+    var body: some View {
+        UndoNotice(text: model.extractNotice.map { _ in String(localized: "Als eigene Notiz gespeichert") }, identifier: "extract") {
+            Task { await model.undoExtract() }
+        }
     }
 }

@@ -83,7 +83,7 @@ public enum PageMemory {
     /// Bestimmt, was beim Öffnen erscheint.
     ///
     /// Verarbeitung: Ein vorhandenes Ziel geht vor. Sonst gilt der Merker:
-    /// die Auftragsliste, wenn die Notiz eine hat; die gemerkte Seite nach
+    /// die Auftragsliste, wenn die Notiz eine hat, sonst Seite 1; die gemerkte Seite nach
     /// ihrer Kennung; gibt es sie nicht mehr, die Seite, die jetzt an
     /// ihrer Position steht, höchstens die letzte. Ohne brauchbaren Merker
     /// erscheint die letzte Seite.
@@ -100,8 +100,9 @@ public enum PageMemory {
             return .page(index)
         }
         switch remembered {
-        case .list where hasList:
-            return .list
+        case .list:
+            // Gibt es die Liste nicht mehr, weil der letzte Auftrag fort ist, erscheint die Seite dahinter (SW-53).
+            return hasList ? .list : .page(0)
         case .page(let id, let index):
             if let found = pages.firstIndex(of: id) {
                 return .page(found)

@@ -40,8 +40,8 @@ enum LibrarySheet: Identifiable {
     case settings
     /// Listen der Aufträge einer Notiz.
     case assignments(NoteMetadata)
-    /// Auswahl des Notizbuchs, dem eine lose Notiz hinzugefügt wird.
-    case addToNotebook(NoteMetadata)
+    /// Auswahl des Notizbuchs, dem eine lose Notiz hinzugefügt wird – verschoben (`isMove`) oder kopiert.
+    case addToNotebook(NoteMetadata, isMove: Bool)
 
     /// Kennung des Blatts.
     var id: String {
@@ -52,7 +52,7 @@ enum LibrarySheet: Identifiable {
         case .editFolder(let folder): return "folder-" + folder.id.uuidString
         case .settings: return "settings"
         case .assignments(let note): return "assignments-" + note.id.uuidString
-        case .addToNotebook(let note): return "append-" + note.id.uuidString
+        case .addToNotebook(let note, let isMove): return (isMove ? "append-" : "append-copy-") + note.id.uuidString
         }
     }
 }
@@ -168,8 +168,8 @@ struct LibraryView: View {
                 FolderFormSheet(model: model, folder: folder)
             case .settings:
                 SettingsView(app: app)
-            case .addToNotebook(let note):
-                NotebookChooserSheet(model: model, note: note)
+            case .addToNotebook(let note, let isMove):
+                NotebookChooserSheet(model: model, note: note, isMove: isMove)
             case .assignments(let note):
                 NoteAssignmentsSheet(note: note, service: model.service) { entry in
                     path = [NoteRoute(noteID: note.id, pageID: entry.pageID, assignmentID: entry.assignment.id)]

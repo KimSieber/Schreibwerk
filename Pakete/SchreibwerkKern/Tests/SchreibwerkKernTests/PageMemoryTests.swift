@@ -53,7 +53,7 @@ struct PageMemoryTests {
     @Test("Auftragsliste: wird gemerkt, wenn die Notiz eine hat")
     func list() {
         #expect(PageMemory.start(remembered: .list, target: nil, pages: pages, hasList: true) == .list)
-        #expect(PageMemory.start(remembered: .list, target: nil, pages: pages, hasList: false) == .page(4), "lose Notizen haben keine Liste")
+        #expect(PageMemory.start(remembered: .list, target: nil, pages: pages, hasList: false) == .page(0), "ist die Liste fort, erscheint Seite 1 (SW-53)")
     }
 
     @Test("Ein Aufruf mit Ziel geht vor")

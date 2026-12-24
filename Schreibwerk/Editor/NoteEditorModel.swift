@@ -140,6 +140,12 @@ final class NoteEditorModel {
     /// Liefert, ob auf der Zeichenfläche gerade nicht geschrieben wird.
     @ObservationIgnored var isCanvasIdle: (() -> Bool)?
 
+    /// Hinweis nach dem Herauslösen einer Seite, mit „Rückgängig“; `nil`, wenn keiner zu sehen ist.
+    private(set) var extractNotice: PageExtractRecord?
+    /// Wartet auf das Verschwinden des Hinweises.
+    @ObservationIgnored private var extractTask: Task<Void, Never>?
+    /// Meldet eine gelöschte Notiz an die Bibliothek („Rückgängig“ nach dem Herauslösen einer Seite).
+    @ObservationIgnored var onNoteRemoved: (UUID) -> Void = { _ in }
     /// Meldet eine geänderte Notiz an die Bibliothek.
     private let onNoteChange: (NoteMetadata) -> Void
     /// Liefert den aktuellen Zeitpunkt.
@@ -156,6 +162,8 @@ final class NoteEditorModel {
     private var isPageDirty = false
     /// Seit dem Öffnen wurde etwas geändert.
     private var hasChanges = false
+    /// Geplanter neuer Versuch, die Aufträge für die Liste zu lesen.
+    @ObservationIgnored private var listRetryTask: Task<Void, Never>?
     /// Laufender Neuaufbau der Auftragsliste nach einer Änderung an Aufträgen.
     private var listTask: Task<Void, Never>?
     /// Laufende verzögerte Speicherung.
@@ -413,6 +421,8 @@ final class NoteEditorModel {
         }
         note = loaded.note
         pageIDs = loaded.existing
+        // Ob es die Auftragsliste gibt, entscheidet, was zuerst erscheint.
+        await reloadList()
         let remembered = defaults.string(forKey: lastPageKey).flatMap(RememberedPage.init(text:))
         switch PageMemory.start(remembered: remembered, target: initialPageID, pages: pageIDs, hasList: hasList) {
         case .list:
@@ -422,7 +432,6 @@ final class NoteEditorModel {
             pageIndex = index
         }
         await loadCurrentPage()
-        await reloadList()
         let shown = currentPageID
         knownStamps = (try? await service.perform { try $0.noteStamps(id, focus: shown) }) ?? [:]
         isLoaded = true
@@ -446,6 +455,14 @@ final class NoteEditorModel {
         let existing: [UUID]
         /// Neu entstandene Seite, falls die Aktion eine anlegt.
         var created: UUID?
+    }
+
+    /// Ergebnis des Herauslösens einer Seite.
+    private struct ExtractState: Sendable {
+        /// Vermerk für „Rückgängig“.
+        let record: PageExtractRecord
+        /// Notizbuch danach.
+        let state: NoteState
     }
 
     /// Inhalt einer Seite als Ergebnis eines Zugriffs.
@@ -572,6 +589,8 @@ final class NoteEditorModel {
         isClosed = true
         retryTask?.cancel()
         retryTask = nil
+        listRetryTask?.cancel()
+        listRetryTask = nil
         stopWatching()
         layoutTask?.cancel()
         searchTask?.cancel()
@@ -803,10 +822,15 @@ final class NoteEditorModel {
 
     // MARK: - Auftragsliste des Notizbuchs und Blättern
 
-    /// `true` für Notizbücher: Vor ihrer ersten Seite steht die erzeugte Auftragsliste.
+    /// `true`, wenn vor der ersten Seite die erzeugte Auftragsliste steht: in Notizbüchern mit mindestens einem Auftrag, offen oder erledigt (SW-53).
+    ///
+    /// Die eine Stelle dafür: Blättern, „Zum Anfang“, Seitenübersicht, gemerkte Seite und PDF-Export richten sich danach.
     var hasList: Bool {
-        note?.kind == .notebook
+        note?.kind == .notebook && hasEntries
     }
+
+    /// `true`, wenn die Notiz nach allem, was geladen ist, Aufträge hat.
+    private(set) var hasEntries = false
 
     /// `true`, solange die Auftragsliste anstelle einer Seite gezeigt wird.
     var isListShown: Bool {
@@ -825,13 +849,23 @@ final class NoteEditorModel {
 
     /// Liest die Aufträge der Notiz und baut die Listenseiten neu.
     ///
-    /// Geschieht beim Öffnen, beim Aufschlagen der Liste und nach jeder eigenen Änderung an
-    /// Aufträgen oder Seiten. Lose Notizen haben keine Auftragsliste.
+    /// Geschieht beim Öffnen, beim Aufschlagen der Liste, nach jeder eigenen Änderung an
+    /// Aufträgen oder Seiten und wenn ein anderes Gerät Aufträge geändert hat. Lose Notizen haben
+    /// keine Auftragsliste. Mit dem ersten Auftrag kommt die Liste hinzu, mit dem letzten verschwindet
+    /// sie; steht sie dann gerade offen, erscheint Seite 1. Solange Aufträge noch nicht geladen sind,
+    /// gilt „keiner gefunden“ nicht als „es gibt keinen“: Der bisherige Stand bleibt, und es wird erneut gelesen.
     func reloadList() async {
-        guard hasList, let note else {
+        guard let note, note.kind == .notebook else {
             return
         }
-        let entries = await assignments.entries(of: note)
+        let (entries, isComplete) = await assignments.listing(of: note)
+        if !isComplete {
+            scheduleListRetry()
+        }
+        guard isComplete || !entries.isEmpty else {
+            return
+        }
+        hasEntries = !entries.isEmpty
         let pages = AssignmentBook.pages(entries, rowsPerPage: listLayout.rowsPerPage)
         if pages != listPages {
             listPages = pages
@@ -840,6 +874,29 @@ final class NoteEditorModel {
         if let shown = listPage, shown >= pages.count {
             listPage = pages.count - 1
         }
+        if listPage != nil, !hasEntries {
+            await goToPage(0)
+        }
+    }
+
+    /// Plant, die Aufträge erneut zu lesen, weil sie auf diesem Gerät noch nicht alle angekommen sind.
+    private func scheduleListRetry() {
+        guard listRetryTask == nil, !isClosed else {
+            return
+        }
+        listRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.retryInterval)
+            guard !Task.isCancelled, let model = self else {
+                return
+            }
+            model.listRetryTask = nil
+            await model.reloadList()
+        }
+    }
+
+    /// Wartet den geplanten neuen Versuch für die Auftragsliste ab (für Tests).
+    func waitForListRetry() async {
+        await listRetryTask?.value
     }
 
     /// Wartet, bis die Auftragsliste nach einer Änderung neu gebaut ist.
@@ -851,11 +908,14 @@ final class NoteEditorModel {
     ///
     /// - Parameter page: Listenseite ab 0; Werte außerhalb zeigen die erste bzw. letzte.
     func showList(page: Int = 0) async {
-        guard hasList, isLoaded else {
+        guard note?.kind == .notebook, isLoaded else {
             return
         }
         await flush()
         await reloadList()
+        guard hasList else {
+            return
+        }
         listPage = min(max(page, 0), listPages.count - 1)
         remember()
     }
@@ -1016,6 +1076,110 @@ final class NoteEditorModel {
             await loadCurrentPage()
         }
         await reloadList()
+    }
+
+    /// Löst eine Seite des Notizbuchs als eigene lose Notiz heraus (SW-51); das Notizbuch bleibt geöffnet.
+    ///
+    /// Danach steht der Hinweis mit „Rückgängig“ bereit; er verschwindet nach einigen Sekunden.
+    ///
+    /// - Parameters:
+    ///   - pageID: Kennung der Seite.
+    ///   - isMove: `true` entfernt die Seite danach aus dem Notizbuch, `false` lässt sie stehen.
+    func extractPage(_ pageID: UUID, isMove: Bool) async {
+        await flush()
+        guard let note, let position = pageIDs.firstIndex(of: pageID) else {
+            return
+        }
+        let id = noteID
+        let time = now()
+        let title = String(localized: "\(note.title) – Seite \(String(position + 1))")
+        let done = await run { store -> ExtractState in
+            let record = try store.extractPage(pageID, from: id, title: title, isMove: isMove, now: time)
+            let notebook = try store.loadNote(id)
+            return ExtractState(record: record, state: NoteState(note: notebook, existing: try store.existingPageIDs(of: notebook)))
+        }
+        guard let done else {
+            if lastFailureWasNotLoaded {
+                errorMessage = ErrorText.message(for: StorageError.notLoaded(StoragePaths.pagesDirectory))
+            }
+            return
+        }
+        onNoteChange(done.record.note)
+        if isMove {
+            await adoptPages(done.state, without: pageID)
+        }
+        show(done.record)
+    }
+
+    /// Nimmt das zuletzt gemeldete Herauslösen zurück: Die Seite steht wieder an ihrer Stelle, die neue Notiz verschwindet.
+    func undoExtract() async {
+        guard let record = extractNotice else {
+            return
+        }
+        dismissExtractNotice()
+        await flush()
+        let time = now()
+        let id = noteID
+        let done = await run { store -> (state: NoteState, trashed: NoteMetadata?) in
+            let undone = try store.undoExtract(record, now: time)
+            let note = try store.loadNote(id)
+            return (NoteState(note: note, existing: try store.existingPageIDs(of: note)), undone.trashed)
+        }
+        guard let done else {
+            if lastFailureWasNotLoaded {
+                errorMessage = ErrorText.message(for: StorageError.notLoaded(StoragePaths.pagesDirectory))
+            }
+            return
+        }
+        if let trashed = done.trashed {
+            onNoteChange(trashed)
+        } else {
+            onNoteRemoved(record.note.id)
+        }
+        if record.isMove {
+            await adoptPages(done.state, without: record.replacementID)
+        }
+    }
+
+    /// Übernimmt eine geänderte Seitenfolge; die gezeigte Seite bleibt, ist sie fort, erscheint die Nachbarseite.
+    ///
+    /// - Parameters:
+    ///   - state: Notiz und ihre vorhandenen Seiten.
+    ///   - gone: Seite, die nicht mehr zur Notiz gehört, oder `nil`.
+    private func adoptPages(_ state: NoteState, without gone: UUID?) async {
+        let shown = currentPageID
+        let position = pageIndex
+        adopt(state.note, existing: state.existing)
+        if let shown, shown != gone, let index = pageIDs.firstIndex(of: shown) {
+            pageIndex = index
+            remember()
+        } else {
+            pageIndex = min(position, max(pageIDs.count - 1, 0))
+            await loadCurrentPage()
+        }
+        previewStamp = now()
+        await reloadList()
+    }
+
+    /// Zeigt den Hinweis zum Herauslösen und lässt ihn nach einigen Sekunden verschwinden.
+    ///
+    /// - Parameter record: Vermerk für „Rückgängig“.
+    private func show(_ record: PageExtractRecord) {
+        extractTask?.cancel()
+        extractNotice = record
+        extractTask = Task { [weak self] in
+            try? await Task.sleep(for: LibraryModel.appendNoticeDuration)
+            if !Task.isCancelled {
+                self?.extractNotice = nil
+            }
+        }
+    }
+
+    /// Blendet den Hinweis zum Herauslösen aus; „Rückgängig“ steht danach nicht mehr bereit.
+    func dismissExtractNotice() {
+        extractTask?.cancel()
+        extractTask = nil
+        extractNotice = nil
     }
 
     /// Verschiebt eine Seite um eine Position nach vorn oder hinten.
@@ -1453,6 +1617,14 @@ final class NoteEditorModel {
         stamps.filter { $0.key.hasSuffix(StoragePaths.previewFile) }
     }
 
+    /// Stände der Auftragsdateien aller Seiten aus den Ständen aller Dateien.
+    ///
+    /// - Parameter stamps: Stände aller Dateien der Notiz.
+    /// - Returns: nur die Einträge der Aufträge.
+    static func assignmentStamps(_ stamps: [String: FileStamp]) -> [String: FileStamp] {
+        stamps.filter { $0.key.contains("/" + StoragePaths.assignmentsDirectory + "/") }
+    }
+
     /// Stände der Auftragsdateien einer Seite aus den Ständen aller Dateien.
     ///
     /// - Parameters:
@@ -1529,6 +1701,7 @@ final class NoteEditorModel {
         if Self.previewStamps(state.stamps) != Self.previewStamps(known) {
             previewStamp = now()
         }
+        let listDiffers = Self.assignmentStamps(state.stamps) != Self.assignmentStamps(known)
         let assignmentsDiffer = pageID.map { Self.assignmentStamps(state.stamps, of: $0) != Self.assignmentStamps(known, of: $0) } ?? false
         knownStamps = state.stamps
         guard await adoptRemoteNote(diskNote, state: state, shownPage: pageID) else {
@@ -1536,6 +1709,13 @@ final class NoteEditorModel {
         }
         guard pageID == currentPageID, version == contentVersion else {
             return
+        }
+        if listDiffers {
+            // Auch ein Auftrag auf einer anderen Seite lässt die Liste erscheinen oder verschwinden.
+            await reloadList()
+            guard pageID == currentPageID, version == contentVersion else {
+                return
+            }
         }
         if assignmentsDiffer {
             await assignments.reload()
@@ -2049,7 +2229,7 @@ final class NoteEditorModel {
     /// - Parameter pageID: Kennung der Seite.
     private func assignmentsChanged(on pageID: UUID) {
         hasChanges = true
-        if hasList {
+        if note?.kind == .notebook {
             let previous = listTask
             listTask = Task { [weak self] in
                 await previous?.value

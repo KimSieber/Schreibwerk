@@ -280,8 +280,16 @@ final class AssignmentBoard {
     /// - Parameter note: Notiz mit der aktuellen Seitenreihenfolge.
     /// - Returns: Einträge in Seitenreihenfolge; leer, wenn die Ablage nicht erreichbar ist.
     func entries(of note: NoteMetadata) async -> [AssignmentEntry] {
+        await listing(of: note).entries
+    }
+
+    /// Alle Aufträge der Notiz und ob das schon alle sind.
+    ///
+    /// - Parameter note: Notiz mit der aktuellen Seitenreihenfolge.
+    /// - Returns: Einträge in Seitenreihenfolge und `true`, wenn alles geladen ist.
+    func listing(of note: NoteMetadata) async -> (entries: [AssignmentEntry], isComplete: Bool) {
         await waitForWrites()
-        return (try? await service.perform { $0.assignmentEntries(of: note) }) ?? []
+        return (try? await service.perform { $0.assignmentListing(of: note) }) ?? ([], false)
     }
 
     /// Liest die früher eingegebenen Empfänger der Ablage.

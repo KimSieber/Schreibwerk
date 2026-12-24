@@ -39,7 +39,7 @@ struct NoteAppendTests {
     ///
     /// - Parameter store: Ablage.
     /// - Returns: Notizbuch und lose Notiz.
-    private func sample(in store: LibraryStore) throws -> Sample {
+    func sample(in store: LibraryStore) throws -> Sample {
         try store.prepare(now: T.at(0))
         let notebook = try store.createNote(
             kind: .notebook, title: "Heft", coverColorHex: "#378ADD", paper: PaperSettings(style: .lined, format: .a4Portrait), now: T.at(1)
@@ -83,7 +83,7 @@ struct NoteAppendTests {
     /// Erwartet „noch nicht geladen“.
     ///
     /// - Parameter work: Zugriff, der scheitern muss.
-    private func expectNotLoaded(_ work: () throws -> Void) {
+    func expectNotLoaded(_ work: () throws -> Void) {
         do {
             try work()
             Issue.record("kein Fehler – erwartet war „noch nicht geladen“")
@@ -98,7 +98,7 @@ struct NoteAppendTests {
     ///   - store: Ablage.
     ///   - id: Kennung der Notiz.
     /// - Returns: Pfad → Inhalt.
-    private func files(of store: LibraryStore, _ id: UUID) -> [String: Data] {
+    func files(of store: LibraryStore, _ id: UUID) -> [String: Data] {
         let root = store.paths.note(id).standardizedFileURL
         var result: [String: Data] = [:]
         let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])
@@ -322,5 +322,26 @@ struct NoteAppendTests {
         #expect(try store.loadDrawing(noteID: made.notebook.id, pageID: record.pageIDs[1]) == Data("Striche 2".utf8))
         try store.undoAppend(record, now: T.at(14))
         #expect(try store.loadNote(made.notebook.id).pageIDs.count == 1)
+    }
+
+    @Test("Kopieren: Die Seiten kommen ans Ende, die lose Notiz bleibt, wo sie ist; „Rückgängig“ nimmt nur die Kopien")
+    func copies() throws {
+        let temp = TempStorage()
+        let store = temp.store
+        let made = try sample(in: store)
+        let sourceBefore = files(of: store, made.loose.id)
+        let notebookBefore = files(of: store, made.notebook.id)
+        let record = try store.appendNote(made.loose.id, to: made.notebook.id, isMove: false, now: T.at(10))
+        #expect(!record.isMove && record.pageIDs.count == 2)
+        #expect(files(of: store, made.loose.id) == sourceBefore, "an der losen Notiz ändert sich nichts")
+        #expect(try store.loadNote(made.notebook.id).pageIDs.count == 3)
+        let copied = store.loadAssignments(noteID: made.notebook.id, pageID: record.pageIDs[0])
+        let kept = store.loadAssignments(noteID: made.loose.id, pageID: made.loose.pageIDs[0])
+        #expect(copied.map(\.note) == ["Besorgen"] && copied[0].id != kept[0].id, "Aufträge werden mitkopiert, mit neuer Kennung")
+        try store.undoAppend(record, now: T.at(11))
+        var after = files(of: store, made.notebook.id)
+        after[StoragePaths.noteFile] = notebookBefore[StoragePaths.noteFile]
+        #expect(after == notebookBefore)
+        #expect(files(of: store, made.loose.id) == sourceBefore)
     }
 }

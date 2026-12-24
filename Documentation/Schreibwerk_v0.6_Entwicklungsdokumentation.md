@@ -10,6 +10,7 @@ Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ, den bekan
 |---|---|---|
 | `v0.5.2` | Fehler: Fortsetzen an derselben Stelle, geordneter Wechsel in den Hintergrund, „Bildschirm anlassen“ (SW-56); eingefügte Symbole sind zu sehen (SW-63) | fertig |
 | `v0.5.3` | Stift, Finger und Hand: Seitenleiste oben und Handballenschutz (SW-62), blättern mit dem Finger (SW-54), Lupe tippen (SW-57), Auftragszeichen (SW-58, SW-59) | fertig |
+| `v0.5.4` | Notizbuch: Seite als eigene Notiz, verschieben oder kopieren (SW-51); Auftragsliste nur bei Aufträgen (SW-53) | fertig |
 
 ## Schritt 0.5.2 – Fehler (SW-56, SW-63)
 
@@ -119,6 +120,33 @@ Schwelle, waagerechter Anteil und Randlage wie im Auftrag. Es zählt die Lage be
 - **Fenster des Auftrags:** Mit der Bildschirmtastatur blieb im Querformat so wenig Höhe, dass die Mindesthöhe des Fensters die Kopfzeile mit „Fertig“ hinausschob. Die Mindesthöhe ist gesenkt; jetzt rollt das Formular, die Kopfzeile bleibt stehen.
 - **Nicht belegbar im Simulator:** Berührungen des Stifts (XCUITest erzeugt nur Finger) und Auflageflächen: Der Simulator meldet je Gerätemodell einen festen Wert (iPad 13 Zoll 37,2 Punkt, iPad 11 Zoll 31,9 Punkt). Er läge auf dem 13-Zoll-Modell über der Schwelle von „Normal“, und jeder Finger gälte als Hand. Im Simulator wertet die App ihn deshalb nicht aus; auf echten Geräten gilt der gemessene Wert. „Stift am Zeichen“ und der Handballenschutz sind deshalb in den App-Tests mit nachgestellten Berührungen belegt und stehen in der Prüfliste.
 
+## Schritt 0.5.4 – Notizbuch (SW-51, SW-53)
+
+### Seite als eigene Notiz; Verschieben oder Kopieren (SW-51)
+
+**Heraus:** Das Kontextmenü der Seitenübersicht hat im Notizbuch das Untermenü „Als eigene Notiz“ mit „Verschieben“ und „Kopieren“. Es entsteht eine lose Notiz „<Notizbuch> – Seite <n>“ mit Papier, Handschrift, Elementen, Anhängen, Aufträgen, erkanntem Text und Vorschaubild; Seite und Aufträge bekommen neue Kennungen. **Hinein:** „Zu Notizbuch hinzufügen“ ist ein Untermenü mit „Verschieben …“ und „Kopieren …“; Ziehen und Ablegen verschiebt weiterhin.
+
+**Ablage** (`PageTransfer`, `NoteAppend`; beide benutzen denselben `PageCopier`):
+
+1. Prüfen, dass Quelle und Ziel vollständig geladen sind; sonst wird nichts geschrieben.
+2. Die Kopie der Seite vollständig schreiben.
+3. Das Ziel beschreiben – erst jetzt erscheint es.
+4. Beim Verschieben die Seite aus dem Notizbuch nehmen. War es die einzige, bekommt es eine leere.
+
+Bricht der Vorgang ab, bleibt bis zum dritten Schritt nichts Sichtbares und danach höchstens die Seite an beiden Stellen; verloren geht nichts.
+
+**Rückgängig** stellt nach dem Verschieben die Seite an ihrer alten Stelle wieder her und entfernt die neue Notiz; nach dem Kopieren entfernt es nur sie. Hat ein anderes Gerät die neue Notiz inzwischen geändert, geht sie in den Papierkorb. Text, Wortlage und Vorschaubild zählen dabei nicht als Änderung, weil das Gerät sie selbst erzeugt.
+
+### Auftragsliste nur bei Aufträgen (SW-53)
+
+`NoteEditorModel.hasList` ist die eine Stelle: Notizbuch mit mindestens einem Auftrag, offen oder erledigt. Die Liste kommt mit dem ersten Auftrag und geht mit dem letzten; gezeigte Seite und Seitenzahlen bleiben. Steht sie offen, wenn der letzte Auftrag verschwindet, erscheint Seite 1. Sind Aufträge noch nicht geladen, wird es weiter versucht; „keine Aufträge“ gilt nur bei vollständigem Stand.
+
+### Tests
+
+- Kern: `PageTransferTests` – Abbruch zwischen allen Schritten, nicht geladener Stand, gleichnamige Anhänge, einzige Seite, Rückgängig mit und ohne fremde Änderung, zweites (nachgebildetes) Gerät mit geöffnetem Notizbuch; Ergänzungen in `NoteAppendTests` und `PageMemoryTests`.
+- App: `ExtractTests`, `ListPageTests`, `AppendTests`, `EditorAdditionsTests`.
+- Oberfläche: `testExtractPage`, `testAppendCopy`, `testAppendNoteToNotebook`, `testListPage`, `testLastShownPage`.
+
 ## Entscheidungen zur Bestätigung
 
 Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu.
@@ -141,3 +169,11 @@ Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu
 | 7 | Zwei Finger dürfen auch in der Sperre nach dem Abheben | erst nach Ablauf der Sperre | „außer solange der Stift schreibt“; zwei Finger sind eine bewusste Geste |
 | 8 | Auch die Knöpfe von Whiteboard, Lupenleiste, Miniatur und Übungsblatt sind geschützt | nur die Seitenleiste | sie liegen ebenfalls unten, unter der Hand |
 | 9 | Eine geänderte Stufe gilt ab dem nächsten Öffnen eines Dokuments | sofort | die Einstellungen sind nur aus der Bibliothek zu erreichen |
+
+### Schritt 0.5.4
+
+| Nr. | Gewählt | Verworfen | Grund |
+|---|---|---|---|
+| 10 | Ist die Auftragsliste gemerkt, gibt es sie aber nicht mehr, öffnet das Notizbuch mit Seite 1 | mit der letzten Seite | die Liste lag vor Seite 1; wer dort war, ist am Anfang |
+| 11 | Erkannter Text und Vorschaubild der neuen Notiz zählen bei „Rückgängig“ nicht als fremde Änderung | jede Änderung zählt | sie entstehen von selbst; die Notiz landete sonst fast immer im Papierkorb |
+| 12 | Der Hinweis „Als eigene Notiz gespeichert“ verschwindet nach derselben Zeit wie der beim Hinzufügen | eigene Dauer | ein Verhalten für beide Richtungen |

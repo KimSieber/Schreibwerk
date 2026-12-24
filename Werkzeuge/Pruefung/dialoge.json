@@ -5,7 +5,8 @@
     "AssignmentChoice",
     "PlacementHint",
     "InkSelectionBar",
-    "AppendNoticeBar"
+    "AppendNoticeBar",
+    "ExtractNoticeBar"
   ],
   "dialoge": [
     {
@@ -360,11 +361,11 @@
       "id": "bibliothek.blatt.zuNotizbuch",
       "art": "Blatt",
       "datei": "Schreibwerk/Bibliothek/LibraryView.swift",
-      "ausloeser": "Kontextmenü einer losen Notiz › „Zu Notizbuch hinzufügen …“",
+      "ausloeser": "Kontextmenü einer losen Notiz › „Zu Notizbuch hinzufügen“ › „Verschieben …“ oder „Kopieren …“",
       "bedienelemente": [
         {
           "name": "Notizbuch (je Notizbuch eine Zeile)",
-          "wirkung": "schließt die Auswahl, fügt die Seiten der Notiz ans Ende des Notizbuchs, legt die Notiz in den Papierkorb und zeigt den Hinweis mit „Rückgängig“",
+          "wirkung": "schließt die Auswahl und fügt die Seiten der Notiz ans Ende des Notizbuchs; beim Verschieben kommt die Notiz in den Papierkorb, beim Kopieren bleibt sie; der Hinweis mit „Rückgängig“ erscheint",
           "test": "SchreibwerkUITests.testAppendNoteToNotebook",
           "kennung": "append.target.Heft"
         },
@@ -390,7 +391,7 @@
       "bedienelemente": [
         {
           "name": "Rückgängig",
-          "wirkung": "entfernt die angefügten Seiten wieder und holt die Notiz aus dem Papierkorb; der Hinweis verschwindet",
+          "wirkung": "entfernt die angefügten Seiten wieder und holt eine verschobene Notiz aus dem Papierkorb; der Hinweis verschwindet",
           "test": "SchreibwerkUITests.testAppendNoteToNotebook",
           "kennung": "append.undo"
         },
@@ -441,10 +442,10 @@
           "kennung": "Aufträge"
         },
         {
-          "name": "Zu Notizbuch hinzufügen … (nur lose Notizen)",
-          "wirkung": "öffnet die Auswahl des Notizbuchs",
+          "name": "Zu Notizbuch hinzufügen (nur lose Notizen)",
+          "wirkung": "öffnet das Untermenü mit „Verschieben …“ und „Kopieren …“",
           "test": "SchreibwerkUITests.testAppendNoteToNotebook",
-          "kennung": "Zu Notizbuch hinzufügen …"
+          "kennung": "Zu Notizbuch hinzufügen"
         },
         {
           "name": "In Ordner bewegen",
@@ -1275,6 +1276,12 @@
           "wirkung": "rückt die Seite eine Stelle zurück",
           "test": "SchreibwerkUITests.testDialogPageOverview",
           "kennung": "Nach hinten"
+        },
+        {
+          "name": "Als eigene Notiz (nur im Notizbuch)",
+          "wirkung": "öffnet das Untermenü mit „Verschieben“ und „Kopieren“",
+          "test": "SchreibwerkUITests.testExtractPage",
+          "kennung": "Als eigene Notiz"
         },
         {
           "name": "Seite löschen",
@@ -2186,6 +2193,66 @@
           "wirkung": "der Knoten bleibt, wie er ist",
           "test": "SchreibwerkUITests.testMindNodeImage",
           "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "bibliothek.menue.zuNotizbuch",
+      "art": "Menü",
+      "datei": "Schreibwerk/Bibliothek/NoteGridView.swift",
+      "ausloeser": "Kontextmenü einer losen Notiz › „Zu Notizbuch hinzufügen“",
+      "bedienelemente": [
+        {
+          "name": "Verschieben …",
+          "wirkung": "öffnet die Auswahl des Notizbuchs; die Notiz kommt danach in den Papierkorb",
+          "test": "SchreibwerkUITests.testAppendNoteToNotebook",
+          "kennung": "Verschieben …"
+        },
+        {
+          "name": "Kopieren …",
+          "wirkung": "öffnet die Auswahl des Notizbuchs; die Notiz bleibt, wo sie ist",
+          "test": "SchreibwerkUITests.testAppendCopy",
+          "kennung": "Kopieren …"
+        }
+      ]
+    },
+    {
+      "id": "uebersicht.menue.alsNotiz",
+      "art": "Menü",
+      "datei": "Schreibwerk/Editor/PageOverview.swift",
+      "ausloeser": "Kontextmenü einer Miniatur im Notizbuch › „Als eigene Notiz“",
+      "bedienelemente": [
+        {
+          "name": "Verschieben",
+          "wirkung": "legt die Seite als lose Notiz an und nimmt sie aus dem Notizbuch; der Hinweis mit „Rückgängig“ erscheint",
+          "test": "SchreibwerkUITests.testExtractPage",
+          "kennung": "Verschieben"
+        },
+        {
+          "name": "Kopieren",
+          "wirkung": "legt eine Kopie der Seite als lose Notiz an; der Hinweis mit „Rückgängig“ erscheint",
+          "test": "SchreibwerkUITests.testExtractPage",
+          "kennung": "Kopieren"
+        }
+      ]
+    },
+    {
+      "id": "editor.hinweis.alsNotiz",
+      "art": "Eigener Dialog",
+      "datei": "Schreibwerk/Editor/NoteEditorView.swift",
+      "ausloeser": "Eine Seite wurde als eigene Notiz herausgelöst",
+      "bedienelemente": [
+        {
+          "name": "Rückgängig",
+          "wirkung": "stellt nach dem Verschieben die Seite an ihrer Stelle wieder her und entfernt die neue Notiz; nach dem Kopieren nur Letzteres",
+          "test": "SchreibwerkUITests.testExtractPage",
+          "kennung": "extract.undo"
+        },
+        {
+          "name": "Ohne Eingabe",
+          "wirkung": "der Hinweis verschwindet nach einigen Sekunden von selbst; es bleibt beim Herauslösen",
+          "test": "SchreibwerkUITests.testExtractPage",
+          "kennung": "extract.notice"
         }
       ]
     }

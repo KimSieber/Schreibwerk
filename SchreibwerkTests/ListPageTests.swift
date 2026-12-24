@@ -217,7 +217,9 @@ struct ListPageTests {
         let pageID = fixture.note.pageIDs[0]
         let model = fixture.model
         await model.open()
-        #expect(model.listPages == [[.hint]], "ohne Aufträge steht der Hinweis")
+        #expect(model.listPages == [[.hint]] && !model.hasList, "ohne Aufträge gibt es keine Liste")
+        await model.showList()
+        #expect(!model.isListShown && !model.canGoBack)
         let capacity = model.listLayout.rowsPerPage
         for index in 0..<(capacity + 2) {
             try fixture.store.saveAssignment(
@@ -248,6 +250,46 @@ struct ListPageTests {
         #expect(model.listPages.count == 1 && model.listPage == 0)
         #expect(model.listVersion > version)
         #expect(entries(model.listPages[0]).map(\.assignment.id) == [kept.assignment.id])
+
+        // Mit dem letzten Auftrag verschwindet die Liste; stand sie offen, erscheint Seite 1 (SW-53).
+        await model.addPage(after: pageID)
+        await model.showList()
+        #expect(model.isListShown && model.pageIndex == 1)
+        model.assignments.remove(kept.assignment.id, pageID: pageID)
+        await model.waitForList()
+        #expect(!model.hasList && !model.isListShown && model.pageIndex == 0)
+        #expect(model.isAtFirst && !model.canGoBack)
+
+        // Mit dem ersten Auftrag kommt sie hinzu; die gezeigte Seite und die Seitenzahlen ändern sich nicht.
+        await model.goToPage(1)
+        _ = model.assignments.add(kind: .own, y: 80)
+        await model.waitForList()
+        #expect(model.hasList && !model.isListShown && model.pageIndex == 1 && model.pageCount == 2)
+        await model.close()
+    }
+
+    @Test("Aufträge, die noch nicht geladen sind, gelten nicht als fehlend; ein Auftrag von einem anderen Gerät bringt die Liste")
+    func pendingAndRemote() async throws {
+        let fixture = try EditorFixture()
+        let pageID = fixture.note.pageIDs[0]
+        let model = fixture.model
+        await model.open()
+        #expect(!model.hasList)
+        // Ein anderes Gerät legt auf einer Seite einen Auftrag an.
+        let other = LibraryStore(root: fixture.store.paths.root)
+        let task = Assignment(kind: .own, y: 90, createdAt: AssignmentSupport.at(1), note: "Von woanders")
+        try other.saveAssignment(task, noteID: fixture.note.id, pageID: pageID)
+        await model.syncFromStorage()
+        #expect(model.hasList, "die Liste erscheint, sobald der Auftrag da ist")
+        // Und erledigt es: Die Liste bleibt, denn auch Erledigtes zählt.
+        var done = task
+        done.complete(note: "", now: AssignmentSupport.at(5))
+        try other.saveAssignment(done, noteID: fixture.note.id, pageID: pageID)
+        await model.syncFromStorage()
+        #expect(model.hasList)
+        try other.removeAssignment(task.id, noteID: fixture.note.id, pageID: pageID)
+        await model.syncFromStorage()
+        #expect(!model.hasList)
         await model.close()
     }
 

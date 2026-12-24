@@ -646,7 +646,7 @@ final class LibraryModel {
         return LibraryStore.canAppend(source, to: notebook)
     }
 
-    /// Fügt eine lose Notiz einem Notizbuch hinzu: Ihre Seiten kommen ans Ende, sie selbst in den Papierkorb.
+    /// Fügt eine lose Notiz einem Notizbuch hinzu: Ihre Seiten kommen ans Ende; beim Verschieben kommt sie selbst in den Papierkorb, beim Kopieren bleibt sie.
     ///
     /// Danach steht der Hinweis mit „Rückgängig“ bereit; er verschwindet von selbst. Ist die Notiz oder das Notizbuch
     /// nicht vollständig geladen, wird nichts geschrieben und die Meldung sagt es.
@@ -654,12 +654,13 @@ final class LibraryModel {
     /// - Parameters:
     ///   - id: Kennung der losen Notiz.
     ///   - notebookID: Kennung des Notizbuchs.
+    ///   - isMove: `true` verschiebt, `false` kopiert.
     /// - Returns: `true`, wenn die Notiz hinzugefügt ist.
     @discardableResult
-    func append(_ id: UUID, to notebookID: UUID) async -> Bool {
+    func append(_ id: UUID, to notebookID: UUID, isMove: Bool = true) async -> Bool {
         let time = now()
         let done = await run { store in
-            let record = try store.appendNote(id, to: notebookID, now: time)
+            let record = try store.appendNote(id, to: notebookID, isMove: isMove, now: time)
             return AppendResult(record: record, notebook: try store.loadNote(notebookID), source: try store.loadNote(id))
         }
         guard let done else {
@@ -726,6 +727,14 @@ final class LibraryModel {
         appendNoticeTask?.cancel()
         appendNoticeTask = nil
         appendNotice = nil
+    }
+
+    /// Nimmt eine Notiz aus dem Stand, die an anderer Stelle gelöscht wurde (z. B. „Rückgängig“ im Editor).
+    ///
+    /// - Parameter id: Kennung der Notiz.
+    func forget(_ id: UUID) {
+        snapshot.removeNote(id)
+        defaults.removeObject(forKey: PageMemory.key(for: id))
     }
 
     /// Übernimmt eine Notiz, die an anderer Stelle geändert wurde (z. B. im Editor), in den Stand.

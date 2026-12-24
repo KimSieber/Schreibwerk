@@ -267,6 +267,30 @@ struct DocumentLoadingTests {
         try await Support.remove(fixture.root)
     }
 
+    @Test("Sind Aufträge noch nicht geladen, heißt das nicht „es gibt keine“: Die Auftragsliste wird nachgelesen und erscheint")
+    func listPending() async throws {
+        let fixture = try ProviderFixture()
+        let note = try fixture.store.createNote(kind: .notebook, title: "Bio", coverColorHex: "#1D9E75", now: Date(timeIntervalSince1970: 1_767_225_600))
+        let pageID = note.pageIDs[0]
+        let item = Assignment(kind: .own, y: 200, createdAt: Date(timeIntervalSince1970: 1_767_225_700), note: "Angebot")
+        try fixture.store.saveAssignment(item, noteID: note.id, pageID: pageID)
+        try fixture.makePlaceholder(fixture.store.paths.assignments(note.id, pageID).appendingPathComponent("\(item.id.uuidString).json"))
+        fixture.double.downloadDelay = 60
+        NoteEditorModel.retryInterval = .milliseconds(60)
+        defer { NoteEditorModel.retryInterval = .seconds(2) }
+
+        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults)
+        await model.open()
+        await model.reloadList()
+        #expect(!model.hasEntries, "noch ist kein Auftrag angekommen")
+        await model.waitForListRetry()
+        #expect(!model.hasEntries)
+        fixture.double.downloadDelay = 0
+        #expect(await fixture.wait(15) { model.hasEntries }, "sobald der Auftrag da ist, gibt es die Liste")
+        await model.close()
+        try await Support.remove(fixture.root)
+    }
+
     @Test("Was die geöffnete Notiz von einem anderen Gerät übernimmt, steht mit der Datei im Protokoll")
     func decisionsAreLogged() async throws {
         let fixture = try ProviderFixture()

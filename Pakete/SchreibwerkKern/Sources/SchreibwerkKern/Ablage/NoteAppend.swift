@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 19.12.2026 (v0.4.2)
+//  Geändert: 22.12.2026 (v0.5.4: Verschieben oder Kopieren, SW-51)
 //
 //  Zweck: Fügt eine lose Notiz einem Notizbuch hinzu (SW-43) und nimmt
 //  das wieder zurück. Alle Seiten der Notiz kommen in ihrer Reihenfolge
@@ -15,22 +16,25 @@
 //  verloren geht und keine Seitenkennung zweimal vorkommt:
 //    1. Anhänge und Seitenordner im Notizbuch schreiben,
 //    2. Seitenfolge in `notiz.json` des Notizbuchs ergänzen,
-//    3. lose Notiz in den Papierkorb legen (`trashedAt`).
+//    3. beim Verschieben die lose Notiz in den Papierkorb legen
+//       (`trashedAt`); beim Kopieren bleibt sie, wo sie ist.
 //  Vor dem ersten Schreiben wird geprüft, ob beide Dokumente vollständig
 //  geladen sind (Leseweg seit 0.4); sonst `StorageError.notLoaded`, und
 //  nichts ist geschrieben. Scheitert Schritt 1 oder 2, werden die schon
 //  geschriebenen Kopien wieder entfernt. Kein neues Dateiformat.
 //
 //  Abhängigkeiten: Foundation, LibraryStore, StoragePaths, FileAccess,
-//  AssignmentStore (neue Kennungen der Aufträge).
+//  PageTransfer (PageCopier).
 //
 
 import Foundation
 
 /// Was beim Hinzufügen einer Notiz zu einem Notizbuch entstanden ist – genug, um es zurückzunehmen.
 public struct NoteAppendRecord: Equatable, Sendable {
-    /// Kennung der losen Notiz, die jetzt im Papierkorb liegt.
+    /// Kennung der losen Notiz; nach dem Verschieben liegt sie im Papierkorb.
     public let sourceID: UUID
+    /// `true`, wenn die lose Notiz verschoben wurde; `false`, wenn sie als Kopie hinzukam und selbst blieb.
+    public let isMove: Bool
     /// Kennung des Notizbuchs.
     public let notebookID: UUID
     /// Kennungen der angefügten Seiten, in ihrer Reihenfolge.
@@ -45,7 +49,9 @@ public struct NoteAppendRecord: Equatable, Sendable {
     ///   - notebookID: Kennung des Notizbuchs.
     ///   - pageIDs: Kennungen der angefügten Seiten.
     ///   - attachments: Namen der dazugekommenen Anhänge.
-    public init(sourceID: UUID, notebookID: UUID, pageIDs: [UUID], attachments: [String]) {
+    ///   - isMove: `true`, wenn die lose Notiz verschoben wurde.
+    public init(sourceID: UUID, notebookID: UUID, pageIDs: [UUID], attachments: [String], isMove: Bool = true) {
+        self.isMove = isMove
         self.sourceID = sourceID
         self.notebookID = notebookID
         self.pageIDs = pageIDs
@@ -72,11 +78,12 @@ extension LibraryStore {
         source.kind == .looseNote && notebook.kind == .notebook && !source.isTrashed && !notebook.isTrashed && source.id != notebook.id
     }
 
-    /// Fügt eine lose Notiz einem Notizbuch hinzu: Ihre Seiten kommen als Kopien ans Ende, sie selbst in den Papierkorb.
+    /// Fügt eine lose Notiz einem Notizbuch hinzu: Ihre Seiten kommen als Kopien ans Ende, sie selbst beim Verschieben in den Papierkorb.
     ///
     /// - Parameters:
     ///   - sourceID: Kennung der losen Notiz.
     ///   - notebookID: Kennung des Notizbuchs.
+    ///   - isMove: `true` verschiebt; `false` kopiert, die lose Notiz bleibt.
     ///   - now: aktueller Zeitpunkt.
     ///   - checkpoint: wird nach jedem Schreibschritt gerufen; wirft er, bricht der Vorgang dort ab (für Tests).
     /// - Returns: Vermerk des Vorgangs für „Rückgängig“.
@@ -85,6 +92,7 @@ extension LibraryStore {
     public func appendNote(
         _ sourceID: UUID,
         to notebookID: UUID,
+        isMove: Bool = true,
         now: Date,
         checkpoint: (NoteAppendStage) throws -> Void = { _ in }
     ) throws -> NoteAppendRecord {
@@ -101,48 +109,29 @@ extension LibraryStore {
         }
         _ = try loadedPageIDs(of: notebook)
         let pages = try source.pageIDs.map { try loadPage(noteID: sourceID, pageID: $0) }
-        var takenNames = Set(try files.entryNames(in: paths.attachments(notebookID)))
+        var copier = try PageCopier(store: self, from: sourceID, to: notebookID)
 
         var written: [UUID] = []
-        var attachments: [String: String] = [:]
         /// Vermerk über das bisher Geschriebene.
         func record() -> NoteAppendRecord {
-            NoteAppendRecord(sourceID: sourceID, notebookID: notebookID, pageIDs: written, attachments: attachments.values.sorted())
+            NoteAppendRecord(
+                sourceID: sourceID, notebookID: notebookID, pageIDs: written, attachments: copier.attachments.values.sorted(), isMove: isMove
+            )
         }
         do {
             for (index, page) in pages.enumerated() {
                 // Anhänge der Seite: gleicher Name im Notizbuch → neuer Name, Verweise folgen.
-                for name in page.referencedAttachments.sorted() where attachments[name] == nil {
-                    var target = name
-                    if takenNames.contains(target) {
-                        let fileExtension = (name as NSString).pathExtension
-                        target = UUID().uuidString + (fileExtension.isEmpty ? "" : "." + fileExtension)
-                    }
-                    takenNames.insert(target)
-                    attachments[name] = target
-                    try files.copy(from: paths.attachment(name, sourceID), to: paths.attachment(target, notebookID))
-                }
-                var copy = PageMetadata(
-                    formatVersion: page.formatVersion, paper: page.paper, size: page.size, background: page.background,
-                    elements: page.elements, createdAt: page.createdAt, modifiedAt: page.modifiedAt
-                )
-                if let background = page.background {
-                    copy.background?.attachment = attachments[background.attachment] ?? background.attachment
-                }
-                copy.elements = page.elements.map { element in
-                    var changed = element
-                    changed.attachment = element.attachment.map { attachments[$0] ?? $0 }
-                    return changed
-                }
+                try copier.copyAttachments(of: page)
+                let copy = copier.description(for: page)
                 written.append(copy.id)
-                try files.copy(from: paths.page(sourceID, page.id), to: paths.page(notebookID, copy.id))
-                try savePage(copy, noteID: notebookID)
-                try renewAssignmentIDs(noteID: notebookID, pageID: copy.id, now: now)
+                try copier.write(copy, from: page, now: now)
                 try checkpoint(.pageCopied(index))
             }
             try updateNote(notebookID, now: now) { $0.pageIDs.append(contentsOf: written) }
             try checkpoint(.orderExtended)
-            try setTrashed(sourceID, trashed: true, now: now)
+            if isMove {
+                try setTrashed(sourceID, trashed: true, now: now)
+            }
         } catch {
             // Nichts halb stehen lassen: Die Kopien verschwinden wieder; die lose Notiz ist unberührt.
             try? removeAppended(record(), now: now)
@@ -151,7 +140,7 @@ extension LibraryStore {
         return record()
     }
 
-    /// Nimmt das Hinzufügen zurück: holt die lose Notiz aus dem Papierkorb und entfernt die angefügten Seiten wieder.
+    /// Nimmt das Hinzufügen zurück: holt eine verschobene Notiz aus dem Papierkorb und entfernt die angefügten Seiten wieder.
     ///
     /// Zuerst kommt die Notiz zurück, dann verschwinden die Kopien – bei einem Abbruch dazwischen ist nichts verloren.
     ///
@@ -162,7 +151,9 @@ extension LibraryStore {
     ///   sonst Fehler beim Lesen oder Schreiben.
     public func undoAppend(_ record: NoteAppendRecord, now: Date) throws {
         _ = try loadNote(record.notebookID)
-        try setTrashed(record.sourceID, trashed: false, now: now)
+        if record.isMove {
+            try setTrashed(record.sourceID, trashed: false, now: now)
+        }
         try removeAppended(record, now: now)
     }
 

@@ -294,10 +294,22 @@ struct NoteGridView: View {
                 .accessibilityIdentifier("note.assignments")
             }
             if note.kind == .looseNote {
-                Button {
-                    sheet = .addToNotebook(note)
+                // Dialog: bibliothek.menue.zuNotizbuch
+                Menu {
+                    Button {
+                        sheet = .addToNotebook(note, isMove: true)
+                    } label: {
+                        Label("Verschieben …", systemImage: "arrow.right.doc.on.clipboard")
+                    }
+                    .accessibilityIdentifier("note.append.move")
+                    Button {
+                        sheet = .addToNotebook(note, isMove: false)
+                    } label: {
+                        Label("Kopieren …", systemImage: "doc.on.doc")
+                    }
+                    .accessibilityIdentifier("note.append.copy")
                 } label: {
-                    Label("Zu Notizbuch hinzufügen …", systemImage: "text.book.closed")
+                    Label("Zu Notizbuch hinzufügen", systemImage: "text.book.closed")
                 }
                 .accessibilityIdentifier("note.append")
             }

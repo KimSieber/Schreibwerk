@@ -79,6 +79,16 @@ extension SchreibwerkUITests {
         XCTAssertEqual(found?.isTrashed, isTrashed, message, line: line)
     }
 
+    /// Öffnet das Untermenü „Zu Notizbuch hinzufügen“ einer losen Notiz und wählt Verschieben oder Kopieren.
+    ///
+    /// - Parameters:
+    ///   - item: Beschriftung des Eintrags, „Verschieben …“ oder „Kopieren …“ – Untermenüs im Kontextmenü geben Kennungen nicht weiter.
+    ///   - card: Karte der Notiz.
+    func chooseAppend(_ item: String, for card: XCUIElement) {
+        choose("Zu Notizbuch hinzufügen", for: card)
+        tap(app.buttons[item])
+    }
+
     /// Lose Notiz einem Notizbuch hinzufügen: Kontextmenü mit Auswahl, Ziehen und Ablegen, Hinweis mit „Rückgängig“.
     func testAppendNoteToNotebook() throws {
         relaunch(noticeSeconds: 25)
@@ -87,7 +97,7 @@ extension SchreibwerkUITests {
         let append = app.buttons["note.append"]
 
         // Ohne Notizbuch: Die Auswahl sagt, was fehlt; „Abbrechen“ schließt sie.
-        choose("Zu Notizbuch hinzufügen …", for: zettel)
+        chooseAppend("Verschieben …", for: zettel)
         XCTAssertTrue(element("append.empty").waitForExistence(timeout: 8), "Ohne Notizbuch zeigt die Auswahl einen Hinweis")
         tap(app.buttons["append.cancel"])
         XCTAssertTrue(app.buttons["append.cancel"].waitForNonExistence(timeout: 8))
@@ -102,19 +112,19 @@ extension SchreibwerkUITests {
         dismissWithoutChoice(app.buttons["Duplizieren"])
 
         // Auswahl des Notizbuchs: „Abbrechen“ und Wegwischen ändern nichts.
-        choose("Zu Notizbuch hinzufügen …", for: zettel)
+        chooseAppend("Verschieben …", for: zettel)
         let target = app.buttons["append.target.Heft"]
         XCTAssertTrue(target.waitForExistence(timeout: 8), "Die Auswahl nennt das Notizbuch")
         tap(app.buttons["append.cancel"])
         XCTAssertTrue(target.waitForNonExistence(timeout: 8))
-        choose("Zu Notizbuch hinzufügen …", for: zettel)
+        chooseAppend("Verschieben …", for: zettel)
         swipeSheetAway(app.navigationBars["Zu Notizbuch hinzufügen"])
         XCTAssertTrue(target.waitForNonExistence(timeout: 8), "Die Auswahl lässt sich nicht wegwischen")
         XCTAssertTrue(zettel.exists)
         try assertStored("Heft", pages: 1, isTrashed: false, "Ohne Auswahl bleibt das Notizbuch, wie es ist")
 
         // Notizbuch wählen: Die Seite kommt ans Ende, die Notiz in den Papierkorb, der Hinweis erscheint.
-        choose("Zu Notizbuch hinzufügen …", for: zettel)
+        chooseAppend("Verschieben …", for: zettel)
         tap(target)
         let notice = element("append.notice")
         let undo = app.buttons["append.undo"]
@@ -160,5 +170,106 @@ extension SchreibwerkUITests {
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         XCTAssertTrue(notice.waitForNonExistence(timeout: 45), "Der Hinweis verschwindet nicht von selbst")
         try assertStored("Heft", pages: 3, isTrashed: false, "Ohne „Rückgängig“ bleibt es beim Hinzufügen")
+    }
+
+    /// „Kopieren …“ (SW-51): Die Seite kommt ins Notizbuch, die lose Notiz bleibt; „Rückgängig“ nimmt nur die Kopie.
+    func testAppendCopy() throws {
+        relaunch(noticeSeconds: 25)
+        XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 20))
+        let zettel = addLooseNote("Zettel")
+        _ = addNotebook("Heft")
+        chooseAppend("Kopieren …", for: zettel)
+        XCTAssertTrue(app.navigationBars["In Notizbuch kopieren"].waitForExistence(timeout: 8), "Die Auswahl sagt, dass kopiert wird")
+        tap(app.buttons["append.target.Heft"])
+        XCTAssertTrue(element("append.notice").waitForExistence(timeout: 10))
+        try assertStored("Heft", pages: 2, isTrashed: false, "Die Kopie steht im Notizbuch")
+        try assertStored("Zettel", pages: 1, isTrashed: false, "Die lose Notiz bleibt, wo sie ist")
+        XCTAssertTrue(zettel.exists)
+        tap(app.buttons["append.undo"])
+        try assertStored("Heft", pages: 1, isTrashed: false, "„Rückgängig“ entfernt die Kopie")
+        try assertStored("Zettel", pages: 1, isTrashed: false, "Die lose Notiz ist unberührt")
+    }
+
+    /// Seite als eigene Notiz herauslösen (SW-51): Verschieben und Kopieren aus der Seitenübersicht, Hinweis mit „Rückgängig“,
+    /// Titel, das Notizbuch bleibt geöffnet; bei losen Notizen gibt es den Eintrag nicht.
+    func testExtractPage() throws {
+        relaunch(noticeSeconds: 25)
+        let canvas = openNewNotebook("Heft")
+        tap(app.buttons["page.add"])
+        XCTAssertTrue(waitForValue("2 / 2", of: element("page.indicator")))
+        if !isPhone {
+            draw(on: canvas, (CGVector(dx: 0.3, dy: 0.4), CGVector(dx: 0.5, dy: 0.45)))
+        }
+        tap(app.buttons["page.overview"])
+        XCTAssertTrue(app.buttons["overview.page.2"].waitForExistence(timeout: 8))
+        let notice = element("extract.notice"), undo = app.buttons["extract.undo"]
+
+        // Verschieben: Die Seite ist fort, das Notizbuch bleibt offen.
+        choosePageSubmenu("Als eigene Notiz", item: "Verschieben", page: 2)
+        XCTAssertTrue(notice.waitForExistence(timeout: 10), "Der Hinweis „Als eigene Notiz gespeichert“ fehlt")
+        XCTAssertEqual(notice.label, "Als eigene Notiz gespeichert")
+        try assertStored("Heft", pages: 1, isTrashed: false, "Die Seite ist aus dem Notizbuch")
+        try assertStored("Heft – Seite 2", pages: 1, isTrashed: false, "Die Seite ist eine eigene Notiz")
+        XCTAssertTrue(waitUntil { !self.app.buttons["overview.page.2"].exists })
+        shot("130-Seite-herausgeloest")
+        tap(undo)
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 8))
+        try assertStored("Heft", pages: 2, isTrashed: false, "„Rückgängig“ bringt die Seite zurück")
+        XCTAssertNil(try storedNote("Heft – Seite 2"), "„Rückgängig“ entfernt die neue Notiz")
+        XCTAssertTrue(app.buttons["overview.page.2"].waitForExistence(timeout: 8))
+
+        // Kopieren: Die Seite bleibt.
+        choosePageSubmenu("Als eigene Notiz", item: "Kopieren", page: 1)
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        try assertStored("Heft", pages: 2, isTrashed: false, "Beim Kopieren bleibt die Seite im Notizbuch")
+        try assertStored("Heft – Seite 1", pages: 1, isTrashed: false, "Die Kopie ist eine eigene Notiz")
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 45), "Der Hinweis verschwindet von selbst")
+        if app.buttons["overview.close"].exists {
+            tap(app.buttons["overview.close"])
+        }
+        leaveEditor()
+        let loose = app.buttons["note.Heft – Seite 1"]
+        XCTAssertTrue(loose.waitForExistence(timeout: 10), "Die neue Notiz steht in der Bibliothek")
+        XCTAssertFalse(app.buttons["note.Heft – Seite 2"].exists)
+
+        // Lose Notiz: kein „Als eigene Notiz“.
+        loose.tap()
+        XCTAssertTrue(canvas.waitForExistence(timeout: 10))
+        tap(app.buttons["page.overview"])
+        let cell = app.buttons["overview.page.1"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 8))
+        IdleWait.isSkipped = true
+        cell.press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Seite duplizieren"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Als eigene Notiz"].exists, "Eine lose Notiz ist schon eine eigene Notiz")
+        app.buttons["Seite duplizieren"].firstMatch.tap()
+        IdleWait.isSkipped = false
+    }
+
+    /// Öffnet das Kontextmenü einer Miniatur, darin ein Untermenü, und wählt einen Eintrag.
+    ///
+    /// - Parameters:
+    ///   - menu: Beschriftung des Untermenüs.
+    ///   - item: Beschriftung des Eintrags; Untermenüs im Kontextmenü geben Kennungen nicht weiter.
+    ///   - page: Seitenzahl der Miniatur.
+    private func choosePageSubmenu(_ menu: String, item: String, page: Int) {
+        let cell = app.buttons["overview.page.\(page)"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 8), "Miniatur \(page) fehlt")
+        IdleWait.install()
+        IdleWait.isSkipped = true
+        cell.press(forDuration: 1.0)
+        let submenu = app.buttons[menu].firstMatch, entry = app.buttons[item].firstMatch
+        let isShown = submenu.waitForExistence(timeout: 8)
+        Thread.sleep(forTimeInterval: 0.6)
+        if isShown {
+            submenu.tap()
+        }
+        let isOpen = entry.waitForExistence(timeout: 8)
+        Thread.sleep(forTimeInterval: 0.6)
+        if isOpen {
+            entry.tap()
+        }
+        IdleWait.isSkipped = false
+        XCTAssertTrue(isShown && isOpen, "Menüeintrag fehlt: \(menu) › \(item)")
     }
 }

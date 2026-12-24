@@ -95,6 +95,8 @@ struct PageMemoryModelTests {
     @Test("Die Auftragsliste wird gemerkt; in losen Notizen gilt sie nicht")
     func rememberedList() async throws {
         let (fixture, pages) = try sample()
+        let task = Assignment(kind: .own, y: 90, createdAt: AssignmentSupport.at(3))
+        try fixture.store.saveAssignment(task, noteID: fixture.note.id, pageID: pages[1])
         let first = await reopen(fixture)
         await first.showList()
         #expect(fixture.defaults.string(forKey: PageMemory.key(for: fixture.note.id)) == RememberedPage.list.text)
@@ -104,12 +106,18 @@ struct PageMemoryModelTests {
         #expect(second.currentPageID == pages[0], "unter der Liste liegt die erste Seite")
         await second.goForward()
         #expect(!second.isListShown && second.currentPageID == pages[0])
+        await second.showList()
         await second.close()
+        // Ist der letzte Auftrag inzwischen fort, erscheint statt der gemerkten Liste Seite 1.
+        try fixture.store.removeAssignment(task.id, noteID: fixture.note.id, pageID: pages[1])
+        let third = await reopen(fixture)
+        #expect(!third.hasList && !third.isListShown && third.currentPageID == pages[0])
+        await third.close()
 
         let (loose, loosePages) = try sample(kind: .looseNote)
         loose.defaults.set(RememberedPage.list.text, forKey: PageMemory.key(for: loose.note.id))
         let model = await reopen(loose)
-        #expect(!model.isListShown && model.currentPageID == loosePages[2])
+        #expect(!model.isListShown && model.currentPageID == loosePages[0])
         await model.close()
     }
 

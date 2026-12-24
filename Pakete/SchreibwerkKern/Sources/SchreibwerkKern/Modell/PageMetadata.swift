@@ -291,6 +291,17 @@ public struct PageMetadata: Codable, Equatable, Identifiable, Sendable {
         self.modifiedAt = modifiedAt.wholeSeconds
     }
 
+    /// Dieselbe Beschreibung mit einer anderen Kennung.
+    ///
+    /// - Parameter id: neue Kennung.
+    /// - Returns: Beschreibung mit der neuen Kennung.
+    func withID(_ id: UUID) -> PageMetadata {
+        PageMetadata(
+            formatVersion: formatVersion, id: id, paper: paper, size: size, background: background, elements: elements,
+            createdAt: createdAt, modifiedAt: modifiedAt
+        )
+    }
+
     /// Dateinamen aller Anhänge, auf die die Seite verweist.
     public var referencedAttachments: Set<String> {
         var names = Set(elements.compactMap(\.attachment))

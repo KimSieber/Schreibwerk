@@ -414,6 +414,25 @@ struct PageOverview: View {
                 Label("Nach hinten", systemImage: layout == .strip ? "arrow.down" : "arrow.right")
             }
             .disabled(index >= model.pageCount - 1)
+            if model.note?.kind == .notebook {
+                // Dialog: uebersicht.menue.alsNotiz
+                Menu {
+                    Button {
+                        Task { await model.extractPage(pageID, isMove: true) }
+                    } label: {
+                        Label("Verschieben", systemImage: "arrow.right.doc.on.clipboard")
+                    }
+                    .accessibilityIdentifier("overview.extract.move")
+                    Button {
+                        Task { await model.extractPage(pageID, isMove: false) }
+                    } label: {
+                        Label("Kopieren", systemImage: "doc.on.doc")
+                    }
+                    .accessibilityIdentifier("overview.extract.copy")
+                } label: {
+                    Label("Als eigene Notiz", systemImage: "doc.badge.plus")
+                }
+            }
             Divider()
             Button(role: .destructive) {
                 pageToDelete = pageID
