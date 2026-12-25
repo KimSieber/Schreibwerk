@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 19.12.2026 (v0.4.2)
 //  Geändert: 22.12.2026 (v0.5.4: Verschieben oder Kopieren, SW-51)
+//  Geändert: 25.12.2026 (v0.6.1: Namen von Anhängen geprüft, entfernt wird nur selbst Angelegtes, SW-75)
 //
 //  Zweck: Fügt eine lose Notiz einem Notizbuch hinzu (SW-43) und nimmt
 //  das wieder zurück. Alle Seiten der Notiz kommen in ihrer Reihenfolge
@@ -109,6 +110,10 @@ extension LibraryStore {
         }
         _ = try loadedPageIDs(of: notebook)
         let pages = try source.pageIDs.map { try loadPage(noteID: sourceID, pageID: $0) }
+        // Ein Name, der kein einfacher Dateiname ist, beendet den Vorgang hier – geschrieben ist noch nichts (SW-75).
+        for page in pages {
+            _ = try page.attachmentNames()
+        }
         var copier = try PageCopier(store: self, from: sourceID, to: notebookID)
 
         var written: [UUID] = []
@@ -120,7 +125,7 @@ extension LibraryStore {
         }
         do {
             for (index, page) in pages.enumerated() {
-                // Anhänge der Seite: gleicher Name im Notizbuch → neuer Name, Verweise folgen.
+                // Anhänge der Seite: Jede Kopie bekommt einen neu erzeugten Namen, die Verweise folgen.
                 try copier.copyAttachments(of: page)
                 let copy = copier.description(for: page)
                 written.append(copy.id)
@@ -178,7 +183,8 @@ extension LibraryStore {
         for pageID in notebook.pageIDs where !appended.contains(pageID) {
             referenced.formUnion((try? loadPage(noteID: record.notebookID, pageID: pageID))?.referencedAttachments ?? Set(record.attachments))
         }
-        for name in record.attachments where !referenced.contains(name) {
+        // Der Vermerk nennt nur Namen, die der Vorgang selbst erzeugt hat; was kein einfacher Dateiname ist, wird übergangen.
+        for name in record.attachments.compactMap(AttachmentName.init) where !referenced.contains(name.value) {
             try files.remove(paths.attachment(name, record.notebookID))
         }
     }

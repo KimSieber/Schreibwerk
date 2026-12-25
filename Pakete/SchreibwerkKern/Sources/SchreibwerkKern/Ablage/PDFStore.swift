@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 23.12.2026 (v0.5.7, SW-64)
+//  Geändert: 25.12.2026 (v0.6.1: Übernahme von außen über `importFile`, SW-75)
 //
 //  Zweck: Ablage der Dokumentart „PDF“ in `Dokumente/<UUID>/`:
 //  `dokument.json` (Beschreibung wie bei Notizen und Flächen),
@@ -56,7 +57,7 @@ public extension LibraryStore {
     ) throws -> NoteMetadata {
         let note = NoteMetadata(id: id, kind: .pdf, title: title, coverColorHex: coverColorHex, folderID: folderID, createdAt: now, modifiedAt: now)
         do {
-            try files.copy(from: local, to: paths.documentItem(StoragePaths.pdfFile, id))
+            try files.importFile(from: local, to: paths.documentItem(StoragePaths.pdfFile, id))
             if let preview {
                 try files.write(preview, to: paths.documentItem(StoragePaths.previewFile, id))
             }

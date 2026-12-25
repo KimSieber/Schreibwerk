@@ -3,6 +3,7 @@
 //  SchreibwerkKern
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 22.12.2026 (v0.5.4, SW-51)
+//  Geändert: 25.12.2026 (v0.6.1: kopierte Anhänge bekommen immer neu erzeugte Namen, SW-75)
 //
 //  Zweck: Kopiert Seiten samt allem, was in ihrem Ordner liegt, von einem
 //  Dokument in ein anderes, und löst eine Seite eines Notizbuchs als
@@ -63,10 +64,8 @@ struct PageCopier {
     let sourceID: UUID
     /// Ziel.
     let targetID: UUID
-    /// Namen der Anhänge: in der Quelle → im Ziel.
+    /// Namen der Anhänge: in der Quelle → im Ziel. Im Ziel stehen nur Namen, die dieser Vorgang erzeugt hat.
     private(set) var attachments: [String: String] = [:]
-    /// Im Ziel vergebene Namen.
-    private var takenNames: Set<String>
 
     /// Bereitet das Kopieren vor.
     ///
@@ -74,27 +73,28 @@ struct PageCopier {
     ///   - store: Ablage.
     ///   - sourceID: Kennung der Quelle.
     ///   - targetID: Kennung des Ziels.
-    /// - Throws: `StorageError.notLoaded`, wenn sich die Anhänge des Ziels nicht auflisten lassen.
+    /// - Throws: `StorageError.notLoaded`, wenn sich die Anhänge des Ziels nicht auflisten lassen – das Ziel ist dann
+    ///   nicht vollständig geladen, und es wird nichts geschrieben.
     init(store: LibraryStore, from sourceID: UUID, to targetID: UUID) throws {
         self.store = store
         self.sourceID = sourceID
         self.targetID = targetID
-        takenNames = Set(try store.files.entryNames(in: store.paths.attachments(targetID)))
+        _ = try store.files.entryNames(in: store.paths.attachments(targetID))
     }
 
-    /// Kopiert die Anhänge, auf die eine Seite verweist; ein im Ziel vergebener Name bekommt einen neuen.
+    /// Kopiert die Anhänge, auf die eine Seite verweist.
+    ///
+    /// Sicherheit (SW-75): Jede Kopie bekommt einen neu erzeugten Namen; der Name im Ziel hängt nie von gespeichertem
+    /// Text ab, und im Vermerk des Vorgangs steht nur, was er selbst angelegt hat. Ein Name der Quelle, der kein
+    /// einfacher Dateiname ist, bricht ab, bevor für diese Seite etwas kopiert ist.
     ///
     /// - Parameter page: Seite der Quelle.
-    /// - Throws: Fehler des Dateisystems.
+    /// - Throws: `StorageError.invalid` bei einem unzulässigen Namen; sonst Fehler des Dateisystems.
     mutating func copyAttachments(of page: PageMetadata) throws {
-        for name in page.referencedAttachments.sorted() where attachments[name] == nil {
-            var target = name
-            if takenNames.contains(target) {
-                let fileExtension = (name as NSString).pathExtension
-                target = UUID().uuidString + (fileExtension.isEmpty ? "" : "." + fileExtension)
-            }
-            takenNames.insert(target)
-            attachments[name] = target
+        let names = try page.attachmentNames()
+        for name in names where attachments[name.value] == nil {
+            let target = AttachmentName.generated(fileExtension: name.fileExtension)
+            attachments[name.value] = target.value
             try store.files.copy(from: store.paths.attachment(name, sourceID), to: store.paths.attachment(target, targetID))
         }
     }
@@ -167,7 +167,8 @@ extension LibraryStore {
         _ = try loadedPageIDs(of: notebook)
         try files.ensureLoaded(paths.page(notebookID, pageID))
         let page = try loadPage(noteID: notebookID, pageID: pageID)
-        for name in page.referencedAttachments {
+        // Ein Name, der kein einfacher Dateiname ist, beendet den Vorgang hier – geschrieben ist noch nichts (SW-75).
+        for name in try page.attachmentNames() {
             _ = try files.read(paths.attachment(name, notebookID))
         }
 

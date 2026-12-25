@@ -457,6 +457,9 @@ struct PDFReaderTests {
 
         let service = fixture.model.service
         #expect(try await PDFAttachments.shared.document("bild.jpg", noteID: note.id, service: service) == nil)
+        // Ein Name, der aus dem Anhangsordner herausführt, gilt wie ein fehlender Anhang (SW-75).
+        #expect(try await PDFAttachments.shared.document("../" + UUID().uuidString + ".pdf", noteID: note.id, service: service) == nil)
+        #expect(try await PDFAttachments.shared.document("." + UUID().uuidString, noteID: note.id, service: service) == nil)
         #expect(try await PDFAttachments.shared.document(UUID().uuidString + ".pdf", noteID: note.id, service: service) == nil)
         // Zwei Anfragen zugleich laden nur einmal; nach dem Schließen wird neu geöffnet, geholt wird nichts mehr.
         PDFAttachments.shared.closeAll()

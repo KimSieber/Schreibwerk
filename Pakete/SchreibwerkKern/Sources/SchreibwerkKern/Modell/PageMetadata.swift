@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 16.12.2026 (v0.3.1) – `PageFrame.staggered(past:)`.
 //  Geändert: 18.12.2026 (v0.3.7: Zeitpunkte auf ganze Sekunden, wie die Ablage sie schreibt – Befund vom Testabend)
+//  Geändert: 25.12.2026 (v0.6.1: geprüfte Namen der Anhänge, SW-75)
 //
 //  Zweck: Beschreibung einer Seite (`seite.json`): Papier, Größe,
 //  optionaler PDF-Hintergrund und die Elemente auf der Seite (Textfelder,
@@ -306,13 +307,22 @@ public struct PageMetadata: Codable, Equatable, Identifiable, Sendable {
         )
     }
 
-    /// Dateinamen aller Anhänge, auf die die Seite verweist.
+    /// Dateinamen aller Anhänge, auf die die Seite verweist – wie sie gespeichert sind, ungeprüft.
+    /// Nur zum Vergleichen; ein Dateipfad entsteht aus `attachmentNames()`.
     public var referencedAttachments: Set<String> {
         var names = Set(elements.compactMap(\.attachment))
         if let background {
             names.insert(background.attachment)
         }
         return names
+    }
+
+    /// Geprüfte Dateinamen aller Anhänge, auf die die Seite verweist.
+    ///
+    /// - Returns: Namen in fester Reihenfolge.
+    /// - Throws: `StorageError.invalid`, wenn ein Verweis kein einfacher Dateiname ist (SW-75).
+    public func attachmentNames() throws -> [AttachmentName] {
+        try referencedAttachments.sorted().map { try AttachmentName(checking: $0) }
     }
 
     /// Text aller Textfelder, zeilenweise verbunden (für die Suche).

@@ -10,7 +10,7 @@ Das Dokument endet mit der Tabelle der Review-Befunde, den Entscheidungen zur Be
 |---|---|---|
 | 1 | Zoomen und Blättern mit dem Finger (SW-71, SW-70) | fertig |
 | 2 | Unlesbare Handschrift bleibt erhalten (SW-74) | fertig |
-| 3 | Namen von Anhängen und Grenze der Ablage (SW-75) | offen |
+| 3 | Namen von Anhängen und Grenze der Ablage (SW-75) | fertig |
 | 4 | Ordnerwechsel und „Rückgängig“ (SW-76, SW-77) | offen |
 | 5 | Fehler nicht mehr verschlucken (SW-78) | offen |
 | 6 | Aufräumen, große PDF-Seiten, Hinweis zur Sperre (SW-79, SW-80, SW-81) | offen |
@@ -130,6 +130,47 @@ Auf dem **Whiteboard** lässt sich eine einzelne Kachel nicht sperren, weil die 
 - Wird ein Zettel, eine Seite oder ein Knoten mit zurückgehaltenen Strichen auf einem anderen Gerät gelöscht, bleibt das Zurückgehaltene auf dem Gerät liegen, bis das Dokument endgültig gelöscht ist.
 - Die Texterkennung behandelt eine nicht lesbare Kachel weiter wie eine Kachel ohne Schrift; das gehört zu Schritt 5.
 
+## Schritt 3 – Namen von Anhängen und Grenze der Ablage (SW-75)
+
+Eine Härtung der Ablage. Ein Fehlerbild aus dem Gebrauch gibt es nicht; die Befunde stammen aus dem Code-Review.
+
+### Ursache, mit Tests belegt
+
+Namen von Anhängen stehen als Text in `seite.json` und in den Elementen einer Fläche. Aus diesem Text entstanden Dateipfade, ohne dass geprüft wurde, ob er ein Dateiname im Anhangsordner ist – beim Lesen eines Bilds, beim Anfügen einer Notiz an ein Notizbuch, beim Herauslösen einer Seite und beim Zurücknehmen. Der Dateizugriff der Ablage kannte außerdem keine Grenze: Er führte jeden Pfad aus, den er bekam. Die Ablage liegt in einem Ordner, den auch andere Programme und Geräte beschreiben; ihr Inhalt ist deshalb als Eingabe zu behandeln, nicht als eigener Zustand.
+
+Belegt ist das mit den Tests der neuen Suite `AttachmentNameTests`, die vor der Änderung gegen den unveränderten Kern liefen: Lesen, Anfügen, Zurücknehmen und Herauslösen nahmen einen Namen an, der kein einfacher Dateiname ist, und der Dateizugriff las, schrieb und entfernte außerhalb des Ablageordners. Die erste Fassung der Tests war zu schwach – ohne vorhandenen Anhangsordner scheiterte der Zugriff aus einem anderen Grund, und der Test sah „abgewiesen“; erst mit dem Ordner, wie ihn jede Notiz mit Bild hat, zeigte sich der Befund.
+
+### Lösung
+
+**Zwei Sicherungen, unabhängig voneinander.**
+
+1. **Geprüfter Name (`AttachmentName` im Kern).** `StoragePaths.attachment` und `StoragePaths.boardAttachment` nehmen keinen Text mehr an, sondern nur diesen Typ. Zulässig ist jeder einfache Dateiname: eine einzelne Pfadkomponente, nicht leer, nicht `.` oder `..`, ohne Schrägstrich, ohne führenden Punkt. Die strengere Form `<UUID>.<Endung>` wird nicht verlangt – ein vorhandener Anhang mit gewöhnlichem Namen bleibt sichtbar. Wer aus gespeichertem Text einen Pfad braucht, muss prüfen (`AttachmentName(checking:)`, sonst `StorageError.invalid`); der Übersetzer erzwingt das.
+2. **Grenze der Ablage (`FileAccess`).** Der Dateizugriff einer Ablage führt nichts außerhalb ihres Ordners aus: auflisten, Eintrag, lesen, holen, schreiben, Ordner anlegen, Zeitpunkt setzen, entfernen, kopieren (Quelle und Ziel). `exists` und `stamp` sehen außerhalb nichts. Verglichen werden rechnerisch bereinigte Pfade – das kostet je Aufruf keinen Dateizugriff. Die Schreibweisen des Ablageordners werden einmal beim Anlegen des Zugriffs bestimmt: wie angegeben und mit aufgelösten Verweisen, dazu die zweite Schreibweise des Systems für die Ordner, die es selbst unter `/private` führt; so gelten `/var/…` und `/private/var/…` als derselbe Ort, und Ordner von Cloud-Anbietern arbeiten wie bisher. Ein Zugriff ohne Wurzel (eigene Vorlagen, Abgleichprüfung) hat keine Grenze; jede Ablage hat eine.
+
+**Zwei benannte Wege über die Grenze.** Eine gewählte Datei, eine Datei auf dem Gerät oder ein Eintrag einer anderen Ablage kommt nur über `FileAccess.importFile(from:to:)` herein (Bild oder PDF einfügen, PDF-Dokument anlegen, Ablage in einen neuen Ordner kopieren – dort prüft jede der beiden Ablagen ihre eigene Seite). Hinaus geht nur `fetch(_:to:)`, das eine Datei der Ablage auf das Gerät holt.
+
+**Verhalten.**
+
+- Ein Bild, dessen Name kein einfacher Dateiname ist, erscheint wie ein fehlendes Bild – ohne Fehlermeldung, auf Blatt, Whiteboard, Vorschaubild und im PDF. Das Element und `seite.json` bleiben, wie sie sind; nichts wird umgeschrieben oder entfernt.
+- Anfügen einer Notiz an ein Notizbuch und Herauslösen einer Seite brechen mit einer Meldung ab, bevor etwas geschrieben ist, wenn eine Seite einen unzulässigen Namen nennt.
+- Kopierte Anhänge bekommen immer einen neu erzeugten Namen (`<UUID>.<Endung>`); der Name im Ziel hängt nie von gespeichertem Text ab. Bisher blieb der Name erhalten, solange er im Ziel frei war. Die Endung wird nur übernommen, wenn sie kurz ist und aus Buchstaben und Ziffern besteht – auch bei neu eingefügten Bildern und Dateien.
+- „Rückgängig“ nach dem Anfügen entfernt nur Anhänge, die der Vorgang selbst angelegt hat: Der Vermerk nennt ausschließlich die erzeugten Namen, und was kein einfacher Dateiname ist, wird übergangen.
+- Aufräumen unbenutzter Anhänge beim Schließen arbeitet mit den Namen aus dem Ordner selbst und bleibt im Anhangsordner.
+
+**Format.** Unverändert; keine neue Datei, Formatversion weiter 1.
+
+### Tests
+
+- Kern, `AttachmentNameTests` (für Notiz und Whiteboard): Lesen, Anfügen, Zurücknehmen und Herauslösen mit Namen, die keine einfachen Dateinamen sind – erwartet `StorageError.invalid` und eine **unveränderte Ablage** (Vergleich aller Dateien vorher und nachher, einschließlich eines Ordners neben der Ablage); gewöhnliche, nicht von Schreibwerk erzeugte Namen bleiben lesbar und werden beim Aufräumen nicht entfernt; kopierte Anhänge tragen erzeugte Namen, auch wenn es im Ziel einen gleichnamigen gibt; neue Anhänge mit ungewöhnlicher Endung; die Grenze für jede Zugriffsart auf mehreren Schreibweisen desselben Orts; Ablage hinter einem symbolischen Verweis; Kopieren von einer Ablage in eine andere.
+- App, `AttachmentBoundaryTests`: Editor und Whiteboard zeigen ein Bild mit gewöhnlichem Namen und behandeln eines mit unzulässigem Namen wie ein fehlendes – Element, Seite und Dateien bleiben unverändert, auch nach Bearbeiten, Vorschau, PDF und Schließen. `PDFReaderTests` für den PDF-Hintergrund.
+- Angepasst: `NoteAppendTests` erwartet erzeugte Namen für alle kopierten Anhänge.
+
+### Grenzen
+
+- Die Grenze vergleicht Pfade und verfolgt keine Verweise im Dateisystem je Zugriff (das wären zusätzliche Dateizugriffe). Ein symbolischer Verweis, den jemand *in* den Ablageordner legt, wird nicht erkannt. Dateianbieter gleichen symbolische Verweise in der Regel nicht ab; der Fall setzt Zugriff auf das Gerät selbst voraus.
+- Ein Ablageordner, der selbst ein symbolischer Verweis ist, ließ sich schon bisher nicht auffrischen; das ist unverändert. Die Ordnerwahl der Dateien-App liefert keinen solchen Ordner.
+- Eine PDF-Datei, deren Seiten den Hintergrund bilden („PDF als Seiten“), trägt nach dem Anfügen oder Herauslösen im Ziel einen neuen Namen und wird dort beim ersten Öffnen erneut auf das Gerät geholt. In der Ablage ändert sich am Platzbedarf nichts: Kopiert wurde die Datei schon bisher.
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funktionalität, Bedienbarkeit) entschieden. Je Eintrag: gewählter Weg – verworfene Alternative – Grund.
@@ -158,6 +199,15 @@ Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funkti
 17. **Zurückgehaltenes verfällt nicht; es verschwindet mit dem endgültig gelöschten Dokument.** – Verworfen: Verfall nach 90 Tagen wie beim Vermerk entfernter Striche. – Es ist Handschrift des Nutzers, kein Vermerk.
 18. **Vor jedem Schreiben der Handschrift eines Knotens wird der abgelegte Stand gelesen.** – Verworfen: ohne Blick überschreiben wie bisher. – Ein Lesezugriff mehr je geänderter Handschrift; nur so bleibt ein fremder nicht lesbarer Stand erhalten.
 19. **Lässt sich der Ordner der Knoten nicht auflisten, öffnet die Mindmap nicht mit dem Thema allein.** – Verworfen: leer öffnen. – Das nächste Speichern hätte sonst einen Baum ohne Knoten geschrieben.
+
+### Schritt 3
+
+20. **Ein unzulässiger Name lässt Anfügen und Herauslösen mit Meldung scheitern, bevor etwas geschrieben ist.** – Verworfen: die Seite ohne das Bild kopieren. – Ein still fehlendes Bild in der Kopie fiele erst auf, wenn die Quelle im Papierkorb liegt.
+21. **`seite.json` und die Elemente bleiben beim Lesen unangetastet; der Name wird erst geprüft, wo ein Pfad entsteht.** – Verworfen: unzulässige Namen schon beim Lesen der Seite verwerfen. – Sonst schriebe das nächste Speichern die Seite ohne den Verweis; der Auftrag verlangt, dass Gespeichertes unverändert bleibt.
+22. **Auch die Dateiendung eines neuen oder kopierten Anhangs wird nur übernommen, wenn sie schlicht ist (höchstens acht Buchstaben und Ziffern).** – Verworfen: Endung der Quelle unverändert anhängen. – Die Endung ist ebenfalls fremder Text; ohne Endung bleibt der Anhang lesbar, weil der Inhalt entscheidet.
+23. **Die Grenze gilt auch für `exists`, `stamp` und die Abfrage der Stände – dort ohne Fehler, als „nicht vorhanden“.** – Verworfen: nur Lesen, Schreiben, Kopieren und Entfernen prüfen. – Auch die Frage, ob es eine Datei außerhalb gibt, geht die Ablage nichts an.
+24. **Für das Kopieren der Ablage in einen neuen Ordner prüft jede Ablage ihre Seite; es gibt keinen Zugriff, der zwei Ordner zugleich umfasst.** – Verworfen: für den Ordnerwechsel einen Zugriff ohne Grenze verwenden. – Die Ausnahme wäre genau der Weg, den die Grenze schließen soll.
+25. **Der Backslash ist in Namen zulässig.** – Verworfen: wie den Schrägstrich abweisen. – Auf Apple-Geräten ist er ein gewöhnliches Zeichen eines Dateinamens und trennt keine Pfade; der Auftrag nennt die Regeln abschließend.
 
 ### Aus dem Auftrag (Abschnitt 10)
 

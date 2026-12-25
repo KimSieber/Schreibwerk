@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 15.12.2026 (v0.2.4: Flächen – Whiteboards – als zusätzlicher Ordner)
 //  Geändert: 15.12.2026 (v0.2.5: Knoten der Mindmap)
+//  Geändert: 25.12.2026 (v0.6.1: Anhänge nur über den geprüften Namen `AttachmentName`, SW-75)
 //
 //  Zweck: Aufbau der Ablage – alle Ordner- und Dateinamen an einer Stelle.
 //
@@ -48,6 +49,8 @@ public struct StoragePaths: Sendable {
     public static let pagesDirectory = "Seiten"
     /// Ordner mit den Anhängen einer Notiz.
     public static let attachmentsDirectory = "Anhaenge"
+    /// Kennwort der Fehlermeldung für einen Zugriff außerhalb des Ablageordners (`StorageError.invalid`).
+    public static let outside = "Ablageordner"
     /// Beschreibung einer Notiz.
     public static let noteFile = "notiz.json"
     /// Beschreibung einer Seite.
@@ -190,11 +193,11 @@ public struct StoragePaths: Sendable {
     /// Anhang einer Notiz.
     ///
     /// - Parameters:
-    ///   - name: Dateiname des Anhangs.
+    ///   - name: geprüfter Dateiname des Anhangs – nie der Text aus `seite.json` selbst (SW-75).
     ///   - noteID: Kennung der Notiz.
-    /// - Returns: Pfad der Datei.
-    public func attachment(_ name: String, _ noteID: UUID) -> URL {
-        attachments(noteID).appendingPathComponent(name, isDirectory: false)
+    /// - Returns: Pfad der Datei im Anhangsordner.
+    public func attachment(_ name: AttachmentName, _ noteID: UUID) -> URL {
+        attachments(noteID).appendingPathComponent(name.value, isDirectory: false)
     }
 
     // MARK: - Dokumente nach Ordner
@@ -347,10 +350,10 @@ public struct StoragePaths: Sendable {
     /// Anhang einer Fläche.
     ///
     /// - Parameters:
-    ///   - name: Dateiname des Anhangs.
+    ///   - name: geprüfter Dateiname des Anhangs – nie der Text aus der Beschreibung eines Elements selbst (SW-75).
     ///   - boardID: Kennung der Fläche.
-    /// - Returns: Pfad der Datei.
-    public func boardAttachment(_ name: String, _ boardID: UUID) -> URL {
-        boardAttachments(boardID).appendingPathComponent(name, isDirectory: false)
+    /// - Returns: Pfad der Datei im Anhangsordner.
+    public func boardAttachment(_ name: AttachmentName, _ boardID: UUID) -> URL {
+        boardAttachments(boardID).appendingPathComponent(name.value, isDirectory: false)
     }
 }

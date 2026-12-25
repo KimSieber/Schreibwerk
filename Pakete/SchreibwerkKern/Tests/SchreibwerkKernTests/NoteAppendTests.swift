@@ -49,15 +49,15 @@ struct NoteAppendTests {
         )
         let sample = Sample(notebook: notebook, loose: loose)
         // Das Notizbuch hat schon einen Anhang mit demselben Namen, aber anderem Inhalt.
-        try store.files.write(Data("Heftbild".utf8), to: store.paths.attachment(sample.sharedName, notebook.id))
+        try store.files.write(Data("Heftbild".utf8), to: store.paths.attachment(try AttachmentName(checking: sample.sharedName), notebook.id))
         var notebookPage = try store.loadPage(noteID: notebook.id, pageID: notebook.pageIDs[0])
         notebookPage.elements = [.image(frame: PageFrame(x: 0, y: 0, width: 10, height: 10), attachment: sample.sharedName)]
         try store.savePage(notebookPage, noteID: notebook.id)
 
         // Erste Seite der Notiz: Handschrift, Bild, erkannter Text, Lage der Wörter, Vorschaubild, Auftrag.
         let first = loose.pageIDs[0]
-        try store.files.write(Data("Zettelbild".utf8), to: store.paths.attachment(sample.sharedName, loose.id))
-        try store.files.write(Data("PDF".utf8), to: store.paths.attachment(sample.ownName, loose.id))
+        try store.files.write(Data("Zettelbild".utf8), to: store.paths.attachment(try AttachmentName(checking: sample.sharedName), loose.id))
+        try store.files.write(Data("PDF".utf8), to: store.paths.attachment(try AttachmentName(checking: sample.ownName), loose.id))
         var firstPage = try store.loadPage(noteID: loose.id, pageID: first)
         firstPage.elements = [
             .image(frame: PageFrame(x: 5, y: 5, width: 50, height: 50), attachment: sample.sharedName),
@@ -139,13 +139,15 @@ struct NoteAppendTests {
         #expect(try store.loadAttachment(renamed, noteID: notebook.id) == Data("Zettelbild".utf8))
         #expect(try store.loadAttachment(made.sharedName, noteID: notebook.id) == Data("Heftbild".utf8))
 
-        // Zweite Seite: eigenes Papier, PDF-Hintergrund unter seinem Namen.
+        // Zweite Seite: eigenes Papier, PDF-Hintergrund – auch er unter einem neu erzeugten Namen (SW-75).
         let second = try store.loadPage(noteID: notebook.id, pageID: record.pageIDs[1])
         #expect(second.paper == PaperSettings(style: .dotted, format: .a4Landscape))
-        #expect(second.background == PageBackground(attachment: made.ownName, pageIndex: 2))
-        #expect(try store.loadAttachment(made.ownName, noteID: notebook.id) == Data("PDF".utf8))
+        let script = try #require(second.background?.attachment)
+        #expect(script != made.ownName && script.hasSuffix(".pdf") && second.background?.pageIndex == 2)
+        #expect(try store.loadAttachment(script, noteID: notebook.id) == Data("PDF".utf8))
+        #expect(!store.files.exists(store.paths.attachment(try AttachmentName(checking: made.ownName), notebook.id)))
         #expect(try store.loadDrawing(noteID: notebook.id, pageID: second.id) == Data("Striche 2".utf8))
-        #expect(Set(record.attachments) == [renamed, made.ownName])
+        #expect(Set(record.attachments) == [renamed, script])
 
         // Der Auftrag erscheint im Notizbuch, mit neuer Kennung.
         let assignments = store.loadAssignments(noteID: notebook.id, pageID: first.id)
@@ -187,11 +189,12 @@ struct NoteAppendTests {
         // Ein Anhang, auf den inzwischen eine andere Seite des Notizbuchs verweist, bleibt.
         let again = try store.appendNote(made.loose.id, to: made.notebook.id, now: T.at(12))
         var page = try store.loadPage(noteID: notebook.id, pageID: notebook.pageIDs[0])
-        page.elements.append(.image(frame: PageFrame(x: 0, y: 0, width: 5, height: 5), attachment: made.ownName))
+        let kept = try #require(again.attachments.first { $0.hasSuffix(".pdf") })
+        page.elements.append(.image(frame: PageFrame(x: 0, y: 0, width: 5, height: 5), attachment: kept))
         try store.savePage(page, noteID: notebook.id)
         try store.undoAppend(again, now: T.at(13))
-        #expect(store.files.exists(store.paths.attachment(made.ownName, notebook.id)))
-        #expect(again.attachments.filter { store.files.exists(store.paths.attachment($0, notebook.id)) } == [made.ownName])
+        #expect(store.files.exists(store.paths.attachment(try AttachmentName(checking: kept), notebook.id)))
+        #expect(try again.attachments.filter { store.files.exists(store.paths.attachment(try AttachmentName(checking: $0), notebook.id)) } == [kept])
 
         // Zweimal zurückgenommen schadet nicht.
         try store.undoAppend(again, now: T.at(14))

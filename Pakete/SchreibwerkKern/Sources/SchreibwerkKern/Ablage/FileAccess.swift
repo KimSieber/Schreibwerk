@@ -7,6 +7,7 @@
 //  17.12.2026 (v0.3.2: neuer Leseweg – Ordner werden vor dem Auflisten
 //  aufgefrischt, die Prüfung „vorhanden“ vor dem Lesen entfällt, drei
 //  Zustände statt zwei, Abgleichprotokoll)
+//  Geändert: 25.12.2026 (v0.6.1: kein Zugriff außerhalb des Ablageordners, SW-75)
 //
 //  Zweck: Dateizugriffe der Ablage und die Regeln des Lesewegs.
 //  - Ein Ordner wird aufgefrischt, bevor er aufgelistet wird (Stufe laut
@@ -217,8 +218,12 @@ public struct FileAccess: Sendable {
     public let settings: RefreshSettings
     /// Abgleichprotokoll oder `nil`.
     public let log: SyncLog?
-    /// Wurzel der Ablage; bis dorthin werden die Ordner über einem Ordner aufgefrischt. `nil` = nur der Ordner selbst.
+    /// Wurzel der Ablage; bis dorthin werden die Ordner über einem Ordner aufgefrischt, und außerhalb davon wird
+    /// kein Zugriff ausgeführt (SW-75). `nil` = nur der Ordner selbst, keine Grenze.
     public let root: URL?
+    /// Schreibweisen der Wurzel als bereinigte Pfade: wie angegeben, mit aufgelösten Verweisen und je mit und ohne
+    /// „/private“. Leer ohne Wurzel.
+    private let rootSpellings: [String]
     /// Gedächtnis des Lesewegs.
     let memory: Memory
     /// Liefert den aktuellen Zeitpunkt.
@@ -245,6 +250,99 @@ public struct FileAccess: Sendable {
         self.root = root?.standardizedFileURL
         self.now = now
         memory = Memory()
+        rootSpellings = root.map(Self.spellings(of:)) ?? []
+    }
+
+    // MARK: - Grenze der Ablage
+
+    /// Bereinigt einen Pfad rein rechnerisch: ohne `.`, mit aufgelöstem `..`, ohne doppelte Schrägstriche.
+    ///
+    /// Kostet keinen Dateizugriff. Verweise im Dateisystem werden nicht verfolgt.
+    ///
+    /// - Parameter path: absoluter Pfad.
+    /// - Returns: bereinigter absoluter Pfad ohne Schrägstrich am Ende.
+    static func cleaned(_ path: String) -> String {
+        var parts: [Substring] = []
+        for part in path.split(separator: "/", omittingEmptySubsequences: true) where part != "." {
+            if part == ".." {
+                parts = parts.dropLast()
+            } else {
+                parts.append(part)
+            }
+        }
+        return "/" + parts.joined(separator: "/")
+    }
+
+    /// Schreibweisen, unter denen der Ablageordner erreichbar ist.
+    ///
+    /// Der Ordner kann über einen symbolischen Verweis erreichbar sein (etwa `/var` und `/private/var`).
+    /// Deshalb gelten der angegebene Pfad und der Pfad mit aufgelösten Verweisen, jeweils auch in der zweiten
+    /// Schreibweise des Systems (`twin`).
+    /// Die Verweise werden einmal aufgelöst, wenn der Dateizugriff angelegt wird – nicht je Zugriff. Gibt es den
+    /// Ordner noch nicht, wird der tiefste vorhandene Ordner darüber aufgelöst.
+    ///
+    /// - Parameter root: Wurzel der Ablage.
+    /// - Returns: bereinigte Pfade ohne Wiederholung.
+    static func spellings(of root: URL) -> [String] {
+        var existing = root.standardizedFileURL
+        var missing: [String] = []
+        while existing.path != "/", !FileManager.default.fileExists(atPath: existing.path) {
+            missing.insert(existing.lastPathComponent, at: 0)
+            existing = existing.deletingLastPathComponent()
+        }
+        let resolved = ([existing.resolvingSymlinksInPath().path] + missing).joined(separator: "/")
+        var result: [String] = []
+        for path in [cleaned(root.path), cleaned(resolved)] {
+            for spelling in [path, twin(of: path)].compactMap({ $0 }) where !result.contains(spelling) {
+                result.append(spelling)
+            }
+        }
+        return result
+    }
+
+    /// Ordner, die das System unter „/private“ führt und über einen Verweis auch ohne diesen Anfang nennt.
+    static let systemLinks: Set<Substring> = ["var", "tmp", "etc"]
+
+    /// Zweite Schreibweise desselben Orts: mit „/private“ davor oder ohne.
+    ///
+    /// Sie gibt es nur für die Ordner, die das System selbst so führt. Ein beliebiger Pfad hat keine:
+    /// „/private/x“ ist sonst ein anderer Ort als „/x“.
+    ///
+    /// - Parameter path: bereinigter absoluter Pfad.
+    /// - Returns: zweite Schreibweise oder `nil`, wenn es keine gibt.
+    static func twin(of path: String) -> String? {
+        let parts = path.split(separator: "/")
+        if parts.count >= 2, parts[0] == "private", systemLinks.contains(parts[1]) {
+            return String(path.dropFirst("/private".count))
+        }
+        if let first = parts.first, systemLinks.contains(first) {
+            return "/private" + path
+        }
+        return nil
+    }
+
+    /// Prüft, ob ein Pfad im Ablageordner liegt.
+    ///
+    /// Verglichen werden bereinigte Pfade; das kostet keinen Dateizugriff. Ohne Wurzel gibt es keine Grenze.
+    ///
+    /// - Parameter url: Datei oder Ordner.
+    /// - Returns: `true` für die Wurzel selbst und alles darunter.
+    public func isInside(_ url: URL) -> Bool {
+        guard !rootSpellings.isEmpty else {
+            return true
+        }
+        let path = Self.cleaned(url.path)
+        return rootSpellings.contains { path == $0 || path.hasPrefix($0 + "/") }
+    }
+
+    /// Weist einen Pfad außerhalb des Ablageordners ab.
+    ///
+    /// - Parameter url: Datei oder Ordner.
+    /// - Throws: `StorageError.invalid`, wenn der Pfad nicht im Ablageordner liegt.
+    public func ensureInside(_ url: URL) throws {
+        guard isInside(url) else {
+            throw StorageError.invalid(StoragePaths.outside)
+        }
     }
 
     /// Derselbe Dateizugriff mit einer Wurzel der Ablage.
@@ -283,6 +381,7 @@ public struct FileAccess: Sendable {
     /// - Returns: Einträge nach Namen sortiert, versteckte ausgenommen; `nil`, wenn der Ordner fehlt.
     /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner oder einer darüber nicht auffrischen lässt.
     public func listing(of directory: URL, maxAge: TimeInterval? = nil) throws -> [FileEntry]? {
+        try ensureInside(directory)
         let directory = directory.standardizedFileURL
         guard settings.level > .plain else {
             return backend.entries(in: directory)
@@ -364,6 +463,7 @@ public struct FileAccess: Sendable {
     /// - Returns: Eintrag oder `nil`, wenn er fehlt.
     /// - Throws: `StorageError.notLoaded`, wenn sich der Ordner nicht auffrischen lässt.
     public func entry(_ url: URL, maxAge: TimeInterval? = nil) throws -> FileEntry? {
+        try ensureInside(url)
         let url = url.standardizedFileURL
         guard !url.lastPathComponent.hasPrefix(".") else {
             return nil
@@ -387,6 +487,7 @@ public struct FileAccess: Sendable {
     ///   - maxAge: Höchstalter in Sekunden; `nil` = laut Einstellungen.
     /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner nicht auffrischen lässt.
     public func refresh(_ directory: URL, maxAge: TimeInterval? = nil) throws {
+        try ensureInside(directory)
         guard settings.level > .plain else {
             return
         }
@@ -409,6 +510,9 @@ public struct FileAccess: Sendable {
     /// - Parameter url: Datei oder Ordner.
     /// - Returns: vorhanden, fehlt oder noch nicht geladen.
     public func state(_ url: URL) -> ItemState {
+        guard isInside(url) else {
+            return .missing
+        }
         do {
             guard let found = try entry(url) else {
                 return .missing
@@ -443,7 +547,7 @@ public struct FileAccess: Sendable {
     /// - Parameter url: Datei oder Ordner.
     /// - Returns: `true`, wenn am Gerät vorhanden.
     public func exists(_ url: URL) -> Bool {
-        backend.entry(url) != nil
+        isInside(url) && backend.entry(url) != nil
     }
 
     /// Legt einen Ordner samt fehlender Elternordner an.
@@ -451,6 +555,7 @@ public struct FileAccess: Sendable {
     /// - Parameter url: Ordner.
     /// - Throws: Fehler des Dateisystems.
     public func createDirectory(_ url: URL) throws {
+        try ensureInside(url)
         try backend.createDirectory(url)
     }
 
@@ -594,6 +699,7 @@ public struct FileAccess: Sendable {
     ///   - url: Zieldatei.
     /// - Throws: Fehler des Dateisystems.
     public func write(_ data: Data, to url: URL) throws {
+        try ensureInside(url)
         try createDirectory(url.deletingLastPathComponent())
         try backend.write(data, to: url)
         noteWritten(url)
@@ -655,6 +761,7 @@ public struct FileAccess: Sendable {
     ///   - url: vorhandene Datei.
     /// - Throws: Fehler des Dateisystems.
     public func setModificationDate(_ date: Date, of url: URL) throws {
+        try ensureInside(url)
         try backend.setModificationDate(date, of: url)
         noteWritten(url)
     }
@@ -664,6 +771,7 @@ public struct FileAccess: Sendable {
     /// - Parameter url: Datei oder Ordner.
     /// - Throws: Fehler des Dateisystems.
     public func remove(_ url: URL) throws {
+        try ensureInside(url)
         guard let found = backend.entry(url) else {
             return
         }
@@ -671,14 +779,29 @@ public struct FileAccess: Sendable {
         memory.noteRemoved(url.standardizedFileURL.path, isDirectory: found.isDirectory)
     }
 
-    /// Kopiert eine Datei oder einen Ordner samt Inhalt.
+    /// Kopiert eine Datei oder einen Ordner samt Inhalt innerhalb der Ablage.
     ///
     /// - Parameters:
-    ///   - source: Quelle.
-    ///   - destination: Ziel; darf noch nicht vorhanden sein.
-    /// - Throws: `StorageError.notFound`, wenn die Quelle fehlt; sonst Fehler des Dateisystems.
+    ///   - source: Quelle in der Ablage.
+    ///   - destination: Ziel in der Ablage; darf noch nicht vorhanden sein.
+    /// - Throws: `StorageError.invalid`, wenn Quelle oder Ziel außerhalb des Ablageordners liegen;
+    ///   `StorageError.notFound`, wenn die Quelle fehlt; sonst Fehler des Dateisystems.
     public func copy(from source: URL, to destination: URL) throws {
-        guard exists(source) else {
+        try ensureInside(source)
+        try importFile(from: source, to: destination)
+    }
+
+    /// Übernimmt eine Datei oder einen Ordner von außen in die Ablage – der einzige Weg, auf dem eine Quelle
+    /// außerhalb des Ablageordners gelesen wird (gewählte Datei, Datei auf dem Gerät, eine andere Ablage).
+    ///
+    /// - Parameters:
+    ///   - source: Quelle; darf außerhalb der Ablage liegen.
+    ///   - destination: Ziel in der Ablage; darf noch nicht vorhanden sein.
+    /// - Throws: `StorageError.invalid`, wenn das Ziel außerhalb des Ablageordners liegt;
+    ///   `StorageError.notFound`, wenn die Quelle fehlt; sonst Fehler des Dateisystems.
+    public func importFile(from source: URL, to destination: URL) throws {
+        try ensureInside(destination)
+        guard backend.entry(source) != nil else {
             throw StorageError.notFound(source.lastPathComponent)
         }
         try createDirectory(destination.deletingLastPathComponent())
@@ -700,7 +823,7 @@ public struct FileAccess: Sendable {
     /// - Parameter url: Datei.
     /// - Returns: Änderungszeitpunkt und Größe oder `nil`, wenn die Datei am Gerät fehlt.
     public func stamp(_ url: URL) -> FileStamp? {
-        backend.entry(url)?.stamp
+        isInside(url) ? backend.entry(url)?.stamp : nil
     }
 
     /// Stand einer Datei im aufgefrischten Ordner.
@@ -750,6 +873,7 @@ public struct FileAccess: Sendable {
     public func stamps(
         under directory: URL, skipping: Set<String> = [], maxAge: TimeInterval? = nil, focus: [URL] = [], restAge: TimeInterval? = nil
     ) throws -> [String: FileStamp] {
+        try ensureInside(directory)
         var result: [String: FileStamp] = [:]
         var walk = Walk(focus: Set(focus.map(\.standardizedFileURL.path)), left: settings.rotation, maxAge: maxAge, restAge: restAge)
         try collectStamps(in: directory.standardizedFileURL, prefix: "", depth: 0, skipping: skipping, walk: &walk, into: &result)
@@ -764,7 +888,9 @@ public struct FileAccess: Sendable {
     /// - Returns: Stand je Datei, benannt mit dem Pfad relativ zum Ordner.
     public func localStamps(under directory: URL) -> [String: FileStamp] {
         var result: [String: FileStamp] = [:]
-        collectLocalStamps(in: directory, prefix: "", into: &result)
+        if isInside(directory) {
+            collectLocalStamps(in: directory, prefix: "", into: &result)
+        }
         return result
     }
 
@@ -795,7 +921,7 @@ public struct FileAccess: Sendable {
     public func rotate(_ directory: URL, left: inout Int, restAge: TimeInterval? = nil) {
         let directory = directory.standardizedFileURL
         let age = restAge ?? settings.restAge
-        guard settings.level > .plain, left > 0, !memory.isFresh(directory.path, maxAge: age, now: now()) else {
+        guard isInside(directory), settings.level > .plain, left > 0, !memory.isFresh(directory.path, maxAge: age, now: now()) else {
             return
         }
         left -= 1

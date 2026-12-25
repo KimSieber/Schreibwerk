@@ -9,7 +9,7 @@
 //  drei Zustände – „noch nicht geladen“ ist weder „fehlt“ noch „unlesbar“;
 //  `prepare` frischt zuerst die Wurzel auf; v0.3.3: Vermerk gezeichneter Vorschaubilder)
 //  Geändert: 19.12.2026 (v0.4.1: führt den Vermerk entfernter Striche des Geräts und verwirft ihn mit der Notiz, SW-47)
-//  Geändert: 25.12.2026 (v0.6.1: Zugang zu zurückgehaltener Handschrift (`heldInk`), SW-74)
+//  Geändert: 25.12.2026 (v0.6.1: Zugang zu zurückgehaltener Handschrift (`heldInk`), SW-74; Namen von Anhängen geprüft, SW-75)
 //
 //  Zweck: Liest und schreibt die Ablage – Ordner der Bibliothek, Notizen,
 //  Seiten, Handschrift, erkannten Text, Vorschaubilder und Anhänge.
@@ -245,7 +245,9 @@ public struct LibraryStore: Sendable {
                 if try files.entry(source)?.isDirectory == true {
                     try files.ensureLoaded(source)
                 }
-                try files.copy(from: source, to: target)
+                // Die Zielablage nimmt den Eintrag von außen auf; jede der beiden Ablagen prüft ihre eigene Grenze.
+                try files.ensureInside(source)
+                try destination.files.importFile(from: source, to: target)
                 copied += 1
             }
         }
@@ -762,12 +764,12 @@ public struct LibraryStore: Sendable {
     ///   - data: Inhalt des Anhangs.
     ///   - fileExtension: Dateiendung ohne Punkt, z. B. „jpg“ oder „pdf“.
     ///   - noteID: Kennung der Notiz.
-    /// - Returns: Dateiname des Anhangs im Anhangsordner.
+    /// - Returns: Dateiname des Anhangs im Anhangsordner – neu erzeugt; die Endung wird nur übernommen, wenn sie schlicht ist.
     /// - Throws: Fehler des Dateisystems.
     public func addAttachment(_ data: Data, fileExtension: String, noteID: UUID) throws -> String {
-        let name = UUID().uuidString + "." + fileExtension.lowercased()
+        let name = AttachmentName.generated(fileExtension: fileExtension)
         try files.write(data, to: paths.attachment(name, noteID))
-        return name
+        return name.value
     }
 
     /// Übernimmt eine Datei als Anhang.
@@ -778,21 +780,21 @@ public struct LibraryStore: Sendable {
     /// - Returns: Dateiname des Anhangs im Anhangsordner.
     /// - Throws: `StorageError.notFound`, wenn die Quelle fehlt; Fehler des Dateisystems.
     public func importAttachment(from source: URL, noteID: UUID) throws -> String {
-        let fileExtension = source.pathExtension.isEmpty ? "dat" : source.pathExtension.lowercased()
-        let name = UUID().uuidString + "." + fileExtension
-        try files.copy(from: source, to: paths.attachment(name, noteID))
-        return name
+        let name = AttachmentName.generated(fileExtension: source.pathExtension.isEmpty ? "dat" : source.pathExtension)
+        try files.importFile(from: source, to: paths.attachment(name, noteID))
+        return name.value
     }
 
     /// Liest einen Anhang.
     ///
     /// - Parameters:
-    ///   - name: Dateiname im Anhangsordner.
+    ///   - name: Dateiname im Anhangsordner, wie er gespeichert ist.
     ///   - noteID: Kennung der Notiz.
     /// - Returns: Inhalt des Anhangs.
-    /// - Throws: `StorageError.notFound`, wenn der Anhang fehlt; Fehler des Dateisystems.
+    /// - Throws: `StorageError.invalid`, wenn der Name kein einfacher Dateiname ist – das Element erscheint dann wie
+    ///   ein fehlendes Bild (SW-75); `StorageError.notFound`, wenn der Anhang fehlt; Fehler des Dateisystems.
     public func loadAttachment(_ name: String, noteID: UUID) throws -> Data {
-        try files.read(paths.attachment(name, noteID))
+        try files.read(paths.attachment(AttachmentName(checking: name), noteID))
     }
 
     /// Löscht Anhänge, auf die keine Seite der Notiz mehr verweist.
@@ -813,10 +815,11 @@ public struct LibraryStore: Sendable {
             }
             referenced.formUnion(page.referencedAttachments)
         }
-        let unused = try files.entryNames(in: paths.attachments(noteID)).filter { !referenced.contains($0) }
+        // Namen aus dem Ordner selbst sind einfache Dateinamen; was es dennoch nicht ist, bleibt liegen.
+        let unused = try files.entryNames(in: paths.attachments(noteID)).filter { !referenced.contains($0) }.compactMap(AttachmentName.init)
         for name in unused {
             try files.remove(paths.attachment(name, noteID))
         }
-        return unused
+        return unused.map(\.value)
     }
 }

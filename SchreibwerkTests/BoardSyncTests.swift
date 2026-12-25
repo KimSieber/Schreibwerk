@@ -365,7 +365,7 @@ struct BoardLoadingTests {
         let name = try fixture.store.addBoardAttachment(Support.picture().data, fileExtension: "jpg", boardID: board.id)
         let image = PageElement.image(frame: PageFrame(x: 10, y: 10, width: 80, height: 40), attachment: name)
         try fixture.store.saveBoardElement(BoardElement(element: image, modifiedAt: Date()), boardID: board.id)
-        try fixture.makePlaceholder(fixture.store.paths.boardAttachment(name, board.id))
+        try fixture.makePlaceholder(fixture.store.paths.boardAttachment(try AttachmentName(checking: name), board.id))
         fixture.double.downloadDelay = 5
         let second = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next)
         await second.open()

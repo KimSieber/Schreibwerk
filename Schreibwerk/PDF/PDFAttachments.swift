@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 23.12.2026 (v0.5.7, SW-64)
+//  Geändert: 25.12.2026 (v0.6.1: unzulässiger Name gilt wie ein fehlender Anhang, SW-75)
 //
 //  Zweck: PDF-Dateien, deren Seiten den Hintergrund von Notizseiten bilden
 //  („PDF als Seiten“). Jede Datei wird einmal als Datei auf das Gerät
@@ -45,7 +46,8 @@ final class PDFAttachments {
     /// - Returns: geöffnete Datei; `nil`, wenn der Anhang fehlt oder kein lesbares PDF ist.
     /// - Throws: `StorageError.notLoaded`, wenn er noch nicht geladen ist.
     func document(_ name: String, noteID: UUID, service: LibraryService) async throws -> PDFDocument? {
-        guard let id = UUID(uuidString: (name as NSString).deletingPathExtension) else {
+        // Ein Name, der kein einfacher Dateiname ist, gilt wie ein fehlender Anhang (SW-75).
+        guard let checked = AttachmentName(name), let id = UUID(uuidString: (name as NSString).deletingPathExtension) else {
             return nil
         }
         if let index = open.firstIndex(where: { $0.id == id }) {
@@ -63,7 +65,7 @@ final class PDFAttachments {
             if local == nil {
                 let part = try files.cache.partial()
                 do {
-                    try await files.transfer { try $0.files.fetch($0.paths.attachment(name, noteID), to: part) }
+                    try await files.transfer { try $0.files.fetch($0.paths.attachment(checked, noteID), to: part) }
                     local = try files.cache.adopt(part, as: id)
                 } catch StorageError.notFound {
                     return nil

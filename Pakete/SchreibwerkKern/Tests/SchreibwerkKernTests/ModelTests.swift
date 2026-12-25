@@ -116,7 +116,7 @@ struct ModelTests {
     }
 
     @Test("Pfade der Ablage")
-    func paths() {
+    func paths() throws {
         let root = URL(fileURLWithPath: "/tmp/ablage", isDirectory: true)
         let paths = StoragePaths(root: root)
         let note = UUID(), page = UUID(), folder = UUID()
@@ -125,6 +125,6 @@ struct ModelTests {
         #expect(paths.noteFile(note).path == "/tmp/ablage/Notizen/\(note.uuidString)/notiz.json")
         #expect(paths.pageItem(StoragePaths.drawingFile, note, page).path
             == "/tmp/ablage/Notizen/\(note.uuidString)/Seiten/\(page.uuidString)/zeichnung.data")
-        #expect(paths.attachment("x.pdf", note).path == "/tmp/ablage/Notizen/\(note.uuidString)/Anhaenge/x.pdf")
+        #expect(try paths.attachment(AttachmentName(checking: "x.pdf"), note).path == "/tmp/ablage/Notizen/\(note.uuidString)/Anhaenge/x.pdf")
     }
 }

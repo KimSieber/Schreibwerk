@@ -422,7 +422,7 @@ struct DocumentLoadingTests {
         var page = try fixture.store.loadPage(noteID: note.id, pageID: pageID)
         page.elements = [.image(frame: PageFrame(x: 10, y: 10, width: 80, height: 40), attachment: name)]
         try fixture.store.savePage(page, noteID: note.id)
-        try fixture.makePlaceholder(fixture.store.paths.attachment(name, note.id))
+        try fixture.makePlaceholder(fixture.store.paths.attachment(try AttachmentName(checking: name), note.id))
         fixture.double.downloadDelay = 5
         #expect(await PreviewRefresher.refresh(note, service: fixture.service) == 0)
         #expect(!FileManager.default.fileExists(atPath: fixture.store.paths.pageItem(StoragePaths.previewFile, note.id, pageID).path))

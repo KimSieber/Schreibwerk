@@ -5,6 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 17.12.2026 (v0.3.2: Leseweg mit „noch nicht geladen“; Stände der Fläche für den Abgleich; Angaben der Kacheln in einem Zug)
 //  Geändert: 18.12.2026 (v0.3.7: Zeitpunkte auf ganze Sekunden, wie die Ablage sie schreibt – Befund vom Testabend)
+//  Geändert: 25.12.2026 (v0.6.1: Namen von Anhängen geprüft, SW-75)
 //
 //  Zweck: Liest und schreibt den Inhalt einer Fläche (Whiteboard): je
 //  Kachel eine Zeichnungsdatei mit Angaben zu ihrem Inhalt, je Textfeld
@@ -377,23 +378,24 @@ extension LibraryStore {
     ///   - data: Bilddaten.
     ///   - fileExtension: Dateiendung ohne Punkt.
     ///   - boardID: Kennung der Fläche.
-    /// - Returns: Dateiname des Anhangs.
+    /// - Returns: Dateiname des Anhangs – neu erzeugt; die Endung wird nur übernommen, wenn sie schlicht ist.
     /// - Throws: Fehler des Dateisystems.
     public func addBoardAttachment(_ data: Data, fileExtension: String, boardID: UUID) throws -> String {
-        let name = UUID().uuidString + "." + fileExtension.lowercased()
+        let name = AttachmentName.generated(fileExtension: fileExtension)
         try files.write(data, to: paths.boardAttachment(name, boardID))
-        return name
+        return name.value
     }
 
     /// Liest einen Anhang der Fläche.
     ///
     /// - Parameters:
-    ///   - name: Dateiname des Anhangs.
+    ///   - name: Dateiname des Anhangs, wie er gespeichert ist.
     ///   - boardID: Kennung der Fläche.
     /// - Returns: Inhalt.
-    /// - Throws: `StorageError`, wenn die Datei fehlt; Fehler des Dateisystems.
+    /// - Throws: `StorageError.invalid`, wenn der Name kein einfacher Dateiname ist – das Element erscheint dann wie
+    ///   ein fehlendes Bild (SW-75); `StorageError`, wenn die Datei fehlt; Fehler des Dateisystems.
     public func loadBoardAttachment(_ name: String, boardID: UUID) throws -> Data {
-        try files.read(paths.boardAttachment(name, boardID))
+        try files.read(paths.boardAttachment(AttachmentName(checking: name), boardID))
     }
 
     /// Löscht Anhänge, auf die kein Bild der Fläche mehr verweist.
@@ -404,11 +406,12 @@ extension LibraryStore {
     @discardableResult
     public func removeUnusedBoardAttachments(_ boardID: UUID) throws -> [String] {
         let referenced = Set(try loadBoardElements(boardID).compactMap(\.element.attachment))
-        let unused = try files.entryNames(in: paths.boardAttachments(boardID)).filter { !referenced.contains($0) }
+        // Namen aus dem Ordner selbst sind einfache Dateinamen; was es dennoch nicht ist, bleibt liegen.
+        let unused = try files.entryNames(in: paths.boardAttachments(boardID)).filter { !referenced.contains($0) }.compactMap(AttachmentName.init)
         for name in unused {
             try files.remove(paths.boardAttachment(name, boardID))
         }
-        return unused
+        return unused.map(\.value)
     }
 
     /// Stände aller Dateien einer Fläche außer den Anhängen; jeder Ordner wird vorher aufgefrischt.
