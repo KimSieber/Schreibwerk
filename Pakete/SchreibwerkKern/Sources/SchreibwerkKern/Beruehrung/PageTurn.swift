@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 22.12.2026 (v0.5.3, SW-54)
 //
+//  Geändert: 25.12.2026 (v0.6.1: das Blättern setzt früher ein, der Rand gilt als erreicht, solange er zu sehen ist, SW-70)
+//
 //  Zweck: Regeln für das Blättern mit dem Finger: Ein Finger zieht das
 //  Blatt über seinen Rand hinaus; beim Loslassen jenseits der Schwelle
 //  wird geblättert. Das Blatt muss beim Beginn der Geste schon am Rand

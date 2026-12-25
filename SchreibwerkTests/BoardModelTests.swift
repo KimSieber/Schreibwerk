@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst)
+//  Geändert: 25.12.2026 (v0.6.1: eine nicht lesbare Kachel bleibt erhalten, SW-74)
 //
 //  Zweck: Prüft den Zustand eines geöffneten Whiteboards und das Zeichnen
 //  des belegten Bereichs – Öffnen und Schließen, Kacheln laden, entladen
@@ -505,7 +506,7 @@ struct BoardModelTests {
         try await Support.remove(fixture.root)
     }
 
-    @Test("Fehlen einer Kachel die Angaben zu ihrem Inhalt, werden sie beim Laden neu ermittelt")
+    @Test("Fehlen einer Kachel die Angaben zu ihrem Inhalt, werden sie beim Laden neu ermittelt; eine nicht lesbare Kachel bleibt erhalten")
     func missingSummary() async throws {
         let fixture = try await BoardFixture()
         let id = fixture.boardID
@@ -522,10 +523,14 @@ struct BoardModelTests {
         #expect(model.index.tiles.count == 2)
         #expect(model.index.strokeCount == 0)
         model.viewportChanged(.home, viewSize: Self.viewSize)
-        #expect(await fixture.wait { model.index.strokeCount == 1 && model.index.tiles.count == 1 })
+        #expect(await fixture.wait { model.index.strokeCount == 1 && model.tiles[empty]?.isUnreadable == true })
         await model.flush()
         #expect(try await fixture.service.perform { $0.loadTileSummary(boardID: id, tile: tile) }?.strokeCount == 1)
-        #expect(try await fixture.service.perform { try $0.boardTileIDs(id) } == [tile])
+        // Die Kachel mit der nicht lesbaren Zeichnung wird nicht entfernt (SW-74): Sie bleibt im Verzeichnis und Byte für Byte in der Ablage.
+        #expect(model.index.tiles.count == 2)
+        #expect(try await fixture.service.perform { try $0.boardTileIDs(id) } == [tile, empty])
+        #expect(try Data(contentsOf: fixture.paths.tileItem(StoragePaths.drawingFile, id, empty)) == Data("kaputt".utf8))
+        #expect(model.errorMessage?.contains("nicht gelesen werden") == true)
         try await Support.remove(fixture.root)
     }
 

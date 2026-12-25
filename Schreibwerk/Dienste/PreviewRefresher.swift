@@ -5,6 +5,7 @@
 //  Erstellt: 15.12.2026 (v0.2.2)
 //  Geändert: 17.12.2026 (v0.3.2: schreibt kein Vorschaubild aus unvollständigem Stand; Herkunft im Protokoll;
 //  v0.3.3: vermerkt den gezeichneten Stand, zeichnet nichts aus unlesbarer Handschrift – SW-27)
+//  Geändert: 25.12.2026 (v0.6.1: nicht lesbare Handschrift: kein Vorschaubild ohne sie, Eintrag im Protokoll, SW-74)
 //
 //  Zweck: Zeichnet Vorschaubilder von Seiten aus der Ablage – für alle
 //  Seiten, deren Vorschaubild fehlt oder älter ist als die Seite. Damit
@@ -59,7 +60,8 @@ enum PreviewRefresher {
     ///   - ids: Kennungen der Seiten in der gewünschten Reihenfolge.
     ///   - noteID: Kennung der Notiz.
     ///   - service: Zugriff auf die Ablage.
-    ///   - strict: `true` für Vorschaubilder – eine unlesbare Handschrift ist dann ein Fehler; sonst (Export) bleibt die Seite ohne sie.
+    ///   - strict: `true` für Vorschaubilder – eine unlesbare Handschrift ist dann ein Fehler; sonst (Export) bleibt die Seite ohne sie
+    ///     und trägt den Vermerk `isInkUnreadable`, damit der Export es meldet (SW-74).
     /// - Returns: Inhalt je Seite (PDF-Hintergründe als Vektorseite).
     /// - Throws: Fehler der Ablage, etwa wenn eine Seite fehlt.
     static func renderInputs(for ids: [UUID], noteID: UUID, service: LibraryService, strict: Bool = false) async throws -> [PageRenderInput] {
@@ -106,8 +108,9 @@ enum PreviewRefresher {
             input.assignments = item.assignments
             input.slips = try item.slips.map { stored in
                 let ink = strict ? try stored.ink.map(Self.drawing) : stored.ink.flatMap { try? Self.drawing(from: $0) }
-                return Slip(note: stored.note, drawing: ink ?? PKDrawing())
+                return Slip(note: stored.note, drawing: ink ?? PKDrawing(), isInkUnreadable: stored.ink != nil && ink == nil)
             }
+            input.isInkUnreadable = (item.drawing != nil && drawing == nil) || input.slips.contains(where: \.isInkUnreadable)
             return input
         }
     }
@@ -119,11 +122,10 @@ enum PreviewRefresher {
     /// - Throws: `StorageError.unreadable`, wenn die Daten keine Handschrift sind – etwa weil die Datei
     ///   erst zum Teil angekommen ist. Dann wird nicht gezeichnet, statt eine leere Seite zu zeigen.
     static func drawing(from data: Data) throws -> PKDrawing {
-        do {
-            return try PKDrawing(data: data)
-        } catch {
+        guard let drawing = InkHold.drawing(data) else {
             throw StorageError.unreadable(StoragePaths.drawingFile)
         }
+        return drawing
     }
 
     /// Zeichnet die fehlenden und veralteten Vorschaubilder einer Notiz neu.
@@ -154,9 +156,23 @@ enum PreviewRefresher {
                 break
             }
             // Der Stand der Seite wird vor dem Laden gelesen: Ändert sie sich danach, wird noch einmal gezeichnet.
-            guard let sources = try? await service.perform({ try $0.previewSources(noteID: noteID, pageID: pageID) }),
-                  let input = try? await renderInputs(for: [pageID], noteID: noteID, service: service, strict: true).first,
-                  let data = PageRenderer.previewData(input) else {
+            guard let sources = try? await service.perform({ try $0.previewSources(noteID: noteID, pageID: pageID) }) else {
+                continue
+            }
+            let input: PageRenderInput?
+            do {
+                input = try await renderInputs(for: [pageID], noteID: noteID, service: service, strict: true).first
+            } catch StorageError.unreadable {
+                // Nicht lesbare Handschrift fehlt nicht stillschweigend: Das vorhandene Vorschaubild bleibt, das Protokoll nennt den Grund (SW-74).
+                if let log = service.store.files.log, log.isEnabled {
+                    let url = service.store.paths.pageItem(StoragePaths.previewFile, noteID, pageID)
+                    log.preview("nicht gezeichnet", at: url, detail: "Handschrift auf diesem Gerät nicht lesbar")
+                }
+                continue
+            } catch {
+                continue
+            }
+            guard let input, let data = PageRenderer.previewData(input) else {
                 continue
             }
             let saved: Bool? = try? await service.perform { store in

@@ -9,6 +9,7 @@
 //  drei Zustände – „noch nicht geladen“ ist weder „fehlt“ noch „unlesbar“;
 //  `prepare` frischt zuerst die Wurzel auf; v0.3.3: Vermerk gezeichneter Vorschaubilder)
 //  Geändert: 19.12.2026 (v0.4.1: führt den Vermerk entfernter Striche des Geräts und verwirft ihn mit der Notiz, SW-47)
+//  Geändert: 25.12.2026 (v0.6.1: Zugang zu zurückgehaltener Handschrift (`heldInk`), SW-74)
 //
 //  Zweck: Liest und schreibt die Ablage – Ordner der Bibliothek, Notizen,
 //  Seiten, Handschrift, erkannten Text, Vorschaubilder und Anhänge.
@@ -84,6 +85,8 @@ public struct LibraryStore: Sendable {
     public let previewLedger: PreviewLedger?
     /// Vermerk des Geräts, welche Striche der Nutzer hier entfernt hat; ohne ihn gilt beim Zusammenführen nichts als entfernt.
     public let removalLedger: RemovalLedger?
+    /// Eigene Handschrift, die das Gerät zurückhält, solange die Einheit in der Ablage nicht lesbar ist (SW-74); ohne ihn bleibt sie nur im Speicher.
+    public let heldInk: HeldInk?
 
     /// Legt den Zugriff auf eine Ablage an.
     ///
@@ -92,11 +95,16 @@ public struct LibraryStore: Sendable {
     ///   - files: Dateizugriffe.
     ///   - previewLedger: Vermerk des Geräts über gezeichnete Vorschaubilder oder `nil`.
     ///   - removalLedger: Vermerk des Geräts über hier entfernte Striche oder `nil`.
-    public init(root: URL, files: FileAccess = FileAccess(), previewLedger: PreviewLedger? = nil, removalLedger: RemovalLedger? = nil) {
+    ///   - heldInk: auf dem Gerät zurückgehaltene Handschrift oder `nil`.
+    public init(
+        root: URL, files: FileAccess = FileAccess(), previewLedger: PreviewLedger? = nil, removalLedger: RemovalLedger? = nil,
+        heldInk: HeldInk? = nil
+    ) {
         self.paths = StoragePaths(root: root)
         self.files = files.rooted(at: root)
         self.previewLedger = previewLedger
         self.removalLedger = removalLedger
+        self.heldInk = heldInk
     }
 
     // MARK: - Ablage
@@ -421,6 +429,7 @@ public struct LibraryStore: Sendable {
             try files.remove(paths.folder(id, in: place))
         }
         removalLedger?.forget(document: id)
+        heldInk?.forget(document: id)
     }
 
     // MARK: - Seiten

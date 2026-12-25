@@ -9,6 +9,7 @@
 //  Geändert: 19.12.2026 (v0.4.1: Ablage mit Vermerk entfernter Striche in einem Ordner des Geräts, SW-47)
 //  Geändert: 22.12.2026 (v0.5.2: gewählter Bereich nach dem Start, „Bildschirm anlassen“, SW-56)
 //  Geändert: 21.12.2026 (SW-10: Vorführinhalte für Bildschirmfotos, nur in Debug-Bauten)
+//  Geändert: 25.12.2026 (v0.6.1: Ablage mit Zugang zu zurückgehaltener Handschrift, SW-74)
 //
 //  Zweck: Zustand der App als Ganzes – findet beim Start den Ordner der
 //  Ablage, öffnet die Bibliothek und wechselt den Ordner, wenn der Nutzer
@@ -99,6 +100,11 @@ final class AppModel {
         URL.applicationSupportDirectory.appendingPathComponent("Entfernt", isDirectory: true)
     }
 
+    /// Ordner des Geräts für eigene Handschrift, die zurückgehalten wird, solange die Einheit in der Ablage nicht lesbar ist (nicht in der Ablage).
+    static var heldInkDirectory: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("Zurueckgehalten", isDirectory: true)
+    }
+
     /// Sucht den Ablageordner und öffnet die Bibliothek.
     func start() async {
         switch StorageLocationResolver.resolve(arguments: arguments, defaults: defaults) {
@@ -121,7 +127,8 @@ final class AppModel {
         let store = LibraryStore(
             root: location.root, files: files,
             previewLedger: PreviewLedger(directory: Self.previewLedgerDirectory),
-            removalLedger: RemovalLedger(directory: Self.removalLedgerDirectory)
+            removalLedger: RemovalLedger(directory: Self.removalLedgerDirectory),
+            heldInk: HeldInk(directory: Self.heldInkDirectory)
         )
         let model = LibraryModel(service: LibraryService(store: store), defaults: defaults)
         if let library {

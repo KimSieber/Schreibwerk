@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
 //  Geändert: 15.12.2026 (v0.2.5: Knoten und Verbindungen einer Mindmap über der Handschrift)
+//  Geändert: 25.12.2026 (v0.6.1: nennt Kacheln mit nicht lesbarer Handschrift, SW-74)
 //
 //  Zweck: Zeichnet den belegten Bereich eines Whiteboards – als
 //  Vorschaubild für die Bibliothek und als PDF auf einem Blatt in
@@ -95,6 +96,14 @@ enum BoardRenderer {
             step *= 2
         }
         return step
+    }
+
+    /// Kacheln, deren Handschrift sich auf diesem Gerät nicht lesen lässt; `draw` lässt sie aus (SW-74).
+    ///
+    /// - Parameter input: Inhalt der Fläche.
+    /// - Returns: betroffene Kacheln.
+    static func unreadableTiles(in input: BoardRenderInput) -> [TileID] {
+        input.tiles.filter { !InkHold.isReadable($0.drawing) }.map(\.tile)
     }
 
     /// Zeichnet einen Bereich der Fläche in einen Kontext.

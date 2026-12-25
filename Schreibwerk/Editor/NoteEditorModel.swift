@@ -6,11 +6,11 @@
 //
 //  Geändert: 13.12.2026 (v0.1.1: Abgleich mit Änderungen anderer Geräte)
 //  Geändert: 15.12.2026 (v0.2.1: vor dem sofortigen Speichern wird die laufende Eingabe übernommen;
-//  v0.2.2: fehlende und veraltete Vorschaubilder werden nachgezeichnet; v0.2.3: Auftragsliste als
-//  erste Seite des Notizbuchs, zuletzt gezeigte Seite je Gerät, Suche in der Notiz)
+//  v0.2.2: fehlende und veraltete Vorschaubilder werden nachgezeichnet; v0.2.3: Auftragsliste als erste Seite des Notizbuchs, zuletzt gezeigte Seite je Gerät, Suche in der Notiz)
 //  Geändert: 17.12.2026 (v0.3.2: drei Zustände je Datei, „Wird geladen …“, erneuter Versuch, Entscheidungen im Protokoll)
 //  Geändert: 19.12.2026 (v0.4.1: vermerkt entfernte Striche, wendet den Vermerk beim Zusammenführen und Laden an, SW-47)
 //  Geändert: 22.12.2026 (v0.5.2: Fortsetzen nach dem Start ohne Fehlermeldung, wenn es die Notiz nicht mehr gibt, SW-56)
+//  Geändert: 25.12.2026 (v0.6.1: Zustand „nicht lesbar“ – unlesbare Handschrift wird nie überschrieben, eigene Striche hält das Gerät zurück, SW-74)
 //
 //  Zweck: Zustand und Aktionen einer geöffneten Notiz – lädt Notiz und
 //  Seiten, hält die gezeigte Seite mit Handschrift, speichert Änderungen
@@ -84,6 +84,16 @@ final class NoteEditorModel {
     private(set) var page: PageMetadata?
     /// Handschrift der gezeigten Seite.
     private(set) var drawing = PKDrawing()
+    /// `true`, wenn sich die abgelegte Handschrift der gezeigten Seite auf diesem Gerät nicht lesen lässt (SW-74).
+    /// Sie wird dann weder geschrieben noch entfernt noch zusammengeführt; auf der Seite schreibt der Stift nicht.
+    /// Gezeigt werden nur eigene Striche, die das Gerät zurückhält.
+    private(set) var isDrawingUnreadable = false
+    /// `true`, sobald in diesem Dokument einmal gemeldet wurde, dass Handschrift nicht lesbar ist.
+    @ObservationIgnored private var hasReportedUnreadable = false
+    /// `true`, wenn für die gezeigte Seite eigene Striche auf dem Gerät zurückgehalten sind.
+    @ObservationIgnored private var hasHeldInk = false
+    /// Nicht lesbarer fremder Stand, der auf eine Schreibpause wartet, bevor die Seite gesperrt wird.
+    @ObservationIgnored private var pendingUnreadable: Data?
     /// Bild der PDF-Seite im Hintergrund oder `nil`.
     private(set) var background: UIImage?
     /// Geladene Bilder der Bildelemente nach Dateiname.
@@ -271,6 +281,9 @@ final class NoteEditorModel {
         }
         slips.onChange = { [weak self] pages in
             self?.slipsChanged(on: pages)
+        }
+        slips.onUnreadable = { [weak self] in
+            self?.reportUnreadable(String(localized: "Die Handschrift eines Notizzettels kann auf diesem Gerät nicht gelesen werden. Sie bleibt unverändert erhalten."))
         }
         slips.canWrite = { [weak self] in
             !(self?.isSuspended ?? false)
@@ -549,7 +562,18 @@ final class NoteEditorModel {
         isPageLoaded = true
         isWaitingForStorage = false
         page = content.page
-        drawing = content.drawing.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
+        // Drei Zustände der Handschrift: keine Datei (leer), lesbar, nicht lesbar. Nicht Lesbares gilt nie als leer (SW-74).
+        let stored = content.drawing.map { InkHold.drawing($0) }
+        let held = InkHold.strokes(service.store, document: noteID, unit: RemovalLedger.unit(page: pageID))
+        if case .some(.none) = stored {
+            isDrawingUnreadable = true
+            drawing = PKDrawing(strokes: held)
+        } else {
+            isDrawingUnreadable = false
+            drawing = (stored ?? nil) ?? PKDrawing()
+        }
+        hasHeldInk = !held.isEmpty
+        pendingUnreadable = nil
         background = backgroundImage
         var loadedImages: [String: UIImage] = [:]
         for element in content.page.elements where element.kind == .image {
@@ -561,7 +585,7 @@ final class NoteEditorModel {
         hasUnsavedDrawing = false
         isPageDirty = false
         needsPageSave = false
-        baseDrawing = drawing
+        baseDrawing = isDrawingUnreadable ? PKDrawing() : drawing
         diskDrawingData = content.drawing
         diskDrawingStamp = content.drawingStamp
         pendingRemoteDrawing = nil
@@ -576,12 +600,30 @@ final class NoteEditorModel {
         layoutRequestedFor = nil
         // Führt die Ablage einen Strich wieder, den der Nutzer hier entfernt hat (ein anderes Gerät hat ihn aus
         // einem veralteten Stand zurückgeschrieben), bleibt er entfernt; der bereinigte Stand wird geschrieben.
-        if let cleaned = DrawingMerger.dropping(removedStrokeKeys, from: drawing) {
-            logDecision("bereinigt", file: StoragePaths.drawingFile, detail: "hier entfernte Striche: \(drawing.strokes.count - cleaned.strokes.count)")
-            drawing = cleaned
-            hasUnsavedDrawing = true
-            isPageDirty = true
-            scheduleSave()
+        if isDrawingUnreadable {
+            logDecision("nicht lesbar", file: StoragePaths.drawingFile, detail: "zurückgehaltene eigene Striche: \(held.count)")
+            reportUnreadable(String(localized: "Die Handschrift dieser Seite kann auf diesem Gerät nicht gelesen werden. Sie bleibt unverändert erhalten."))
+        } else {
+            if !held.isEmpty {
+                // Eigene Striche, die das Gerät zurückgehalten hat, solange die Seite nicht lesbar war, kommen jetzt dazu.
+                let merged = InkHold.merged(held, into: drawing, removed: removedStrokeKeys)
+                if DrawingMerger.isSame(merged, drawing) {
+                    releaseHeldInk(pageID)
+                } else {
+                    logDecision("zusammengeführt", file: StoragePaths.drawingFile, detail: "zurückgehaltene eigene Striche: \(held.count)")
+                    drawing = merged
+                    hasUnsavedDrawing = true
+                    isPageDirty = true
+                    scheduleSave()
+                }
+            }
+            if let cleaned = DrawingMerger.dropping(removedStrokeKeys, from: drawing) {
+                logDecision("bereinigt", file: StoragePaths.drawingFile, detail: "hier entfernte Striche: \(drawing.strokes.count - cleaned.strokes.count)")
+                drawing = cleaned
+                hasUnsavedDrawing = true
+                isPageDirty = true
+                scheduleSave()
+            }
         }
         await refreshSearchMarks()
     }
@@ -596,6 +638,9 @@ final class NoteEditorModel {
         saveTask = nil
         page = nil
         drawing = PKDrawing()
+        isDrawingUnreadable = false
+        hasHeldInk = false
+        pendingUnreadable = nil
         background = nil
         images = [:]
         hasUnsavedDrawing = false
@@ -659,6 +704,12 @@ final class NoteEditorModel {
         guard isPageLoaded else {
             return
         }
+        if isDrawingUnreadable {
+            // Die Seite ist gesperrt. Kommt dennoch ein Strich an (er war beim Sperren in Arbeit), bleibt er auf dem Gerät.
+            self.drawing = drawing
+            holdOwnInk(drawing.strokes)
+            return
+        }
         search.clear()
         noteRemovals(from: self.drawing, to: drawing)
         self.drawing = drawing
@@ -720,14 +771,15 @@ final class NoteEditorModel {
         guard !isSuspended, isPageLoaded, currentPageID != nil else {
             return
         }
-        if pendingRemoteDrawing != nil {
+        if pendingRemoteDrawing != nil || pendingUnreadable != nil {
             guard forced || (isCanvasIdle?() ?? true) else {
                 scheduleSave()
                 return
             }
             mergeRemoteDrawing()
         }
-        guard hasUnsavedDrawing else {
+        // Nicht Lesbares wird nie überschrieben (SW-74).
+        guard hasUnsavedDrawing, !isDrawingUnreadable else {
             return
         }
         let task = Task { [weak self] in
@@ -748,7 +800,7 @@ final class NoteEditorModel {
     /// - Parameter forced: `true`, wenn auch während des Schreibens zusammengeführt werden darf.
     private func writeDrawing(forced: Bool) async {
         for _ in 0..<Self.maximumSaveAttempts {
-            guard hasUnsavedDrawing, !isSuspended, let pageID = currentPageID else {
+            guard hasUnsavedDrawing, !isDrawingUnreadable, !isSuspended, let pageID = currentPageID else {
                 return
             }
             hasUnsavedDrawing = false
@@ -776,6 +828,9 @@ final class NoteEditorModel {
                 if pendingRemoteDrawing == nil {
                     baseDrawing = snapshot
                 }
+                if hasHeldInk, DrawingMerger.isSame(snapshot, drawing) {
+                    releaseHeldInk(pageID)
+                }
                 return
             case .changedElsewhere(let foreign):
                 hasUnsavedDrawing = true
@@ -789,7 +844,14 @@ final class NoteEditorModel {
                     wroteWhilePageMissing = true
                     continue
                 }
-                guard let remote = try? PKDrawing(data: foreign) else {
+                guard let remote = InkHold.drawing(foreign) else {
+                    // Der fremde Stand ist nicht lesbar: Er bleibt, wie er ist; die eigenen Striche hält das Gerät zurück.
+                    noteUnreadable(foreign)
+                    if forced || (isCanvasIdle?() ?? true) {
+                        mergeRemoteDrawing()
+                    } else {
+                        announceRemoteDrawing()
+                    }
                     return
                 }
                 diskDrawingData = foreign
@@ -823,6 +885,11 @@ final class NoteEditorModel {
             return
         }
         isPageDirty = false
+        guard !isDrawingUnreadable else {
+            // Ohne die nicht lesbare Handschrift wäre das Bild unvollständig: Das vorhandene bleibt stehen (SW-74).
+            logDecision("nicht gezeichnet", file: StoragePaths.previewFile, detail: "Handschrift auf diesem Gerät nicht lesbar")
+            return
+        }
         let id = noteID
         if let data = PageRenderer.previewData(input) {
             let saved: Bool? = await run { store in
@@ -2057,6 +2124,16 @@ final class NoteEditorModel {
         guard data != diskDrawingData else {
             return
         }
+        if isDrawingUnreadable {
+            // Die Datei wurde neu geschrieben oder entfernt: Ist sie jetzt lesbar, erscheint sie ohne weiteres Zutun.
+            if let data, !InkHold.isReadable(data) {
+                diskDrawingData = data
+                diskDrawingStamp = nil
+            } else {
+                leaveUnreadable(remote: data.flatMap { InkHold.drawing($0) } ?? PKDrawing(), data: data)
+            }
+            return
+        }
         guard let data else {
             diskDrawingData = nil
             diskDrawingStamp = nil
@@ -2068,13 +2145,111 @@ final class NoteEditorModel {
             }
             return
         }
-        guard let remote = try? PKDrawing(data: data) else {
+        guard let remote = InkHold.drawing(data) else {
+            noteUnreadable(data)
+            announceRemoteDrawing()
             return
         }
         diskDrawingData = data
         diskDrawingStamp = nil
         pendingRemoteDrawing = remote
         announceRemoteDrawing()
+    }
+
+    // MARK: - Nicht lesbare Handschrift (SW-74)
+
+    /// Meldet einmal je Dokument, dass Handschrift auf diesem Gerät nicht gelesen werden kann.
+    ///
+    /// - Parameter message: Meldung für die Stelle, an der es zuerst auffällt (Seite oder Notizzettel).
+    private func reportUnreadable(_ message: String) {
+        guard !hasReportedUnreadable else {
+            return
+        }
+        hasReportedUnreadable = true
+        errorMessage = message
+    }
+
+    /// Hält die eigenen Striche der gezeigten Seite auf dem Gerät zurück.
+    ///
+    /// - Parameter strokes: eigene Striche, die noch nicht in der Ablage stehen.
+    private func holdOwnInk(_ strokes: [PKStroke]) {
+        guard let pageID = currentPageID else {
+            return
+        }
+        let isKept = InkHold.keep(strokes, service.store, document: noteID, unit: RemovalLedger.unit(page: pageID))
+        hasHeldInk = !strokes.isEmpty
+        if !isKept {
+            logDecision("nicht zurückgehalten", file: StoragePaths.drawingFile, detail: "eigene Striche nur im Speicher: \(strokes.count)")
+        }
+    }
+
+    /// Gibt die zurückgehaltenen Striche einer Seite frei: Sie stehen in der Ablage.
+    ///
+    /// - Parameter pageID: Kennung der Seite.
+    private func releaseHeldInk(_ pageID: UUID) {
+        InkHold.release(service.store, document: noteID, unit: RemovalLedger.unit(page: pageID))
+        hasHeldInk = false
+    }
+
+    /// Merkt einen fremden Stand vor, der sich nicht lesen lässt. Gesperrt wird die Seite in der nächsten Schreibpause (`mergeRemoteDrawing`).
+    ///
+    /// - Parameter data: Daten der Ablage.
+    private func noteUnreadable(_ data: Data) {
+        diskDrawingData = data
+        diskDrawingStamp = nil
+        pendingRemoteDrawing = nil
+        pendingUnreadable = data
+    }
+
+    /// Sperrt die gezeigte Seite: Ihre abgelegte Handschrift ist nicht lesbar.
+    ///
+    /// Verarbeitung: Die Datei bleibt, wie sie ist. Eigene Striche, die noch
+    /// nicht in der Ablage stehen, hält das Gerät zurück und zeigt nur sie.
+    /// Der Weg über einen eigenen Namen in der Ablage scheidet aus (keine
+    /// neue Datei der Ablage), der Verbleib nur im Speicher ebenso (Verlust
+    /// beim Schließen).
+    private func enterUnreadable() {
+        pendingUnreadable = nil
+        let own = DrawingMerger.own(of: drawing.strokes, beyond: baseDrawing.strokes)
+        isDrawingUnreadable = true
+        baseDrawing = PKDrawing()
+        drawing = PKDrawing(strokes: own)
+        holdOwnInk(own)
+        hasUnsavedDrawing = false
+        saveTask?.cancel()
+        saveTask = nil
+        search.clear()
+        contentVersion += 1
+        logDecision("nicht lesbar", file: StoragePaths.drawingFile, detail: "fremder Stand; eigene Striche zurückgehalten: \(own.count)")
+        reportUnreadable(String(localized: "Die Handschrift dieser Seite kann auf diesem Gerät nicht gelesen werden. Sie bleibt unverändert erhalten."))
+    }
+
+    /// Hebt die Sperre auf: Die Handschrift der Seite ist wieder lesbar oder die Datei ist entfernt.
+    ///
+    /// - Parameters:
+    ///   - remote: gelesene Handschrift; leer, wenn es die Datei nicht mehr gibt.
+    ///   - data: Daten der Ablage oder `nil`.
+    private func leaveUnreadable(remote: PKDrawing, data: Data?) {
+        let held = drawing.strokes
+        let merged = InkHold.merged(held, into: remote, removed: removedStrokeKeys)
+        isDrawingUnreadable = false
+        pendingUnreadable = nil
+        diskDrawingData = data
+        diskDrawingStamp = nil
+        baseDrawing = remote
+        drawing = merged
+        search.clear()
+        contentVersion += 1
+        logDecision("wieder lesbar", file: StoragePaths.drawingFile, detail: "zurückgehaltene eigene Striche: \(held.count), Ergebnis: \(merged.strokes.count)")
+        if !DrawingMerger.isSame(merged, remote) {
+            hasUnsavedDrawing = true
+            isPageDirty = true
+            hasChanges = true
+            wroteWhilePageMissing = wroteWhilePageMissing || data == nil
+            scheduleSave()
+        } else if hasHeldInk, let pageID = currentPageID {
+            releaseHeldInk(pageID)
+        }
     }
 
     /// Lässt wartende fremde Striche zusammenführen: über die Zeichenfläche, sobald dort
@@ -2095,6 +2270,10 @@ final class NoteEditorModel {
     /// Darf nur aufgerufen werden, wenn auf der Zeichenfläche kein Strich
     /// in Arbeit ist – die Fläche ruft es selbst im passenden Augenblick.
     func mergeRemoteDrawing() {
+        if pendingUnreadable != nil {
+            enterUnreadable()
+            return
+        }
         guard let remote = pendingRemoteDrawing else {
             return
         }
@@ -2238,6 +2417,12 @@ final class NoteEditorModel {
         await flush()
         guard let inputs = await renderInputs(for: pageIDs) else {
             return nil
+        }
+        let unreadable = inputs.filter(\.isInkUnreadable).count
+        if unreadable > 0 {
+            // Der Export lässt nicht lesbare Handschrift nicht stillschweigend weg (SW-74).
+            logDecision("nicht lesbar", file: nil, detail: "PDF ohne die Handschrift von \(unreadable) Seiten")
+            errorMessage = String(localized: "Im PDF fehlt Handschrift, die auf diesem Gerät nicht gelesen werden kann.")
         }
         var leading: [PDFExporter.LeadingSheet] = []
         if includesList, hasList {

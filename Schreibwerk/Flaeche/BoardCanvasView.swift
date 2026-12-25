@@ -9,6 +9,7 @@
 //  Geändert: 16.12.2026 (v0.3.1: neues Textfeld oder Bild liegt nie deckungsgleich auf einem vorhandenen)
 //  Geändert: 18.12.2026 (v0.3.4: eigene Auswahl von Handschrift mit Rahmen und Griffen, auch über Kachelgrenzen; ein Symbol wartet auf den Tipp, der seinen Ort bestimmt)
 //  Geändert: 20.12.2026 (v0.4.3: Formenerkennung noch vor dem Abheben, die Form folgt dem Stift – SW-44)
+//  Geändert: 25.12.2026 (v0.6.1: Zoomen mit zwei Fingern nach dem neuen Regelwerk, SW-71)
 //
 //  Zweck: Zeichenfläche eines Whiteboards – eine Fläche ohne Seitengrenzen.
 //  Verbindet die PencilKit-Fläche (Schreiben, Radieren, Lasso, Lineal,

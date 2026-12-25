@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 12.12.2026 bis 18.12.2026 (v0.0.4 bis v0.3.5: siehe Entwicklungsdokumentationen)
 //  Geändert: 22.12.2026 (v0.5.2: setzt nach dem Start an derselben Stelle fort, Sichern in einer Hintergrundaufgabe, SW-56)
+//  Geändert: 25.12.2026 (v0.6.1: Hinweis auf nicht lesbare Handschrift, Meldung vor dem Teilen des PDF, SW-74)
 //
 //  Zweck: Geöffnete Notiz – Zeichenfläche der gezeigten Seite, darüber
 //  die Stiftleiste (iPad), darunter die Seitenleiste; in der Leiste oben
@@ -71,6 +72,8 @@ struct NoteEditorView: View {
     @State private var importKind = EditorInsertion.FileKind.image
     /// Adresse der exportierten PDF-Datei, solange das Teilen-Blatt offen ist.
     @State private var exportedFile: ExportedFile?
+    /// Exportierte Datei, deren Teilen-Blatt wartet, bis die Meldung zum Export geschlossen ist (SW-74).
+    @State private var heldExport: ExportedFile?
     /// `true`, solange exportiert wird.
     @State private var isExporting = false
     /// Listen der Aufträge offen.
@@ -194,7 +197,7 @@ struct NoteEditorView: View {
     /// `true`, wenn die Lupenleiste zu sehen ist: eingeschaltet, nur auf dem iPad, nicht unter dem Raster der Seitenübersicht
     /// und nicht, solange die Bildschirmtastatur den Platz braucht.
     private var isLensPanelVisible: Bool {
-        lens.isOn && !isReadOnly && !isGridVisible && !isKeyboardShown && !model.isListShown
+        lens.isOn && !isReadOnly && !isGridVisible && !isKeyboardShown && !model.isListShown && !model.isDrawingUnreadable
     }
 
     /// `true`, solange die Auftragsliste des Notizbuchs anstelle des Blatts zu sehen ist.
@@ -462,6 +465,9 @@ struct NoteEditorView: View {
                     }
                 }
                 .animation(.easeInOut(duration: 0.25), value: toolbox.isShapeHintVisible)
+                if model.isDrawingUnreadable, !isSheetCovered, !model.isListShown {
+                    UnreadableHint()
+                }
                 if proxy.selectedElement != nil, !isSheetCovered {
                     ElementBar(proxy: proxy, toolbox: toolbox)
                         .padding(.bottom, PageCanvasView.hasBottomBar ? 0 : WerkSpacing.large)
@@ -592,6 +598,10 @@ struct NoteEditorView: View {
             set: { isShown in
                 if !isShown {
                     model.errorMessage = nil
+                    if let heldExport {
+                        self.heldExport = nil
+                        exportedFile = heldExport
+                    }
                 }
             }
         )
@@ -852,12 +862,16 @@ struct NoteEditorView: View {
         EditorInsertion(model: model, toolbox: toolbox, proxy: proxy)
     }
 
-    /// Exportiert die Notiz als PDF und öffnet das Teilen-Blatt.
+    /// Exportiert die Notiz als PDF und öffnet das Teilen-Blatt – nach der Meldung, wenn im PDF etwas fehlt.
     private func export() {
         isExporting = true
         Task {
             if let url = await model.exportPDF(includesList: exportsList) {
-                exportedFile = ExportedFile(url: url)
+                if model.errorMessage == nil {
+                    exportedFile = ExportedFile(url: url)
+                } else {
+                    heldExport = ExportedFile(url: url)
+                }
             }
             isExporting = false
         }

@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 22.12.2026 (v0.5.3, SW-54, SW-57, SW-59, SW-62)
 //
+//  Geändert: 25.12.2026 (v0.6.1: Zoomen und Blättern im Wechsel, SW-71, SW-70)
+//
 //  Zweck: Oberflächentests zu Finger und Leisten: Lage der Seitenleiste,
 //  Blättern mit dem Finger (Blatt, vergrößertes Blatt, Auftragsliste,
 //  letzte Seite; auch auf dem iPhone), Lupe durch Tippen setzen,

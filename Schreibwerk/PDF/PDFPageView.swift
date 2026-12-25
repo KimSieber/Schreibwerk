@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 23.12.2026 (v0.5.7, SW-64)
 //
+//  Geändert: 25.12.2026 (v0.6.1: Zoomen und Blättern mit dem Finger, SW-71, SW-70)
+//
 //  Zweck: Zeigt eine Seite einer PDF-Datei zum Rollen, Zoomen und Blättern.
 //  - `PDFPageView`: Rollfläche mit dem Bild der ganzen Seite, darüber –
 //    vergrößert – ein scharfes Bild des sichtbaren Ausschnitts und die

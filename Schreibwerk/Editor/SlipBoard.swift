@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 23.12.2026 (v0.5.9, SW-60)
 //
+//  Geändert: 25.12.2026 (v0.6.1: Zustand „nicht lesbar“ je Zettel – nie überschreiben, nie entfernen, eigene Striche zurückhalten, SW-74)
+//
 //  Zweck: Notizzettel der gezeigten Seite: Stand im Speicher, Änderungen
 //  mit ihren Schritten für „Rückgängig“, Speichern, Zusammenführen mit
 //  anderen Geräten und Wechsel auf eine andere Seite.
@@ -34,6 +36,9 @@ struct Slip: Identifiable {
     var note: StickyNote
     /// Handschrift in Koordinaten des Zettels; Ursprung ist seine linke obere Ecke.
     var drawing: PKDrawing
+    /// `true`, wenn sich die abgelegte Handschrift auf diesem Gerät nicht lesen lässt (SW-74): Sie wird nie geschrieben und nie entfernt;
+    /// `drawing` führt dann nur eigene Striche, die das Gerät zurückhält. Lage, Größe und Farbe bleiben änderbar.
+    var isInkUnreadable = false
 
     /// Kennung.
     var id: UUID {
@@ -45,7 +50,8 @@ struct Slip: Identifiable {
     /// - Parameter other: anderer Stand.
     /// - Returns: `true` bei gleicher Lage, Größe, Farbe und Handschrift.
     func isSame(as other: Slip) -> Bool {
-        id == other.id && note.frame == other.note.frame && note.colorName == other.note.colorName && DrawingMerger.isSame(drawing, other.drawing)
+        id == other.id && note.frame == other.note.frame && note.colorName == other.note.colorName
+            && isInkUnreadable == other.isInkUnreadable && DrawingMerger.isSame(drawing, other.drawing)
     }
 }
 
@@ -109,11 +115,15 @@ final class SlipBoard {
     @ObservationIgnored var canWrite: () -> Bool = { true }
     /// Liefert `true`, solange auf einem Zettel geschrieben oder an ihm gezogen wird.
     @ObservationIgnored var isBusy: () -> Bool = { false }
+    /// Wird aufgerufen, wenn sich die Handschrift eines Zettels auf diesem Gerät nicht lesen lässt; das Notizmodell meldet es einmal je Dokument.
+    @ObservationIgnored var onUnreadable: () -> Void = {}
 
     /// Handschrift je Zettel, wie sie zuletzt gelesen oder geschrieben wurde.
     @ObservationIgnored private var knownInk: [UUID: Data] = [:]
     /// Zettel mit ungespeicherter Handschrift.
     @ObservationIgnored private var dirtyInk: Set<UUID> = []
+    /// Zettel, für die das Gerät eigene Striche zurückhält (SW-74).
+    @ObservationIgnored private var heldInk: Set<UUID> = []
     /// Zettel, die auf eine andere Seite gebracht wurden: Frühere Schritte der Rückgängig-Folge holen sie nicht zurück.
     @ObservationIgnored private var movedAway: Set<UUID> = []
     /// Zählt eigene Änderungen.
@@ -171,9 +181,78 @@ final class SlipBoard {
     ///
     /// - Parameter stored: gelesener Stand.
     /// - Returns: Zettel.
+    ///
+    /// Verarbeitung: Lässt sich die Handschrift nicht lesen, gilt sie nicht als
+    /// leer – der Zettel wird als nicht lesbar geführt (SW-74). Eigene Striche,
+    /// die das Gerät dazu zurückhält, kommen bei lesbarem Stand hinzu und
+    /// werden dann geschrieben.
     private func slip(from stored: StoredSlip) -> Slip {
-        let read = stored.ink.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
-        return Slip(note: stored.note, drawing: DrawingMerger.dropping(removedKeys(stored.note.id), from: read) ?? read)
+        let id = stored.note.id
+        let held = InkHold.strokes(service.store, document: noteID, unit: RemovalLedger.unit(slip: id))
+        if held.isEmpty {
+            heldInk.remove(id)
+        } else {
+            heldInk.insert(id)
+        }
+        if let ink = stored.ink, !InkHold.isReadable(ink) {
+            noteUnreadable(id, held: held.count)
+            return Slip(note: stored.note, drawing: PKDrawing(strokes: held), isInkUnreadable: true)
+        }
+        let read = stored.ink.flatMap { InkHold.drawing($0) } ?? PKDrawing()
+        let cleaned = DrawingMerger.dropping(removedKeys(id), from: read) ?? read
+        let merged = InkHold.merged(held, into: cleaned, removed: removedKeys(id))
+        if !held.isEmpty {
+            if DrawingMerger.isSame(merged, cleaned) {
+                releaseHeld(id)
+            } else {
+                dirtyInk.insert(id)
+            }
+        }
+        return Slip(note: stored.note, drawing: merged)
+    }
+
+    /// Vermerkt im Abgleichprotokoll, dass die Handschrift eines Zettels nicht lesbar ist, und lässt es melden.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung des Zettels.
+    ///   - held: Anzahl der eigenen Striche, die das Gerät zurückhält.
+    private func noteUnreadable(_ id: UUID, held: Int) {
+        if let pageID, let log = service.store.files.log, log.isEnabled {
+            let url = service.store.paths.pageItem(StoragePaths.slipsDirectory, noteID, pageID)
+                .appendingPathComponent(id.uuidString + StoragePaths.nodeInkSuffix)
+            log.decision("nicht lesbar", at: url, detail: "zurückgehaltene eigene Striche: \(held)")
+        }
+        onUnreadable()
+    }
+
+    /// Gibt die zurückgehaltenen Striche eines Zettels frei: Sie stehen in der Ablage.
+    ///
+    /// - Parameter id: Kennung des Zettels.
+    private func releaseHeld(_ id: UUID) {
+        InkHold.release(service.store, document: noteID, unit: RemovalLedger.unit(slip: id))
+        heldInk.remove(id)
+    }
+
+    /// Führt einen Zettel als nicht lesbar: Die abgelegte Handschrift bleibt, die eigenen Striche hält das Gerät zurück.
+    ///
+    /// - Parameters:
+    ///   - slip: Zettel im eigenen Stand.
+    ///   - base: Handschrift, wie sie zuletzt gelesen oder geschrieben wurde.
+    /// - Returns: Zettel, der nur noch die eigenen Striche zeigt.
+    private func locked(_ slip: Slip, base: PKDrawing) -> Slip {
+        var result = slip
+        let own = slip.isInkUnreadable ? slip.drawing.strokes : DrawingMerger.own(of: slip.drawing.strokes, beyond: base.strokes)
+        InkHold.keep(own, service.store, document: noteID, unit: RemovalLedger.unit(slip: slip.id))
+        if own.isEmpty {
+            heldInk.remove(slip.id)
+        } else {
+            heldInk.insert(slip.id)
+        }
+        result.drawing = PKDrawing(strokes: own)
+        result.isInkUnreadable = true
+        dirtyInk.remove(slip.id)
+        noteUnreadable(slip.id, held: own.count)
+        return result
     }
 
     /// Übernimmt die Zettel einer neu gezeigten Seite.
@@ -183,13 +262,17 @@ final class SlipBoard {
     ///   - stored: Zettel der Seite.
     func adopt(pageID: UUID?, stored: [StoredSlip]) {
         self.pageID = pageID
+        dirtyInk = []
+        heldInk = []
         items = stored.map(slip)
         knownInk = Dictionary(uniqueKeysWithValues: stored.compactMap { slip in slip.ink.map { (slip.note.id, $0) } })
-        dirtyInk = []
         movedAway = []
         selectedID = nil
         changeCount += 1
         version += 1
+        if !dirtyInk.isEmpty {
+            scheduleSave()
+        }
     }
 
     /// Liest die Zettel der gezeigten Seite nach und führt sie mit dem eigenen Stand zusammen.
@@ -236,13 +319,28 @@ final class SlipBoard {
                 result.note = remote.note
             }
             if remote.ink != knownInk[id] {
-                let theirs = remote.ink.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
                 let base = knownInk[id].flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
-                result.drawing = DrawingMerger.merge(base: base, local: local.drawing, remote: theirs, removed: removedKeys(id))
-                knownInk[id] = remote.ink
-                if !DrawingMerger.isSame(result.drawing, theirs) {
-                    dirtyInk.insert(id)
+                if let ink = remote.ink, !InkHold.isReadable(ink) {
+                    // Der fremde Stand ist nicht lesbar: Er bleibt, wie er ist; eigene ungespeicherte Striche hält das Gerät zurück.
+                    let noteState = result.note
+                    result = locked(local, base: base)
+                    result.note = noteState
+                } else {
+                    let theirs = remote.ink.flatMap { InkHold.drawing($0) } ?? PKDrawing()
+                    if local.isInkUnreadable {
+                        // Wieder lesbar (oder entfernt): Die zurückgehaltenen eigenen Striche kommen dazu.
+                        result.drawing = InkHold.merged(local.drawing.strokes, into: theirs, removed: removedKeys(id))
+                        result.isInkUnreadable = false
+                    } else {
+                        result.drawing = DrawingMerger.merge(base: base, local: local.drawing, remote: theirs, removed: removedKeys(id))
+                    }
+                    if !DrawingMerger.isSame(result.drawing, theirs) {
+                        dirtyInk.insert(id)
+                    } else if heldInk.contains(id) {
+                        releaseHeld(id)
+                    }
                 }
+                knownInk[id] = remote.ink
             }
             merged.append(result)
         }
@@ -350,6 +448,15 @@ final class SlipBoard {
         guard let before = item(id) else {
             return
         }
+        if before.isInkUnreadable {
+            // Der Zettel ist für den Stift gesperrt. Kommt dennoch ein Strich an, bleibt er auf dem Gerät.
+            if let index = items.firstIndex(where: { $0.id == id }) {
+                items[index].drawing = drawing
+                _ = locked(items[index], base: PKDrawing())
+                version += 1
+            }
+            return
+        }
         var after = before
         after.drawing = drawing
         set(after, of: id)
@@ -361,6 +468,11 @@ final class SlipBoard {
     /// - Parameter id: Kennung.
     func remove(_ id: UUID) {
         guard let before = item(id) else {
+            return
+        }
+        guard !before.isInkUnreadable else {
+            // Nicht Lesbares wird nie entfernt (SW-74).
+            onError(String(localized: "Die Handschrift dieses Notizzettels kann auf diesem Gerät nicht gelesen werden. Deshalb lässt er sich hier nicht löschen."))
             return
         }
         set(nil, of: id)
@@ -394,6 +506,15 @@ final class SlipBoard {
             return
         }
         let before = item(id)
+        var slip = slip
+        if let before, before.isInkUnreadable {
+            // Nicht lesbare Handschrift bleibt, wie sie ist: Kein Schritt der Rückgängig-Folge entfernt oder ersetzt sie.
+            guard slip != nil else {
+                return
+            }
+            slip?.drawing = before.drawing
+            slip?.isInkUnreadable = true
+        }
         changeCount += 1
         version += 1
         guard var slip else {
@@ -492,13 +613,17 @@ final class SlipBoard {
                 continue
             }
             dirtyInk.remove(id)
+            guard !slip.isInkUnreadable else {
+                continue
+            }
             let known = knownInk[id], drawing = slip.drawing, removed = removedKeys(id), noteID = noteID
             let data = drawing.strokes.isEmpty ? nil : drawing.dataRepresentation()
             do {
                 let written = try await service.perform(as: writer) { store in
                     try store.saveSlipInk(data, replacing: known, merge: { foreign in
-                        guard let theirs = try? PKDrawing(data: foreign) else {
-                            return data
+                        guard let theirs = InkHold.drawing(foreign) else {
+                            // Nicht Lesbares wird nicht durch den eigenen Stand ersetzt (SW-74).
+                            throw StorageError.unreadable(id.uuidString + StoragePaths.nodeInkSuffix)
                         }
                         let base = known.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
                         return DrawingMerger.merge(base: base, local: drawing, remote: theirs, removed: removed).dataRepresentation()
@@ -508,6 +633,9 @@ final class SlipBoard {
                     return
                 }
                 knownInk[id] = written
+                if heldInk.contains(id), let current = item(id), DrawingMerger.isSame(current.drawing, drawing) {
+                    releaseHeld(id)
+                }
                 if written != data, let written, let merged = try? PKDrawing(data: written), let index = items.firstIndex(where: { $0.id == id }) {
                     // Fremde Striche sind hinzugekommen; was inzwischen hier geschrieben wurde, bleibt.
                     items[index].drawing = DrawingMerger.merge(base: drawing, local: items[index].drawing, remote: merged, removed: removed)
@@ -516,6 +644,13 @@ final class SlipBoard {
             } catch where StorageError.isNotLoaded(error) {
                 dirtyInk.insert(id)
                 scheduleSave()
+            } catch StorageError.unreadable {
+                // Ein anderes Gerät hat inzwischen einen Stand abgelegt, der sich hier nicht lesen lässt: Er bleibt; das Eigene hält das Gerät zurück.
+                if pageID == self.pageID, let index = items.firstIndex(where: { $0.id == id }) {
+                    items[index] = locked(items[index], base: known.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing())
+                    knownInk[id] = nil
+                    version += 1
+                }
             } catch {
                 dirtyInk.insert(id)
                 onError(ErrorText.message(for: error))

@@ -162,10 +162,7 @@ extension SchreibwerkUITests {
         dismissWithoutChoice(app.buttons["pdf.share"])
         tap(app.buttons["pdf.more"])
         tap(app.buttons["pdf.share"])
-        let closeShare = app.buttons["header.closeButton"]
-        XCTAssertTrue(closeShare.waitForExistence(timeout: 30), "Das Teilen-Blatt erscheint nicht")
-        closeShare.tap()
-        XCTAssertTrue(closeShare.waitForNonExistence(timeout: 10))
+        closeShareSheet()
 
         // In den Hintergrund und zurück: Das Dokument bleibt offen, dieselbe Seite.
         XCTAssertTrue(sendToBackground(), "Die App ist nicht im Hintergrund")

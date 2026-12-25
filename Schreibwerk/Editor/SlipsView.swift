@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 23.12.2026 (v0.5.9, SW-60)
 //
+//  Geändert: 25.12.2026 (v0.6.1: Zeichen am Zettel mit nicht lesbarer Handschrift, keine Schreibfläche dort, SW-74)
+//
 //  Zweck: Notizzettel auf dem Blatt.
 //  - `SlipPainter`: zeichnet einen Zettel für Vorschaubild, PDF und den
 //    Schreibstreifen der Lupe.
@@ -89,6 +91,8 @@ final class SlipView: UIView {
     let inkView = UIImageView()
     /// Griff zum Ändern der Größe.
     let grip = UIImageView(image: UIImage(systemName: "arrow.up.left.and.arrow.down.right"))
+    /// Zeichen auf einem Zettel, dessen Handschrift dieses Gerät nicht lesen kann (SW-74).
+    let unreadableMark = UIImageView(image: UIImage(systemName: "exclamationmark.triangle"))
     /// Gezeigter Stand.
     private(set) var slip: Slip
     /// Bildpunkte je Seitenpunkt, mit denen die Handschrift gezeichnet ist.
@@ -121,6 +125,10 @@ final class SlipView: UIView {
         body.clipsToBounds = true
         addSubview(body)
         body.addSubview(inkView)
+        unreadableMark.tintColor = UIColor.black.withAlphaComponent(0.45)
+        unreadableMark.contentMode = .center
+        unreadableMark.isHidden = true
+        body.addSubview(unreadableMark)
         addSubview(strip)
         grip.tintColor = .white
         grip.backgroundColor = tintColor
@@ -173,9 +181,12 @@ final class SlipView: UIView {
             drawnScale = scale
             inkView.image = scale > 0 ? SlipPainter.image(of: slip, scale: scale) : nil
         }
+        unreadableMark.isHidden = !slip.isInkUnreadable
+        unreadableMark.frame = CGRect(x: 4, y: 4, width: 24, height: 24)
         let name = String(localized: "Notizzettel, \(slip.note.color.displayName)")
         strip.accessibilityLabel = name
         body.accessibilityLabel = name
+        body.accessibilityValue = slip.isInkUnreadable ? String(localized: "Handschrift auf diesem Gerät nicht lesbar") : nil
     }
 
     /// Der Griff ragt über die Ecke und ist trotzdem zu fassen.
@@ -300,7 +311,12 @@ final class SlipsView: UIView, UIGestureRecognizerDelegate {
         }
         layoutSlips(refreshesInk: true)
         if let id = pen.slipID, let slip = board.item(id), !pen.isBusy {
-            pen.show(slip)
+            if slip.isInkUnreadable {
+                // Die Handschrift ist inzwischen nicht mehr lesbar: Die Schreibfläche verlässt den Zettel (SW-74).
+                pen.leave()
+            } else {
+                pen.show(slip)
+            }
         }
     }
 
@@ -383,7 +399,10 @@ final class SlipsView: UIView, UIGestureRecognizerDelegate {
             return nil
         }
         let inside = convert(point, to: view)
-        guard canWrite, !view.isOnGrip(inside), view.body.frame.contains(inside), let slip = board?.item(view.slipID) else {
+        // Ein Zettel, dessen Handschrift dieses Gerät nicht lesen kann, bekommt die Schreibfläche nicht (SW-74).
+        guard
+            canWrite, !view.isOnGrip(inside), view.body.frame.contains(inside), let slip = board?.item(view.slipID), !slip.isInkUnreadable
+        else {
             return view
         }
         if pen.slipID != view.slipID, !pen.isBusy {

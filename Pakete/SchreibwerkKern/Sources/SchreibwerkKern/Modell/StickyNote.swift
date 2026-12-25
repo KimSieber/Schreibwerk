@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 23.12.2026 (v0.5.9, SW-60)
 //
+//  Geändert: 25.12.2026 (v0.6.1: das Zusammenführen der Handschrift darf scheitern – nicht Lesbares wird nicht ersetzt, SW-74)
+//
 //  Zweck: Notizzettel – Klebezettel auf einer Seite mit eigener Handschrift.
 //  - `StickyNote`: Beschreibung (Lage, Größe, Farbe); unbekannte Felder
 //    bleiben erhalten.
@@ -371,18 +373,19 @@ public extension LibraryStore {
     /// - Parameters:
     ///   - data: neue Daten; `nil` entfernt die Handschrift.
     ///   - known: Daten, die die App zuletzt gelesen oder geschrieben hat.
-    ///   - merge: führt den eigenen Stand mit einem abweichenden zusammen und liefert, was geschrieben wird.
+    ///   - merge: führt den eigenen Stand mit einem abweichenden zusammen und liefert, was geschrieben wird; wirft es, wird nichts geschrieben
+    ///     und nichts entfernt – etwa weil sich der abweichende Stand nicht lesen lässt (SW-74).
     ///   - id: Kennung des Zettels.
     ///   - noteID: Kennung der Notiz.
     ///   - pageID: Kennung der Seite.
     /// - Returns: geschriebene Daten.
-    /// - Throws: Fehler des Dateisystems.
+    /// - Throws: Fehler des Dateisystems oder der Fehler aus `merge`.
     @discardableResult
-    func saveSlipInk(_ data: Data?, replacing known: Data?, merge: (Data) -> Data?, id: UUID, noteID: UUID, pageID: UUID) throws -> Data? {
+    func saveSlipInk(_ data: Data?, replacing known: Data?, merge: (Data) throws -> Data?, id: UUID, noteID: UUID, pageID: UUID) throws -> Data? {
         let current = try loadSlipInk(id, noteID: noteID, pageID: pageID)
         var written = data
         if let current, current != known {
-            written = merge(current)
+            written = try merge(current)
         }
         let url = paths.slip(id, StoragePaths.nodeInkSuffix, noteID, pageID)
         if let written {

@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 19.12.2026 (v0.4.1)
 //
+//  Geändert: 25.12.2026 (v0.6.1: Kachel und Knoten aus dem Namen der Einheit, SW-74)
+//
 //  Zweck: Merkt je Gerät, welche Striche der Nutzer auf diesem Gerät
 //  entfernt hat – zurückgenommen, radiert oder über die Auswahl gelöscht
 //  (SW-47). Taucht ein solcher Strich beim Zusammenführen wieder auf, weil
@@ -78,12 +80,28 @@ public final class RemovalLedger: @unchecked Sendable {
         "Kachel \(tile.x)_\(tile.y)"
     }
 
+    /// Kachel zu einer Einheit.
+    ///
+    /// - Parameter unit: Name der Einheit.
+    /// - Returns: Kachel oder `nil`, wenn die Einheit keine Kachel bezeichnet.
+    public static func tile(ofUnit unit: String) -> TileID? {
+        unit.hasPrefix("Kachel ") ? TileID(name: String(unit.dropFirst(7))) : nil
+    }
+
     /// Einheit der Handschrift eines Knotens.
     ///
     /// - Parameter nodeID: Kennung des Knotens.
     /// - Returns: Name der Einheit.
     public static func unit(node nodeID: UUID) -> String {
         "Knoten " + nodeID.uuidString
+    }
+
+    /// Knoten zu einer Einheit.
+    ///
+    /// - Parameter unit: Name der Einheit.
+    /// - Returns: Kennung des Knotens oder `nil`, wenn die Einheit keinen Knoten bezeichnet.
+    public static func node(ofUnit unit: String) -> UUID? {
+        unit.hasPrefix("Knoten ") ? UUID(uuidString: String(unit.dropFirst(7))) : nil
     }
 
     /// Wendet eine Änderung des Nutzers auf die Vermerke einer Einheit an.

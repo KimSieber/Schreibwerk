@@ -9,7 +9,7 @@ Das Dokument endet mit der Tabelle der Review-Befunde, den Entscheidungen zur Be
 | Schritt | Inhalt | Stand |
 |---|---|---|
 | 1 | Zoomen und Blättern mit dem Finger (SW-71, SW-70) | fertig |
-| 2 | Unlesbare Handschrift bleibt erhalten (SW-74) | offen |
+| 2 | Unlesbare Handschrift bleibt erhalten (SW-74) | fertig |
 | 3 | Namen von Anhängen und Grenze der Ablage (SW-75) | offen |
 | 4 | Ordnerwechsel und „Rückgängig“ (SW-76, SW-77) | offen |
 | 5 | Fehler nicht mehr verschlucken (SW-78) | offen |
@@ -81,3 +81,93 @@ Beleg am Stand von 0.6: Zoomen mit zwei Fingern auf das 1,5-Fache, abgeschlossen
 - Zusatzläufe auf einem 11-Zoll-iPad im Vollbild, quer und hoch, mit den Oberflächentests zu Blättern, Zoomen, Aufträgen mit dem Finger, Lupe, Handballenschutz, PDF-Dokument und Whiteboard (`testPageTurnWithFinger`, `testZoomAndPageTurnInTurns`, `testSignWinsOverDrawing`, `testAssignmentWithFinger`, `testLensByTap`, `testPalmProtectionSetting`, `testPDFDocument`, `testBoard`): quer alle acht bestanden. Hoch bestanden sechs sofort; zwei scheiterten aus Gründen, die nicht in der App liegen, und bestehen nach Anpassung des Tests:
   - `testZoomAndPageTurnInTurns`: Das Testwerkzeug setzt die Finger zum Zusammenziehen an die Enden der kürzeren Seite der Fläche. Im Hochformat des iPads sind das die Bildschirmränder, und die Geste kommt nicht an – genauso mit dem Stand `v0.6` (Gegenprobe mit `testResumeBoard` im Hochformat). Der Test zieht dort nur auf und blättert vom Rand des vergrößerten Blatts aus; das Zusammenziehen im Hochformat des iPads steht in der Prüfliste für echte Geräte.
   - `testBoard`: Der Tipp auf „Schließen“ des Teilen-Blatts kam an, bevor das Blatt stand (siehe Schritt 2, Tests).
+
+## Schritt 2 – Unlesbare Handschrift bleibt erhalten (SW-74)
+
+Befunde aus dem Review: `M10-50eb0120`, `M10-0a9f134a`, `M10-566d2766`, `M10-113ce2b9`, `M10-efa294e4`, `M10-58a7fa69`.
+
+### Ursache, mit Tests belegt
+
+An vier Stellen stand dasselbe Muster: Ließ sich abgelegte Handschrift nicht lesen, galt sie als leer. Die Fläche zeigte nichts, und das nächste Speichern schrieb den leeren oder den eigenen Stand über die Datei. Vor der Änderung schlugen vier Tests an, je einer für Seite, Kachel, Notizzettel und Knoten: unlesbare Bytes ablegen, öffnen, schreiben, schließen – die Datei war danach überschrieben. Bei der Kachel kam hinzu, dass sie aus dem Verzeichnis der Fläche verschwand (der bisherige Test `missingSummary` schrieb das sogar fest).
+
+Wann ist eine Datei „nicht lesbar“? PencilKit meldet für abgeschnittene Dateien und für die meisten fremden Bytes einen Fehler. Eine Probe zeigte aber: Manche Bytes liest PencilKit **ohne Fehler als leere Zeichnung** – etwa eine Datei, die nur aus Nullen besteht, oder einzelne kurze Texte. Solche Dateien entstehen, wenn ein Anbieter Platz belegt, bevor der Inhalt da ist. Deshalb gilt eine Zeichnung ohne Striche nur dann als gelesen, wenn die Daten mit der Kennung beginnen, mit der jede von PencilKit geschriebene Zeichnung beginnt (`InkHold.drawing`). Alle Zeichnungsdateien der echten Ablage (nur gelesen) beginnen so; ein Test hält fest, dass das für die leere und die geleerte Zeichnung gilt, und fällt auf, falls ein künftiges System anders schreibt. Auch eine Datei mit 0 Byte gilt als nicht lesbar: Eine leere Zeichnung schreibt Schreibwerk als Zeichnung, nicht als leere Datei.
+
+### Lösung
+
+**Dritter Zustand je Einheit.** Neben „nicht geladen“ und „leer“ gibt es „nicht lesbar“ für die Seite (`NoteEditorModel.isDrawingUnreadable`), die Kachel (`TileState.isUnreadable`), den Notizzettel (`Slip.isInkUnreadable`) und den Knoten (`MindModel.unreadableInks`). Für eine solche Einheit gilt:
+
+- Sie wird **nie geschrieben, nie entfernt und nie zusammengeführt**. Das prüft jede Stelle, die schreibt – auch die, an der erst beim Speichern auffällt, dass dort inzwischen ein fremder Stand liegt (Zusammenführen der Seite, der Kachel, des Zettels; beim Knoten ein Blick auf den abgelegten Stand vor jedem Schreiben).
+- Sie ist **nur ansehbar**. Auf einer nicht lesbaren Seite ruhen Stift, Radierer und Auswahllinie, die Lupenleiste ist ausgeblendet. Ein nicht lesbarer Zettel bekommt die Schreibfläche nicht. Das Schreibfeld eines Knotens öffnet nicht.
+- **Alles Übrige bleibt bearbeitbar:** Textfelder, Bilder, Formen, Aufträge, andere Seiten, Lage und Farbe des Zettels, Text und Farbe des Knotens.
+- **Löschen wird verweigert**, wo es die Handschrift mitnähme: Zettel, Knoten, Ast mit einem solchen Knoten und jeder Schritt der Rückgängig-Folge, der dasselbe täte – mit einer Meldung, die den Grund nennt.
+- Der Nutzer erfährt es **einmal je Dokument** als Meldung; dauerhaft zeigt die Seite einen Hinweis am Blatt, der Zettel ein Zeichen (für Bedienungshilfen als Wert genannt).
+- Das **Abgleichprotokoll** bekommt je Einheit einen Eintrag „nicht lesbar“ mit der Datei und der Zahl der zurückgehaltenen eigenen Striche.
+- **Wird die Datei später lesbar**, erscheint sie beim nächsten Abgleich ohne weiteres Zutun; die Sperre fällt. Wird sie entfernt, gilt die Einheit als leer.
+
+**Eigene ungespeicherte Handschrift, wenn nur der fremde Stand nicht lesbar ist.** Sie darf nicht über den fremden Stand geschrieben werden und nicht verloren gehen. Das Gerät **hält sie zurück**: Die eigenen Striche – alles, was über den zuletzt bekannten gemeinsamen Stand hinausgeht – liegen außerhalb der Ablage auf dem Gerät (`HeldInk` im Kern, Ordner `Zurueckgehalten` neben dem Vermerk entfernter Striche; Einheiten heißen wie dort). Die Einheit zeigt dann nur diese Striche. Sobald der Stand der Ablage wieder lesbar ist, kommen sie strichweise dazu, werden geschrieben, und erst danach gibt das Gerät sie frei. Das übersteht einen Neustart.
+
+Auf dem **Whiteboard** lässt sich eine einzelne Kachel nicht sperren, weil die Fläche eine einzige Zeichenfläche ist. Ein Strich, der in einer nicht lesbaren Kachel beginnt, bleibt deshalb sichtbar und wird wie oben zurückgehalten.
+
+**Export und Vorschau lassen nichts stillschweigend weg.** Der Export als PDF entsteht weiterhin mit allem, was lesbar ist; vorher erscheint die Meldung „Im PDF fehlt Handschrift, die auf diesem Gerät nicht gelesen werden kann.“, erst nach ihrem Schließen das Teilen-Blatt. Vorschaubilder einer Einheit mit nicht lesbarer Handschrift werden nicht neu gezeichnet – das vorhandene Bild bleibt –, und das Abgleichprotokoll bekommt einen Eintrag „nicht gezeichnet“.
+
+**Mindmap lesen.** Lässt sich der Ordner der Knoten nicht auflisten, wird der Fehler weitergegeben, statt die Mindmap mit dem Thema allein zu öffnen. Eine einzelne Handschrift- oder Bilddatei, die sich nicht lesen lässt, bekommt einen Protokolleintrag; die Handschrift gilt dann als nicht lesbar, nicht als fehlend.
+
+**Format.** Keine neue Datei in der Ablage, Formatversion weiter 1. Das Zurückgehaltene liegt je Gerät außerhalb der Ablage und wird mit dem endgültig gelöschten Dokument vergessen.
+
+### Tests
+
+- Kern, `HeldInkTests` (4 Tests): zurückhalten, ersetzen, nach einem Neustart lesen, freigeben; Einheiten; Fehler beim Anlegen; Vergessen mit dem Dokument.
+- App, `UnreadableInkTests` (16 Tests): was als lesbar gilt (Nullen, fremde Bytes, halbe Datei, 0 Byte); je Art der Fläche unlesbare Bytes ablegen, öffnen, schreiben, schließen – **Datei Byte für Byte unverändert**; Meldung einmal je Dokument; zurückgehaltene Striche nach dem Neustart; wieder lesbar (auch: entfernt); fremder nicht lesbarer Stand beim Speichern und beim Abgleich, auch mitten im Schreiben; Löschen verweigert; PDF mit Meldung; kein Vorschaubild; Protokolleinträge mit eingeschaltetem Abgleichprotokoll; Lesen der Mindmap.
+- Angepasst: `missingSummary` (`BoardModelTests`) erwartet, dass die Kachel bleibt; `guardedSave` (`NoteSyncModelTests`) erwartet die gesperrte Seite statt eines stillen Abbruchs.
+- `tilePending` (`BoardLoadingTests`) wartet das laufende Schreiben ab, bevor er die Datei liest. Der Test scheiterte gelegentlich; untersucht in 40 Runden: In drei davon sah er in die Datei, während das Zusammengeführte noch geschrieben wurde – nach Abschluss des Speicherns standen in allen 40 Runden beide Striche da. Verloren ging nichts; die Kachel gilt, wie schon in 0.6, während des Schreibens als geschrieben, und das Schreiben dauert seit diesem Schritt etwas länger.
+- Oberfläche, `testUnreadableInk`: Meldung beim Öffnen, Hinweis am Blatt, der Finger schreibt nicht, Datei unverändert, Export mit Meldung vor dem Teilen-Blatt, wieder lesbar ohne Zutun; auf iPad und iPhone.
+- Oberflächentests schließen das Teilen-Blatt über einen gemeinsamen Helfer (`closeShareSheet`): Getippt wird erst, wenn das Blatt an seinem Platz steht. Auf dem 11-Zoll-iPad nahm das System einen Tipp während des Einfahrens nicht an – gesehen in `testUnreadableInk` und, im Zusatzlauf zu Schritt 1 im Hochformat, in `testBoard`. Das Blatt gehört dem System; an der App ändert das nichts.
+
+### Grenzen
+
+- Erkannt wird, was PencilKit als Fehler meldet, und zusätzlich der Fall „leer ohne Kennung“. Eine Datei, in der einzelne Bytes verändert sind, liest PencilKit meist ohne Fehler, gelegentlich mit weniger Strichen; das lässt sich ohne Prüfsumme in der Ablage nicht erkennen. Eine Prüfsumme wäre eine neue Datei der Ablage und ist nicht Teil von 0.6.1.
+- Zurückgehaltene Striche liegen nur auf diesem Gerät. Bleibt die Datei dauerhaft nicht lesbar, erscheinen sie auf keinem anderen Gerät und in keinem Export.
+- Wird ein Zettel, eine Seite oder ein Knoten mit zurückgehaltenen Strichen auf einem anderen Gerät gelöscht, bleibt das Zurückgehaltene auf dem Gerät liegen, bis das Dokument endgültig gelöscht ist.
+- Die Texterkennung behandelt eine nicht lesbare Kachel weiter wie eine Kachel ohne Schrift; das gehört zu Schritt 5.
+
+## Entscheidungen zur Bestätigung
+
+Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funktionalität, Bedienbarkeit) entschieden. Je Eintrag: gewählter Weg – verworfene Alternative – Grund.
+
+### Schritt 1
+
+1. **Zwei Finger gelten von Beginn an als Geste, wenn der zweite innerhalb von 0,5 Sekunden aufsetzt; sonst ab 10 Punkt Bewegung. Nicht, solange eine verworfene Berührung liegt.** – Verworfen: jede zweite Berührung sofort als Geste werten. – Eine Hand, die sich neben einem schon liegenden Handballen aufstützt, wäre sonst eine Zoomgeste.
+2. **Ein einzelner Finger gilt nach 20 Punkt Weg als gewollt.** – Verworfen: Schwelle der Auflagefläche nur anheben (Entscheidung 9 des Auftrags schließt das aus). – Eine aufgelegte Hand wächst an ihrem Ort, ein Finger im Zug wandert.
+3. **Blättern: überwiegend waagerecht genügt (`PageTurn.dominance` 1 statt 2); der Rand gilt als erreicht, solange er im Bild liegt.** – Verworfen: Winkel beibehalten und nur die Randlage lockern. – Ein Daumen zieht im Bogen; der Pfeil am Rand zeigt weiterhin vor dem Loslassen, was geschieht.
+4. **Am linken Bildschirmrand des iPads bleibt der Zug „Zurück“ der Navigation.** – Verworfen: Zurück-Geste des Systems dort abschalten. – Der Zug vom Bildschirmrand ist die gewohnte Geste des Systems; geblättert wird ab etwa 20 Punkt Abstand vom Rand.
+5. **Kein Abgleich der Berührungen mit `event.allTouches`.** – Verworfen: bei jedem Ereignis alle liegenden Berührungen neu einlesen. – Hängende Zustände sind über Zeitpunkt des Aufsetzens und das Leeren beim Seitenwechsel behoben; ein zweiter Weg hätte neue Fehlerquellen gebracht.
+6. **Protokolleintrag „belassen“ für Berührungen, deren Auflagefläche in einer gewollten Geste gewachsen ist.** – Verworfen: nichts mitschreiben. – Nur so lässt sich am Gerät nachmessen, was der Simulator nicht zeigt.
+7. **Zurückgenommen wird nur an eine Stelle, die zur abgewiesenen Berührung gehört.** – Verworfen: immer an die zuletzt gemerkte Stelle. – Genau das ließ den Zoom zurückspringen.
+
+### Schritt 2
+
+8. **Eigene ungespeicherte Striche hält das Gerät außerhalb der Ablage zurück, bis die Einheit wieder lesbar ist.** – Verworfen: unter eigenem Namen in der Ablage sichern (neue Datei der Ablage; Entscheidung 7 des Auftrags); nur im Speicher halten (Verlust beim Schließen). – Kein Datenverlust, Format unverändert.
+9. **Eine nicht lesbare Einheit zeigt nur die zurückgehaltenen eigenen Striche – auch wenn sie erst im Lauf der Sitzung unlesbar wird.** – Verworfen: den zuletzt gelesenen Stand weiter zeigen. – Was gezeigt wird, soll dem entsprechen, was sicher ist; ein veralteter Stand sähe aus wie der Inhalt der Datei.
+10. **Seite, Zettel und Knoten sind für den Stift gesperrt; alles Übrige bleibt bearbeitbar.** – Verworfen: das ganze Dokument nur ansehbar. – Der Auftrag verlangt, dass alles Übrige bearbeitbar bleibt.
+11. **Whiteboard: Was in einer nicht lesbaren Kachel geschrieben wird, bleibt sichtbar und wird zurückgehalten.** – Verworfen: den Strich verwerfen; die ganze Fläche sperren. – Eine Kachel lässt sich auf der einen Zeichenfläche nicht einzeln sperren; verworfene Striche wären Datenverlust.
+12. **Löschen von Zettel, Knoten oder Ast mit nicht lesbarer Handschrift wird mit Meldung verweigert – auch über „Rückgängig“ und „Wiederholen“.** – Verworfen: löschen lassen. – „Nie entfernt“ gilt auch für den Nutzer, der nicht sehen kann, was er löscht.
+13. **Eine Zeichnungsdatei mit 0 Byte und eine Datei, die PencilKit ohne Fehler als leer liest, aber nicht mit seiner Kennung beginnt, gelten als nicht lesbar.** – Verworfen: nur den Fehler von PencilKit werten. – Sonst würde eine Datei aus Nullen als leere Seite überschrieben.
+14. **Neben der einmaligen Meldung zeigt die Seite einen bleibenden Hinweis, der Zettel ein Zeichen.** – Verworfen: nur die Meldung. – Sonst ist nach dem Schließen der Meldung nicht erkennbar, warum der Stift nicht schreibt.
+15. **Der Export als PDF entsteht trotzdem; die Meldung kommt vor dem Teilen-Blatt.** – Verworfen: Export verweigern. – Der lesbare Teil bleibt nutzbar, und nichts fehlt stillschweigend.
+16. **Vorschaubilder nicht lesbarer Einheiten werden nicht neu gezeichnet; das vorhandene Bild bleibt.** – Verworfen: Vorschau ohne die Handschrift zeichnen. – Die Vorschau zeigte sonst eine leere Seite.
+17. **Zurückgehaltenes verfällt nicht; es verschwindet mit dem endgültig gelöschten Dokument.** – Verworfen: Verfall nach 90 Tagen wie beim Vermerk entfernter Striche. – Es ist Handschrift des Nutzers, kein Vermerk.
+18. **Vor jedem Schreiben der Handschrift eines Knotens wird der abgelegte Stand gelesen.** – Verworfen: ohne Blick überschreiben wie bisher. – Ein Lesezugriff mehr je geänderter Handschrift; nur so bleibt ein fremder nicht lesbarer Stand erhalten.
+19. **Lässt sich der Ordner der Knoten nicht auflisten, öffnet die Mindmap nicht mit dem Thema allein.** – Verworfen: leer öffnen. – Das nächste Speichern hätte sonst einen Baum ohne Knoten geschrieben.
+
+### Aus dem Auftrag (Abschnitt 10)
+
+Nr. 1 bis 5 des Auftrags sind abgestimmt. Nr. 6 bis 10 hat der Auftrag ergänzt; sie gelten, solange niemand widerspricht:
+
+| Nr. | Gewählt | Verworfen | Grund |
+|---|---|---|---|
+| A6 | Alle Befunde der Regel M10, nicht nur die zur Handschrift | Auswahl | gleiche Ursache, gleiche Tests |
+| A7 | Nicht Lesbares nur ansehbar | Sicherungskopie anlegen und weiterschreiben | keine neue Datei der Ablage, kein Datenverlust |
+| A8 | Eine Marke `v0.6.1`, ein Commit je Schritt | Marken je Schritt | Nachtrag, kein eigener Funktionsumfang |
+| A9 | Handballenschutz verfeinern | Schwellen nur anheben oder Schutz abschalten | SW-62 ist abgenommen und bleibt |
+| A10 | Übertragen erst nach Schritt 3 | sofort | das Repository ist öffentlich |
+

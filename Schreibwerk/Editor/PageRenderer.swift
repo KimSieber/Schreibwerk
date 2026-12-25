@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //
+//  Geändert: 25.12.2026 (v0.6.1: Vermerk „Handschrift nicht lesbar“ an der Eingabe, SW-74)
+//
 //  Zweck: Zeichnet eine ganze Seite – Papier, PDF-Hintergrund, Bilder,
 //  Textfelder und Handschrift – in einen Grafikkontext. Dieselbe Routine
 //  erzeugt das Vorschaubild, die Vorlage für die Texterkennung und die
@@ -37,6 +39,8 @@ struct PageRenderInput {
     var assignments: [Assignment] = []
     /// Notizzettel der Seite, der unterste zuerst; sie verdecken, was unter ihnen liegt.
     var slips: [Slip] = []
+    /// `true`, wenn Handschrift der Seite oder eines ihrer Zettel auf diesem Gerät nicht lesbar ist und deshalb im Bild fehlt (SW-74).
+    var isInkUnreadable = false
 
     /// Legt die Eingabe an.
     ///

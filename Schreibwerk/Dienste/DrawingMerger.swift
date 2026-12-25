@@ -6,6 +6,7 @@
 //
 //  Geändert: 13.12.2026 (v0.1.1: Zusammenführen mit gemeinsamem Ausgangsstand)
 //  Geändert: 19.12.2026 (v0.4.1: Was dieses Gerät entfernt hat, kommt durch kein Zusammenführen zurück, SW-47)
+//  Geändert: 25.12.2026 (v0.6.1: nennt die eigenen Striche jenseits des Ausgangsstands, SW-74)
 //
 //  Zweck: Führt Stände der Handschrift einer Seite strichweise zusammen.
 //  - Zwei Stände (Konfliktkopie eines Cloud-Anbieters): Striche, die beide
@@ -43,7 +44,7 @@ nonisolated enum DrawingMerger {
     /// - Returns: Daten der zusammengeführten Zeichnung oder `nil`, wenn
     ///   sich einer der Stände nicht lesen lässt.
     static func merge(primary: Data, other: Data, removed: Set<String> = []) -> Data? {
-        guard let first = try? PKDrawing(data: primary), let second = try? PKDrawing(data: other) else {
+        guard let first = InkHold.drawing(primary), let second = InkHold.drawing(other) else {
             return nil
         }
         var known = Set(first.strokes.map(key))
@@ -90,6 +91,17 @@ nonisolated enum DrawingMerger {
     /// - Returns: Striche ohne die entfernten.
     static func dropping(_ removed: Set<String>, from strokes: [PKStroke]) -> [PKStroke] {
         removed.isEmpty ? strokes : strokes.filter { !removed.contains(key($0)) }
+    }
+
+    /// Striche des eigenen Stands, die der Ausgangsstand nicht führt oder die hier geändert wurden – was noch nicht in der Ablage steht.
+    ///
+    /// - Parameters:
+    ///   - local: eigener Stand.
+    ///   - base: Ausgangsstand (zuletzt gelesen oder selbst gespeichert).
+    /// - Returns: eigene neue und geänderte Striche in ihrer Reihenfolge.
+    static func own(of local: [PKStroke], beyond base: [PKStroke]) -> [PKStroke] {
+        let baseByKey = Dictionary(base.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
+        return local.filter { !isUnchanged($0, since: baseByKey[key($0)]) }
     }
 
     /// Merkmal, an dem derselbe Strich in zwei Ständen wiedererkannt wird.

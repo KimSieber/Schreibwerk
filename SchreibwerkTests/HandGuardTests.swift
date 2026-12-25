@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 22.12.2026 (v0.5.3, SW-54, SW-57, SW-58, SW-59, SW-62)
 //
+//  Geändert: 25.12.2026 (v0.6.1: Zoomen und Blättern mit dem Finger, SW-71, SW-70)
+//
 //  Zweck: Tests zu Stift, Finger und Hand in der App: Handballenschutz auf
 //  Blatt, Fläche und Leisten, Rückkehr des Blatts, Blättern mit dem
 //  Finger, Lupe durch Tippen setzen, Auftragszeichen verschieben. Die

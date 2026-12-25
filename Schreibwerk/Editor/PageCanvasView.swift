@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 13.12.2026 bis 20.12.2026 (v0.1.1 bis v0.4.3: siehe Entwicklungsdokumentationen)
 //  Geändert: 22.12.2026 (v0.5.2: Ausschnitt melden und wiederherstellen, SW-56)
+//  Geändert: 25.12.2026 (v0.6.1: Zoomen und Blättern mit dem Finger, SW-71, SW-70; Sperre für Stift und Auswahllinie bei nicht lesbarer Handschrift, SW-74)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -459,6 +460,17 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     /// Aufträge, deren Zeichen die Fläche zeigt.
     private var shownAssignments: [Assignment] = []
 
+    /// `true`, solange sich die abgelegte Handschrift der Seite nicht lesen lässt: Stift, Radierer und Auswahllinie ruhen (SW-74).
+    /// Textfelder, Bilder, Formen, Notizzettel und Aufträge bleiben bedienbar.
+    var isInkLocked = false {
+        didSet {
+            if isInkLocked != oldValue {
+                selection.clear()
+                updateInput()
+            }
+        }
+    }
+
     /// Werkzeugeinstellung, wie sie zuletzt auf die Fläche gesetzt wurde.
     private struct AppliedTool: Equatable {
         /// Zustand der Stiftleiste.
@@ -854,9 +866,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         }
         let active = tool.state.activeTool
         let isPlacing = selection.isPlacing
-        canvas.drawingGestureRecognizer.isEnabled = !tool.isReadOnly && active != .elements && active != .lasso && !isPlacing
+        canvas.drawingGestureRecognizer.isEnabled = !tool.isReadOnly && !isInkLocked && active != .elements && active != .lasso && !isPlacing
         selection.allowsFingers = tool.state.isFingerDrawingOn
-        selection.isLassoOn = !tool.isReadOnly && active == .lasso && !isPlacing
+        selection.isLassoOn = !tool.isReadOnly && !isInkLocked && active == .lasso && !isPlacing
         let editsElements = (tool.isReadOnly || active == .elements) && !isPlacing
         if elementsView.isEditingEnabled != editsElements {
             elementsView.isEditingEnabled = editsElements

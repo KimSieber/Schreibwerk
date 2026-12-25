@@ -334,6 +334,8 @@ struct BoardLoadingTests {
 
         fixture.double.downloadDelay = 0
         #expect(await fixture.wait { !model.isWaitingForStorage && model.dirtyTiles.isEmpty })
+        // Die Kachel gilt schon als geschrieben, während das Schreiben noch läuft; erst danach steht die Datei.
+        await model.flush()
         #expect(try PKDrawing(data: Data(contentsOf: drawing)).strokes.count == 2)
         await model.close()
         await model.retryPending()

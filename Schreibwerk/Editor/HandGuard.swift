@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 22.12.2026 (v0.5.3, SW-62)
 //
+//  Geändert: 25.12.2026 (v0.6.1: Gesten mit zwei Fingern und einzelnem Finger nach dem neuen Regelwerk, Eintrag „belassen“ im Protokoll, SW-71, SW-70)
+//
 //  Zweck: Handballenschutz eines geöffneten Dokuments. Die Regeln stehen im
 //  Kern (`TouchGuard`); hier werden Berührungen beobachtet und verworfen:
 //  - `HandGuard`: Zustand je Dokument, gemeinsam für Blatt, Fläche,

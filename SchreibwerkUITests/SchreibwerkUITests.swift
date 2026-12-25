@@ -859,6 +859,43 @@ final class SchreibwerkUITests: XCTestCase {
         return condition()
     }
 
+    /// Wartet, bis ein Element an seinem Platz steht: Sein Rahmen ändert sich über eine halbe Sekunde nicht mehr.
+    ///
+    /// - Parameter target: Element, das gerade erscheint.
+    func waitUntilSettled(_ target: XCUIElement) {
+        var last = CGRect.null
+        _ = waitUntil(timeout: 8) {
+            let frame = target.frame
+            if !frame.isEmpty, frame == last {
+                return true
+            }
+            last = frame
+            Thread.sleep(forTimeInterval: 0.5)
+            return false
+        }
+    }
+
+    /// Schließt das Teilen-Blatt des Systems über seinen Knopf „Schließen“.
+    ///
+    /// Getippt wird erst, wenn das Blatt an seinem Platz steht: Solange es noch einfährt, nimmt das System den Tipp
+    /// nicht an (gesehen auf dem 11-Zoll-iPad, v0.6.1). Bleibt das Blatt dennoch stehen, wird einmal nachgetippt –
+    /// das Blatt gehört dem System, nicht der App.
+    ///
+    /// - Parameters:
+    ///   - missing: Meldung, wenn das Blatt nicht erscheint.
+    ///   - file: Datei des Aufrufers (für Fehlermeldungen).
+    ///   - line: Zeile des Aufrufers.
+    func closeShareSheet(_ missing: String = "Das Teilen-Blatt erscheint nicht", file: StaticString = #filePath, line: UInt = #line) {
+        let close = app.buttons["header.closeButton"]
+        XCTAssertTrue(close.waitForExistence(timeout: 30), missing, file: file, line: line)
+        waitUntilSettled(close)
+        close.tap()
+        if !close.waitForNonExistence(timeout: 5), close.isHittable {
+            close.tap()
+        }
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10), "„Schließen“ schließt das Teilen-Blatt nicht", file: file, line: line)
+    }
+
     /// Wartet darauf, dass die Bildschirmtastatur einen nennenswerten Teil des Bildschirms bedeckt.
     ///
     /// Dass es ein Tastaturelement gibt, genügt nicht: Mit angeschlossener Tastatur meldet der Simulator eines, ohne dass

@@ -10,7 +10,7 @@
 //  v0.3.3: Knöpfe der Stiftleiste ohne Platz stehen im Menü „Mehr“)
 //  Geändert: 18.12.2026 (v0.3.4: Hinweis „Tippe auf die Stelle …“ beim Einfügen eines Symbols)
 //  Geändert: 18.12.2026 (v0.3.5: Blatt „Erkannter Text“ auf dem Whiteboard, Miniatur in der kleinen Übersicht)
-//  Geändert: 22.12.2026 (v0.5.2: Fortsetzen nach dem Start, Sichern in einer Hintergrundaufgabe, SW-56)
+//  Geändert: 22.12.2026 (v0.5.2: Fortsetzen nach dem Start, Sichern in einer Hintergrundaufgabe, SW-56); 25.12.2026 (v0.6.1: Meldung vor dem Teilen des PDF, SW-74)
 //
 //  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
 //  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
@@ -200,6 +200,8 @@ struct BoardEditorView: View {
     @State private var isFileImporterShown = false
     /// Adresse der exportierten PDF-Datei, solange das Teilen-Blatt offen ist.
     @State private var exportedFile: ExportedFile?
+    /// Exportierte Datei, deren Teilen-Blatt wartet, bis die Meldung zum Export geschlossen ist (SW-74).
+    @State private var heldExport: ExportedFile?
     /// Abschnitt der Szene (aktiv, im Hintergrund).
     @Environment(\.scenePhase) private var scenePhase
     /// Schließt die Ansicht, wenn das Dokument auf einem anderen Gerät gelöscht wurde.
@@ -395,6 +397,10 @@ struct BoardEditorView: View {
             set: { isShown in
                 if !isShown {
                     model.errorMessage = nil
+                    if let heldExport {
+                        self.heldExport = nil
+                        exportedFile = heldExport
+                    }
                     if model.isGone {
                         dismiss()
                     }
@@ -475,7 +481,11 @@ struct BoardEditorView: View {
     private func export() {
         Task {
             if let url = await model.exportPDF() {
-                exportedFile = ExportedFile(url: url)
+                if model.errorMessage == nil {
+                    exportedFile = ExportedFile(url: url)
+                } else {
+                    heldExport = ExportedFile(url: url)
+                }
             }
         }
     }

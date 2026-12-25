@@ -9,6 +9,7 @@
 //  Geändert: 16.12.2026 (v0.3.1: Farbauswahl am Textfeld beendet die Eingabe)
 //  Geändert: 18.12.2026 (v0.3.4: Hinweis, solange ein Symbol auf den Tipp
 //  wartet, der seinen Ort bestimmt – SW-38)
+//  Geändert: 25.12.2026 (v0.6.1: Hinweis auf nicht lesbare Handschrift, SW-74)
 //
 //  Zweck: Leisten am unteren Rand des Editors und der Hinweis am oberen Rand.
 //  - `PageBar`: zur ersten Seite (im Notizbuch die Auftragsliste), vorige
@@ -376,5 +377,30 @@ struct ShapeHint: View {
         .accessibilityIdentifier("shape.hint")
         .allowsHitTesting(false)
         .transition(.opacity)
+    }
+}
+
+/// Hinweis auf einer Seite, deren abgelegte Handschrift dieses Gerät nicht lesen kann (SW-74): Sie bleibt erhalten, der Stift schreibt hier nicht.
+/// Er nimmt keine Berührung an.
+struct UnreadableHint: View {
+    /// Zeichen und Hinweistext.
+    var body: some View {
+        HStack(spacing: WerkSpacing.regular) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text("Handschrift auf diesem Gerät nicht lesbar – sie bleibt unverändert, der Stift schreibt hier nicht")
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, WerkSpacing.large)
+        .padding(.vertical, WerkSpacing.small)
+        .background(WerkTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        .padding(.horizontal, WerkSpacing.large)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("unreadable.hint")
+        .allowsHitTesting(false)
     }
 }

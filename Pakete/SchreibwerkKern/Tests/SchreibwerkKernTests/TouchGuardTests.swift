@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 22.12.2026 (v0.5.3, SW-54, SW-62)
 //
+//  Geändert: 25.12.2026 (v0.6.1: Zoomen und Blättern mit dem Finger, SW-71, SW-70)
+//
 //  Zweck: Tests zum Regelwerk der Berührungen: Reihenfolge von Hand und
 //  Stift, wachsende Auflagefläche, alle drei Stufen, zwei Finger, alle
 //  Schwellen des Blätterns, Höhe eines Auftragszeichens.

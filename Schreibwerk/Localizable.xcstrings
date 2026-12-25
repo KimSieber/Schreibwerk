@@ -991,6 +991,46 @@
         }
       }
     },
+    "Die Handschrift dieser Seite kann auf diesem Gerät nicht gelesen werden. Sie bleibt unverändert erhalten.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The handwriting on this page cannot be read on this device. It is kept unchanged."
+          }
+        }
+      }
+    },
+    "Die Handschrift dieses Knotens kann auf diesem Gerät nicht gelesen werden. Deshalb lässt sie sich hier nicht ändern und der Knoten nicht löschen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The handwriting of this node cannot be read on this device. It therefore cannot be changed here, and the node cannot be deleted."
+          }
+        }
+      }
+    },
+    "Die Handschrift dieses Notizzettels kann auf diesem Gerät nicht gelesen werden. Deshalb lässt er sich hier nicht löschen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The handwriting on this sticky note cannot be read on this device. It therefore cannot be deleted here."
+          }
+        }
+      }
+    },
+    "Die Handschrift eines Notizzettels kann auf diesem Gerät nicht gelesen werden. Sie bleibt unverändert erhalten.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The handwriting on a sticky note cannot be read on this device. It is kept unchanged."
+          }
+        }
+      }
+    },
     "Die Mindmap liegt als gegliederter Text in der Zwischenablage.": {
       "localizations": {
         "en": {
@@ -1287,6 +1327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Own templates"
+          }
+        }
+      }
+    },
+    "Ein Teil der Handschrift kann auf diesem Gerät nicht gelesen werden. Er bleibt unverändert erhalten.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part of the handwriting cannot be read on this device. It is kept unchanged."
           }
         }
       }
@@ -1831,6 +1881,26 @@
         }
       }
     },
+    "Handschrift auf diesem Gerät nicht lesbar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handwriting not readable on this device"
+          }
+        }
+      }
+    },
+    "Handschrift auf diesem Gerät nicht lesbar – sie bleibt unverändert, der Stift schreibt hier nicht": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handwriting not readable on this device – it is kept unchanged, the pen does not write here"
+          }
+        }
+      }
+    },
     "Hervorhebungen": {
       "localizations": {
         "en": {
@@ -1877,6 +1947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add"
+          }
+        }
+      }
+    },
+    "Im PDF fehlt Handschrift, die auf diesem Gerät nicht gelesen werden kann.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PDF lacks handwriting that cannot be read on this device."
           }
         }
       }

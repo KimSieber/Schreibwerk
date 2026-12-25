@@ -10,7 +10,7 @@
 //  Geändert: 15.12.2026 (v0.2.6: Symbole aus „Zeichnen lernen“ einfügen)
 //  Geändert: 16.12.2026 (v0.3.1: Eingabe beenden, Auswahl behalten – `endTyping`); 17.12.2026 (v0.3.3: Höhe der Leisten)
 //  Geändert: 18.12.2026 (v0.3.4: Symbol einfügen wartet auf einen Tipp – `beginPlacing`, `cancelPlacing`, `isPlacingSymbol`)
-//  Geändert: 22.12.2026 (v0.5.2: Ausschnitt merken und nach dem Start wiederherstellen, SW-56)
+//  Geändert: 22.12.2026 (v0.5.2: Ausschnitt merken und nach dem Start wiederherstellen, SW-56); 25.12.2026 (v0.6.1: Zoomen und Blättern mit dem Finger, SW-71, SW-70; Seite mit nicht lesbarer Handschrift ist für den Stift gesperrt, SW-74)
 //
 //  Zweck: Bindet die Zeichenfläche (`PageCanvasView`) in SwiftUI ein.
 //  - `CanvasSurface`: was Stiftleiste, Stiftpalette und Leisten von einer
@@ -399,6 +399,7 @@ struct PageCanvas: UIViewRepresentable {
             }
         }
         view.apply(toolbox.state, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
+        view.isInkLocked = model.isDrawingUnreadable
         view.topCover = topCover
         view.isUserInteractionEnabled = !isCovered
         view.accessibilityElementsHidden = isCovered

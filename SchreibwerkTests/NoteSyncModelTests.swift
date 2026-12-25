@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 13.12.2026 (v0.1.1)
 //
+//  Geändert: 25.12.2026 (v0.6.1: nicht lesbarer fremder Stand sperrt die Seite, SW-74)
+//
 //  Zweck: Prüft, dass eine geöffnete Notiz Änderungen übernimmt, die ein
 //  anderes Gerät in die Ablage geschrieben hat – Titel, Seitenfolge,
 //  Handschrift, Elemente –, dass eigene ungespeicherte Änderungen dabei
@@ -296,10 +298,15 @@ struct NoteSyncModelTests {
         model.drawingChanged(PKDrawing(strokes: model.drawing.strokes + [SyncSupport.stroke(200)]))
         try fixture.store.files.write(Data("kaputt".utf8), to: fixture.store.paths.pageItem(StoragePaths.drawingFile, noteID, pageID))
         await model.flush()
-        #expect(model.drawing.strokes.count == 3)
+        // Der fremde Stand ist nicht lesbar (SW-74): Er bleibt, wie er ist. Die Seite ist gesperrt und zeigt nur den eigenen
+        // Strich, den das Gerät zurückhält.
+        #expect(model.isDrawingUnreadable)
+        #expect(SyncSupport.heights(model.drawing) == [200])
+        #expect(model.errorMessage?.contains("nicht gelesen werden") == true)
         #expect(try fixture.store.loadDrawing(noteID: noteID, pageID: pageID) == Data("kaputt".utf8))
         await model.syncFromStorage()
-        #expect(model.drawing.strokes.count == 3)
+        #expect(SyncSupport.heights(model.drawing) == [200])
+        #expect(try fixture.store.loadDrawing(noteID: noteID, pageID: pageID) == Data("kaputt".utf8))
     }
 
     @Test("Während des Schreibens wartet das Zusammenführen auf eine Schreibpause")

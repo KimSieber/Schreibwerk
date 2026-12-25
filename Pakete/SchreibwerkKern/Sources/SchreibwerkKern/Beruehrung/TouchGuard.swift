@@ -4,6 +4,8 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 22.12.2026 (v0.5.3, SW-62)
 //
+//  Geändert: 25.12.2026 (v0.6.1: zwei Finger gelten von Beginn an als Geste, ein einzelner Finger nach deutlichem Weg; eine Abweisung nimmt nur zurück, was zur Berührung gehört, SW-71, SW-70)
+//
 //  Zweck: Regelwerk des Handballenschutzes – welche Fingerberührung etwas
 //  bewirken darf, während mit dem Stift geschrieben wird:
 //  - `PalmProtection`: die drei Stufen mit ihren Werten;

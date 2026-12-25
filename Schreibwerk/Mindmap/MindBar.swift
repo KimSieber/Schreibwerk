@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
 //  Geändert: 18.12.2026 (v0.3.5: Menü „Bild“ am Knoten, SW-37)
+//  Geändert: 25.12.2026 (v0.6.1: Schreibfeld nur bei lesbarer Handschrift, SW-74)
 //
 //  Zweck: Bedienelemente der Mindmap über der Zeichenfläche.
 //
@@ -67,8 +68,7 @@ struct MindBar: View {
             }
             if canWrite {
                 barButton("Handschrift", systemImage: "pencil.and.scribble", identifier: "mind.ink") {
-                    mind.endEditing()
-                    mind.inkPadID = mind.selectedID
+                    mind.openInkPad()
                 }
             }
             imageMenu

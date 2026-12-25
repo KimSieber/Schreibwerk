@@ -5,6 +5,7 @@
 //  Erstellt: 12.12.2026
 //  Geändert: 17.12.2026 (v0.3.2: an den Leseweg von 0.3.2 angepasst; v0.3.3: Ablage mit Vermerk der Vorschaubilder)
 //  Geändert: 19.12.2026 (v0.4.1: Ablage mit Vermerk entfernter Striche)
+//  Geändert: 25.12.2026 (v0.6.1: Ablage der Tests mit Zugang zu zurückgehaltener Handschrift, SW-74)
 //
 //  Zweck: Prüft das Modell der geöffneten Notiz – Öffnen, Speichern,
 //  Seitenaktionen, Papier, Bilder, PDF-Seiten und Export – gegen eine
@@ -48,7 +49,7 @@ struct EditorFixture {
         let root = Support.emptyDirectory()
         let store = LibraryStore(
             root: root, previewLedger: PreviewLedger(directory: Support.emptyDirectory()),
-            removalLedger: RemovalLedger(directory: Support.emptyDirectory())
+            removalLedger: RemovalLedger(directory: Support.emptyDirectory()), heldInk: HeldInk(directory: Support.emptyDirectory())
         )
         try store.prepare(now: Date())
         let note = try store.createNote(kind: kind, title: "Biologie: Die Zelle", coverColorHex: "#1D9E75", now: Date(timeIntervalSince1970: 1_767_225_600))

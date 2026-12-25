@@ -472,16 +472,13 @@ extension SchreibwerkUITests {
         // „Als PDF exportieren“: Teilen-Blatt schließen; ein Ziel wählen.
         tap(more)
         tap(app.buttons["editor.export"])
-        let closeShare = app.buttons["header.closeButton"]
-        XCTAssertTrue(closeShare.waitForExistence(timeout: 30), "Das Teilen-Blatt erscheint nicht")
-        closeShare.tap()
-        XCTAssertTrue(closeShare.waitForNonExistence(timeout: 10), "„Schließen“ schließt das Teilen-Blatt")
+        closeShareSheet()
         tap(more)
         tap(app.buttons["editor.export"])
         let copy = app.cells.matching(NSPredicate(format: "label == 'Kopieren'")).firstMatch
         XCTAssertTrue(copy.waitForExistence(timeout: 30), "Das Ziel „Kopieren“ fehlt im Teilen-Blatt")
         copy.tap()
-        XCTAssertTrue(closeShare.waitForNonExistence(timeout: 15), "Nach „Kopieren“ schließt sich das Teilen-Blatt")
+        XCTAssertTrue(app.buttons["header.closeButton"].waitForNonExistence(timeout: 15), "Nach „Kopieren“ schließt sich das Teilen-Blatt")
 
         // Listen der Aufträge wegwischen.
         openAssignmentList()

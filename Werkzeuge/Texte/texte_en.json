@@ -436,5 +436,13 @@
   "Noch kein Notizbuch": "No Notebook Yet",
   "Lege zuerst ein Notizbuch an.": "Create a notebook first.",
   "Seiten: %@": "Pages: %@",
-  "Zu „%@“ hinzugefügt": "Added to “%@”"
+  "Zu „%@“ hinzugefügt": "Added to “%@”",
+  "Die Handschrift dieser Seite kann auf diesem Gerät nicht gelesen werden. Sie bleibt unverändert erhalten.": "The handwriting on this page cannot be read on this device. It is kept unchanged.",
+  "Die Handschrift eines Notizzettels kann auf diesem Gerät nicht gelesen werden. Sie bleibt unverändert erhalten.": "The handwriting on a sticky note cannot be read on this device. It is kept unchanged.",
+  "Die Handschrift dieses Notizzettels kann auf diesem Gerät nicht gelesen werden. Deshalb lässt er sich hier nicht löschen.": "The handwriting on this sticky note cannot be read on this device. It therefore cannot be deleted here.",
+  "Die Handschrift dieses Knotens kann auf diesem Gerät nicht gelesen werden. Deshalb lässt sie sich hier nicht ändern und der Knoten nicht löschen.": "The handwriting of this node cannot be read on this device. It therefore cannot be changed here, and the node cannot be deleted.",
+  "Ein Teil der Handschrift kann auf diesem Gerät nicht gelesen werden. Er bleibt unverändert erhalten.": "Part of the handwriting cannot be read on this device. It is kept unchanged.",
+  "Im PDF fehlt Handschrift, die auf diesem Gerät nicht gelesen werden kann.": "The PDF lacks handwriting that cannot be read on this device.",
+  "Handschrift auf diesem Gerät nicht lesbar": "Handwriting not readable on this device",
+  "Handschrift auf diesem Gerät nicht lesbar – sie bleibt unverändert, der Stift schreibt hier nicht": "Handwriting not readable on this device – it is kept unchanged, the pen does not write here"
 }

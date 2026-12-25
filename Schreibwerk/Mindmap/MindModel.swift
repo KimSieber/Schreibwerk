@@ -6,6 +6,7 @@
 //  Geändert: 17.12.2026 (v0.3.2: Knoten anderer Geräte übernehmen; Schreiben nur, wenn es die Mindmap noch gibt)
 //  Geändert: 18.12.2026 (v0.3.5: Bild im Knoten als zusätzliche Datei – laden, setzen, entfernen, Rückgängig, Abgleich, SW-37)
 //  Geändert: 19.12.2026 (v0.4.1: vermerkt entfernte Striche der Handschrift eines Knotens, SW-47)
+//  Geändert: 25.12.2026 (v0.6.1: Zustand „nicht lesbar“ je Knoten – nie überschreiben, nie entfernen, eigene Striche zurückhalten, SW-74)
 //
 //  Zweck: Zustand der Knoten einer geöffneten Mindmap – Baum, Anordnung,
 //  Auswahl, Texteingabe, Verschieben und Umhängen, Handschrift der
@@ -163,6 +164,11 @@ final class MindModel {
     @ObservationIgnored private(set) var inks: [UUID: PKDrawing] = [:]
     /// Bilder der Handschrift je Knoten.
     @ObservationIgnored private(set) var inkImages: [UUID: UIImage] = [:]
+    /// Knoten, deren abgelegte Handschrift dieses Gerät nicht lesen kann (SW-74): Sie wird nie geschrieben und nie entfernt;
+    /// `inks` führt für sie nur eigene Striche, die das Gerät zurückhält.
+    @ObservationIgnored private(set) var unreadableInks: Set<UUID> = []
+    /// Knoten, für die das Gerät eigene Handschrift zurückhält.
+    @ObservationIgnored private var heldInks: Set<UUID> = []
     /// Erkannter Text der Handschrift je Knoten.
     @ObservationIgnored private(set) var inkTexts: [UUID: String] = [:]
     /// Bilder der Knoten.
@@ -194,6 +200,8 @@ final class MindModel {
     @ObservationIgnored var canSave: () async -> Bool = { true }
     /// Wird aufgerufen, nachdem der Stand eines anderen Geräts übernommen wurde (nichts ist zu schreiben).
     @ObservationIgnored var onAdopt: () -> Void = {}
+    /// Wird aufgerufen, wenn sich die Handschrift eines Knotens auf diesem Gerät nicht lesen lässt; die Fläche meldet es einmal je Dokument.
+    @ObservationIgnored var onUnreadable: () -> Void = {}
 
     /// Legt den Zustand aus dem gelesenen Stand an.
     ///
@@ -216,11 +224,71 @@ final class MindModel {
         imageData = pictures.data
         inkTexts = loaded.inkTexts
         matches = loaded.matches
-        for (id, data) in loaded.inks where tree.node(id)?.hasInk == true {
-            if let drawing = try? PKDrawing(data: data) {
+        adoptInks(loaded.inks)
+    }
+
+    /// Meldung, wenn eine Bedienung an nicht lesbarer Handschrift eines Knotens scheitert.
+    static var unreadableText: String {
+        String(localized: "Die Handschrift dieses Knotens kann auf diesem Gerät nicht gelesen werden. Deshalb lässt sie sich hier nicht ändern und der Knoten nicht löschen.")
+    }
+
+    /// Übernimmt die gelesene Handschrift der Knoten.
+    ///
+    /// Verarbeitung: Daten, die sich nicht lesen lassen, gelten nicht als
+    /// „keine Handschrift“ – der Knoten wird als nicht lesbar geführt (SW-74).
+    /// Eigene Handschrift, die das Gerät für einen Knoten zurückhält, wird
+    /// gezeigt und bei lesbarem Stand strichweise dazugenommen und geschrieben.
+    ///
+    /// - Parameter data: Daten der Handschrift je Knoten.
+    private func adoptInks(_ data: [UUID: Data]) {
+        inks = [:]
+        inkImages = [:]
+        unreadableInks = []
+        let store = service.store
+        heldInks = Set((store.heldInk?.units(document: boardID) ?? []).compactMap(RemovalLedger.node(ofUnit:)).filter { tree.node($0) != nil })
+        var rewritten: [UUID: PKDrawing] = [:]
+        for id in Set(data.keys.filter { tree.node($0)?.hasInk == true }).union(heldInks) {
+            let held = heldInks.contains(id) ? InkHold.strokes(store, document: boardID, unit: RemovalLedger.unit(node: id)) : []
+            let stored = (tree.node(id)?.hasInk == true ? data[id] : nil).map { InkHold.drawing($0) }
+            var drawing: PKDrawing?
+            if case .some(.none) = stored {
+                unreadableInks.insert(id)
+                if let log = store.files.log, log.isEnabled {
+                    log.decision(
+                        "nicht lesbar", at: store.paths.mindNode(id, StoragePaths.nodeInkSuffix, boardID),
+                        detail: "zurückgehaltene eigene Striche: \(held.count)"
+                    )
+                }
+                drawing = held.isEmpty ? nil : PKDrawing(strokes: held)
+            } else {
+                let read = (stored ?? nil) ?? PKDrawing()
+                let merged = InkHold.merged(held, into: read, removed: [])
+                if !held.isEmpty {
+                    if DrawingMerger.isSame(merged, read) {
+                        InkHold.release(store, document: boardID, unit: RemovalLedger.unit(node: id))
+                        heldInks.remove(id)
+                    } else {
+                        rewritten[id] = merged
+                    }
+                }
+                drawing = merged.strokes.isEmpty ? nil : merged
+            }
+            if let drawing {
                 inks[id] = drawing
                 inkImages[id] = MindPainter.inkImage(of: drawing)
             }
+        }
+        if !unreadableInks.isEmpty {
+            onUnreadable()
+        }
+        // Zurückgehaltenes steht noch nicht in der Ablage: Es wird jetzt geschrieben.
+        for (id, drawing) in rewritten {
+            let size = MindVector(MindPainter.inkDisplaySize(for: drawing.bounds.size))
+            let change = tree.setInkSize(size, of: id, now: now()) ?? MindChange()
+            enqueue(change, inks: [id: drawing.dataRepresentation()])
+        }
+        if !rewritten.isEmpty {
+            relayout()
         }
     }
 
@@ -232,16 +300,11 @@ final class MindModel {
     ///   - terms: vereinheitlichte Suchwörter, deren Fundstellen beim Öffnen gezeigt werden.
     /// - Returns: gelesener Stand.
     /// - Throws: `StorageError.notLoaded`, wenn Knoten oder Handschrift auf diesem Gerät noch nicht geladen sind;
-    ///   eine Mindmap ohne Knoten ist etwas anderes als eine, deren Knoten noch fehlen.
+    ///   eine Mindmap ohne Knoten ist etwas anderes als eine, deren Knoten noch fehlen. Jeder andere Fehler beim
+    ///   Lesen der Knoten wird weitergegeben: Die Mindmap öffnet nicht mit dem Thema allein, obwohl es Knoten gibt (SW-74).
+    ///   Lässt sich die Datei einer einzelnen Handschrift oder eines Bilds nicht lesen, fehlt nur sie; das Abgleichprotokoll nennt sie.
     nonisolated static func read(_ store: LibraryStore, boardID: UUID, terms: [String] = []) throws -> Loaded {
-        let nodes: [MindNode]
-        do {
-            nodes = try store.loadMindNodes(boardID)
-        } catch where StorageError.isNotLoaded(error) {
-            throw error
-        } catch {
-            nodes = []
-        }
+        let nodes = try store.loadMindNodes(boardID)
         var inks: [UUID: Data] = [:]
         for node in nodes where node.hasInk {
             do {
@@ -249,7 +312,9 @@ final class MindModel {
             } catch where StorageError.isNotLoaded(error) {
                 throw error
             } catch {
-                continue
+                // Eine Datei, die da ist, sich aber nicht lesen lässt, ist nicht „keine Handschrift“: Leere Daten gelten als nicht lesbar.
+                store.files.log?.decision("nicht lesbar", at: store.paths.mindNode(node.id, StoragePaths.nodeInkSuffix, boardID), detail: "\(error)")
+                inks[node.id] = Data()
             }
         }
         var images: [UUID: Data] = [:]
@@ -260,6 +325,7 @@ final class MindModel {
             } catch where StorageError.isNotLoaded(error) {
                 throw error
             } catch {
+                store.files.log?.decision("nicht lesbar", at: store.paths.mindNode(id, StoragePaths.nodeImageSuffix, boardID), detail: "\(error)")
                 continue
             }
         }
@@ -495,20 +561,55 @@ final class MindModel {
             let change = next.change
             let inks = next.inks
             let images = next.images
-            let done: Bool? = await run { store in
-                try store.saveMindChange(change, boardID: id)
-                for (nodeID, data) in inks {
+            let kept: Set<UUID>? = await run { store in
+                // Nicht Lesbares wird nie überschrieben und nie entfernt (SW-74) – auch dann nicht, wenn ein anderes Gerät
+                // den Stand erst abgelegt hat, nachdem dieser hier gelesen wurde.
+                let unreadable = Set(change.removedIDs + Array(inks.keys)).filter { nodeID in
+                    (try? store.loadMindInk(nodeID: nodeID, boardID: id)).flatMap { $0 }.map { !InkHold.isReadable($0) } ?? false
+                }
+                var allowed = change
+                allowed.entries.removeAll { $0.after == nil && unreadable.contains($0.id) }
+                try store.saveMindChange(allowed, boardID: id)
+                for (nodeID, data) in inks where !unreadable.contains(nodeID) {
                     try store.saveMindInk(data, nodeID: nodeID, boardID: id)
                 }
-                for (nodeID, data) in images {
+                for (nodeID, data) in images where !(data == nil && unreadable.contains(nodeID)) {
                     try store.saveMindImage(data, nodeID: nodeID, boardID: id)
                 }
-                return true
+                return unreadable
             }
-            guard done != nil else {
+            guard let kept else {
                 return
             }
             pending.removeFirst()
+            for nodeID in inks.keys {
+                if kept.contains(nodeID) {
+                    // Die eigene Handschrift durfte nicht in die Ablage: Das Gerät hält sie zurück.
+                    hold(inks[nodeID] ?? nil, of: nodeID)
+                } else if heldInks.contains(nodeID) {
+                    InkHold.release(service.store, document: id, unit: RemovalLedger.unit(node: nodeID))
+                    heldInks.remove(nodeID)
+                }
+            }
+            if !kept.isEmpty {
+                unreadableInks.formUnion(kept)
+                onUnreadable()
+            }
+        }
+    }
+
+    /// Hält die eigene Handschrift eines Knotens auf dem Gerät zurück, weil der Stand der Ablage nicht lesbar ist.
+    ///
+    /// - Parameters:
+    ///   - data: Daten der eigenen Handschrift oder `nil`.
+    ///   - id: Kennung des Knotens.
+    private func hold(_ data: Data?, of id: UUID) {
+        let strokes = data.flatMap { try? PKDrawing(data: $0) }?.strokes ?? []
+        InkHold.keep(strokes, service.store, document: boardID, unit: RemovalLedger.unit(node: id))
+        if strokes.isEmpty {
+            heldInks.remove(id)
+        } else {
+            heldInks.insert(id)
         }
     }
 
@@ -553,14 +654,7 @@ final class MindModel {
         }
         images = pictures.images
         imageData = pictures.data
-        inks = [:]
-        inkImages = [:]
-        for (nodeID, data) in loaded.inks where tree.node(nodeID)?.hasInk == true {
-            if let drawing = try? PKDrawing(data: data) {
-                inks[nodeID] = drawing
-                inkImages[nodeID] = MindPainter.inkImage(of: drawing)
-            }
-        }
+        adoptInks(loaded.inks)
         inkTexts = loaded.inkTexts
         if let selectedID, tree.node(selectedID) == nil {
             self.selectedID = nil
@@ -637,7 +731,13 @@ final class MindModel {
     func apply(_ step: MindStep, isUndo: Bool) {
         endEditing()
         cancelDrag()
-        let applied = tree.apply(isUndo ? step.change.reversed : step.change, now: now())
+        let wanted = isUndo ? step.change.reversed : step.change
+        guard unreadableInks.isDisjoint(with: wanted.removedIDs), unreadableInks.isDisjoint(with: step.inks.keys) else {
+            // Der Schritt nähme nicht lesbare Handschrift weg oder ersetzte sie: Er wird nicht ausgeführt (SW-74).
+            onError(Self.unreadableText)
+            return
+        }
+        let applied = tree.apply(wanted, now: now())
         var changed: [UUID: PKDrawing?] = [:]
         for (id, ink) in step.inks {
             let drawing = isUndo ? ink.before : ink.after
@@ -890,7 +990,7 @@ final class MindModel {
             return
         }
         endEditing()
-        if tree.descendantCount(of: id) > 0 {
+        if tree.descendantCount(of: id) > 0, unreadableInks.isDisjoint(with: tree.subtreeIDs(of: id)) {
             deletionID = id
         } else {
             delete(id)
@@ -910,6 +1010,11 @@ final class MindModel {
     ///
     /// - Parameter id: Kennung des Knotens.
     func delete(_ id: UUID) {
+        guard unreadableInks.isDisjoint(with: tree.subtreeIDs(of: id)) else {
+            // Nicht Lesbares wird nie entfernt (SW-74).
+            onError(Self.unreadableText)
+            return
+        }
         let parent = tree.node(id)?.parentID
         var removedInks: [UUID: MindStep.InkChange] = [:]
         for nodeID in tree.subtreeIDs(of: id) {
@@ -957,6 +1062,19 @@ final class MindModel {
 
     // MARK: - Handschrift
 
+    /// Öffnet das Schreibfeld für den gewählten Knoten – nicht, wenn sich seine abgelegte Handschrift hier nicht lesen lässt (SW-74).
+    func openInkPad() {
+        endEditing()
+        guard let id = selectedID else {
+            return
+        }
+        guard !unreadableInks.contains(id) else {
+            onError(Self.unreadableText)
+            return
+        }
+        inkPadID = id
+    }
+
     /// Setzt die Handschrift eines Knotens.
     ///
     /// - Parameters:
@@ -964,6 +1082,11 @@ final class MindModel {
     ///   - id: Kennung des Knotens.
     func setInk(_ drawing: PKDrawing, of id: UUID) {
         guard tree.node(id) != nil else {
+            return
+        }
+        guard !unreadableInks.contains(id) else {
+            // Nicht Lesbares wird nie überschrieben (SW-74).
+            onError(Self.unreadableText)
             return
         }
         endEditing()

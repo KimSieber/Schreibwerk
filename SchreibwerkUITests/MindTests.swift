@@ -291,10 +291,7 @@ extension SchreibwerkUITests {
         // Export: Teilen-Blatt.
         tap(more)
         tap(app.buttons["editor.export"])
-        let closeShare = app.buttons["header.closeButton"]
-        XCTAssertTrue(closeShare.waitForExistence(timeout: 30), "Das Teilen-Blatt erscheint nicht")
-        closeShare.tap()
-        XCTAssertTrue(closeShare.waitForNonExistence(timeout: 10))
+        closeShareSheet()
         shot("73-Mindmap")
 
         // Schließen und wieder öffnen: Knoten unverändert; die Karte zeigt die Mindmap.

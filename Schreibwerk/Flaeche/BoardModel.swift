@@ -8,6 +8,7 @@
 //  Geändert: 18.12.2026 (v0.3.5: Miniatur der kleinen Übersicht, kurz nach einer Änderung und nie während des Schreibens)
 //  Geändert: 19.12.2026 (v0.4.1: vermerkt entfernte Striche je Kachel, wendet den Vermerk beim Zusammenführen und Laden an, SW-47)
 //  Geändert: 22.12.2026 (v0.5.2: merkt den Ausschnitt laufend, Fortsetzen nach dem Start, SW-56)
+//  Geändert: 25.12.2026 (v0.6.1: Zustand „nicht lesbar“ je Kachel – nie überschreiben, nie entfernen, eigene Striche zurückhalten, SW-74)
 //
 //  Zweck: Zustand eines geöffneten Whiteboards – Beschreibung, Verzeichnis
 //  der Kacheln, geladene Kacheln, Textfelder und Bilder, Ausschnitt,
@@ -57,7 +58,15 @@ final class BoardModel {
         var stamp: FileStamp?
         /// `true`, sobald die Zeichenfläche die Striche aufgenommen hat.
         var isShown = false
+        /// `true`, wenn sich die abgelegte Handschrift der Kachel auf diesem Gerät nicht lesen lässt (SW-74): Die Datei wird
+        /// nie geschrieben und nie entfernt. Die Fläche zeigt für die Kachel nur eigene Striche, die das Gerät zurückhält.
+        var isUnreadable = false
     }
+
+    /// Kacheln, für die das Gerät eigene Striche zurückhält, weil ihre abgelegte Handschrift nicht lesbar ist oder war (SW-74).
+    @ObservationIgnored private var heldTiles: Set<TileID> = []
+    /// `true`, sobald in diesem Dokument einmal gemeldet wurde, dass Handschrift nicht lesbar ist.
+    @ObservationIgnored private var hasReportedUnreadable = false
 
     /// Merkmale der Striche je Kachel, wie die Fläche sie zuletzt zeigte – Vergleichsstand für den Vermerk entfernter Striche.
     @ObservationIgnored private var shownKeys: [TileID: Set<String>] = [:]
@@ -388,6 +397,16 @@ final class BoardModel {
         knownStamps = opened.stamps
         board = opened.board
         index = opened.index
+        // Hält das Gerät eigene Striche für eine Kachel zurück, die es in der Ablage nicht mehr gibt, wird die Kachel
+        // geführt: Beim Laden kommen die Striche auf die Fläche und in die Ablage (SW-74).
+        for unit in service.store.heldInk?.units(document: boardID) ?? [] {
+            guard let tile = RemovalLedger.tile(ofUnit: unit), index.tiles[tile] == nil else {
+                continue
+            }
+            if let summary = BoardInk.summary(of: InkHold.strokes(service.store, document: boardID, unit: unit)) {
+                index.set(tile, summary)
+            }
+        }
         elements = opened.elements
         images = opened.images.compactMapValues { UIImage(data: $0) }
         elementsVersion += 1
@@ -452,6 +471,12 @@ final class BoardModel {
         }
         mind.onAdopt = { [weak self] in
             self?.mindAdopted()
+        }
+        mind.onUnreadable = { [weak self] in
+            self?.reportUnreadable()
+        }
+        if !mind.unreadableInks.isEmpty {
+            reportUnreadable()
         }
         mind.canSave = { [weak self] in
             await self?.ensurePresent() ?? false
@@ -715,6 +740,22 @@ final class BoardModel {
         let stamp: FileStamp?
         /// `true`, wenn die Zeichnung auf diesem Gerät noch nicht geladen ist.
         var isPending = false
+        /// Eigene Striche, die das Gerät für die Kachel zurückhält, oder `nil`.
+        var held: Data?
+    }
+
+    /// Gelesene Kachel mit ihren Strichen.
+    struct DecodedTile {
+        /// Kachel.
+        let tile: TileID
+        /// Striche der Datei in Flächenkoordinaten; leer, wenn es keine gibt oder sie nicht lesbar ist.
+        let strokes: [PKStroke]
+        /// Stand der Datei.
+        let stamp: FileStamp?
+        /// `true`, wenn es eine Zeichnung gibt, die sich auf diesem Gerät nicht lesen lässt – das ist nicht „leer“.
+        var isUnreadable = false
+        /// Eigene Striche, die das Gerät für die Kachel zurückhält.
+        var held: [PKStroke] = []
     }
 
     /// Liest Kacheln im Hintergrund und gibt ihre Striche an die Zeichenfläche.
@@ -739,7 +780,7 @@ final class BoardModel {
     ///   - store: Ablage.
     ///   - boardID: Kennung der Fläche.
     ///   - refreshing: `true` frischt den Ordner der Kachel vorher auf; `false` für das Vorschaubild über alle Kacheln.
-    /// - Returns: gelesene Kachel; eine nicht lesbare Zeichnung gilt wie bisher als leer, eine noch nicht geladene nicht.
+    /// - Returns: gelesene Kachel samt dem, was das Gerät für sie zurückhält; ob die Zeichnung lesbar ist, zeigt erst `decode`.
     nonisolated private static func read(_ tile: TileID, _ store: LibraryStore, _ boardID: UUID, refreshing: Bool = true) -> LoadedTile {
         do {
             // Eine Kachel, die auf die Fläche kommt, ist „im Blick“: Ihr Ordner wird vorher aufgefrischt.
@@ -747,7 +788,10 @@ final class BoardModel {
                 try store.refreshTile(boardID: boardID, tile: tile)
             }
             let data = try store.loadTileDrawing(boardID: boardID, tile: tile)
-            return LoadedTile(tile: tile, data: data, stamp: store.tileStamp(boardID: boardID, tile: tile))
+            return LoadedTile(
+                tile: tile, data: data, stamp: store.tileStamp(boardID: boardID, tile: tile),
+                held: store.heldInk?.held(document: boardID, unit: RemovalLedger.unit(tile: tile))
+            )
         } catch {
             return LoadedTile(tile: tile, data: nil, stamp: store.tileStamp(boardID: boardID, tile: tile), isPending: StorageError.isNotLoaded(error))
         }
@@ -756,10 +800,16 @@ final class BoardModel {
     /// Liest die Striche gelesener Kacheln abseits des Hauptthreads.
     ///
     /// - Parameter loaded: gelesene Kacheln.
-    /// - Returns: Kachel, Striche in Flächenkoordinaten und Stand der Datei.
-    nonisolated private static func decode(_ loaded: [LoadedTile]) async -> [(tile: TileID, strokes: [PKStroke], stamp: FileStamp?)] {
+    /// - Returns: Kachel, Striche in Flächenkoordinaten und Stand der Datei; eine Zeichnung, die sich nicht lesen lässt,
+    ///   gilt nicht als leer, sondern als nicht lesbar (SW-74).
+    nonisolated private static func decode(_ loaded: [LoadedTile]) async -> [DecodedTile] {
         loaded.map { item in
-            (item.tile, item.data.flatMap { try? PKDrawing(data: $0) }?.strokes ?? [], item.stamp)
+            let drawing = item.data.map { InkHold.drawing($0) }
+            let held = item.held.flatMap { try? PKDrawing(data: $0) }?.strokes ?? []
+            if case .some(.none) = drawing {
+                return DecodedTile(tile: item.tile, strokes: [], stamp: item.stamp, isUnreadable: true, held: held)
+            }
+            return DecodedTile(tile: item.tile, strokes: (drawing ?? nil)?.strokes ?? [], stamp: item.stamp, held: held)
         }
     }
 
@@ -769,7 +819,7 @@ final class BoardModel {
     ///   - decoded: gelesene Kacheln mit ihren Strichen.
     ///   - requested: alle Kacheln, die gelesen werden sollten.
     ///   - pending: Kacheln, deren Zeichnung noch nicht geladen ist; sie bleiben ungeladen und werden erneut versucht.
-    private func adopt(_ decoded: [(tile: TileID, strokes: [PKStroke], stamp: FileStamp?)], requested: [TileID], pending: Set<TileID>) {
+    private func adopt(_ decoded: [DecodedTile], requested: [TileID], pending: Set<TileID>) {
         loading.subtract(requested)
         pendingTiles = pendingTiles.subtracting(requested).union(pending)
         updateWaiting()
@@ -785,13 +835,37 @@ final class BoardModel {
     /// Nimmt gelesene Kacheln in den Stand auf und gibt sie an die Zeichenfläche.
     ///
     /// - Parameter decoded: gelesene Kacheln mit ihren Strichen.
-    private func adoptTiles(_ decoded: [(tile: TileID, strokes: [PKStroke], stamp: FileStamp?)]) {
+    private func adoptTiles(_ decoded: [DecodedTile]) {
         for item in decoded where tiles[item.tile] == nil {
+            let removed = removedStrokeKeys(in: item.tile)
+            // Eigene Striche, die das Gerät zurückhält; was die Fläche davon schon zeigt, kommt nicht doppelt.
+            let onCanvas = item.held.isEmpty ? [] : DrawingMerger.keys(strokesOfTile(item.tile))
+            let held = DrawingMerger.dropping(removed, from: item.held).filter { !onCanvas.contains(DrawingMerger.key($0)) }
+            if item.held.isEmpty {
+                heldTiles.remove(item.tile)
+            } else {
+                heldTiles.insert(item.tile)
+            }
+            if item.isUnreadable {
+                // Nicht lesbar ist nicht leer: Die Kachel wird geführt, aber nie geschrieben und nie entfernt.
+                tiles[item.tile] = TileState(base: [], stamp: item.stamp, isUnreadable: true)
+                noteUnreadable(item.tile, held: item.held.count)
+                showTile(item.tile, held)
+                continue
+            }
             // Hat das Speichern die Kachel inzwischen geschrieben, gilt dessen Stand; der hier gelesene ist älter.
             tiles[item.tile] = TileState(base: item.strokes, stamp: item.stamp)
             // Führt die Ablage einen Strich wieder, den der Nutzer hier entfernt hat, bleibt er entfernt; die Kachel wird neu geschrieben.
-            let shown = DrawingMerger.dropping(removedStrokeKeys(in: item.tile), from: item.strokes)
-            if shown.count != item.strokes.count {
+            var shown = DrawingMerger.dropping(removed, from: item.strokes)
+            if !item.held.isEmpty {
+                // Die Kachel ist lesbar: Zurückgehaltenes kommt dazu und wird geschrieben.
+                let known = DrawingMerger.keys(shown)
+                shown += held.filter { !known.contains(DrawingMerger.key($0)) }
+                logDecision("zusammengeführt", file: StoragePaths.tilesDirectory + "/" + item.tile.name + "/" + StoragePaths.drawingFile)
+                dirtyTiles.insert(item.tile)
+                scheduleSave()
+            }
+            if shown.count != item.strokes.count, item.held.isEmpty {
                 logDecision("bereinigt", file: StoragePaths.tilesDirectory + "/" + item.tile.name + "/" + StoragePaths.drawingFile)
                 dirtyTiles.insert(item.tile)
                 scheduleSave()
@@ -818,6 +892,11 @@ final class BoardModel {
             return
         }
         for tile in changed {
+            if tiles[tile]?.isUnreadable == true {
+                // Nicht lesbar: Am Verzeichnis ändert sich nichts; die Striche hält das Speichern auf dem Gerät zurück.
+                dirtyTiles.insert(tile)
+                continue
+            }
             let shown = BoardInk.summary(of: strokesOfTile(tile))
             if tiles[tile]?.isShown == true {
                 if let shown {
@@ -850,6 +929,84 @@ final class BoardModel {
         let stamp: FileStamp?
         /// Angaben zum Inhalt; `nil` bei leerer Kachel.
         let summary: TileSummary?
+        /// `true`, wenn in der Ablage ein Stand liegt, der sich nicht lesen lässt: Es wurde nichts geschrieben.
+        var isUnreadable = false
+    }
+
+    /// Vermerkt im Abgleichprotokoll, dass die Handschrift einer Kachel nicht lesbar ist, und meldet es einmal je Dokument.
+    ///
+    /// - Parameters:
+    ///   - tile: Kachel.
+    ///   - held: Anzahl der eigenen Striche, die das Gerät zurückhält.
+    private func noteUnreadable(_ tile: TileID, held: Int) {
+        logDecision(
+            "nicht lesbar", file: StoragePaths.tilesDirectory + "/" + tile.name + "/" + StoragePaths.drawingFile,
+            detail: "zurückgehaltene eigene Striche: \(held)"
+        )
+        reportUnreadable()
+    }
+
+    /// Meldet einmal je Dokument, dass ein Teil der Handschrift auf diesem Gerät nicht gelesen werden kann.
+    func reportUnreadable() {
+        guard !hasReportedUnreadable else {
+            return
+        }
+        hasReportedUnreadable = true
+        errorMessage = String(localized: "Ein Teil der Handschrift kann auf diesem Gerät nicht gelesen werden. Er bleibt unverändert erhalten.")
+    }
+
+    /// Hält die eigenen Striche einer Kachel auf dem Gerät zurück; ohne Striche wird die Kachel freigegeben.
+    ///
+    /// - Parameters:
+    ///   - strokes: eigene Striche, die noch nicht in der Ablage stehen.
+    ///   - tile: Kachel.
+    private func holdOwn(_ strokes: [PKStroke], in tile: TileID) {
+        InkHold.keep(strokes, service.store, document: boardID, unit: RemovalLedger.unit(tile: tile))
+        if strokes.isEmpty {
+            heldTiles.remove(tile)
+        } else {
+            heldTiles.insert(tile)
+        }
+    }
+
+    /// Sperrt eine Kachel, deren Stand in der Ablage sich nicht mehr lesen lässt.
+    ///
+    /// Verarbeitung: Die Datei bleibt, wie sie ist. Eigene Striche, die noch
+    /// nicht in der Ablage stehen, hält das Gerät zurück; die Fläche zeigt für
+    /// die Kachel nur noch sie.
+    ///
+    /// - Parameters:
+    ///   - tile: Kachel.
+    ///   - stamp: Stand der Datei.
+    ///   - local: Striche, die die Fläche zur Kachel zeigt.
+    ///   - base: Striche des zuletzt bekannten lesbaren Stands.
+    private func lock(_ tile: TileID, stamp: FileStamp?, local: [PKStroke], base: [PKStroke]) {
+        let own = DrawingMerger.own(of: local, beyond: base)
+        tiles[tile] = TileState(base: [], stamp: stamp, isShown: true, isUnreadable: true)
+        dirtyTiles.remove(tile)
+        holdOwn(own, in: tile)
+        noteUnreadable(tile, held: own.count)
+        if own.count != local.count {
+            mergeTile(tile, local, own)
+        }
+    }
+
+    /// Gibt die zurückgehaltenen Striche einer Kachel frei, sobald die Ablage sie alle führt.
+    ///
+    /// - Parameters:
+    ///   - tile: Kachel.
+    ///   - written: Striche, wie sie jetzt in der Datei stehen.
+    private func releaseHeld(in tile: TileID, written: [PKStroke]) {
+        let unit = RemovalLedger.unit(tile: tile)
+        let held = DrawingMerger.dropping(removedStrokeKeys(in: tile), from: InkHold.strokes(service.store, document: boardID, unit: unit))
+        if DrawingMerger.keys(held).isSubset(of: DrawingMerger.keys(written)) {
+            InkHold.release(service.store, document: boardID, unit: unit)
+            heldTiles.remove(tile)
+        } else {
+            // Die Fläche hatte das Zurückgehaltene noch nicht aufgenommen: Es bleibt liegen und wird beim nächsten Speichern geschrieben.
+            dirtyTiles.insert(tile)
+            scheduleSave()
+        }
     }
 
     /// Schreibt eine Kachel.
@@ -865,6 +1022,11 @@ final class BoardModel {
     private func saveTile(_ tile: TileID) async -> Bool {
         let known = tiles[tile]
         let local = strokesOfTile(tile)
+        if known?.isUnreadable == true {
+            // Nicht Lesbares wird nie überschrieben (SW-74): Was hier geschrieben wurde, bleibt auf dem Gerät.
+            holdOwn(local, in: tile)
+            return true
+        }
         let localData = PKDrawing(strokes: local).dataRepresentation()
         let localSummary = BoardInk.summary(of: local)
         let isShown = known?.isShown == true
@@ -877,7 +1039,12 @@ final class BoardModel {
             var summary = localSummary
             var merged: Data?
             if !isShown || current != knownStamp {
-                let remote = (try store.loadTileDrawing(boardID: id, tile: tile)).flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
+                let stored = try store.loadTileDrawing(boardID: id, tile: tile)
+                if let stored, !InkHold.isReadable(stored) {
+                    // Ein nicht lesbarer Stand ist kein leerer: Er wird weder zusammengeführt noch ersetzt.
+                    return SavedTile(merged: nil, stamp: current, summary: nil, isUnreadable: true)
+                }
+                let remote = stored.flatMap { InkHold.drawing($0) } ?? PKDrawing()
                 let base = shownBase.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
                 let removed = store.removalLedger?.removed(document: id, unit: RemovalLedger.unit(tile: tile)) ?? []
                 let result = DrawingMerger.merge(
@@ -899,7 +1066,14 @@ final class BoardModel {
         guard let saved else {
             return false
         }
+        if saved.isUnreadable {
+            lock(tile, stamp: saved.stamp, local: local, base: isShown ? known?.base ?? [] : [])
+            return true
+        }
         let written = saved.merged.flatMap { try? PKDrawing(data: $0) }?.strokes ?? local
+        if heldTiles.contains(tile) {
+            releaseHeld(in: tile, written: written)
+        }
         if let summary = saved.summary {
             index.set(tile, summary)
             tiles[tile] = TileState(base: written, stamp: saved.stamp, isShown: isShown && saved.merged == nil)
@@ -1144,7 +1318,7 @@ final class BoardModel {
     ///   - remote: gelesener Stand.
     ///   - remoteBoard: Beschreibung der Fläche in der Ablage.
     ///   - changed: geladene Kacheln mit fremdem Stand samt ihren Strichen.
-    private func adopt(_ remote: Remote, board remoteBoard: NoteMetadata, tiles changed: [(tile: TileID, strokes: [PKStroke], stamp: FileStamp?)]) {
+    private func adopt(_ remote: Remote, board remoteBoard: NoteMetadata, tiles changed: [DecodedTile]) {
         knownStamps = remote.stamps
         if remoteBoard != board {
             let wasTrashed = board?.trashedAt != nil
@@ -1168,6 +1342,25 @@ final class BoardModel {
             index = merged
         }
         for item in changed where tiles[item.tile] != nil && !dirtyTiles.contains(item.tile) {
+            let wasUnreadable = tiles[item.tile]?.isUnreadable == true
+            if item.isUnreadable {
+                if wasUnreadable {
+                    // Weiter nicht lesbar, nur ein anderer Stand.
+                    tiles[item.tile]?.stamp = item.stamp
+                } else {
+                    lock(item.tile, stamp: item.stamp, local: strokesOfTile(item.tile), base: tiles[item.tile]?.base ?? [])
+                }
+                continue
+            }
+            if wasUnreadable {
+                // Wieder lesbar (oder entfernt): Die Kachel kommt wie frisch gelesen auf die Fläche, zurückgehaltene Striche dazu.
+                logDecision("wieder lesbar", file: StoragePaths.tilesDirectory + "/" + item.tile.name + "/" + StoragePaths.drawingFile)
+                tiles[item.tile] = nil
+                batchTiles {
+                    adoptTiles([item])
+                }
+                continue
+            }
             incoming[item.tile] = (item.strokes, item.stamp)
             mergeTile(item.tile, tiles[item.tile]?.base ?? [], item.strokes)
             logDecision("zusammengeführt", file: StoragePaths.tilesDirectory + "/" + item.tile.name + "/" + StoragePaths.drawingFile)
@@ -1347,7 +1540,16 @@ final class BoardModel {
             return
         }
         // Lässt sich die Fläche nicht vollständig lesen, bleibt das vorhandene Vorschaubild stehen.
-        guard let input = await renderInput(), let data = BoardRenderer.previewData(input) else {
+        guard let input = await renderInput() else {
+            return
+        }
+        let unreadable = BoardRenderer.unreadableTiles(in: input).count + (mind?.unreadableInks.count ?? 0)
+        guard unreadable == 0 else {
+            // Nicht lesbare Handschrift fehlt nicht stillschweigend: Das Protokoll nennt den Grund (SW-74).
+            logDecision("nicht gezeichnet", file: StoragePaths.previewFile, detail: "Handschrift auf diesem Gerät nicht lesbar: \(unreadable)")
+            return
+        }
+        guard let data = BoardRenderer.previewData(input) else {
             return
         }
         _ = await run { store in try store.saveBoardPreview(data, boardID: id) }
@@ -1369,6 +1571,12 @@ final class BoardModel {
         }
         guard let input = await renderInput() else {
             return nil
+        }
+        let unreadable = BoardRenderer.unreadableTiles(in: input).count + (mind?.unreadableInks.count ?? 0)
+        if unreadable > 0 {
+            // Der Export lässt nicht lesbare Handschrift nicht stillschweigend weg (SW-74).
+            logDecision("nicht lesbar", file: StoragePaths.tilesDirectory, detail: "PDF ohne nicht lesbare Handschrift: \(unreadable)")
+            errorMessage = String(localized: "Im PDF fehlt Handschrift, die auf diesem Gerät nicht gelesen werden kann.")
         }
         do {
             return try BoardRenderer.write(input, title: board?.title ?? "")
