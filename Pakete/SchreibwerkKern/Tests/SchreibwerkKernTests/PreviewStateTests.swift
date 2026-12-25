@@ -104,9 +104,10 @@ struct PreviewStateTests {
     /// Ablage mit Vermerk des Geräts, wie die App sie benutzt.
     ///
     /// - Parameter temp: Testablage.
-    /// - Returns: Zugriff auf dieselbe Ablage mit einem eigenen, leeren Vermerk.
+    /// - Returns: Zugriff auf dieselbe Ablage mit einem eigenen, leeren Vermerk. Er liegt im Ordner der Testablage
+    ///   und verschwindet mit ihr.
     private func ledgerStore(_ temp: TempStorage) -> LibraryStore {
-        let directory = temp.root.deletingLastPathComponent().appendingPathComponent("Vermerk-" + UUID().uuidString)
+        let directory = temp.root.appendingPathComponent(".vermerk")
         return LibraryStore(root: temp.root, previewLedger: PreviewLedger(directory: directory))
     }
 

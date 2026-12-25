@@ -145,13 +145,16 @@ extension SchreibwerkUITests {
 
     /// Zieht mit einem Finger an einem Element.
     ///
+    /// Gezogen wird langsamer als mit `.slow`: Die Geste beginnt erst nach einem Stück Weg, und stockt der Simulator
+    /// beim Ansetzen, geht bei schnellem Zug so viel Weg verloren, dass das Element nur die Hälfte mitgeht.
+    ///
     /// - Parameters:
     ///   - target: Element.
     ///   - way: Weg in Punkt.
     private func drag(_ target: XCUIElement, by way: CGVector) {
         XCTAssertTrue(target.waitForExistence(timeout: 8), "Element fehlt: \(target)")
         let start = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.1, thenDragTo: start.withOffset(way), withVelocity: .slow, thenHoldForDuration: 0.2)
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(way), withVelocity: XCUIGestureVelocity(100), thenHoldForDuration: 0.2)
     }
 
     /// Form auf dem Blatt; auf dem iPad schreibt der Stift darüber, ohne sie zu berühren. Danach geschlossen und wieder geöffnet.

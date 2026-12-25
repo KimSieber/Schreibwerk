@@ -341,7 +341,7 @@ struct PDFReaderTests {
         view.scrollView.contentOffset = CGPoint(x: 100, y: 200)
         await view.waitForImages()
         #expect(!view.detailView.isHidden && view.detailView.frame.width < 300)
-        #expect(view.detailView.image.map { $0.size.width * $0.scale * $0.size.height * $0.scale <= PDFSource.pixelLimit + 10_000 } == true)
+        #expect(view.detailView.image.map { $0.size.width * $0.scale * $0.size.height * $0.scale <= PDFSupport.pixelLimit + 10_000 } == true)
         view.reveal(CGRect(x: 20, y: 370, width: 40, height: 20))
         #expect(view.visibleArea.contains(CGPoint(x: 40, y: 380)))
         let offset = view.scrollView.contentOffset

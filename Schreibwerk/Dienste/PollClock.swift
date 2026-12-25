@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 22.12.2026 (v0.5.5, SW-65)
+//  Geändert: 25.12.2026 (v0.6.1, SW-79: `PowerState` meldet sich beim System wieder ab)
 //
 //  Zweck: Prüfungen in Abständen und Hintergrundarbeit, ohne Energie zu
 //  verschwenden:
@@ -33,17 +34,46 @@ final class PowerState {
     var isLowPower: () -> Bool
     /// Wird beim Ein- und Ausschalten des Stromsparmodus aufgerufen, nach Kennung der Anmeldung.
     private var listeners: [UUID: () -> Void] = [:]
+    /// Anmeldung beim System; sie endet mit diesem Zustand.
+    private var observation: SystemObserver?
+
+    /// Hält eine Anmeldung beim System und meldet sie ab, sobald niemand sie mehr hält.
+    ///
+    /// Tests legen eigene Zustände an; deren Anmeldung blieb sonst für den Rest des Laufs bestehen.
+    private nonisolated final class SystemObserver: @unchecked Sendable {
+        /// Kennung der Anmeldung.
+        private let token: NSObjectProtocol
+        /// Stelle, bei der angemeldet ist.
+        private let center: NotificationCenter
+
+        /// Übernimmt eine Anmeldung.
+        ///
+        /// - Parameters:
+        ///   - token: Kennung aus `addObserver(forName:object:queue:using:)`.
+        ///   - center: Stelle, bei der angemeldet wurde.
+        init(_ token: NSObjectProtocol, center: NotificationCenter) {
+            self.token = token
+            self.center = center
+        }
+
+        deinit {
+            center.removeObserver(token)
+        }
+    }
 
     /// Legt den Zustand an und hört auf das System.
     ///
-    /// - Parameter isLowPower: liefert, ob der Stromsparmodus eingeschaltet ist.
-    init(isLowPower: @escaping () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }) {
+    /// - Parameters:
+    ///   - isLowPower: liefert, ob der Stromsparmodus eingeschaltet ist.
+    ///   - center: Stelle, die den Wechsel meldet; für Tests austauschbar.
+    init(isLowPower: @escaping () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }, center: NotificationCenter = .default) {
         self.isLowPower = isLowPower
-        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+        let token = center.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.changed()
             }
         }
+        observation = SystemObserver(token, center: center)
     }
 
     /// Meldet einen Empfänger an.

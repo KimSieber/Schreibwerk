@@ -122,8 +122,11 @@ def rendern(auftraege: list) -> None:
     """
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as liste:
         json.dump(auftraege, liste)
-    ergebnis = subprocess.run(["swift", str(HIER / "svg_rendern.swift"), liste.name])
-    Path(liste.name).unlink(missing_ok=True)
+    try:
+        ergebnis = subprocess.run(["swift", str(HIER / "svg_rendern.swift"), liste.name])
+    finally:
+        # Die Auftragsliste verschwindet auch dann, wenn der Aufruf scheitert oder abgebrochen wird.
+        Path(liste.name).unlink(missing_ok=True)
     if ergebnis.returncode != 0:
         sys.exit("Umrechnen der SVG-Dateien fehlgeschlagen.")
 

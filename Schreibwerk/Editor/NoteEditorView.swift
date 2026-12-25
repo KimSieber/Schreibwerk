@@ -325,6 +325,8 @@ struct NoteEditorView: View {
         // Dialog: editor.blatt.teilen
         .sheet(item: $exportedFile) { file in
             ActivityView(items: [file.url])
+                // Die exportierte Datei wird nach dem Teilen nicht mehr gebraucht (SW-79).
+                .onDisappear { ExportFiles.discard(file.url) }
         }
         // Dialog: editor.blatt.erkannterText
         .sheet(isPresented: $isRecognizedTextShown) {

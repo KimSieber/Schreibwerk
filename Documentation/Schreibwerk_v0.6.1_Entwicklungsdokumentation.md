@@ -13,7 +13,7 @@ Das Dokument endet mit der Tabelle der Review-Befunde, den Entscheidungen zur Be
 | 3 | Namen von Anhängen und Grenze der Ablage (SW-75) | fertig |
 | 4 | Ordnerwechsel und „Rückgängig“ (SW-76, SW-77) | fertig |
 | 5 | Fehler nicht mehr verschlucken (SW-78) | fertig |
-| 6 | Aufräumen, große PDF-Seiten, Hinweis zur Sperre (SW-79, SW-80, SW-81) | offen |
+| 6 | Aufräumen, große PDF-Seiten, Hinweis zur Sperre (SW-79, SW-80, SW-81) | fertig |
 | 7 | Testschalter, Werkzeuge, Repository, Testlücken (SW-82) | offen |
 | 8 | Abschluss 0.6.1 | offen |
 
@@ -266,6 +266,48 @@ Beim Herauslösen einer Seite entsteht die neue Notiz in mehreren Schreibschritt
 - Einträge der Art `fehler` entstehen nur bei eingeschaltetem Abgleichprotokoll. Ohne Protokoll bleibt Hintergrundarbeit weiter still; für den Test auf Geräten wird das Protokoll deshalb eingeschaltet.
 - Die Fälle „noch nicht geladen“ sind gegen die Nachbildung des Anbieters belegt, nicht beim echten Cloud-Anbieter.
 
+## Schritt 6 – Aufräumen, große PDF-Seiten, Hinweis zur Sperre (SW-79, SW-80, SW-81)
+
+### Aufräumen (SW-79)
+
+Zwölf Befunde derselben Art: Etwas wird geöffnet, angemeldet oder angelegt und nicht wieder geschlossen, abgemeldet oder entfernt. Keiner davon ist ein sichtbarer Fehler; zusammen kosten sie über eine lange Sitzung Speicher, Rechenzeit und Platz.
+
+| Stelle | Vorher | Jetzt |
+|---|---|---|
+| Zugriff auf den gewählten Ablageordner (`StorageLocation`) | Jeder Ordnerwechsel, jedes Zurück zum Ordner der App und jedes „Erneut versuchen“ öffnete einen weiteren Zugriff; keiner endete vor dem Ende der App. | Ein Halter (`StorageAccess`) führt höchstens einen Zugriff. Der Zugriff auf einen früher gewählten Ordner endet, sobald dort keine Arbeit mehr läuft. |
+| Stromsparmodus (`PowerState`) | Die Anmeldung beim System blieb bestehen, auch wenn es den Zustand nicht mehr gab. | Sie endet mit dem Zustand. |
+| Warten auf die Schreibpause (`PageCanvasView`, `BoardCanvasView`) | Der Zeitgeber prüfte zehnmal je Sekunde weiter, wenn es die Fläche nicht mehr gab. | Er endet mit der Fläche (`IdlePoll`). Ein wartender langer Druck ist abgesagt, sobald die Fläche das Fenster verlässt. |
+| Exportierte PDF-Dateien (`PDFExporter`, `BoardRenderer`) | Jeder Export blieb in einem eigenen Ordner im temporären Verzeichnis liegen. | Der Ordner verschwindet mit dem Teilen-Blatt und zusätzlich beim Start der App (`ExportFiles`). |
+| Tests des Kerns (`PreviewStateTests`, `StickyNoteTests`) | Zwei Tests ließen je einen Ordner im temporären Verzeichnis zurück. | Die Ordner liegen in der Testablage oder werden am Ende entfernt. |
+| Werkzeuge (`doku_pruefen.py`, `abdeckung.py`, `dialoge_pruefen.py`, `vorlagen_pruefen.py`, `symbol_erzeugen.py`) | Dateien wurden geöffnet und nicht geschlossen; eine Zwischendatei blieb liegen, wenn der Aufruf scheiterte. | Jede Datei wird in ihrem Block geschlossen; die Zwischendatei verschwindet in jedem Fall. |
+
+**Zugriff auf den Ordner.** Der Auftrag verlangt, dass der Zugriff auf einen früher gewählten Ordner beim Wechsel endet, aber erst, wenn keine Arbeit mehr auf ihm läuft. Ein geöffnetes Dokument speichert nach dem Wechsel noch zu Ende; endete der Zugriff sofort, ginge dabei das zuletzt Geschriebene verloren. Deshalb hält der Dienst vor der Ablage (`LibraryService`) den Zugriff auf seinen Ordner fest, solange es ihn gibt. Alle Zugriffe auf die Ablage gehen über diesen Dienst; gibt es ihn nicht mehr, kann auf dem Ordner nichts mehr laufen, und der Zugriff endet. Der Halter selbst führt immer nur den Zugriff auf den Ordner, der gerade die Ablage ist: Derselbe Ordner noch einmal öffnet keinen zweiten, ein nicht erreichbarer Ordner hält keinen.
+
+**Exportierte Dateien.** Entfernt wird, wenn das Teilen-Blatt verschwindet. Das Blatt bleibt stehen, solange eine gewählte Aktion läuft (Mail, AirDrop, „In Dateien sichern“); das Teilen an eine andere App ist dann abgeschlossen. Was dennoch liegen bleibt – die App wird bei offenem Blatt beendet –, räumt der nächste Start weg. Entfernt wird nur, was `ExportFiles` selbst angelegt hat.
+
+### Große PDF-Seiten (SW-80)
+
+**Ursache, mit Test belegt.** `PDFSupport.image(of:pageIndex:)` zeichnete den Hintergrund einer Notizseite immer mit 2,5 Bildpunkten je Punkt, gleich wie groß die Seite ist. Die Größe bestimmt die PDF-Datei: Eine Seite von 5000 × 5000 Punkt ergab 156 Millionen Bildpunkte, rund 625 MB für ein einziges Bild. Die Dokumentart „PDF“ hatte seit 0.6 eine Grenze (`PDFSource.image`), „PDF als Seiten“ nicht. Belegt mit `hugePDFPage` (`EditorCanvasTests`).
+
+**Lösung.** Die Grenze von 12 Millionen Bildpunkten (etwa 48 MB) steht jetzt an der einen Stelle, die zeichnet (`PDFSupport.image(of:area:scale:)`, `PDFSupport.boundedScale`), und gilt damit für beide Wege. Gewöhnliche Seiten bleiben unverändert: A4 braucht bei 2,5 Bildpunkten je Punkt 3,1 Millionen, A3 6,3 Millionen. Erst ab etwa 1,9 Millionen Quadratpunkt (zum Beispiel A2) sinkt die Auflösung; die Seite behält ihre Größe in Punkt.
+
+### Hinweis zur Sperre (SW-81)
+
+Unter dem Schalter „Schreibwerk sperren“ steht jetzt als zweiter Absatz: „Die Sperre schützt den Blick in die App. Die Dateien im Ablageordner bleiben in der Dateien-App lesbar.“ – mit englischem Text. Am Verhalten der Sperre ändert sich nichts. Ein Eintrag im Dialogverzeichnis ist nicht nötig: Es kommt kein Dialog und kein Bedienelement hinzu.
+
+### Tests
+
+- App, neu: `CleanupTests` – Halter des Zugriffs (ein Zugriff, Wechsel, derselbe Ordner, Ende erst nach der Arbeit), Auflösen des Lesezeichens ohne weiteren Zugriff, Ordnerwechsel im App-Zustand (bisheriger Ordner bleibt erreichbar, solange über seinen Dienst gearbeitet wird; gescheiterter Wechsel; Neustart; zurück zum Ordner der App), Abmelden von `PowerState`, Zeitgeber ohne Besitzer, Zeitgeber und langer Druck auf Blatt und Whiteboard, Ordner der Exporte.
+- App, ergänzt: `hugePDFPage` (`EditorCanvasTests`).
+- Oberfläche: `exportedPageCount` liest die exportierte Datei bei offenem Teilen-Blatt und prüft, dass ihr Ordner nach dem Schließen verschwunden ist; `testSettingsAndAbout` prüft den Hinweis zur Sperre.
+- Werkzeuge: Dokumentations-, Dialog- und Vorlagenprüfung laufen mit `python3 -W error` ohne Meldung über offene Dateien.
+
+### Grenzen
+
+- Dass das Teilen an eine andere App abgeschlossen ist, bevor die Datei verschwindet, ist im Simulator nur für das Schließen des Blatts belegt. Mail, AirDrop und „In Dateien sichern“ stehen in der Prüfliste.
+- Wie viele Zugriffe das System tatsächlich offen hält, zeigt der Simulator nicht: Für Ordner im Bereich der App gewährt es keinen. Belegt ist die Buchführung – jeder begonnene Zugriff wird wieder abgegeben – gegen eine Aufzeichnung.
+- Die Kopie, die „PDF teilen“ in der Dokumentart „PDF“ anlegt, bleibt wie bisher bis zum nächsten Teilen liegen: Es ist höchstens eine, und sie belegt als Klon keinen Platz.
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funktionalität, Bedienbarkeit) entschieden. Je Eintrag: gewählter Weg – verworfene Alternative – Grund.
@@ -325,6 +367,16 @@ Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funkti
 39. **Die Karten lesen ihr Vorschaubild im Abstand der Seitenvorschau erneut, höchstens 20-mal je Stand.** – Verworfen: eigener Abstand; an die Abfrage der Bibliothek hängen. – Derselbe Vorgang wie bei den Seitenvorschauen, also dieselben Werte; die Abfrage der Bibliothek vergleicht Beschreibungen und kennt die Vorschaubilder nicht.
 40. **Aufträge und Zettel, die beim Abgleich noch nicht geladen sind, liest der nächste Durchgang erneut: Die geöffnete Notiz vergisst dafür deren bekannte Stände.** – Verworfen: eigener Zeitgeber für den erneuten Versuch. – Kein weiterer Zeitgeber; der Abstand bleibt der von `PollPlan`.
 41. **`abdeckung.py` behält die Schwelle als bloße Zahl am Ende des Aufrufs.** – Verworfen: Schalter `--schwelle`. – `pruefen.sh`, `CLAUDE.md` und die Entwicklungsdokumentationen nennen den Aufruf so; er bleibt gültig.
+
+### Schritt 6
+
+42. **Der Zugriff auf einen früher gewählten Ordner endet, wenn es den Dienst vor dessen Ablage nicht mehr gibt.** – Verworfen: sofort beim Wechsel beenden; nach einer festen Frist beenden. – Sofort ginge verloren, was ein geöffnetes Dokument noch speichert. Eine Frist ist geraten: zu kurz verliert sie Daten, zu lang hält sie den Zugriff ohne Grund. Der Dienst ist die eine Stelle, über die jeder Zugriff läuft.
+43. **Exportierte Dateien verschwinden, wenn das Teilen-Blatt verschwindet, nicht über die Rückmeldung des Blatts.** – Verworfen: Rückmeldung des Systems über die beendete Aktion. – Wird das Blatt nach unten weggezogen, bleibt die Rückmeldung aus, wenn das Blatt in eine eigene Ansicht eingebettet ist; die Datei bliebe liegen.
+44. **Beim Start räumt der Einstieg der App auf, nicht der App-Zustand.** – Verworfen: Aufräumen in `AppModel.start`. – `start` läuft auch bei „Erneut versuchen“ und könnte dann eine Datei entfernen, die gerade geteilt wird.
+45. **Verlässt die Zeichenfläche das Fenster, bleibt erhalten, was auf die Schreibpause wartet; nur der lange Druck ist abgesagt.** – Verworfen: auch das Warten beenden. – Was wartet, ist das Übernehmen fremder Striche oder geladener Kacheln; es zu verwerfen, ließe die Anzeige hinter der Ablage zurück. Der Zeitgeber endet ohnehin mit der Schreibpause oder mit der Fläche.
+46. **Die Grenze der Bildpunkte gilt in der Funktion, die zeichnet, nicht bei jedem Aufrufer.** – Verworfen: dieselbe Rechnung an beiden Aufrufern. – Genau so ist die Lücke entstanden: Ein Aufrufer hatte die Grenze, der andere nicht.
+47. **Der Hinweis zur Sperre steht immer unter der Einstellung, auch wenn die Sperre auf dem Gerät nicht einschaltbar ist.** – Verworfen: nur bei eingeschalteter Sperre. – Wer überlegt, die Sperre einzuschalten, soll vorher wissen, was sie leistet.
+48. **Die Kopie beim „PDF teilen“ der Dokumentart „PDF“ bleibt unverändert.** – Verworfen: ebenfalls nach dem Teilen entfernen. – Kein Befund verlangt es; es ist höchstens eine Datei, die als Klon keinen Platz belegt.
 
 ### Aus dem Auftrag (Abschnitt 10)
 

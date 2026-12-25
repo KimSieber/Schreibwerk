@@ -127,7 +127,8 @@ def load_exceptions(path):
     """
     if not os.path.exists(path):
         return [], [], []
-    data = json.load(open(path, encoding="utf-8"))
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
     problems = []
     functions = data.get("funktionen", [])
     files = data.get("dateien", [])
@@ -253,7 +254,8 @@ def main():
         return 2
     reports, line_sets = [], []
     for path in paths:
-        data = json.load(open(path, encoding="utf-8"))
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
         if isinstance(data, dict) and "targets" in data:
             reports.append(data)
         else:

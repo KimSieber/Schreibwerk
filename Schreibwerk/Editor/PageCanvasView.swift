@@ -418,8 +418,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private var lastActivity: TimeInterval = 0
     /// Aktion, die auf eine Schreibpause wartet.
     private var idleAction: (() -> Void)?
-    /// Prüft regelmäßig, ob die Schreibpause erreicht ist.
-    private var idleTimer: Timer?
+    /// Prüft regelmäßig, ob die Schreibpause erreicht ist; endet mit der Fläche (`IdlePoll`).
+    private(set) var idleTimer: Timer?
     /// Längste Dauer einer Berührung, die noch als Tipp gilt, in Sekunden.
     static let tapDuration: TimeInterval = 0.35
     /// Weitester Weg einer Berührung, die noch als Tipp gilt, in Punkt.
@@ -743,6 +743,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         if newWindow == nil {
             setContentPopGesture(enabled: true)
             forgetTouches()
+            // Ein langer Druck, der noch wartet, löst außerhalb des Fensters nichts mehr aus.
+            cancelLongPress()
         }
     }
 
@@ -1431,11 +1433,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         guard idleTimer == nil else {
             return
         }
-        idleTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.runIdleActionIfPossible()
-            }
-        }
+        idleTimer = IdlePoll.start(for: self) { $0.runIdleActionIfPossible() }
     }
 
     /// Führt die wartende Aktion aus, wenn die Schreibpause erreicht ist.

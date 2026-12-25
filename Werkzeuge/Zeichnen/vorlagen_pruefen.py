@@ -221,7 +221,8 @@ def main():
         del argumente[stelle:stelle + 2]
     datei = argumente[0] if argumente else DATEI
     try:
-        daten = json.load(open(datei, encoding="utf-8"))
+        with open(datei, encoding="utf-8") as quelle:
+            daten = json.load(quelle)
     except (OSError, ValueError) as fehler:
         print("Vorlagendatei nicht lesbar: %s" % fehler)
         return 1

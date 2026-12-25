@@ -812,6 +812,27 @@ struct PageRendererTests {
         #expect(PDFSupport.text(of: file, pageIndex: 9).isEmpty)
     }
 
+    @Test("SW-80: Eine sehr große PDF-Seite wird mit begrenzter Zahl der Bildpunkte gezeichnet, eine gewöhnliche in voller Auflösung")
+    func hugePDFPage() throws {
+        let side: CGFloat = 5000
+        let file = try #require(PDFDocument(data: Support.pdf(sizes: [CGSize(width: side, height: side), CGSize(width: 300, height: 400)])))
+        // Ohne Grenze wären es 5000 · 5000 · 2,5² = 156 Millionen Bildpunkte, rund 625 MB.
+        let huge = try #require(PDFSupport.image(of: file, pageIndex: 0))
+        // Die Zahl der Bildpunkte je Kante ist ganz; die Größe in Punkt weicht deshalb um weniger als einen Bildpunkt ab.
+        #expect(abs(huge.size.width - side) < 2 && abs(huge.size.height - side) < 2, "die Seite behält ihre Größe in Punkt")
+        #expect(huge.scale < PDFSupport.backgroundScale)
+        #expect(huge.size.width * huge.scale * huge.size.height * huge.scale <= PDFSupport.pixelLimit + 10_000)
+        #expect(try #require(huge.cgImage).width <= 3500)
+        // Der Inhalt ist gezeichnet: Der Text der Seite steht dunkel auf weißem Grund.
+        #expect(Self.darkest(huge, in: CGRect(x: 15, y: 15, width: 80, height: 30)) < 0.6)
+
+        let plain = try #require(PDFSupport.image(of: file, pageIndex: 1))
+        #expect(plain.scale == PDFSupport.backgroundScale)
+        #expect(PDFSupport.boundedScale(2.5, for: CGSize(width: 300, height: 400)) == 2.5)
+        #expect(abs(PDFSupport.boundedScale(2.5, for: CGSize(width: 4000, height: 3000)) - 1) < 0.0001)
+        #expect(PDFSupport.boundedScale(2.5, for: .zero) == 2.5, "ohne Fläche gibt es nichts zu begrenzen")
+    }
+
     @Test("Gedrehte PDF-Seite: Größe, Bild und Lage der Wörter gelten für die Seite, wie sie zu sehen ist")
     func rotatedPDF() throws {
         let file = try #require(PDFDocument(data: Support.pdf(sizes: [CGSize(width: 300, height: 400)])))

@@ -15,7 +15,8 @@ FUNC = re.compile(r"\s*((public|private|fileprivate|internal|static|override|fin
 
 def check(path):
     """Liefert die Lücken einer Datei als Liste von Texten."""
-    lines = open(path, encoding="utf-8").read().split("\n")
+    with open(path, encoding="utf-8") as handle:
+        lines = handle.read().split("\n")
     gaps = []
     if "Zweck" not in "\n".join(lines[:15]):
         gaps.append("%s: Dateikopf fehlt" % path)

@@ -140,8 +140,13 @@ struct SettingsView: View {
                 } header: {
                     Text("Sperre")
                 } footer: {
-                    Text(verbatim: SettingsView.lockExplanation(app.lock.capability))
-                        .accessibilityIdentifier("lock.explanation")
+                    VStack(alignment: .leading, spacing: WerkSpacing.small) {
+                        Text(verbatim: SettingsView.lockExplanation(app.lock.capability))
+                            .accessibilityIdentifier("lock.explanation")
+                        // Was die Sperre nicht leistet, steht dort, wo sie eingeschaltet wird (SW-81).
+                        Text("Die Sperre schützt den Blick in die App. Die Dateien im Ablageordner bleiben in der Dateien-App lesbar.")
+                            .accessibilityIdentifier("lock.scope")
+                    }
                 }
                 .werkCardRowBackground()
                 if UIDevice.current.userInterfaceIdiom == .pad {

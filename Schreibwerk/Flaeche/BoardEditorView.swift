@@ -384,6 +384,8 @@ struct BoardEditorView: View {
         // Dialog: flaeche.blatt.teilen
         .sheet(item: $exportedFile) { file in
             ActivityView(items: [file.url])
+                // Die exportierte Datei wird nach dem Teilen nicht mehr gebraucht (SW-79).
+                .onDisappear { ExportFiles.discard(file.url) }
         }
         // Dialog: flaeche.blatt.erkannterText
         .sheet(isPresented: $isRecognizedTextShown) {

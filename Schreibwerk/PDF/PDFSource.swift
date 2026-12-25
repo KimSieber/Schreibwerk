@@ -20,9 +20,6 @@ import UIKit
 
 /// Geöffnete PDF-Datei.
 actor PDFSource {
-    /// Höchstzahl der Bildpunkte eines gezeichneten Bilds (etwa 48 MB im Speicher).
-    static let pixelLimit: CGFloat = 12_000_000
-
     /// Zahl der Seiten.
     nonisolated let pageCount: Int
     /// Das eine Dokument dieser Datei.
@@ -66,7 +63,7 @@ actor PDFSource {
     ///
     /// - Parameters:
     ///   - index: Position ab 0.
-    ///   - scale: Bildpunkte je Punkt; bei sehr großen Bildern weniger.
+    ///   - scale: Bildpunkte je Punkt; bei sehr großen Bildern weniger (`PDFSupport.pixelLimit`).
     ///   - region: Ausschnitt in Punkt, Ursprung oben links; `nil` = ganze Seite.
     /// - Returns: Bild; `nil`, wenn die Seite fehlt oder die Aufgabe abgebrochen ist.
     func image(_ index: Int, scale: CGFloat, region: CGRect? = nil) -> UIImage? {
@@ -78,7 +75,7 @@ actor PDFSource {
             return nil
         }
         return autoreleasepool {
-            PDFSupport.image(of: page, area: area, scale: min(scale, (Self.pixelLimit / (area.width * area.height)).squareRoot()))
+            PDFSupport.image(of: page, area: area, scale: scale)
         }
     }
 

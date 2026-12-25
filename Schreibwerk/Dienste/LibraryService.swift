@@ -24,11 +24,18 @@ actor LibraryService {
     /// Tor vor der Ablage: Geschlossen (im Hintergrund) beginnt kein Zugriff.
     nonisolated let gate = StorageGate()
 
+    /// Zugriff auf einen vom Nutzer gewählten Ordner. Der Dienst hält ihn fest, solange es ihn gibt: Erst wenn
+    /// niemand mehr über diesen Dienst arbeitet, endet der Zugriff auf einen früher gewählten Ordner (SW-79).
+    private let lease: StorageAccess.Lease?
+
     /// Legt den Dienst an.
     ///
-    /// - Parameter store: Ablage.
-    init(store: LibraryStore) {
+    /// - Parameters:
+    ///   - store: Ablage.
+    ///   - lease: offener Zugriff auf den Ordner der Ablage, wenn der Nutzer ihn gewählt hat.
+    init(store: LibraryStore, lease: StorageAccess.Lease? = nil) {
         self.store = store
+        self.lease = lease
     }
 
     /// Führt einen Zugriff auf die Ablage aus; ist die App im Hintergrund, erst nach der Rückkehr.

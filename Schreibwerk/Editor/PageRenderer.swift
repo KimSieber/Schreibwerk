@@ -234,7 +234,9 @@ enum PDFExporter {
         }
     }
 
-    /// Schreibt Seiten als PDF-Datei in den temporären Ordner.
+    /// Schreibt Seiten als PDF-Datei in einen eigenen Ordner im temporären Verzeichnis.
+    ///
+    /// Wer die Datei nicht mehr braucht, entfernt sie mit `ExportFiles.discard` (SW-79).
     ///
     /// - Parameters:
     ///   - inputs: Inhalt der Seiten in ihrer Reihenfolge.
@@ -243,8 +245,7 @@ enum PDFExporter {
     /// - Returns: Adresse der Datei.
     /// - Throws: Fehler des Dateisystems.
     static func write(_ inputs: [PageRenderInput], leading: [LeadingSheet] = [], title: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Export-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try ExportFiles.makeFolder()
         let url = directory.appendingPathComponent(fileName(for: title))
         try data(for: inputs, leading: leading).write(to: url, options: .atomic)
         return url

@@ -335,6 +335,10 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(location.label.contains("Testordner") || app.staticTexts["Testordner"].exists)
         XCTAssertTrue(element("storage.cloudHint").exists)
         XCTAssertTrue(element("lock.toggle").exists)
+        XCTAssertTrue(
+            element("lock.scope").label.contains("Die Dateien im Ablageordner bleiben in der Dateien-App lesbar"),
+            "Unter der Sperre steht, was sie nicht schützt (SW-81)"
+        )
         shot("08-Einstellungen")
         tap(app.buttons["storage.choose"])
         let introduction = app.alerts["Ordner für deine Notizen"]

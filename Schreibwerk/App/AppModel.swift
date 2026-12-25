@@ -53,6 +53,8 @@ final class AppModel {
     private(set) var sync: SyncProbeModel?
     /// Meldung nach einem Ordnerwechsel oder einem Fehler dabei.
     var notice: String?
+    /// Führt den Zugriff auf einen gewählten Ablageordner; nach einem Wechsel endet der auf den vorigen.
+    @ObservationIgnored private let access: StorageAccess
     /// `true`, solange ein Ordnerwechsel läuft; eine zweite Wahl beginnt nicht daneben.
     @ObservationIgnored private var isChangingFolder = false
     /// Zustand der App-Sperre auf diesem Gerät.
@@ -77,9 +79,11 @@ final class AppModel {
     /// - Parameters:
     ///   - arguments: Startargumente.
     ///   - defaults: Einstellungen.
-    init(arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard) {
+    ///   - access: Halter des Zugriffs auf einen gewählten Ablageordner.
+    init(arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard, access: StorageAccess = .shared) {
         self.arguments = arguments
         self.defaults = defaults
+        self.access = access
         lock = LockModel(defaults: defaults, arguments: arguments)
         ownTemplates = OwnSketchModel(defaults: defaults)
         awake = ScreenAwake(defaults: defaults)
@@ -109,7 +113,7 @@ final class AppModel {
 
     /// Sucht den Ablageordner und öffnet die Bibliothek.
     func start() async {
-        switch StorageLocationResolver.resolve(arguments: arguments, defaults: defaults) {
+        switch StorageLocationResolver.resolve(arguments: arguments, defaults: defaults, access: access) {
         case .ready(let location):
             await open(location)
         case .unavailable:
@@ -132,7 +136,9 @@ final class AppModel {
             removalLedger: RemovalLedger(directory: Self.removalLedgerDirectory),
             heldInk: HeldInk(directory: Self.heldInkDirectory)
         )
-        let model = LibraryModel(service: LibraryService(store: store), defaults: defaults)
+        // Der Dienst hält den Zugriff auf einen gewählten Ordner fest, solange über ihn gearbeitet wird (SW-79).
+        let service = LibraryService(store: store, lease: location.kind == .custom ? access.lease : nil)
+        let model = LibraryModel(service: service, defaults: defaults)
         if let library {
             model.adoptViewState(of: library)
         } else if let section = model.resume.section {
@@ -169,8 +175,14 @@ final class AppModel {
         }
         isChangingFolder = true
         defer { isChangingFolder = false }
-        // Der Zugriff muss schon beim Kopieren bestehen; gemerkt wird der Ordner erst danach.
-        let isScoped = url.startAccessingSecurityScopedResource()
+        // Der Zugriff muss schon beim Kopieren bestehen; gemerkt wird der Ordner erst danach. Dieser Zugriff gilt nur
+        // für den Versuch: Gelingt er, beginnt der Halter einen eigenen, und in jedem Fall wird dieser hier wieder abgegeben.
+        let isScoped = StorageAccess.systemStart(url)
+        defer {
+            if isScoped {
+                StorageAccess.systemStop(url)
+            }
+        }
         do {
             let bookmark = try StorageLocationResolver.bookmark(for: url)
             let target = LibraryStore(
@@ -181,16 +193,15 @@ final class AppModel {
                 copied = try await current.perform { try $0.copyLibrary(to: target, now: Date()) }
             }
             StorageLocationResolver.remember(bookmark, defaults: defaults)
+            // Der Halter führt ab jetzt den Zugriff auf den neuen Ordner. Der auf den bisherigen endet, sobald dort
+            // keine Arbeit mehr läuft: Der bisherige Dienst hält ihn, bis es ihn nicht mehr gibt (SW-79).
+            access.hold(url)
             await open(StorageLocation(root: url, kind: .custom))
             defaults.set(true, forKey: Self.folderChosenKey)
             notice = copied > 0
                 ? String(localized: "Der Ordner ist eingerichtet. Deine bisherigen Notizen wurden dorthin kopiert.")
                 : String(localized: "Der Ordner ist eingerichtet.")
         } catch {
-            if isScoped {
-                // Der Zugriff, den dieser Versuch geöffnet hat, wird wieder abgegeben; der bisherige Ordner bleibt offen.
-                url.stopAccessingSecurityScopedResource()
-            }
             let reason = ErrorText.message(for: error)
             notice = library == nil
                 ? reason
@@ -198,9 +209,11 @@ final class AppModel {
         }
     }
 
-    /// Wechselt zurück in den Dokumentenordner der App.
+    /// Wechselt zurück in den Dokumentenordner der App; der Zugriff auf den bisher gewählten Ordner endet, sobald
+    /// dort keine Arbeit mehr läuft.
     func useAppDocuments() async {
         StorageLocationResolver.clearBookmark(defaults: defaults)
+        access.hold(nil)
         await open(StorageLocation(root: StorageLocationResolver.documentsDirectory(), kind: .appDocuments))
     }
 }

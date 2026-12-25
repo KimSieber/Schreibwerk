@@ -50,11 +50,13 @@ extension SchreibwerkUITests {
         finishAssignment()
     }
 
-    /// Zuletzt exportierte PDF-Datei der App.
+    /// Zuletzt exportierte PDF-Datei der App, wenn es eine gibt.
     ///
-    /// - Returns: Datei im temporären Ordner der App.
-    /// - Throws: `XCTSkip`, wenn der Ordner der App nicht erreichbar ist; Fehler, wenn keine Datei da ist.
-    func latestExport() throws -> URL {
+    /// Die App räumt exportierte Dateien nach dem Teilen und beim Start fort (SW-79); dass keine da ist, ist kein Fehler.
+    ///
+    /// - Returns: Datei im temporären Ordner der App oder `nil`.
+    /// - Throws: `XCTSkip`, wenn der Ordner der App nicht erreichbar ist.
+    func findExport() throws -> URL? {
         let files = FileManager.default
         let temporary = try storageRoot().deletingLastPathComponent()
         var found: (url: URL, date: Date)?
@@ -68,21 +70,38 @@ extension SchreibwerkUITests {
                 }
             }
         }
-        return try XCTUnwrap(found?.url, "Es gibt keine exportierte PDF-Datei")
+        return found?.url
+    }
+
+    /// Zuletzt exportierte PDF-Datei der App.
+    ///
+    /// - Returns: Datei im temporären Ordner der App.
+    /// - Throws: `XCTSkip`, wenn der Ordner der App nicht erreichbar ist; Fehler, wenn keine Datei da ist.
+    func latestExport() throws -> URL {
+        try XCTUnwrap(try findExport(), "Es gibt keine exportierte PDF-Datei")
     }
 
     /// Exportiert die Notiz über das Menü „Mehr“ und schließt das Teilen-Blatt wieder.
     ///
+    /// Gelesen wird die Datei, solange das Teilen-Blatt offen ist: Mit dem Schließen räumt die App sie fort (SW-79) –
+    /// auch das wird hier geprüft.
+    ///
     /// - Returns: Anzahl der Blätter der exportierten PDF-Datei.
     /// - Throws: wenn die Datei nicht zu finden oder nicht lesbar ist.
     func exportedPageCount() throws -> Int {
-        let before = try? latestExport()
+        let before = try findExport()
         tap(app.buttons["editor.more"])
         tap(app.buttons["editor.export"])
         XCTAssertTrue(
-            waitUntil(timeout: 20) { (try? self.latestExport()) != nil && (try? self.latestExport()) != before },
+            waitUntil(timeout: 20) {
+                let found = try? self.findExport()
+                return found != nil && found != before
+            },
             "Die PDF-Datei entsteht nicht"
         )
+        let exported = try latestExport()
+        let document = try XCTUnwrap(PDFDocument(url: exported), "Die PDF-Datei ist nicht lesbar")
+        let count = document.pageCount
         let close = app.navigationBars["UIActivityContentView"].buttons.firstMatch
         if close.waitForExistence(timeout: 15) {
             close.tap()
@@ -90,8 +109,11 @@ extension SchreibwerkUITests {
             dismissWithoutChoice(app.otherElements["ActivityListView"])
         }
         XCTAssertTrue(app.buttons["editor.more"].waitForExistence(timeout: 15), "Der Editor erscheint nach dem Teilen nicht wieder")
-        let document = try XCTUnwrap(PDFDocument(url: try latestExport()), "Die PDF-Datei ist nicht lesbar")
-        return document.pageCount
+        XCTAssertTrue(
+            waitUntil(timeout: 10) { !FileManager.default.fileExists(atPath: exported.deletingLastPathComponent().path) },
+            "Die exportierte Datei bleibt nach dem Teilen im temporären Ordner liegen (SW-79)"
+        )
+        return count
     }
 
     /// Stellt den Schalter „Auftragsliste im PDF“ im Menü „Mehr“ um.

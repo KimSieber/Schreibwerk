@@ -49,7 +49,7 @@ struct StorageLocationTests {
     func bookmark() throws {
         let defaults = Support.defaults()
         let folder = Support.emptyDirectory()
-        try StorageLocationResolver.saveBookmark(for: folder, defaults: defaults)
+        StorageLocationResolver.remember(try StorageLocationResolver.bookmark(for: folder), defaults: defaults)
         guard case .ready(let location) = StorageLocationResolver.resolve(arguments: [], defaults: defaults) else {
             Issue.record("Ordner nicht gefunden")
             return

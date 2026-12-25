@@ -167,7 +167,9 @@ struct StickyNoteTests {
 
     @Test("Konfliktkopien: jüngere Beschreibung, Handschrift strichweise, hier Entferntes kommt nicht zurück")
     func conflicts() throws {
-        let ledger = RemovalLedger(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let ledger = RemovalLedger(directory: directory)
         let storage = TempStorage()
         let store = LibraryStore(root: storage.root, removalLedger: ledger)
         let note = try notebook(store), page = note.pageIDs[0], item = slip(10, 10)

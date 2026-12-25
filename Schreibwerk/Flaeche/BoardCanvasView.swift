@@ -362,8 +362,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     private var lastActivity: TimeInterval = 0
     /// Änderungen, die auf eine Schreibpause warten.
     private var pendingChanges: [() -> Void] = []
-    /// Uhr, die auf die Schreibpause wartet.
-    private var idleTimer: Timer?
+    /// Uhr, die auf die Schreibpause wartet; endet mit der Fläche (`IdlePoll`).
+    private(set) var idleTimer: Timer?
     /// Beginn der laufenden Berührung.
     private var touchStart: (point: CGPoint, time: TimeInterval)?
     /// Weiteste Bewegung der laufenden Berührung.
@@ -595,6 +595,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         super.willMove(toWindow: newWindow)
         if newWindow == nil {
             setContentPopGesture(enabled: true)
+            // Ein langer Druck, der noch wartet, löst außerhalb des Fensters nichts mehr aus.
+            cancelLongPress()
         }
     }
 
@@ -1166,11 +1168,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         guard idleTimer == nil else {
             return
         }
-        idleTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.runPendingChangesIfPossible()
-            }
-        }
+        idleTimer = IdlePoll.start(for: self) { $0.runPendingChangesIfPossible() }
     }
 
     /// Führt die wartenden Änderungen aus, wenn die Schreibpause erreicht ist.

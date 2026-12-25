@@ -7,13 +7,16 @@
 //  gewählten Ordner)
 //  Geändert: 21.12.2026 (SW-10: Wert `demo` des Startarguments beschrieben)
 //  Geändert: 17.12.2026 (v0.3.2: meldet, ob ein Dateianbieter beteiligt ist; Ordner neu öffnen)
+//  Geändert: 25.12.2026 (v0.6.1: Lesezeichen anlegen und merken getrennt, SW-76;
+//  höchstens ein offener Zugriff auf einen gewählten Ordner, SW-79)
 //
 //  Zweck: Bestimmt den Ordner der Ablage beim Start.
 //  - Ohne eigene Wahl ist es der Dokumentenordner der App (in der
 //    Dateien-App sichtbar).
 //  - Hat der Nutzer einen Ordner gewählt (auch bei einem Cloud-Anbieter),
 //    wird er über ein gespeichertes Lesezeichen wiedergefunden; der
-//    Zugriff bleibt für die Laufzeit der App offen.
+//    Zugriff bleibt offen, solange dieser Ordner die Ablage ist und dort
+//    gearbeitet wird (`StorageAccess`) – nach einem Wechsel endet er.
 //  - Ist der gewählte Ordner nicht erreichbar, wird das gemeldet und
 //    nicht stillschweigend auf den lokalen Ordner gewechselt – sonst
 //    sähe es aus, als wären die Notizen verschwunden.
@@ -53,6 +56,107 @@ nonisolated enum StorageResolution: Equatable, Sendable {
     case unavailable
 }
 
+/// Hält den Zugriff auf den vom Nutzer gewählten Ablageordner (seit 0.6.1, SW-79).
+///
+/// Der Halter führt höchstens einen Zugriff. Wer einen anderen Ordner übernimmt, gibt den vorigen ab – er endet aber
+/// erst, wenn auch niemand sonst ihn mehr hält: Der Dienst vor der Ablage (`LibraryService`) hält den Zugriff auf
+/// seinen Ordner, solange es ihn gibt. So endet der Zugriff auf einen früher gewählten Ordner beim Wechsel, aber erst,
+/// wenn dort keine Arbeit mehr läuft (ein geöffnetes Dokument speichert noch zu Ende).
+///
+/// Vorher kam mit jedem Ordnerwechsel, jedem Zurück zum Ordner der App und jedem „Erneut versuchen“ ein weiterer
+/// offener Zugriff hinzu, der bis zum Ende der App bestand.
+nonisolated final class StorageAccess: @unchecked Sendable {
+    /// Ein offener Zugriff auf einen Ordner; er endet, sobald niemand ihn mehr hält.
+    final class Lease: @unchecked Sendable {
+        /// Ordner, auf den der Zugriff offen ist.
+        let folder: URL
+        /// Gibt den Zugriff ab.
+        private let stop: @Sendable (URL) -> Void
+
+        /// Übernimmt einen schon geöffneten Zugriff.
+        ///
+        /// - Parameters:
+        ///   - folder: Ordner, auf den der Zugriff offen ist.
+        ///   - stop: gibt den Zugriff ab.
+        init(folder: URL, stop: @escaping @Sendable (URL) -> Void) {
+            self.folder = folder
+            self.stop = stop
+        }
+
+        deinit {
+            stop(folder)
+        }
+    }
+
+    /// Zugriff der App.
+    static let shared = StorageAccess(start: StorageAccess.systemStart, stop: StorageAccess.systemStop)
+
+    /// Sperre für den Zugriff.
+    private let lock = NSLock()
+    /// Zugriff auf den Ordner, der gerade die Ablage ist.
+    private var held: Lease?
+    /// Öffnet den Zugriff; `false`, wenn das System keinen gewährt hat.
+    private let start: @Sendable (URL) -> Bool
+    /// Gibt einen geöffneten Zugriff ab.
+    private let stop: @Sendable (URL) -> Void
+
+    /// Legt den Halter an.
+    ///
+    /// - Parameters:
+    ///   - start: öffnet den Zugriff auf einen Ordner; für Tests austauschbar.
+    ///   - stop: gibt den Zugriff auf einen Ordner ab.
+    init(start: @escaping @Sendable (URL) -> Bool, stop: @escaping @Sendable (URL) -> Void) {
+        self.start = start
+        self.stop = stop
+    }
+
+    /// Zugriff auf den Ordner, der gerade die Ablage ist; wer auf dem Ordner arbeitet, hält ihn fest.
+    var lease: Lease? {
+        lock.withLock { held }
+    }
+
+    /// Ordner, auf den der Halter gerade einen Zugriff führt.
+    var folder: URL? {
+        lease?.folder
+    }
+
+    /// Übernimmt einen Ordner: Der Zugriff auf diesen beginnt, der Halter gibt den auf den vorigen ab.
+    ///
+    /// Derselbe Ordner noch einmal ändert nichts – es kommt kein zweiter Zugriff hinzu.
+    ///
+    /// - Parameter url: Ordner; `nil` gibt nur den Zugriff ab, den der Halter führt.
+    func hold(_ url: URL?) {
+        let previous: Lease? = lock.withLock {
+            guard held?.folder != url else {
+                return nil
+            }
+            let replaced = held
+            held = nil
+            if let url, start(url) {
+                held = Lease(folder: url, stop: stop)
+            }
+            return replaced
+        }
+        // Der vorige Zugriff wird erst hier losgelassen: außerhalb der Sperre und nachdem der neue begonnen hat.
+        withExtendedLifetime(previous) {}
+    }
+
+    /// Öffnet den Zugriff des Systems auf einen Ordner außerhalb des Bereichs der App.
+    ///
+    /// - Parameter url: Ordner.
+    /// - Returns: `true`, wenn das System einen Zugriff gewährt hat, der wieder abzugeben ist.
+    static func systemStart(_ url: URL) -> Bool {
+        url.startAccessingSecurityScopedResource()
+    }
+
+    /// Gibt den Zugriff des Systems auf einen Ordner ab.
+    ///
+    /// - Parameter url: Ordner.
+    static func systemStop(_ url: URL) {
+        url.stopAccessingSecurityScopedResource()
+    }
+}
+
 /// Bestimmt und merkt den Ablageordner.
 nonisolated enum StorageLocationResolver {
     /// Schlüssel des gespeicherten Lesezeichens in den Einstellungen.
@@ -66,8 +170,9 @@ nonisolated enum StorageLocationResolver {
     /// - Parameters:
     ///   - arguments: Startargumente der App.
     ///   - defaults: Einstellungen mit dem Lesezeichen.
+    ///   - access: Halter des Zugriffs auf einen gewählten Ordner.
     /// - Returns: bereitstehender Ordner oder die Meldung, dass der gewählte Ordner fehlt.
-    static func resolve(arguments: [String], defaults: UserDefaults) -> StorageResolution {
+    static func resolve(arguments: [String], defaults: UserDefaults, access: StorageAccess = .shared) -> StorageResolution {
         if let index = arguments.firstIndex(of: uiTestArgument) {
             let mode = arguments.indices.contains(index + 1) ? arguments[index + 1] : "fresh"
             if mode != "keep" {
@@ -99,7 +204,7 @@ nonisolated enum StorageLocationResolver {
         guard let bookmark = defaults.data(forKey: bookmarkKey) else {
             return .ready(StorageLocation(root: documentsDirectory(), kind: .appDocuments))
         }
-        guard let url = resolveBookmark(bookmark, defaults: defaults) else {
+        guard let url = resolveBookmark(bookmark, defaults: defaults, access: access) else {
             return .unavailable
         }
         return .ready(StorageLocation(root: url, kind: .custom))
@@ -107,18 +212,24 @@ nonisolated enum StorageLocationResolver {
 
     /// Findet den gewählten Ordner über sein Lesezeichen wieder und öffnet den Zugriff.
     ///
+    /// Der Zugriff liegt beim Halter: Ein erneutes Auflösen („Erneut versuchen“) öffnet keinen weiteren. Ist der
+    /// Ordner nicht erreichbar, wird der Zugriff wieder abgegeben; der nächste Versuch beginnt ihn neu.
+    ///
     /// - Parameters:
     ///   - bookmark: gespeichertes Lesezeichen.
     ///   - defaults: Einstellungen; ein veraltetes Lesezeichen wird dort erneuert.
+    ///   - access: Halter des Zugriffs.
     /// - Returns: Ordner oder `nil`, wenn er nicht (mehr) erreichbar ist.
-    static func resolveBookmark(_ bookmark: Data, defaults: UserDefaults) -> URL? {
+    static func resolveBookmark(_ bookmark: Data, defaults: UserDefaults, access: StorageAccess = .shared) -> URL? {
         var isStale = false
         guard let url = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale) else {
+            access.hold(nil)
             return nil
         }
-        _ = url.startAccessingSecurityScopedResource()
+        access.hold(url)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            access.hold(nil)
             return nil
         }
         if isStale, let fresh = try? url.bookmarkData() {
@@ -181,17 +292,6 @@ nonisolated enum StorageLocationResolver {
         return true
     }
 
-    /// Merkt einen vom Nutzer gewählten Ordner und öffnet den Zugriff darauf.
-    ///
-    /// - Parameters:
-    ///   - url: gewählter Ordner.
-    ///   - defaults: Einstellungen, in denen das Lesezeichen abgelegt wird.
-    /// - Throws: Fehler, wenn sich kein Lesezeichen anlegen lässt.
-    static func saveBookmark(for url: URL, defaults: UserDefaults) throws {
-        _ = url.startAccessingSecurityScopedResource()
-        remember(try bookmark(for: url), defaults: defaults)
-    }
-
     /// Legt das Lesezeichen eines gewählten Ordners an, ohne es zu merken.
     ///
     /// Der Wechsel des Ablageordners merkt den neuen Ordner erst, wenn die Notizen vollständig dorthin kopiert sind
@@ -214,6 +314,9 @@ nonisolated enum StorageLocationResolver {
     }
 
     /// Vergisst den gewählten Ordner; danach gilt wieder der Dokumentenordner der App.
+    ///
+    /// Den Zugriff auf den bisherigen Ordner gibt der Halter ab (`StorageAccess.hold`); er endet, sobald dort keine
+    /// Arbeit mehr läuft.
     ///
     /// - Parameter defaults: Einstellungen mit dem Lesezeichen.
     static func clearBookmark(defaults: UserDefaults) {

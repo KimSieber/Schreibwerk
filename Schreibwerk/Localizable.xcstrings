@@ -1071,6 +1071,16 @@
         }
       }
     },
+    "Die Sperre schützt den Blick in die App. Die Dateien im Ablageordner bleiben in der Dateien-App lesbar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The lock keeps others from looking into the app. The files in the storage folder remain readable in the Files app."
+          }
+        }
+      }
+    },
     "Die angezeigte Seite wurde auf einem anderen Gerät gelöscht.": {
       "localizations": {
         "en": {

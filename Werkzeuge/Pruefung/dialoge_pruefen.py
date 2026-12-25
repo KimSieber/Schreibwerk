@@ -106,7 +106,8 @@ def find_sites(custom):
     custom_patterns = [(re.compile(r"(?<![\w.])%s\(" % re.escape(name)), "Eigener Dialog") for name in custom]
     sites = []
     for path in swift_files(APP_SOURCES):
-        lines = open(os.path.join(ROOT, path), encoding="utf-8").read().split("\n")
+        with open(os.path.join(ROOT, path), encoding="utf-8") as handle:
+            lines = handle.read().split("\n")
         for number, raw in enumerate(lines):
             code = strip_comment(raw)
             if not code.strip():
@@ -217,7 +218,8 @@ def load_tests():
     by_name = {}
     tests = set()
     for path in swift_files(TEST_SOURCES):
-        text = open(os.path.join(ROOT, path), encoding="utf-8").read()
+        with open(os.path.join(ROOT, path), encoding="utf-8") as handle:
+            text = handle.read()
         for name, owner, body, literals in scan_swift(text):
             by_name.setdefault(name, []).append((owner, body, literals))
             if name.startswith("test"):
@@ -258,7 +260,8 @@ def check(listing=False):
 
     Rückgabe: Anzahl der Beanstandungen.
     """
-    data = json.load(open(DIRECTORY, encoding="utf-8"))
+    with open(DIRECTORY, encoding="utf-8") as handle:
+        data = json.load(handle)
     entries = data.get("dialoge", [])
     problems = []
     by_id = {}

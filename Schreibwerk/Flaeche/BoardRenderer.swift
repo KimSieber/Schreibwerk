@@ -255,7 +255,9 @@ enum BoardRenderer {
         }
     }
 
-    /// Schreibt den belegten Bereich als PDF-Datei in den temporären Ordner.
+    /// Schreibt den belegten Bereich als PDF-Datei in einen eigenen Ordner im temporären Verzeichnis.
+    ///
+    /// Wer die Datei nicht mehr braucht, entfernt sie mit `ExportFiles.discard` (SW-79).
     ///
     /// - Parameters:
     ///   - input: Inhalt der Fläche.
@@ -263,8 +265,7 @@ enum BoardRenderer {
     /// - Returns: Adresse der Datei.
     /// - Throws: Fehler des Dateisystems.
     static func write(_ input: BoardRenderInput, title: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Export-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try ExportFiles.makeFolder()
         let url = directory.appendingPathComponent(PDFExporter.fileName(for: title))
         try pdfData(input).write(to: url, options: .atomic)
         return url

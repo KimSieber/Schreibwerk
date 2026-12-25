@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
+//  Geändert: 25.12.2026 (v0.6.1, SW-80: Grenze der Bildpunkte für jedes Bild einer PDF-Seite)
 //
 //  Zweck: Arbeit mit PDF-Dateien – Seitenzahl und Seitengrößen lesen, eine
 //  Seite als Bild für den Hintergrund zeichnen, den Text einer Seite
@@ -21,6 +22,25 @@ import UIKit
 nonisolated enum PDFSupport {
     /// Auflösung des Hintergrundbilds in Pixel je Seitenpunkt.
     static let backgroundScale: CGFloat = 2.5
+    /// Höchstzahl der Bildpunkte eines gezeichneten Bilds (etwa 48 MB im Speicher).
+    ///
+    /// Die Größe einer PDF-Seite bestimmt die Datei, nicht Schreibwerk: Ein Plan oder ein Poster misst leicht mehrere
+    /// tausend Punkt je Kante. Ohne Grenze verlangte ein einziges Hintergrundbild dann Hunderte Megabyte, und das
+    /// System beendete die App (SW-80).
+    static let pixelLimit: CGFloat = 12_000_000
+
+    /// Auflösung, mit der eine Fläche höchstens `pixelLimit` Bildpunkte ergibt.
+    ///
+    /// - Parameters:
+    ///   - scale: gewünschte Bildpunkte je Punkt.
+    ///   - size: Größe der Fläche in Punkt.
+    /// - Returns: die gewünschte Auflösung oder die größte, die die Grenze einhält.
+    static func boundedScale(_ scale: CGFloat, for size: CGSize) -> CGFloat {
+        guard size.width > 0, size.height > 0 else {
+            return scale
+        }
+        return min(scale, (pixelLimit / (size.width * size.height)).squareRoot())
+    }
 
     /// Größe einer Seite, wie sie zu sehen ist: Bei einer um 90 oder 270 Grad gedrehten Seite sind Breite und Höhe vertauscht.
     ///
@@ -44,7 +64,7 @@ nonisolated enum PDFSupport {
         }
     }
 
-    /// Bild einer PDF-Seite in der Auflösung des Hintergrunds.
+    /// Bild einer PDF-Seite in der Auflösung des Hintergrunds – bei sehr großen Seiten in geringerer (`pixelLimit`).
     ///
     /// - Parameters:
     ///   - document: PDF-Datei.
@@ -59,14 +79,17 @@ nonisolated enum PDFSupport {
 
     /// Bild eines Ausschnitts einer PDF-Seite.
     ///
+    /// Die Grenze der Bildpunkte gilt hier, an der einen Stelle, die zeichnet – für den Hintergrund einer Notizseite
+    /// ebenso wie für die Dokumentart „PDF“.
+    ///
     /// - Parameters:
     ///   - page: Seite.
     ///   - area: Ausschnitt in Punkt, Ursprung oben links.
-    ///   - scale: Bildpunkte je Punkt.
+    ///   - scale: Bildpunkte je Punkt; bei sehr großen Flächen weniger (`boundedScale`).
     /// - Returns: Bild auf weißem Grund.
     static func image(of page: PDFPage, area: CGRect, scale: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
+        format.scale = boundedScale(scale, for: area.size)
         format.opaque = true
         let height = (shownSize(of: page) ?? area.size).height
         return UIGraphicsImageRenderer(size: area.size, format: format).image { context in
