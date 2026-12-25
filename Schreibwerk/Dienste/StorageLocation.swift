@@ -188,7 +188,28 @@ nonisolated enum StorageLocationResolver {
     /// - Throws: Fehler, wenn sich kein Lesezeichen anlegen lässt.
     static func saveBookmark(for url: URL, defaults: UserDefaults) throws {
         _ = url.startAccessingSecurityScopedResource()
-        defaults.set(try url.bookmarkData(), forKey: bookmarkKey)
+        remember(try bookmark(for: url), defaults: defaults)
+    }
+
+    /// Legt das Lesezeichen eines gewählten Ordners an, ohne es zu merken.
+    ///
+    /// Der Wechsel des Ablageordners merkt den neuen Ordner erst, wenn die Notizen vollständig dorthin kopiert sind
+    /// (SW-76); bis dahin gilt beim nächsten Start der bisherige.
+    ///
+    /// - Parameter url: gewählter Ordner; der Zugriff darauf ist geöffnet.
+    /// - Returns: Lesezeichen.
+    /// - Throws: Fehler, wenn sich kein Lesezeichen anlegen lässt.
+    static func bookmark(for url: URL) throws -> Data {
+        try url.bookmarkData()
+    }
+
+    /// Merkt ein Lesezeichen als gewählten Ordner; er gilt ab dem nächsten Start.
+    ///
+    /// - Parameters:
+    ///   - bookmark: Lesezeichen aus `bookmark(for:)`.
+    ///   - defaults: Einstellungen, in denen das Lesezeichen abgelegt wird.
+    static func remember(_ bookmark: Data, defaults: UserDefaults) {
+        defaults.set(bookmark, forKey: bookmarkKey)
     }
 
     /// Vergisst den gewählten Ordner; danach gilt wieder der Dokumentenordner der App.

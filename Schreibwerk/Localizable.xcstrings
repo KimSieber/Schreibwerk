@@ -901,6 +901,16 @@
         }
       }
     },
+    "Der Ordner wurde nicht eingerichtet; Schreibwerk arbeitet weiter mit dem bisherigen Ordner. Was schon kopiert ist, bleibt dort, ein erneuter Versuch setzt das Kopieren fort. Grund: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder was not set up; Schreibwerk keeps working with the previous folder. What has already been copied stays there, and trying again continues the copying. Reason: %@"
+          }
+        }
+      }
+    },
     "Der Ordner „%@“ enthält keine Bilder.": {
       "localizations": {
         "en": {

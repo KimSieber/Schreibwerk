@@ -98,12 +98,48 @@ struct ExtractTests {
         try await model.service.perform { try $0.deleteNote(id) }
         await model.undoExtract()
         #expect(model.errorMessage != nil, "die neue Notiz ist woanders gelöscht worden")
+        #expect(model.extractNotice == record, "nach einem Fehlschlag bleibt der Hinweis für einen erneuten Versuch (SW-77)")
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.extractNotice == nil, "und verschwindet wieder von selbst")
         model.errorMessage = nil
         let count = model.pageCount
         let gone = model.pageIDs[0], book = model.noteID
         try await model.service.perform { store in try store.files.remove(store.paths.page(book, gone)) }
         await model.extractPage(gone, isMove: true)
         #expect(model.errorMessage != nil && model.extractNotice == nil && model.pageCount == count)
+        await model.close()
+    }
+
+    @Test("„Rückgängig“ scheitert: Der Hinweis bleibt, der erneute Versuch gelingt; ein zweiter Tipp während des Versuchs löst nichts aus (SW-77)")
+    func undoFailure() async throws {
+        let (library, model) = try await opened()
+        let pages = model.pageIDs
+        await model.extractPage(pages[0], isMove: true)
+        let record = try #require(model.extractNotice)
+        // Die Beschreibung des Notizbuchs lässt sich gerade nicht lesen.
+        let store = await model.service.store
+        let file = store.paths.noteFile(model.noteID)
+        let good = try Data(contentsOf: file)
+        try Data("kaputt".utf8).write(to: file)
+        await model.undoExtract()
+        #expect(model.errorMessage != nil && model.extractNotice == record, "der Hinweis bleibt für einen erneuten Versuch")
+        #expect(library.snapshot.note(record.note.id) != nil, "nichts ist zurückgenommen")
+        model.errorMessage = nil
+        try good.write(to: file)
+
+        // Solange ein Versuch läuft, bleibt der Hinweis stehen, und ein zweiter Tipp löst nichts aus.
+        let service = model.service
+        let blocker = Task { try await service.perform { _ in Thread.sleep(forTimeInterval: 0.5) } }
+        try await Task.sleep(for: .milliseconds(60))
+        let first = Task { await model.undoExtract() }
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(model.extractNotice == record)
+        await model.undoExtract()
+        #expect(model.extractNotice == record, "der zweite Tipp wartet nicht und nimmt nichts zurück")
+        await first.value
+        try await blocker.value
+        #expect(model.extractNotice == nil && model.errorMessage == nil)
+        #expect(model.pageIDs == pages && library.snapshot.note(record.note.id) == nil)
         await model.close()
     }
 

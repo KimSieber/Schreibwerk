@@ -95,6 +95,8 @@ final class LibraryModel {
     nonisolated(unsafe) static var appendNoticeDuration = testNoticeDuration(ProcessInfo.processInfo.arguments) ?? .seconds(8)
     /// Wartet auf das Verschwinden des Hinweises.
     @ObservationIgnored private var appendNoticeTask: Task<Void, Never>?
+    /// `true`, solange „Rückgängig“ des Hinweises läuft.
+    @ObservationIgnored private var isUndoingAppend = false
     /// Laufende Hintergrundarbeit: Vorschaubilder nachzeichnen, Text für die Suche erkennen.
     private var indexTask: Task<Void, Never>?
     /// Laufendes Nachlesen des Bestands mit der besseren Erkennung.
@@ -878,17 +880,33 @@ final class LibraryModel {
     }
 
     /// Nimmt das zuletzt gemeldete Hinzufügen zurück: Die Seiten verschwinden aus dem Notizbuch, die Notiz kommt wieder.
+    ///
+    /// Der Hinweis verschwindet erst, wenn das Zurücknehmen gelungen ist (SW-77). Scheitert es – etwa weil etwas noch
+    /// nicht geladen ist –, erscheint die Meldung, und der Hinweis bleibt für einen erneuten Versuch stehen. Solange
+    /// ein Versuch läuft, löst ein weiterer Tipp nichts aus.
     func undoAppend() async {
-        guard let notice = appendNotice else {
+        guard let notice = appendNotice, !isUndoingAppend else {
             return
         }
-        dismissAppendNotice()
+        isUndoingAppend = true
+        defer { isUndoingAppend = false }
+        // Solange der Versuch läuft, verschwindet der Hinweis nicht von selbst.
+        appendNoticeTask?.cancel()
         let time = now()
         let done = await run { store in
             try store.undoAppend(notice.record, now: time)
             return [try store.loadNote(notice.record.notebookID), try store.loadNote(notice.record.sourceID)]
         }
-        for note in done ?? [] {
+        guard let done else {
+            if appendNotice == notice {
+                showAppendNotice(notice)
+            }
+            return
+        }
+        if appendNotice == notice {
+            dismissAppendNotice()
+        }
+        for note in done {
             snapshot.upsert(note)
         }
     }

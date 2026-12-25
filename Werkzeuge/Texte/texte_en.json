@@ -444,5 +444,6 @@
   "Ein Teil der Handschrift kann auf diesem Gerät nicht gelesen werden. Er bleibt unverändert erhalten.": "Part of the handwriting cannot be read on this device. It is kept unchanged.",
   "Im PDF fehlt Handschrift, die auf diesem Gerät nicht gelesen werden kann.": "The PDF lacks handwriting that cannot be read on this device.",
   "Handschrift auf diesem Gerät nicht lesbar": "Handwriting not readable on this device",
-  "Handschrift auf diesem Gerät nicht lesbar – sie bleibt unverändert, der Stift schreibt hier nicht": "Handwriting not readable on this device – it is kept unchanged, the pen does not write here"
+  "Handschrift auf diesem Gerät nicht lesbar – sie bleibt unverändert, der Stift schreibt hier nicht": "Handwriting not readable on this device – it is kept unchanged, the pen does not write here",
+  "Der Ordner wurde nicht eingerichtet; Schreibwerk arbeitet weiter mit dem bisherigen Ordner. Was schon kopiert ist, bleibt dort, ein erneuter Versuch setzt das Kopieren fort. Grund: %@": "The folder was not set up; Schreibwerk keeps working with the previous folder. What has already been copied stays there, and trying again continues the copying. Reason: %@"
 }

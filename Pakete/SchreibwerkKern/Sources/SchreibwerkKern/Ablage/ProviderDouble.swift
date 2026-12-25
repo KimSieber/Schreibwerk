@@ -315,6 +315,16 @@ public final class ProviderDouble: FileBackend, @unchecked Sendable {
         try disk.copy(from: source, to: destination)
     }
 
+    /// Kopiert eine Datei oder einen Ordner ganz oder gar nicht. (Nachbildung: wie das Dateisystem.)
+    ///
+    /// - Parameters:
+    ///   - source: Quelle.
+    ///   - destination: Ziel; darf noch nicht vorhanden sein.
+    /// - Throws: Fehler des Dateisystems.
+    public func copyWhole(from source: URL, to destination: URL) throws {
+        try disk.copyWhole(from: source, to: destination)
+    }
+
     /// Setzt den Änderungszeitpunkt einer Datei. (Nachbildung: über der lokalen Kopie, mit dem vorgemerkten Stand des Anbieters.)
     ///
     /// - Parameters:

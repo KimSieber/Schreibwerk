@@ -78,6 +78,47 @@ struct AppendTests {
         try await Support.remove(made.root)
     }
 
+    @Test("„Rückgängig“ scheitert: Der Hinweis bleibt, der erneute Versuch gelingt; ein zweiter Tipp während des Versuchs löst nichts aus (SW-77)")
+    func undoFailure() async throws {
+        let made = try await library()
+        let model = made.model
+        await model.append(made.loose.id, to: made.notebook.id)
+        let notice = try #require(model.appendNotice)
+        // Die Beschreibung des Notizbuchs lässt sich gerade nicht lesen.
+        let file = StoragePaths(root: made.root).noteFile(made.notebook.id)
+        let good = try Data(contentsOf: file)
+        try Data("kaputt".utf8).write(to: file)
+        await model.undoAppend()
+        #expect(model.errorMessage != nil && model.appendNotice == notice, "der Hinweis bleibt für einen erneuten Versuch")
+        #expect(model.snapshot.note(made.loose.id)?.isTrashed == true, "nichts ist zurückgenommen")
+        model.errorMessage = nil
+        try good.write(to: file)
+
+        // Nach dem Fehlschlag verschwindet der Hinweis wieder von selbst – aber nicht, solange ein Versuch läuft.
+        let usual = LibraryModel.appendNoticeDuration
+        defer { LibraryModel.appendNoticeDuration = usual }
+        LibraryModel.appendNoticeDuration = .milliseconds(200)
+        try Data("kaputt".utf8).write(to: file)
+        await model.undoAppend()
+        #expect(model.appendNotice == notice)
+        try good.write(to: file)
+        model.errorMessage = nil
+        let service = model.service
+        let blocker = Task { try await service.perform { _ in Thread.sleep(forTimeInterval: 0.6) } }
+        try await Task.sleep(for: .milliseconds(60))
+        let first = Task { await model.undoAppend() }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.appendNotice == notice, "der laufende Versuch hält den Hinweis über seine Zeit hinaus")
+        await model.undoAppend()
+        #expect(model.appendNotice == notice, "der zweite Tipp wartet nicht und nimmt nichts zurück")
+        await first.value
+        try await blocker.value
+        #expect(model.appendNotice == nil && model.errorMessage == nil)
+        #expect(model.snapshot.note(made.notebook.id)?.pageIDs == made.notebook.pageIDs)
+        #expect(model.snapshot.note(made.loose.id)?.isTrashed == false)
+        try await Support.remove(made.root)
+    }
+
     @Test("Der Hinweis verschwindet von selbst; ein neuer ersetzt den alten; Ausblenden beendet das Angebot")
     func notice() async throws {
         let made = try await library()
@@ -133,7 +174,7 @@ struct AppendTests {
         await model.append(made.loose.id, to: made.notebook.id)
         try await model.service.perform { try $0.deleteNote(made.notebook.id) }
         await model.undoAppend()
-        #expect(model.errorMessage != nil && model.appendNotice == nil)
+        #expect(model.errorMessage != nil && model.appendNotice != nil, "nach einem Fehlschlag bleibt der Hinweis stehen (SW-77)")
         #expect(model.snapshot.note(made.loose.id)?.isTrashed == true, "ohne Notizbuch wird nichts zurückgenommen")
         try await Support.remove(made.root)
     }

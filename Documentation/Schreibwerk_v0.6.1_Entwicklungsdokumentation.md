@@ -11,7 +11,7 @@ Das Dokument endet mit der Tabelle der Review-Befunde, den Entscheidungen zur Be
 | 1 | Zoomen und Blättern mit dem Finger (SW-71, SW-70) | fertig |
 | 2 | Unlesbare Handschrift bleibt erhalten (SW-74) | fertig |
 | 3 | Namen von Anhängen und Grenze der Ablage (SW-75) | fertig |
-| 4 | Ordnerwechsel und „Rückgängig“ (SW-76, SW-77) | offen |
+| 4 | Ordnerwechsel und „Rückgängig“ (SW-76, SW-77) | fertig |
 | 5 | Fehler nicht mehr verschlucken (SW-78) | offen |
 | 6 | Aufräumen, große PDF-Seiten, Hinweis zur Sperre (SW-79, SW-80, SW-81) | offen |
 | 7 | Testschalter, Werkzeuge, Repository, Testlücken (SW-82) | offen |
@@ -171,6 +171,35 @@ Belegt ist das mit den Tests der neuen Suite `AttachmentNameTests`, die vor der 
 - Ein Ablageordner, der selbst ein symbolischer Verweis ist, ließ sich schon bisher nicht auffrischen; das ist unverändert. Die Ordnerwahl der Dateien-App liefert keinen solchen Ordner.
 - Eine PDF-Datei, deren Seiten den Hintergrund bilden („PDF als Seiten“), trägt nach dem Anfügen oder Herauslösen im Ziel einen neuen Namen und wird dort beim ersten Öffnen erneut auf das Gerät geholt. In der Ablage ändert sich am Platzbedarf nichts: Kopiert wurde die Datei schon bisher.
 
+## Schritt 4 – Ordnerwechsel und „Rückgängig“ (SW-76, SW-77)
+
+### Ursache, mit Tests belegt
+
+**Ordnerwechsel (SW-76).** `AppModel.useFolder` merkte den neuen Ordner (das Lesezeichen in den Einstellungen des Geräts) als Erstes und kopierte danach. Scheiterte das Kopieren – oder wurde der Ordner abgelehnt, weil er aus einer neueren Version stammt –, zeigte die Meldung den Fehler, die App arbeitete im bisherigen Ordner weiter, und der nächste Start öffnete den neuen Ordner ohne die Notizen. Belegt mit `switchToNewerFolder` und `switchFails` (`AppModelTests`) gegen den unveränderten Stand.
+
+Beim Belegen fiel ein zweiter Fehler auf, den der Befund nicht nennt: Ein Eintrag (der Ordner einer Notiz), dessen Kopie mittendrin abbrach, blieb halb im Ziel liegen. Der erneute Versuch hielt ihn für vorhanden und übersprang ihn; im neuen Ordner fehlten dann Seiten, ohne dass etwas darauf hinwies. Belegt mit `copyLibraryInterrupted` (Kern) gegen den unveränderten Stand: Lässt sich eine Datei im Ordner einer Notiz nicht lesen, bricht das Kopieren mitten im Eintrag ab, der Ordner der Notiz liegt halb im Ziel, der zweite Versuch kopiert nichts mehr, und die Handschrift der Seite fehlt. Ein Ziel, das gar nichts annimmt, hinterließ dagegen auch vorher nichts Halbes; dieser Teil des Tests hält nur fest, dass es so bleibt.
+
+**„Rückgängig“ (SW-77).** Alle drei Hinweise – „Zu … hinzugefügt“, „Als eigene Notiz gespeichert“, „Der Notizzettel liegt jetzt auf Seite …“ – wurden ausgeblendet, bevor der Versuch begann. Scheiterte er, etwa weil etwas noch nicht geladen war, erschien die Meldung, aber „Rückgängig“ war fort. Belegt je Hinweis mit einem Test `undoFailure` (`AppendTests`, `ExtractTests`) und `undoMoveFailure` (`SlipTests`).
+
+### Lösung
+
+**Ordnerwechsel.** Die Reihenfolge ist jetzt: Zugriff auf den gewählten Ordner öffnen – Lesezeichen anlegen, aber nicht merken – Notizen kopieren – Lesezeichen merken – Ordner öffnen. Scheitert etwas davor, gibt die App den eben geöffneten Zugriff wieder ab; der bisherige Ordner bleibt in Kraft, auch nach einem Neustart. Die Meldung sagt das, nennt den Grund und dass ein erneuter Versuch das Kopieren fortsetzt. Eine zweite Ordnerwahl beginnt nicht, solange die erste läuft.
+
+**Ganz oder gar nicht je Eintrag.** Beim Ordnerwechsel wird jeder Eintrag (ein Ordner der Bibliothek, eine Notiz, eine Fläche, ein PDF-Dokument) zuerst in einen Zwischenordner des Systems kopiert – auf demselben Datenträger, außerhalb der Ablage – und von dort an sein Ziel verschoben (`DiskBackend.copyWhole`, `FileAccess.importFile(…, whole: true)`). Bricht das Kopieren ab, auch weil die App beendet wird, steht im Ziel nichts Halbes. Stellt das System keinen Zwischenordner bereit oder gelingt das Verschieben nicht, wird wie bisher unmittelbar kopiert; scheitert das, wird der unfertige Rest dieses einen Eintrags wieder entfernt. Was vollständig angekommen ist, bleibt liegen: Das halb gefüllte Ziel wird nicht gelöscht, und der erneute Versuch kopiert nur, was fehlt.
+
+**„Rückgängig“.** Der Hinweis verschwindet erst, wenn das Zurücknehmen gelungen ist. Solange der Versuch läuft, verschwindet er auch nicht von selbst, und ein weiterer Tipp löst nichts aus. Scheitert der Versuch, erscheint die Meldung, und der Hinweis bleibt für die übliche Zeit stehen. Das gilt für alle drei Hinweise gleich.
+
+### Tests
+
+- Kern: `copyLibraryInterrupted` (Abbruch vor dem Eintrag und mitten im Eintrag: nichts Halbes im Ziel, der zweite Versuch ergänzt genau das Fehlende) und `copyWhole` (über den Zwischenordner, ohne ihn, vorhandenes Ziel, fehlende Quelle, Ziel ohne Schreibrecht – jeweils: nichts bleibt liegen; Nachbildung eines Anbieters).
+- App: `switchFails` – gescheitertes Kopieren, bisheriger Ordner bleibt (auch nach Neustart), Meldung, halb gefülltes Ziel bleibt, erneuter Versuch ohne Doppeltes, zwei Wahlen zugleich; `switchToNewerFolder` – abgelehnter Ordner wird nicht gemerkt. `undoFailure` und `undoMoveFailure` – Hinweis bleibt nach Fehlschlag, erneuter Versuch gelingt, Hinweis hält über seine Zeit, solange der Versuch läuft, zweiter Tipp während des Versuchs wartet nicht und ändert nichts.
+- Angepasst: `noticeAndFailure` (`ExtractTests`) und `errors` (`AppendTests`) erwarten, dass der Hinweis nach einem Fehlschlag stehen bleibt.
+
+### Grenzen
+
+- Der Zwischenordner ist im Simulator belegt, nicht beim echten Cloud-Anbieter. Trägt er dort nicht, greift der bisherige Weg; ein Abbruch durch das Beenden der App mitten in einem Eintrag kann dann weiter einen halben Eintrag hinterlassen. Der Ordnerwechsel steht in der Prüfliste.
+- Der Übungsstand von „Zeichnen lernen“ (`Zeichnen/`) und das Abgleichprotokoll werden beim Ordnerwechsel wie bisher nicht mitgenommen.
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funktionalität, Bedienbarkeit) entschieden. Je Eintrag: gewählter Weg – verworfene Alternative – Grund.
@@ -208,6 +237,14 @@ Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funkti
 23. **Die Grenze gilt auch für `exists`, `stamp` und die Abfrage der Stände – dort ohne Fehler, als „nicht vorhanden“.** – Verworfen: nur Lesen, Schreiben, Kopieren und Entfernen prüfen. – Auch die Frage, ob es eine Datei außerhalb gibt, geht die Ablage nichts an.
 24. **Für das Kopieren der Ablage in einen neuen Ordner prüft jede Ablage ihre Seite; es gibt keinen Zugriff, der zwei Ordner zugleich umfasst.** – Verworfen: für den Ordnerwechsel einen Zugriff ohne Grenze verwenden. – Die Ausnahme wäre genau der Weg, den die Grenze schließen soll.
 25. **Der Backslash ist in Namen zulässig.** – Verworfen: wie den Schrägstrich abweisen. – Auf Apple-Geräten ist er ein gewöhnliches Zeichen eines Dateinamens und trennt keine Pfade; der Auftrag nennt die Regeln abschließend.
+
+### Schritt 4
+
+26. **Beim Ordnerwechsel wird jeder Eintrag ganz oder gar nicht kopiert, über einen Zwischenordner des Systems außerhalb der Ablage.** – Verworfen: halbe Einträge beim erneuten Versuch erkennen und ergänzen (von einem bewusst abweichenden Stand im Ziel nicht zu unterscheiden; ergänzt würden auch Dateien, die dort gelöscht wurden); einen Vermerk unfertiger Kopien in den Zielordner legen (neue Datei der Ablage). – Nur so stimmt „ein neuer Versuch setzt darauf auf“ auch nach einem Abbruch mitten in einer Notiz.
+27. **Der Weg „ganz oder gar nicht“ gilt nur für den Ordnerwechsel.** – Verworfen: für jedes Kopieren (Duplizieren, Anfügen, Herauslösen). – Diese Abläufe sind abgenommen und haben ihr eigenes Zurücknehmen; der Auftrag verlangt dort nichts.
+28. **Nach gescheitertem „Rückgängig“ bleibt der Hinweis für die übliche Zeit stehen, auch wenn der Fehler bleibend ist (etwa: die neue Notiz wurde woanders gelöscht).** – Verworfen: nach Art des Fehlers unterscheiden. – Ob ein Fehler vorübergeht, lässt sich nicht verlässlich sagen; der Hinweis verschwindet ohnehin von selbst.
+29. **Die Meldung nach gescheitertem Ordnerwechsel nennt den Grund und sagt, dass der bisherige Ordner bleibt und ein erneuter Versuch fortsetzt.** – Verworfen: nur der Fehlertext wie bisher. – Der Auftrag verlangt, dass die Meldung es sagt.
+30. **Eine zweite Ordnerwahl während eines laufenden Wechsels wird übergangen.** – Verworfen: nacheinander ausführen. – Zwei Kopiervorgänge in verschiedene Ziele ließen offen, welcher Ordner am Ende gilt.
 
 ### Aus dem Auftrag (Abschnitt 10)
 

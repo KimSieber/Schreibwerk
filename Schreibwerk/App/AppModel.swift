@@ -53,6 +53,8 @@ final class AppModel {
     private(set) var sync: SyncProbeModel?
     /// Meldung nach einem Ordnerwechsel oder einem Fehler dabei.
     var notice: String?
+    /// `true`, solange ein Ordnerwechsel läuft; eine zweite Wahl beginnt nicht daneben.
+    @ObservationIgnored private var isChangingFolder = false
     /// Zustand der App-Sperre auf diesem Gerät.
     let lock: LockModel
     /// Eigene Vorlagen von „Zeichnen lernen“: der Ordner dieses Geräts und sein Inhalt.
@@ -155,10 +157,22 @@ final class AppModel {
 
     /// Wechselt in einen vom Nutzer gewählten Ordner und nimmt die bisherigen Notizen mit.
     ///
+    /// Reihenfolge (SW-76): Der Zugriff auf den gewählten Ordner wird geöffnet, die Notizen werden kopiert, und erst
+    /// danach wird der Ordner gemerkt und geöffnet. Scheitert das Kopieren, bleibt der bisherige Ordner in Kraft –
+    /// auch nach einem Neustart –, und die Meldung sagt es. Was schon im neuen Ordner liegt, bleibt dort; ein
+    /// erneuter Versuch kopiert nur, was noch fehlt.
+    ///
     /// - Parameter url: gewählter Ordner.
     func useFolder(_ url: URL) async {
+        guard !isChangingFolder else {
+            return
+        }
+        isChangingFolder = true
+        defer { isChangingFolder = false }
+        // Der Zugriff muss schon beim Kopieren bestehen; gemerkt wird der Ordner erst danach.
+        let isScoped = url.startAccessingSecurityScopedResource()
         do {
-            try StorageLocationResolver.saveBookmark(for: url, defaults: defaults)
+            let bookmark = try StorageLocationResolver.bookmark(for: url)
             let target = LibraryStore(
                 root: url, files: SyncSetup.files(for: StorageLocation(root: url, kind: .custom), defaults: defaults, now: Date())
             )
@@ -166,13 +180,21 @@ final class AppModel {
             if let current = library?.service, location?.root.standardizedFileURL != url.standardizedFileURL {
                 copied = try await current.perform { try $0.copyLibrary(to: target, now: Date()) }
             }
+            StorageLocationResolver.remember(bookmark, defaults: defaults)
             await open(StorageLocation(root: url, kind: .custom))
             defaults.set(true, forKey: Self.folderChosenKey)
             notice = copied > 0
                 ? String(localized: "Der Ordner ist eingerichtet. Deine bisherigen Notizen wurden dorthin kopiert.")
                 : String(localized: "Der Ordner ist eingerichtet.")
         } catch {
-            notice = ErrorText.message(for: error)
+            if isScoped {
+                // Der Zugriff, den dieser Versuch geöffnet hat, wird wieder abgegeben; der bisherige Ordner bleibt offen.
+                url.stopAccessingSecurityScopedResource()
+            }
+            let reason = ErrorText.message(for: error)
+            notice = library == nil
+                ? reason
+                : String(localized: "Der Ordner wurde nicht eingerichtet; Schreibwerk arbeitet weiter mit dem bisherigen Ordner. Was schon kopiert ist, bleibt dort, ein erneuter Versuch setzt das Kopieren fort. Grund: \(reason)")
         }
     }
 

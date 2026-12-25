@@ -797,15 +797,21 @@ public struct FileAccess: Sendable {
     /// - Parameters:
     ///   - source: Quelle; darf außerhalb der Ablage liegen.
     ///   - destination: Ziel in der Ablage; darf noch nicht vorhanden sein.
+    ///   - whole: `true` = ganz oder gar nicht (`FileBackend.copyWhole`): Am Ziel erscheint nichts Halbes, auch wenn
+    ///     das Kopieren abbricht. Für den Wechsel des Ablageordners (SW-76).
     /// - Throws: `StorageError.invalid`, wenn das Ziel außerhalb des Ablageordners liegt;
     ///   `StorageError.notFound`, wenn die Quelle fehlt; sonst Fehler des Dateisystems.
-    public func importFile(from source: URL, to destination: URL) throws {
+    public func importFile(from source: URL, to destination: URL, whole: Bool = false) throws {
         try ensureInside(destination)
         guard backend.entry(source) != nil else {
             throw StorageError.notFound(source.lastPathComponent)
         }
         try createDirectory(destination.deletingLastPathComponent())
-        try backend.copy(from: source, to: destination)
+        if whole {
+            try backend.copyWhole(from: source, to: destination)
+        } else {
+            try backend.copy(from: source, to: destination)
+        }
     }
 
     // MARK: - Stände

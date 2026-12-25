@@ -91,6 +91,100 @@ struct LibraryStoreTests {
         #expect(try source.store.copyLibrary(to: target.store, now: T.at(4)) == 0)
     }
 
+    @Test("Das Kopieren der Bibliothek bricht ab: Im Ziel steht kein halber Eintrag; ein erneuter Versuch baut auf dem Kopierten auf (SW-76)")
+    func copyLibraryInterrupted() throws {
+        let source = TempStorage(), target = TempStorage()
+        try source.store.prepare(now: T.at(0))
+        let folder = LibraryFolder(name: "F", colorHex: "#378ADD", createdAt: T.at(0), modifiedAt: T.at(0))
+        try source.store.saveFolder(folder)
+        let note = try source.store.createNote(kind: .notebook, title: "Quelle", coverColorHex: "#378ADD", now: T.at(1))
+        try source.store.saveDrawing(Data([4]), noteID: note.id, pageID: note.pageIDs[0])
+        let board = try source.store.createNote(kind: .whiteboard, title: "Tafel", coverColorHex: "#378ADD", now: T.at(2))
+
+        // Im Ziel lässt sich unter „Notizen“ nichts anlegen: Der Ordner der Bibliothek kommt an, die Notiz nicht.
+        let notes = target.store.paths.notes
+        try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: notes.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: notes.path) }
+        #expect(throws: (any Error).self) { try source.store.copyLibrary(to: target.store, now: T.at(3)) }
+        #expect(try target.store.loadFolder(folder.id) == folder, "was schon kopiert ist, bleibt")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: notes.path).isEmpty, "kein halber Eintrag")
+        #expect(try source.store.loadNote(note.id) == note, "die Quelle ist unberührt")
+
+        // Erneuter Versuch: Es kommt nur, was noch fehlt.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: notes.path)
+        target.store.files.invalidate()
+        // Ein Whiteboard besteht aus zwei Einträgen: seiner Beschreibung unter „Notizen“ und seiner Fläche.
+        #expect(try source.store.copyLibrary(to: target.store, now: T.at(4)) == 3)
+        #expect(try target.store.loadNote(note.id) == note && target.store.loadNote(board.id) == board)
+        #expect(try target.store.loadDrawing(noteID: note.id, pageID: note.pageIDs[0]) == Data([4]))
+        #expect(try target.store.loadLibrary().folders == [folder])
+        #expect(try source.store.copyLibrary(to: target.store, now: T.at(5)) == 0)
+
+        // Mitten im Eintrag: Eine Datei einer weiteren Notiz lässt sich nicht lesen. Ihr Ordner darf nicht halb im Ziel
+        // liegen bleiben – der erneute Versuch hielte ihn sonst für vollständig, und die Seite fehlte ohne Hinweis.
+        let half = try source.store.createNote(kind: .looseNote, title: "Halb", coverColorHex: "#378ADD", now: T.at(6))
+        try source.store.saveDrawing(Data([5]), noteID: half.id, pageID: half.pageIDs[0])
+        let unreadable = source.store.paths.pageItem(StoragePaths.drawingFile, half.id, half.pageIDs[0])
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: unreadable.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: unreadable.path) }
+        #expect(throws: (any Error).self) { try source.store.copyLibrary(to: target.store, now: T.at(7)) }
+        let arrived = notes.appendingPathComponent(half.id.uuidString)
+        #expect(!FileManager.default.fileExists(atPath: arrived.path), "kein halber Eintrag im Ziel")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: unreadable.path)
+        target.store.files.invalidate()
+        #expect(try source.store.copyLibrary(to: target.store, now: T.at(8)) == 1, "der erneute Versuch holt die Notiz vollständig")
+        #expect(try target.store.loadDrawing(noteID: half.id, pageID: half.pageIDs[0]) == Data([5]))
+    }
+
+    @Test("Ganz oder gar nicht kopieren: über den Zwischenordner, ohne ihn, mit vorhandenem Ziel und mit einem Ziel, das nichts annimmt")
+    func copyWhole() throws {
+        let temp = TempStorage()
+        let manager = FileManager.default
+        let source = temp.root.appendingPathComponent("quelle", isDirectory: true)
+        try manager.createDirectory(at: source.appendingPathComponent("tief"), withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: source.appendingPathComponent("a.txt"))
+        try Data("b".utf8).write(to: source.appendingPathComponent("tief/b.txt"))
+        let backend = DiskBackend()
+
+        // Über den Zwischenordner: Der Ordner steht vollständig am Ziel, der Zwischenordner ist fort.
+        let first = temp.root.appendingPathComponent("eins")
+        let staging = try #require(DiskBackend.stagingDirectory(for: first))
+        try DiskBackend.copyWhole(from: source, to: first, staging: staging)
+        #expect(try Data(contentsOf: first.appendingPathComponent("tief/b.txt")) == Data("b".utf8))
+        #expect(!manager.fileExists(atPath: staging.path))
+        // Über den Zugriff selbst und über den Dateizugriff der Ablage.
+        try backend.copyWhole(from: source, to: temp.root.appendingPathComponent("zwei"))
+        #expect(try Data(contentsOf: temp.root.appendingPathComponent("zwei/a.txt")) == Data("a".utf8))
+        try temp.store.files.importFile(from: source, to: temp.root.appendingPathComponent("drei"), whole: true)
+        #expect(backend.entries(in: temp.root.appendingPathComponent("drei"))?.map(\.name).sorted() == ["a.txt", "tief"])
+        // Ohne Zwischenordner wird unmittelbar kopiert.
+        try DiskBackend.copyWhole(from: source, to: temp.root.appendingPathComponent("vier"), staging: nil)
+        #expect(try Data(contentsOf: temp.root.appendingPathComponent("vier/tief/b.txt")) == Data("b".utf8))
+
+        // Ein vorhandenes Ziel bleibt, wie es ist.
+        try Data("neu".utf8).write(to: source.appendingPathComponent("a.txt"))
+        #expect(throws: (any Error).self) { try backend.copyWhole(from: source, to: first) }
+        #expect(try Data(contentsOf: first.appendingPathComponent("a.txt")) == Data("a".utf8))
+        // Eine Quelle, die es nicht gibt.
+        #expect(throws: (any Error).self) { try backend.copyWhole(from: temp.root.appendingPathComponent("fehlt"), to: temp.root.appendingPathComponent("fuenf")) }
+        #expect(!manager.fileExists(atPath: temp.root.appendingPathComponent("fuenf").path))
+
+        // Ein Ziel, das nichts annimmt: Fehler, und nichts bleibt liegen – mit und ohne Zwischenordner.
+        let closed = temp.root.appendingPathComponent("zu", isDirectory: true)
+        try manager.createDirectory(at: closed, withIntermediateDirectories: true)
+        try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: closed.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed.path) }
+        #expect(throws: (any Error).self) { try backend.copyWhole(from: source, to: closed.appendingPathComponent("kopie")) }
+        #expect(throws: (any Error).self) { try DiskBackend.copyWhole(from: source, to: closed.appendingPathComponent("kopie"), staging: nil) }
+        #expect(try manager.contentsOfDirectory(atPath: closed.path).isEmpty)
+
+        // Die Nachbildung eines Anbieters kopiert wie das Dateisystem.
+        let double = ProviderDouble(root: temp.root)
+        try double.copyWhole(from: source, to: temp.root.appendingPathComponent("sechs"))
+        #expect(manager.fileExists(atPath: temp.root.appendingPathComponent("sechs/tief/b.txt").path))
+    }
+
     @Test("Ordner anlegen, lesen, löschen; Notizen des Ordners bleiben erhalten")
     func folders() throws {
         let temp = TempStorage()

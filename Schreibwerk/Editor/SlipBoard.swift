@@ -104,6 +104,8 @@ final class SlipBoard {
     private(set) var selectedID: UUID?
     /// Hinweis nach dem Wechsel auf eine andere Seite; verschwindet von selbst.
     private(set) var moveNotice: SlipMove?
+    /// `true`, solange „Rückgängig“ des Hinweises läuft.
+    @ObservationIgnored private var isUndoingMove = false
 
     /// Meldet einen Schritt für die gemeinsame Rückgängig-Folge des Blatts.
     @ObservationIgnored var onStep: (SlipStep) -> Void = { _ in }
@@ -709,13 +711,27 @@ final class SlipBoard {
     }
 
     /// Nimmt den Wechsel auf eine andere Seite zurück: Der Zettel liegt wieder an seiner alten Stelle, mit dem Inhalt, den er jetzt trägt.
+    ///
+    /// Der Hinweis verschwindet erst, wenn das Zurücknehmen gelungen ist (SW-77). Scheitert es, erscheint die Meldung,
+    /// und der Hinweis bleibt für einen erneuten Versuch stehen. Solange ein Versuch läuft, löst ein weiterer Tipp nichts aus.
     func undoMove() async {
-        guard let move = moveNotice else {
+        guard let move = moveNotice, !isUndoingMove else {
             return
         }
-        dismissNotice()
+        isUndoingMove = true
+        defer { isUndoingMove = false }
+        // Solange der Versuch läuft, verschwindet der Hinweis nicht von selbst.
+        noticeTask?.cancel()
         await flush()
-        _ = await transfer(move.id, from: move.target, to: move.source, frame: move.frame)
+        let isDone = await transfer(move.id, from: move.target, to: move.source, frame: move.frame)
+        guard moveNotice == move else {
+            return
+        }
+        if isDone {
+            dismissNotice()
+        } else {
+            show(move)
+        }
     }
 
     /// Schreibt einen Zettel auf eine andere Seite und entfernt ihn von der bisherigen.

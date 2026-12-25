@@ -165,6 +165,15 @@ public protocol FileBackend: Sendable {
     /// - Throws: Fehler des Dateisystems.
     func copy(from source: URL, to destination: URL) throws
 
+    /// Kopiert eine Datei oder einen Ordner ganz oder gar nicht: Am Ziel erscheint nichts Halbes, auch wenn das
+    /// Kopieren abbricht (seit 0.6.1, für den Wechsel des Ablageordners).
+    ///
+    /// - Parameters:
+    ///   - source: Quelle; vorhanden.
+    ///   - destination: Ziel; noch nicht vorhanden, der Ordner darüber ist vorhanden.
+    /// - Throws: Fehler des Dateisystems.
+    func copyWhole(from source: URL, to destination: URL) throws
+
     /// Setzt den Änderungszeitpunkt einer Datei.
     ///
     /// - Parameters:

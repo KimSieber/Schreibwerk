@@ -116,16 +116,77 @@ struct AppModelTests {
         #expect(defaults.data(forKey: StorageLocationResolver.bookmarkKey) == nil)
     }
 
-    @Test("Ordner aus neuerer Version wird beim Wechsel abgelehnt")
+    @Test("Ordner aus neuerer Version wird beim Wechsel abgelehnt; der bisherige Ordner bleibt, auch nach einem Neustart")
     func switchToNewerFolder() async throws {
-        let app = AppModel(arguments: ["-UITestStorage", "fresh"], defaults: Support.defaults())
+        let defaults = Support.defaults()
+        let app = AppModel(arguments: ["-UITestStorage", "fresh"], defaults: defaults)
         await app.start()
         let target = Support.emptyDirectory()
         let store = LibraryStore(root: target)
         try store.files.write(Data("{\"formatVersion\":99,\"createdAt\":\"2026-01-01T00:00:00Z\"}".utf8), to: store.paths.marker)
         await app.useFolder(target)
-        #expect(app.notice == ErrorText.message(for: StorageError.newerFormat(99)))
+        let notice = try #require(app.notice)
+        #expect(notice.contains(ErrorText.message(for: StorageError.newerFormat(99))), "die Meldung nennt den Grund")
+        #expect(notice.contains("bisherigen Ordner"), "und sagt, dass der bisherige Ordner bleibt")
         #expect(app.location?.kind == .uiTest)
+        #expect(defaults.data(forKey: StorageLocationResolver.bookmarkKey) == nil, "der abgelehnte Ordner ist nicht gemerkt (SW-76)")
+        #expect(app.isFirstFolderChoice)
+    }
+
+    @Test("Das Kopieren beim Ordnerwechsel scheitert: Der bisherige Ordner bleibt, auch nach einem Neustart; ein erneuter Versuch baut auf dem Kopierten auf (SW-76)")
+    func switchFails() async throws {
+        let defaults = Support.defaults()
+        let app = AppModel(arguments: ["-UITestStorage", "fresh"], defaults: defaults)
+        await app.start()
+        // Ein erster gewählter Ordner ist in Kraft und gemerkt.
+        let old = Support.emptyDirectory()
+        await app.useFolder(old)
+        let library = try #require(app.library)
+        let note = try #require(await library.createNote(kind: .notebook, title: "Bleibt", coverColorHex: "#378ADD", paper: .standard, folderID: nil))
+        let folder = try #require(await library.createFolder(name: "Schule", colorHex: "#378ADD"))
+        app.notice = nil
+
+        // Im neuen Ordner lassen sich keine Notizen ablegen: Ordner der Bibliothek kommen an, die Notiz nicht.
+        let target = Support.emptyDirectory()
+        let paths = StoragePaths(root: target)
+        try FileManager.default.createDirectory(at: paths.notes, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: paths.notes.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: paths.notes.path) }
+        await app.useFolder(target)
+        let notice = try #require(app.notice)
+        #expect(notice.contains("bisherigen Ordner"), "die Meldung sagt, dass der bisherige Ordner bleibt: \(notice)")
+        #expect(app.library === library && app.location?.root.standardizedFileURL == old.standardizedFileURL)
+        #expect(library.snapshot.notes.map(\.title) == ["Bleibt"])
+        // Das halb gefüllte Ziel bleibt liegen – ohne halbe Notiz.
+        #expect(FileManager.default.fileExists(atPath: paths.folderFile(folder.id).path), "was schon kopiert ist, bleibt")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: paths.notes.path).filter { !$0.hasPrefix(".") }.isEmpty, "keine halbe Notiz im Ziel")
+
+        // Nach einem Neustart gilt weiter der bisherige Ordner.
+        let restarted = AppModel(arguments: [], defaults: defaults)
+        await restarted.start()
+        #expect(restarted.phase == .ready && restarted.location?.root.standardizedFileURL == old.standardizedFileURL)
+        #expect(restarted.library?.snapshot.notes.map(\.title) == ["Bleibt"])
+
+        // Erneuter Versuch, nachdem das Hindernis fort ist: Er baut auf dem Kopierten auf, nichts ist doppelt.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: paths.notes.path)
+        app.notice = nil
+        await app.useFolder(target)
+        #expect(app.notice == String(localized: "Der Ordner ist eingerichtet. Deine bisherigen Notizen wurden dorthin kopiert."))
+        #expect(app.location?.root.standardizedFileURL == target.standardizedFileURL)
+        #expect(app.library?.snapshot.notes.map(\.id) == [note.id] && app.library?.snapshot.folders.map(\.id) == [folder.id])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: paths.notes.path).filter { !$0.hasPrefix(".") } == [note.id.uuidString])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: paths.folders.path).filter { !$0.hasPrefix(".") } == [folder.id.uuidString + ".json"])
+        let again = AppModel(arguments: [], defaults: defaults)
+        await again.start()
+        #expect(again.location?.root.standardizedFileURL == target.standardizedFileURL)
+
+        // Zwei Wahlen zugleich: Die zweite beginnt nicht neben der ersten.
+        let third = Support.emptyDirectory()
+        async let one: Void = app.useFolder(third)
+        async let two: Void = app.useFolder(old)
+        _ = await (one, two)
+        #expect([third.standardizedFileURL, old.standardizedFileURL].contains(app.location?.root.standardizedFileURL))
+        try? await Support.remove(third)
     }
 }
 

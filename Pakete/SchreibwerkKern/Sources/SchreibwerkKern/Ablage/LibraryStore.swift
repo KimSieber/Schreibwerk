@@ -246,8 +246,10 @@ public struct LibraryStore: Sendable {
                     try files.ensureLoaded(source)
                 }
                 // Die Zielablage nimmt den Eintrag von außen auf; jede der beiden Ablagen prüft ihre eigene Grenze.
+                // Ganz oder gar nicht: Bricht das Kopieren ab, steht im Ziel kein halber Eintrag, den ein erneuter
+                // Versuch für vollständig hielte (SW-76).
                 try files.ensureInside(source)
-                try destination.files.importFile(from: source, to: target)
+                try destination.files.importFile(from: source, to: target, whole: true)
                 copied += 1
             }
         }

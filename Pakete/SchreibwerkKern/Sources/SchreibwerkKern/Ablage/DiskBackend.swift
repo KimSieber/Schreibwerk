@@ -463,8 +463,34 @@ public struct DiskBackend: FileBackend {
     ///   - destination: Ziel; darf noch nicht vorhanden sein.
     /// - Throws: Fehler des Dateisystems.
     public func copy(from source: URL, to destination: URL) throws {
+        try copy(from: source, to: destination) { try FileManager.default.copyItem(at: $0, to: destination) }
+    }
+
+    /// Kopiert eine Datei oder einen Ordner ganz oder gar nicht (SW-76).
+    ///
+    /// Kopiert wird zuerst in einen Zwischenordner des Systems auf demselben Datenträger – außerhalb der Ablage –
+    /// und von dort an das Ziel verschoben. Bricht das Kopieren ab, auch weil die App beendet wird, steht am Ziel
+    /// nichts Halbes. Gibt es keinen Zwischenordner oder gelingt das Verschieben nicht, wird unmittelbar kopiert;
+    /// scheitert das, wird der unfertige Rest am Ziel wieder entfernt.
+    ///
+    /// - Parameters:
+    ///   - source: Quelle.
+    ///   - destination: Ziel; darf noch nicht vorhanden sein.
+    /// - Throws: Fehler des Dateisystems.
+    public func copyWhole(from source: URL, to destination: URL) throws {
+        try copy(from: source, to: destination) { try Self.copyWhole(from: $0, to: destination, staging: Self.stagingDirectory(for: destination)) }
+    }
+
+    /// Führt eine Kopie unter koordiniertem Lesen der Quelle aus.
+    ///
+    /// - Parameters:
+    ///   - source: Quelle.
+    ///   - destination: Ziel (für die Meldung).
+    ///   - work: Kopie; bekommt die Quelle, wie die Koordination sie nennt.
+    /// - Throws: `StorageError.notLoaded`, wenn die Quelle nicht rechtzeitig bereitsteht; sonst Fehler des Dateisystems.
+    private func copy(from source: URL, to destination: URL, _ work: @escaping @Sendable (URL) throws -> Void) throws {
         let result = Self.coordinatedRead(source, active: active, deadline: 120) { granted in
-            try FileManager.default.copyItem(at: granted, to: destination)
+            try work(granted)
             return true
         }
         guard case .finished(let outcome) = result else {
@@ -474,6 +500,48 @@ public struct DiskBackend: FileBackend {
             throw StorageError.notLoaded(source.lastPathComponent)
         }
         _ = try outcome.get()
+    }
+
+    /// Zwischenordner des Systems für eine Kopie an ein Ziel: auf demselben Datenträger, außerhalb der Ablage.
+    ///
+    /// - Parameter destination: Ziel der Kopie.
+    /// - Returns: neu angelegter Ordner oder `nil`, wenn das System keinen bereitstellt.
+    static func stagingDirectory(for destination: URL) -> URL? {
+        try? FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
+    }
+
+    /// Kopiert ganz oder gar nicht: über den Zwischenordner, sonst unmittelbar mit Aufräumen nach einem Fehlschlag.
+    ///
+    /// - Parameters:
+    ///   - source: Quelle.
+    ///   - destination: Ziel; darf noch nicht vorhanden sein.
+    ///   - staging: Zwischenordner oder `nil`; er wird am Ende entfernt.
+    /// - Throws: Fehler des Dateisystems.
+    static func copyWhole(from source: URL, to destination: URL, staging: URL?) throws {
+        let manager = FileManager.default
+        defer {
+            if let staging {
+                try? manager.removeItem(at: staging)
+            }
+        }
+        guard !manager.fileExists(atPath: destination.path) else {
+            // Ein vorhandenes Ziel bleibt, wie es ist; den Fehler meldet das Dateisystem.
+            try manager.copyItem(at: source, to: destination)
+            return
+        }
+        if let staging {
+            let staged = staging.appendingPathComponent(destination.lastPathComponent)
+            try manager.copyItem(at: source, to: staged)
+            if (try? manager.moveItem(at: staged, to: destination)) != nil {
+                return
+            }
+        }
+        do {
+            try manager.copyItem(at: source, to: destination)
+        } catch {
+            try? manager.removeItem(at: destination)
+            throw error
+        }
     }
 
     /// Holt eine große Datei als Datei: als Klon, wenn beide auf demselben Datenträger liegen, sonst Stück für Stück.

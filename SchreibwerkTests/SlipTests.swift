@@ -425,6 +425,47 @@ struct SlipTests {
         await model.close()
     }
 
+    @Test("„Rückgängig“ nach dem Wechsel scheitert: Der Hinweis bleibt, der erneute Versuch gelingt; ein zweiter Tipp löst nichts aus (SW-77)")
+    func undoMoveFailure() async throws {
+        let (fixture, stage) = try await makeEditor()
+        defer { stage.window.isHidden = true }
+        let model = fixture.model, board = fixture.model.slips, id = fixture.note.id
+        let slip = try #require(board.add(.yellow, at: CGPoint(x: 500, y: 700), on: PageSize(page)))
+        await model.addPage()
+        await model.goToPage(0)
+        stage.view.showSlips(board)
+        let first = model.pageIDs[0], second = model.pageIDs[1]
+        board.select(slip.id)
+        await board.moveSelected(to: second, pageNumber: 2)
+        let move = try #require(board.moveNotice)
+        // Die Datei des Zettels auf der neuen Seite lässt sich gerade nicht lesen.
+        let file = fixture.store.paths.page(id, second).appendingPathComponent(StoragePaths.slipsDirectory + "/" + slip.id.uuidString + ".json")
+        let good = try Data(contentsOf: file)
+        try Data("kaputt".utf8).write(to: file)
+        await board.undoMove()
+        #expect(model.errorMessage != nil && board.moveNotice == move, "der Hinweis bleibt für einen erneuten Versuch")
+        #expect(board.items.isEmpty, "nichts ist zurückgenommen")
+        model.errorMessage = nil
+        try good.write(to: file)
+
+        // Solange ein Versuch läuft, bleibt der Hinweis stehen, und ein zweiter Tipp löst nichts aus.
+        let service = model.service
+        let blocker = Task { try await service.perform { _ in Thread.sleep(forTimeInterval: 0.5) } }
+        try await Task.sleep(for: .milliseconds(60))
+        let attempt = Task { await board.undoMove() }
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(board.moveNotice == move)
+        await board.undoMove()
+        #expect(board.moveNotice == move, "der zweite Tipp wartet nicht und nimmt nichts zurück")
+        await attempt.value
+        try await blocker.value
+        #expect(board.moveNotice == nil && model.errorMessage == nil)
+        #expect(board.items.count == 1 && board.items[0].note.frame == slip.note.frame)
+        #expect(try fixture.store.loadSlips(noteID: id, pageID: second).isEmpty)
+        #expect(try fixture.store.loadSlips(noteID: id, pageID: first).count == 1)
+        await model.close()
+    }
+
     @Test("Seitenwechsel bricht Ziehen ab; Geschriebenes ist vorher gesichert")
     func leaving() async throws {
         let (fixture, stage) = try await makeEditor()

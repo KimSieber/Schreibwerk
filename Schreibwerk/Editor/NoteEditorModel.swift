@@ -154,6 +154,8 @@ final class NoteEditorModel {
     private(set) var extractNotice: PageExtractRecord?
     /// Wartet auf das Verschwinden des Hinweises.
     @ObservationIgnored private var extractTask: Task<Void, Never>?
+    /// `true`, solange „Rückgängig“ des Hinweises läuft.
+    @ObservationIgnored private var isUndoingExtract = false
     /// Meldet eine gelöschte Notiz an die Bibliothek („Rückgängig“ nach dem Herauslösen einer Seite).
     @ObservationIgnored var onNoteRemoved: (UUID) -> Void = { _ in }
     /// Meldet eine geänderte Notiz an die Bibliothek.
@@ -1216,11 +1218,17 @@ final class NoteEditorModel {
     }
 
     /// Nimmt das zuletzt gemeldete Herauslösen zurück: Die Seite steht wieder an ihrer Stelle, die neue Notiz verschwindet.
+    ///
+    /// Der Hinweis verschwindet erst, wenn das Zurücknehmen gelungen ist (SW-77). Scheitert es, erscheint die Meldung,
+    /// und der Hinweis bleibt für einen erneuten Versuch stehen. Solange ein Versuch läuft, löst ein weiterer Tipp nichts aus.
     func undoExtract() async {
-        guard let record = extractNotice else {
+        guard let record = extractNotice, !isUndoingExtract else {
             return
         }
-        dismissExtractNotice()
+        isUndoingExtract = true
+        defer { isUndoingExtract = false }
+        // Solange der Versuch läuft, verschwindet der Hinweis nicht von selbst.
+        extractTask?.cancel()
         await flush()
         let time = now()
         let id = noteID
@@ -1233,7 +1241,13 @@ final class NoteEditorModel {
             if lastFailureWasNotLoaded {
                 errorMessage = ErrorText.message(for: StorageError.notLoaded(StoragePaths.pagesDirectory))
             }
+            if extractNotice == record {
+                show(record)
+            }
             return
+        }
+        if extractNotice == record {
+            dismissExtractNotice()
         }
         if let trashed = done.trashed {
             onNoteChange(trashed)
