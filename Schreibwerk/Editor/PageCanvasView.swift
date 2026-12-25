@@ -449,8 +449,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private let handObserver: HandObserver
     /// Hält Rollen und Zoomen auf, solange eine Berührung nicht wirken darf.
     let handBlocker: HandBlocker
-    /// Ausschnitt beim Aufsetzen des ersten Fingers; dorthin kehrt das Blatt zurück, wenn die Berührung eine Hand war.
-    private var restingPlace: (offset: CGPoint, zoom: CGFloat)?
+    /// Ausschnitt beim Aufsetzen des ersten Fingers und der Zeitpunkt dieser Berührung; dorthin kehrt das Blatt zurück,
+    /// wenn die Berührung eine Hand war.
+    private var restingPlace: (offset: CGPoint, zoom: CGFloat, time: TimeInterval)?
     /// Lage des Blatts beim Beginn des laufenden Zugs mit einem Finger; `nil`, wenn der Zug nicht blättern kann.
     private var pullEdges: SheetEdges?
     /// Was das Loslassen gerade bewirkt.
@@ -586,11 +587,12 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         canvas.addGestureRecognizer(observer)
         touchObserver = observer
         handBlocker.guardScrolling(of: canvas)
-        handBlocker.onFirstTouch = { [weak self] in
-            self?.rememberRestingPlace()
+        handBlocker.onFirstTouch = { [weak self] time in
+            self?.rememberRestingPlace(at: time)
         }
         hand.add(self)
         canvas.panGestureRecognizer.addTarget(self, action: #selector(handlePull(_:)))
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
 
         addInteraction(UIPencilInteraction(delegate: self))
     }
@@ -613,8 +615,27 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     // MARK: - Hand und Finger
 
     /// Merkt den Ausschnitt, bevor ein Finger ihn verändert.
-    private func rememberRestingPlace() {
-        restingPlace = (canvas.contentOffset, canvas.zoomScale)
+    ///
+    /// - Parameter time: Zeitpunkt, zu dem der Finger aufsetzte.
+    private func rememberRestingPlace(at time: TimeInterval) {
+        restingPlace = (canvas.contentOffset, canvas.zoomScale, time)
+    }
+
+    /// Die App geht in den Hintergrund: Liegende Berührungen enden dort, ohne dass es immer gemeldet wird.
+    @objc private func appDidEnterBackground() {
+        forgetTouches()
+    }
+
+    /// Vergisst liegende Berührungen und einen laufenden Zug: Seitenwechsel, Wechsel in den Hintergrund, Entfernen aus
+    /// dem Fenster (SW-70).
+    ///
+    /// Dort kann das Ende einer Berührung ausbleiben. Bliebe ein Finger oder Stift im Handballenschutz stehen, verwürfe
+    /// er alles Folgende; ein alter Ausschnitt gälte als Stelle, an die das Blatt zurückkehrt.
+    func forgetTouches() {
+        hand.reset()
+        restingPlace = nil
+        pullEdges = nil
+        showPull(nil)
     }
 
     // MARK: - Blättern mit dem Finger
@@ -645,8 +666,11 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
             let inset = canvas.adjustedContentInset
             // Es zählt die Lage beim Aufsetzen des Fingers; beim Beginn der Geste ist das Blatt schon ein Stück gefolgt.
             let start = restingPlace?.offset.x ?? canvas.contentOffset.x
+            // Der Rand des Blatts gilt als erreicht, solange er im Bild liegt (SW-70): Nach leichtem Zoomen liegt das
+            // Blatt sonst wenige Punkt daneben und blättert nicht.
             pullEdges = allowsPulling && touches == 1 && elementsView.draggedID == nil && !slipsView.isBusy ? SheetEdges(
-                offset: start, lowest: -inset.left, highest: canvas.contentSize.width + inset.right - canvas.bounds.width
+                offset: start, lowest: -inset.left, highest: canvas.contentSize.width + inset.right - canvas.bounds.width,
+                margin: min(inset.left, inset.right)
             ) : nil
             showPull(nil)
         case .changed:
@@ -706,6 +730,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
         super.willMove(toWindow: newWindow)
         if newWindow == nil {
             setContentPopGesture(enabled: true)
+            forgetTouches()
         }
     }
 
@@ -2018,8 +2043,12 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
 extension PageCanvasView: HandGuardClient {
     /// Die Hand liegt auf: Laufendes Rollen, Zoomen und Ziehen endet; war die Berührung eine Hand, kehrt das Blatt an die Stelle davor zurück.
     ///
-    /// - Parameter rewinds: `true`, wenn das Blatt zurückkehrt.
-    func handWasRejected(rewinds: Bool) {
+    /// Zurückgekehrt wird nur an eine Stelle, die für diese Berührung gemerkt wurde (SW-71): Legt sich die Hand neben
+    /// das Blatt – auf eine Leiste oder den Schreibstreifen der Lupe –, stammt die gemerkte Stelle von einer früheren
+    /// Berührung des Blatts, und das Blatt spränge auf einen alten Zoom zurück.
+    ///
+    /// - Parameter since: Aufsetzen der frühesten verworfenen Berührung, wenn das Blatt zurückkehrt; sonst `nil`.
+    func handWasRejected(rewindsSince since: TimeInterval?) {
         touchObserver?.dropRejected()
         for recognizer in [canvas.panGestureRecognizer, canvas.pinchGestureRecognizer].compactMap({ $0 }) where recognizer.isEnabled {
             recognizer.isEnabled = false
@@ -2029,13 +2058,13 @@ extension PageCanvasView: HandGuardClient {
         lensFrameView.cancelDrag()
         assignmentsView.cancelMove()
         slipsView.cancelDrag()
-        guard rewinds else {
+        guard let since else {
             return
         }
         if let lensStart {
             delegate?.pageCanvas(self, didMoveLensTo: lensStart.origin)
         }
-        guard let place = restingPlace else {
+        guard let place = restingPlace, place.time >= since else {
             return
         }
         restingPlace = nil

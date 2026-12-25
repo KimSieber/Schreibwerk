@@ -379,6 +379,8 @@ struct PageCanvas: UIViewRepresentable {
                     // Andere Seite: Eine laufende Eingabe gehört zur verlassenen Seite und ist dort schon gespeichert.
                     coordinator.shownPageID = page.id
                     view.elementsView.leavePage()
+                    // Berührungen der verlassenen Seite gelten nicht weiter (SW-70).
+                    view.forgetTouches()
                 }
                 view.load(pageSize: page.size.cgSize, paperStyle: page.paper.style, background: model.background, drawing: model.drawing)
                 view.showElements(page.elements, images: model.images)

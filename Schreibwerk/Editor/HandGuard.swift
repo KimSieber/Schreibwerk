@@ -20,6 +20,13 @@
 //  entscheidet überall die Berührung in der Geste, nie `hitTest`. Der
 //  Schutz baut nicht auf den schwebenden Stift.
 //
+//  Seit 0.6.1 (SW-70, SW-71): Berührungen melden auch ihren Ort – eine
+//  gewollte Geste verwirft keine wachsende Auflagefläche mehr (Regel im
+//  Kern); das Protokoll hält auch solche belassenen Berührungen fest. Die
+//  Zeichenflächen erfahren, seit wann zurückzunehmen ist, und kehren nur
+//  an eine Stelle zurück, die zu dieser Berührung gehört. `reset` leert
+//  den Zustand bei Seitenwechsel, im Hintergrund und ohne Fenster.
+//
 //  Abhängigkeiten: SwiftUI, UIKit, SchreibwerkKern.
 //
 
@@ -38,6 +45,8 @@ struct HandTouch: Equatable {
     let radius: Double
     /// Zeitpunkt (Betriebszeit in Sekunden).
     let time: TimeInterval
+    /// Ort im Fenster oder `nil`, wenn er nicht bekannt ist.
+    let location: CGPoint?
 
     /// Legt die Angaben an.
     ///
@@ -46,11 +55,13 @@ struct HandTouch: Equatable {
     ///   - isPen: `true` für den Stift.
     ///   - radius: Auflagefläche.
     ///   - time: Zeitpunkt.
-    init(id: Int, isPen: Bool, radius: Double = 8, time: TimeInterval) {
+    ///   - location: Ort im Fenster.
+    init(id: Int, isPen: Bool, radius: Double = 8, time: TimeInterval, location: CGPoint? = nil) {
         self.id = id
         self.isPen = isPen
         self.radius = radius
         self.time = time
+        self.location = location
     }
 
     /// Liest die Angaben einer Berührung des Systems.
@@ -61,9 +72,12 @@ struct HandTouch: Equatable {
     /// - Parameter touch: Berührung.
     init(_ touch: UITouch) {
         #if targetEnvironment(simulator)
-        self.init(id: ObjectIdentifier(touch).hashValue, isPen: touch.type == .pencil, time: touch.timestamp)
+        self.init(id: ObjectIdentifier(touch).hashValue, isPen: touch.type == .pencil, time: touch.timestamp, location: touch.location(in: nil))
         #else
-        self.init(id: ObjectIdentifier(touch).hashValue, isPen: touch.type == .pencil, radius: Double(touch.majorRadius), time: touch.timestamp)
+        self.init(
+            id: ObjectIdentifier(touch).hashValue, isPen: touch.type == .pencil, radius: Double(touch.majorRadius), time: touch.timestamp,
+            location: touch.location(in: nil)
+        )
         #endif
     }
 }
@@ -83,8 +97,10 @@ extension PalmProtection {
 protocol HandGuardClient: AnyObject {
     /// Fingerberührungen bewirken nichts mehr: Laufendes Rollen, Zoomen und Ziehen endet.
     ///
-    /// - Parameter rewinds: `true`, wenn zurückzunehmen ist, was seit der letzten Fingerberührung geschah.
-    func handWasRejected(rewinds: Bool)
+    /// - Parameter since: Zeitpunkt, zu dem die früheste der verworfenen Berührungen aufsetzte, wenn zurückzunehmen
+    ///   ist, was sie bewirkt haben; `nil`, wenn nichts zurückzunehmen ist. Die Fläche kehrt nur an eine Stelle zurück,
+    ///   die sie sich für diese Berührungen gemerkt hat – nicht an eine ältere.
+    func handWasRejected(rewindsSince since: TimeInterval?)
 }
 
 /// Handballenschutz eines geöffneten Dokuments.
@@ -104,6 +120,8 @@ final class HandGuard {
     }
     /// Hält eine verworfene Berührung fest: Grund und Auflagefläche.
     var onReject: ((TouchRejection, Double) -> Void)?
+    /// Hält eine Berührung fest, deren Auflagefläche gewachsen ist und die als Teil einer gewollten Geste weiter wirkt.
+    var onSpare: ((Double) -> Void)?
     /// Zeichenflächen, die Rollen und Ziehen abbrechen.
     private var clients: [() -> HandGuardClient?] = []
     /// Letzte Fingerberührung des Fensters: Kennung, ob sie verworfen ist, und wann sie endete.
@@ -152,13 +170,13 @@ final class HandGuard {
                 report(.beforePen, radius: rules.radius(of: finger) ?? 0)
             }
             if !arrival.rejected.isEmpty || arrival.rewinds {
-                tellClients(rewinds: arrival.rewinds)
+                tellClients(rewindsSince: arrival.since)
             }
             lastPress = nil
             return true
         }
-        let isKnown = rules.radius(of: touch.id) != nil
-        let reason = rules.fingerBegan(touch.id, radius: touch.radius, at: touch.time)
+        let isKnown = rules.began(of: touch.id) == touch.time
+        let reason = rules.fingerBegan(touch.id, radius: touch.radius, at: touch.time, location: touch.location)
         if !isKnown {
             lastPress = (touch.id, reason != nil, nil)
             if let reason {
@@ -177,12 +195,17 @@ final class HandGuard {
         guard !touch.isPen else {
             return true
         }
-        if let reason = rules.fingerMoved(touch.id, radius: touch.radius) {
+        let wasSpared = rules.isSpared(touch.id)
+        // Zurückgenommen wird, was seit dem Aufsetzen des frühesten liegenden Fingers geschah.
+        let since = rules.earliestFingerBegan
+        if let reason = rules.fingerMoved(touch.id, radius: touch.radius, location: touch.location) {
             report(reason, radius: touch.radius)
             if lastPress?.id == touch.id {
                 lastPress?.isRejected = true
             }
-            tellClients(rewinds: true)
+            tellClients(rewindsSince: since)
+        } else if !wasSpared, rules.isSpared(touch.id) {
+            onSpare?(touch.radius)
         }
         return rules.rejection(of: touch.id) == nil
     }
@@ -208,10 +231,26 @@ final class HandGuard {
 
     /// Prüft, ob eine Berührung wirken darf, und vermerkt sie dabei.
     ///
+    /// Eine Berührung, die schon liegt, behält ihre Entscheidung: Ihr Zeitpunkt ist inzwischen der der letzten
+    /// Bewegung und taugt nicht mehr, sie von einer neuen Berührung mit derselben Kennung zu unterscheiden.
+    ///
     /// - Parameter touch: Berührung des Systems.
     /// - Returns: `true` für den Stift und für Finger, die nicht verworfen sind.
     func accepts(_ touch: UITouch) -> Bool {
-        began(HandTouch(touch))
+        let id = ObjectIdentifier(touch).hashValue
+        if touch.phase != .began, touch.type != .pencil, rules.began(of: id) != nil {
+            return rules.rejection(of: id) == nil
+        }
+        return began(HandTouch(touch))
+    }
+
+    /// Vergisst alle Berührungen: Seitenwechsel, Wechsel in den Hintergrund, Entfernen aus dem Fenster (SW-70).
+    ///
+    /// Dort kann das Ende einer Berührung ausbleiben; ein stehen gebliebener Finger oder Stift verwürfe sonst alles,
+    /// was danach kommt.
+    func reset() {
+        rules.reset()
+        lastPress = nil
     }
 
     /// Prüft, ob ein Knopf auslösen darf: nicht, wenn ihn eine verworfene Berührung gedrückt hat.
@@ -237,10 +276,10 @@ final class HandGuard {
 
     /// Nennt allen Zeichenflächen, dass Fingerberührungen nichts mehr bewirken.
     ///
-    /// - Parameter rewinds: `true`, wenn das Bewirkte zurückzunehmen ist.
-    private func tellClients(rewinds: Bool) {
+    /// - Parameter since: Aufsetzen der frühesten betroffenen Berührung, wenn das Bewirkte zurückzunehmen ist; sonst `nil`.
+    private func tellClients(rewindsSince since: TimeInterval?) {
         for client in clients {
-            client()?.handWasRejected(rewinds: rewinds)
+            client()?.handWasRejected(rewindsSince: since)
         }
     }
 
@@ -255,6 +294,9 @@ final class HandGuard {
 
     /// Schreibt verworfene Berührungen in das Abgleichprotokoll, solange es eingeschaltet ist.
     ///
+    /// Seit 0.6.1 auch Berührungen, deren Auflagefläche in einer gewollten Geste gewachsen ist („belassen“): Daran
+    /// lässt sich am echten Gerät ablesen, wie groß Daumen und Finger beim Zoomen und Blättern aufliegen.
+    ///
     /// - Parameter log: Abgleichprotokoll oder `nil`.
     func record(in log: SyncLog?) {
         onReject = { reason, radius in
@@ -262,6 +304,12 @@ final class HandGuard {
                 return
             }
             log.record(SyncEvent(kind: "beruehrung", path: "", result: "verworfen", detail: "\(reason.rawValue), \(Int(radius.rounded())) pt"))
+        }
+        onSpare = { radius in
+            guard let log, log.isEnabled else {
+                return
+            }
+            log.record(SyncEvent(kind: "beruehrung", path: "", result: "belassen", detail: "Auflagefläche gewachsen, Geste läuft, \(Int(radius.rounded())) pt"))
         }
     }
 }
@@ -395,8 +443,8 @@ final class HandBlocker: UIGestureRecognizer {
     }
     /// Handballenschutz.
     private weak var hand: HandGuard?
-    /// Wird aufgerufen, wenn die erste Berührung aufsetzt: Die Fläche merkt sich, wo sie stand.
-    var onFirstTouch: () -> Void = {}
+    /// Wird aufgerufen, wenn die erste Berührung aufsetzt: Die Fläche merkt sich, wo sie stand, und den Zeitpunkt der Berührung.
+    var onFirstTouch: (TimeInterval) -> Void = { _ in }
     /// Berührungen, die gerade auf der Fläche liegen.
     private var active: Set<Int> = []
 
@@ -434,8 +482,8 @@ final class HandBlocker: UIGestureRecognizer {
             verdict = .released
             return
         }
-        if active.isEmpty {
-            onFirstTouch()
+        if active.isEmpty, let first = touches.map(\.time).min() {
+            onFirstTouch(first)
         }
         for touch in touches {
             active.insert(touch.id)

@@ -10,6 +10,11 @@
 //  liegen – ein Schwung aus der Mitte eines vergrößerten Blatts blättert
 //  nicht.
 //
+//  Seit 0.6.1 (SW-70): „Am Rand“ heißt, dass der Rand des Blatts im Bild
+//  liegt – nach leichtem Zoomen liegt das Blatt sonst wenige Punkt daneben
+//  und blättert nicht, obwohl der Rand zu sehen ist. Es genügt, dass der
+//  Zug überwiegend waagerecht verläuft; ein Daumen zieht im Bogen.
+//
 //  Abgrenzung: Geste und Anzeige → App (PageCanvasView, AssignmentBookView,
 //  PageTurnHint); was vor und nach einer Seite kommt → NoteEditorModel.
 //
@@ -41,9 +46,12 @@ public struct SheetEdges: Equatable, Sendable {
     ///   - offset: waagerechter Versatz des Ausschnitts.
     ///   - lowest: kleinster Versatz ohne Überziehen.
     ///   - highest: größter Versatz ohne Überziehen.
-    public init(offset: CGFloat, lowest: CGFloat, highest: CGFloat) {
-        isAtLeft = offset <= lowest + Self.tolerance
-        isAtRight = offset >= max(highest, lowest) - Self.tolerance
+    ///   - margin: Breite des freien Rands neben dem Blatt, wenn es am Ende liegt. Solange das Blatt höchstens so weit
+    ///     vom Ende entfernt liegt, ist sein Rand im Bild und gilt als erreicht.
+    public init(offset: CGFloat, lowest: CGFloat, highest: CGFloat, margin: CGFloat = 0) {
+        let reach = max(Self.tolerance, margin)
+        isAtLeft = offset <= lowest + reach
+        isAtRight = offset >= max(highest, lowest) - reach
     }
 }
 
@@ -51,8 +59,8 @@ public struct SheetEdges: Equatable, Sendable {
 public enum PageTurn {
     /// Fingerweg über den Rand in Punkt, ab dem das Loslassen blättert.
     public static let threshold: CGFloat = 90
-    /// So viel größer als der senkrechte muss der waagerechte Anteil des Wegs mindestens sein.
-    public static let dominance: CGFloat = 2
+    /// So viel größer als der senkrechte muss der waagerechte Anteil des Wegs mindestens sein: Er muss überwiegen.
+    public static let dominance: CGFloat = 1
 
     /// Bestimmt, was das Loslassen bewirkt.
     ///

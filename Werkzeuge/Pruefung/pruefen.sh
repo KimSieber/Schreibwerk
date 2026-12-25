@@ -5,7 +5,7 @@
 #
 #  Zweck: Vollständiger Prüflauf vor einer Versionsmarke – Dialogverzeichnis,
 #  Dokumentations- und Textprüfung, Gegenprobe zum Dateiformat gegen
-#  die Versionen 0.2, 0.3, 0.4 und 0.5.1, Archiv (Release, ohne Signatur) ohne
+#  die Versionen 0.2, 0.3, 0.4, 0.5.1 und 0.6, Archiv (Release, ohne Signatur) ohne
 #  Warnung, alle Tests auf einem iPad- und einem iPhone-Simulator und die
 #  Prüfung der Abdeckung über beide Läufe.
 #
@@ -52,11 +52,12 @@ python3 Werkzeuge/Texte/texte_pruefen.py || exit 1
 step "Vorlagen (Zeichnen lernen)"
 python3 Werkzeuge/Zeichnen/vorlagen_pruefen.py || exit 1
 
-step "Gegenprobe zum Dateiformat (Versionen 0.2, 0.3, 0.4 und 0.5.1)"
+step "Gegenprobe zum Dateiformat (Versionen 0.2, 0.3, 0.4, 0.5.1 und 0.6)"
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.2 || exit 1
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.3 || exit 1
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.4 || exit 1
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.5.1 || exit 1
+Werkzeuge/Pruefung/altversion_pruefen.sh v0.6 || exit 1
 
 step "Archiv (Release, ohne Signatur)"
 rm -rf "$OUT/Schreibwerk.xcarchive"

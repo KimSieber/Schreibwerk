@@ -6,6 +6,7 @@
 //  Geändert: 17.12.2026 (v0.3.2: auch für die Marke v0.3; Abgleichprotokoll und Proben bleiben unberührt)
 //  Geändert: 18.12.2026 (v0.3.5: Einbandbild und Bild eines Knotens bleiben unberührt)
 //  Geändert: 22.12.2026 (v0.5.6: Lesarten bei Seite und Knoten bleiben unberührt; v0.5.7: ebenso `Dokumente/`; v0.5.8: ebenso `Formen/`; v0.5.9: ebenso `Zettel/`)
+//  Geändert: 25.12.2026 (v0.6.1: auch für die Marke v0.6, die PDF-Dokumente schon kennt)
 //
 //  Zweck: Mittlerer Schritt der Gegenprobe zum Dateiformat. Die Datei wird
 //  von `Werkzeuge/Pruefung/altversion_pruefen.sh` in die Tests des Kerns
@@ -50,7 +51,10 @@ struct AltablageTests {
         }
         let root = URL(fileURLWithPath: path, isDirectory: true)
         // Version 0.2 kennt keine Flächen; ab 0.3 gehören sie zur Bibliothek.
-        let knowsBoards = (ProcessInfo.processInfo.environment["SCHREIBWERK_ALTMARKE"] ?? "v0.2") != "v0.2"
+        let tag = ProcessInfo.processInfo.environment["SCHREIBWERK_ALTMARKE"] ?? "v0.2"
+        let knowsBoards = tag != "v0.2"
+        // PDF-Dokumente gehören seit 0.6 zur Bibliothek; ältere Versionen übergehen den Ordner `Dokumente/`.
+        let knowsDocuments = !["v0.2", "v0.3", "v0.4", "v0.5.1"].contains(tag)
         let boards = root.appendingPathComponent("Flaechen", isDirectory: true)
         let logs = root.appendingPathComponent("Protokoll", isDirectory: true)
         let before = snapshot(of: boards)
@@ -76,7 +80,7 @@ struct AltablageTests {
 
         // Bibliothek: Das Whiteboard erscheint nicht – auch nicht als unlesbarer Eintrag.
         let library = try store.loadLibrary()
-        #expect(library.notes.map(\.title).sorted() == (knowsBoards ? ["Heft", "Plan", "Tafel"] : ["Heft"]))
+        #expect(library.notes.map(\.title).sorted() == (knowsDocuments ? ["Altes Heft"] : []) + (knowsBoards ? ["Heft", "Plan", "Tafel"] : ["Heft"]))
         #expect(library.folders.map(\.name) == ["Projekte"])
         #expect(library.unreadable.isEmpty)
 

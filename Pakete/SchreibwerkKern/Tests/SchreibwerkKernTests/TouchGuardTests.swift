@@ -81,9 +81,9 @@ struct TouchGuardTests {
     func handFirst(protection: PalmProtection) {
         var hand = TouchGuard(protection: protection)
         hand.fingerBegan(1, radius: 10, at: 5)
-        #expect(hand.penBegan(8, at: 5 + protection.rewindTime - 0.01) == TouchGuard.PenArrival(rejected: [1], rewinds: true))
+        #expect(hand.penBegan(8, at: 5 + protection.rewindTime - 0.01) == TouchGuard.PenArrival(rejected: [1], rewinds: true, since: 5))
         #expect(hand.rejection(of: 1) == .beforePen)
-        #expect(hand.penBegan(8, at: 6) == TouchGuard.PenArrival(rejected: [], rewinds: false), "derselbe Stift zählt nur einmal")
+        #expect(hand.penBegan(8, at: 5 + protection.rewindTime - 0.01) == TouchGuard.PenArrival(rejected: [], rewinds: false), "derselbe Stift zählt nur einmal")
 
         var late = TouchGuard(protection: protection)
         late.fingerBegan(1, radius: 10, at: 5)
@@ -92,7 +92,7 @@ struct TouchGuardTests {
         var gone = TouchGuard(protection: protection)
         gone.fingerBegan(1, radius: 10, at: 5)
         gone.fingerEnded(1)
-        #expect(gone.penBegan(8, at: 5.1) == TouchGuard.PenArrival(rejected: [], rewinds: true), "auch wenn der Finger schon wieder abgehoben hat")
+        #expect(gone.penBegan(8, at: 5.1) == TouchGuard.PenArrival(rejected: [], rewinds: true, since: 5), "auch wenn der Finger schon wieder abgehoben hat")
         gone.penEnded(8, at: 5.2)
         #expect(gone.penBegan(8, at: 5.25).rewinds == false, "der nächste Strich setzt nichts mehr zurück")
     }
@@ -137,6 +137,161 @@ struct TouchGuardTests {
     }
 }
 
+/// Tests zu den Regeln aus 0.6.1: gewollte Gesten, neu vergebene Kennungen, Leeren des Zustands (SW-70, SW-71).
+@Suite("Handballenschutz: gewollte Gesten und hängende Zustände")
+struct TouchGestureTests {
+    @Test("SW-71: Zwei zugelassene Finger zoomen; wächst die Auflagefläche, bleibt die Geste", arguments: [PalmProtection.normal, .strong])
+    func pinchGrows(protection: PalmProtection) throws {
+        let limit = try #require(protection.palmRadius)
+        var hand = TouchGuard(protection: protection)
+        hand.fingerBegan(1, radius: 20, at: 1)
+        hand.fingerBegan(2, radius: 22, at: 1 + TouchGuard.pairTime)
+        #expect(!hand.isSpared(1))
+        #expect(hand.fingerMoved(1, radius: limit + 1) == nil)
+        #expect(hand.fingerMoved(2, radius: limit + 20) == nil)
+        #expect(hand.hasOnlyAccepted && hand.isSpared(1) && hand.isSpared(2) && !hand.isSpared(7))
+        #expect(hand.radius(of: 2) == limit + 20, "die Größe wird weiter vermerkt")
+        // Hebt ein Finger ab, bleibt der andere Teil der Geste.
+        hand.fingerEnded(2)
+        #expect(hand.fingerMoved(1, radius: 90) == nil && hand.rejection(of: 1) == nil)
+    }
+
+    @Test("Setzt der zweite Finger erst spät auf, beginnt die Geste mit der Bewegung")
+    func latePair() {
+        var hand = TouchGuard()
+        // Der Daumen der haltenden Hand ruht am Rand; die Schreibhand legt sich später auf und wächst, ohne zu wandern.
+        hand.fingerBegan(1, radius: 20, at: 1, location: CGPoint(x: 10, y: 500))
+        hand.fingerBegan(2, radius: 20, at: 1 + TouchGuard.pairTime + 0.01, location: CGPoint(x: 600, y: 700))
+        #expect(hand.fingerMoved(2, radius: 30, location: CGPoint(x: 604, y: 703)) == nil)
+        #expect(hand.fingerMoved(2, radius: 50, location: CGPoint(x: 606, y: 704)) == .grown, "die Hand wächst, bevor sie wandert")
+        #expect(hand.rejection(of: 1) == nil)
+
+        // Zwei Finger, nacheinander aufgesetzt, die sich bewegen: Zoomen.
+        var pinch = TouchGuard()
+        pinch.fingerBegan(1, radius: 20, at: 1, location: CGPoint(x: 300, y: 500))
+        pinch.fingerBegan(2, radius: 20, at: 3, location: CGPoint(x: 400, y: 500))
+        #expect(pinch.fingerMoved(1, radius: 24, location: CGPoint(x: 300 - TouchGuard.pairTravel, y: 500)) == nil)
+        #expect(pinch.fingerMoved(2, radius: 60, location: CGPoint(x: 401, y: 500)) == nil, "auch der Finger, der noch ruht, gehört zur Geste")
+        #expect(pinch.fingerMoved(1, radius: 60, location: CGPoint(x: 280, y: 500)) == nil)
+        #expect(pinch.hasOnlyAccepted)
+    }
+
+    @Test("SW-70: Ein einzelner Finger, der schon ein Stück gezogen hat, wird nicht mehr wegen wachsender Auflagefläche verworfen")
+    func singleFingerTravels() {
+        var hand = TouchGuard()
+        hand.fingerBegan(1, radius: 20, at: 1, location: CGPoint(x: 100, y: 100))
+        #expect(hand.fingerMoved(1, radius: 30, location: CGPoint(x: 100 + TouchGuard.deliberateTravel, y: 100)) == nil)
+        #expect(hand.fingerMoved(1, radius: 44, location: CGPoint(x: 180, y: 110)) == nil)
+        #expect(hand.rejection(of: 1) == nil && hand.isSpared(1))
+        // Zurück am Ausgangsort bleibt die Bewegung gewollt.
+        #expect(hand.fingerMoved(1, radius: 50, location: CGPoint(x: 100, y: 100)) == nil)
+
+        // Ohne Weg bleibt es bei der Regel aus SW-62: Die Hand wächst an ihrem Ort.
+        var palm = TouchGuard()
+        palm.fingerBegan(1, radius: 20, at: 1, location: CGPoint(x: 100, y: 100))
+        #expect(palm.fingerMoved(1, radius: 44, location: CGPoint(x: 100 + TouchGuard.deliberateTravel - 1, y: 100)) == .grown)
+        #expect(palm.fingerMoved(1, radius: 44, location: CGPoint(x: 300, y: 100)) == nil && palm.rejection(of: 1) == .grown, "verworfen bleibt verworfen")
+        // Ohne Ort gibt es keinen Weg.
+        var blind = TouchGuard()
+        blind.fingerBegan(1, radius: 20, at: 1)
+        #expect(blind.fingerMoved(1, radius: 20, location: CGPoint(x: 900, y: 900)) == nil)
+        #expect(blind.fingerMoved(1, radius: 44, location: CGPoint(x: 900, y: 900)) == .grown)
+    }
+
+    @Test("Der Schutz aus SW-62 bleibt: große Auflagefläche von Anfang an, liegende Hand, Stift auf einer laufenden Geste")
+    func protectionStays() {
+        var hand = TouchGuard()
+        // Von Anfang an groß: nie eine Geste, auch nicht mit einem zweiten Finger.
+        #expect(hand.fingerBegan(1, radius: 40, at: 1) == .palm)
+        #expect(hand.fingerBegan(2, radius: 20, at: 1.1) == nil)
+        #expect(hand.fingerMoved(2, radius: 40) == .grown, "neben einer liegenden Hand gibt es keine Zwei-Finger-Geste")
+        #expect(hand.rejection(of: 1) == .palm)
+
+        // Der Stift beendet auch eine gewollte Geste.
+        var pinch = TouchGuard()
+        pinch.fingerBegan(1, radius: 20, at: 5)
+        pinch.fingerBegan(2, radius: 20, at: 5.1)
+        #expect(pinch.fingerMoved(1, radius: 50) == nil)
+        #expect(pinch.penBegan(9, at: 5.2) == TouchGuard.PenArrival(rejected: [1, 2], rewinds: true, since: 5))
+        #expect(pinch.rejection(of: 1) == .beforePen && pinch.rejection(of: 2) == .beforePen)
+
+        // Stufe „Aus“: nichts wird verworfen, nichts vermerkt.
+        var off = TouchGuard(protection: .off)
+        off.fingerBegan(1, radius: 20, at: 1)
+        off.fingerBegan(2, radius: 20, at: 1.1)
+        #expect(off.fingerMoved(1, radius: 90) == nil && !off.isSpared(1))
+    }
+
+    @Test("SW-70: Eine neu vergebene Kennung erbt keine alte Entscheidung – weder die eines Fingers noch die eines Stifts")
+    func reusedIdentifier() {
+        var hand = TouchGuard()
+        #expect(hand.fingerBegan(1, radius: 50, at: 1) == .palm)
+        #expect(hand.fingerBegan(1, radius: 10, at: 1) == .palm, "dieselbe Berührung, von einem zweiten Beobachter gemeldet")
+        // Das Abheben wurde nie gemeldet; das System vergibt die Kennung neu.
+        #expect(hand.fingerBegan(1, radius: 10, at: 30) == nil)
+        #expect(hand.began(of: 1) == 30 && hand.radius(of: 1) == 10 && hand.began(of: 2) == nil)
+
+        // Ein stehen gebliebener Stift: Seine Kennung gehört jetzt einem Finger.
+        var pen = TouchGuard()
+        _ = pen.penBegan(5, at: 1)
+        #expect(pen.isPenDown)
+        #expect(pen.fingerBegan(5, radius: 10, at: 30) == nil)
+        #expect(!pen.isPenDown)
+
+        // Ein stehen gebliebener Finger: Seine Kennung gehört jetzt dem Stift.
+        var finger = TouchGuard()
+        finger.fingerBegan(5, radius: 10, at: 1)
+        #expect(finger.penBegan(5, at: 30) == TouchGuard.PenArrival(rejected: [], rewinds: false))
+        #expect(finger.isPenDown && finger.radius(of: 5) == nil)
+
+        // Derselbe Stift mit neuem Zeitpunkt ist ein neuer Strich: Liegende Finger werden verworfen.
+        var again = TouchGuard()
+        _ = again.penBegan(5, at: 1)
+        again.penEnded(7, at: 1.5)
+        again.fingerEnded(5)
+        var stale = again
+        stale.reset()
+        stale.fingerBegan(1, radius: 10, at: 40)
+        _ = stale.penBegan(5, at: 41)
+        #expect(stale.penBegan(5, at: 41) == TouchGuard.PenArrival(rejected: [], rewinds: false))
+        stale.fingerEnded(1)
+        stale.fingerBegan(2, radius: 10, at: 50)
+        #expect(stale.rejection(of: 2) == .writing)
+    }
+
+    @Test("SW-70: Leeren vergisst Stifte, Finger und Zeitpunkte; die Stufe bleibt")
+    func reset() {
+        var hand = TouchGuard(protection: .strong)
+        _ = hand.penBegan(9, at: 1)
+        hand.fingerBegan(1, radius: 10, at: 1.1)
+        #expect(hand.isPenDown && hand.rejection(of: 1) == .writing && hand.earliestFingerBegan == 1.1)
+        hand.reset()
+        #expect(!hand.isPenDown && hand.radius(of: 1) == nil && hand.earliestFingerBegan == nil && hand.protection == .strong)
+        #expect(hand.fingerBegan(2, radius: 10, at: 1.2) == nil, "auch die Sperre nach dem Abheben beginnt neu")
+        #expect(hand == {
+            var fresh = TouchGuard(protection: .strong)
+            fresh.fingerBegan(2, radius: 10, at: 1.2)
+            return fresh
+        }())
+    }
+
+    @Test("Die Rückkehr nennt, seit wann: die früheste der betroffenen Berührungen")
+    func since() {
+        var hand = TouchGuard()
+        hand.fingerBegan(1, radius: 10, at: 5)
+        hand.fingerBegan(2, radius: 10, at: 5.2)
+        #expect(hand.earliestFingerBegan == 5)
+        #expect(hand.penBegan(8, at: 5.3).since == 5, "beide Finger liegen noch")
+        var gone = TouchGuard()
+        gone.fingerBegan(1, radius: 10, at: 5)
+        gone.fingerEnded(1)
+        #expect(gone.penBegan(8, at: 5.1).since == 5)
+        var late = TouchGuard()
+        late.fingerBegan(1, radius: 10, at: 5)
+        #expect(late.penBegan(8, at: 9).since == nil, "ohne Rückkehr kein Zeitpunkt")
+    }
+}
+
 /// Tests zum Blättern mit dem Finger und zur Höhe eines Auftragszeichens.
 @Suite("Blättern mit dem Finger")
 struct PageTurnTests {
@@ -153,16 +308,27 @@ struct PageTurnTests {
         #expect(SheetEdges(offset: 298, lowest: -20, highest: 300).isAtRight)
         #expect(!SheetEdges(offset: 297, lowest: -20, highest: 300).isAtRight)
         #expect(SheetEdges(offset: -20, lowest: -20, highest: -60).isAtRight, "ein schmales Blatt liegt an beiden Rändern")
+        // SW-70: Nach leichtem Zoomen ragt das Blatt wenige Punkt über den Ausschnitt; sein Rand liegt im Bild.
+        let slight = SheetEdges(offset: -8, lowest: -20, highest: -8, margin: 20)
+        #expect(slight.isAtLeft && slight.isAtRight)
+        #expect(SheetEdges(offset: 0, lowest: -20, highest: 300, margin: 20).isAtLeft, "der Blattrand liegt genau am Bildrand")
+        #expect(!SheetEdges(offset: 0.5, lowest: -20, highest: 300, margin: 20).isAtLeft, "vergrößert und nicht am Rand")
+        #expect(SheetEdges(offset: 280, lowest: -20, highest: 300, margin: 20).isAtRight)
+        #expect(!SheetEdges(offset: 279, lowest: -20, highest: 300, margin: 20).isAtRight)
+        #expect(SheetEdges(offset: -19, lowest: -20, highest: 300, margin: 1).isAtLeft, "mindestens die alte Abweichung")
     }
 
-    @Test("Ab 90 Punkt und doppelt so weit waagerecht wie senkrecht wird geblättert")
+    @Test("Ab 90 Punkt und überwiegend waagerecht wird geblättert – auch im Bogen eines Daumens (SW-70)")
     func thresholds() {
         #expect(PageTurn.direction(translation: CGPoint(x: -90, y: 0), edges: both) == .next)
         #expect(PageTurn.direction(translation: CGPoint(x: 90, y: 0), edges: both) == .previous)
         #expect(PageTurn.direction(translation: CGPoint(x: -89.9, y: 0), edges: both) == nil)
         #expect(PageTurn.direction(translation: CGPoint(x: 89.9, y: 0), edges: both) == nil)
         #expect(PageTurn.direction(translation: CGPoint(x: -100, y: 50), edges: both) == .next)
-        #expect(PageTurn.direction(translation: CGPoint(x: -100, y: -50.1), edges: both) == nil)
+        #expect(PageTurn.direction(translation: CGPoint(x: -100, y: -50.1), edges: both) == .next)
+        #expect(PageTurn.direction(translation: CGPoint(x: 110, y: 70), edges: both) == .previous, "bogenförmiger Zug")
+        #expect(PageTurn.direction(translation: CGPoint(x: 100, y: 100), edges: both) == .previous)
+        #expect(PageTurn.direction(translation: CGPoint(x: -100, y: -100.1), edges: both) == nil, "überwiegend senkrecht rollt nur")
         #expect(PageTurn.direction(translation: CGPoint(x: 0, y: 300), edges: both) == nil)
     }
 

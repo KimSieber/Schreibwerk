@@ -403,7 +403,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     /// Hält Rollen und Zoomen auf, solange eine Berührung nicht wirken darf.
     let handBlocker: HandBlocker
     /// Ausschnitt beim Aufsetzen des ersten Fingers; dorthin kehrt die Fläche zurück, wenn die Berührung eine Hand war.
-    private var restingPlace: BoardCamera?
+    private var restingPlace: (camera: BoardCamera, time: TimeInterval)?
 
     /// Legt die Zeichenfläche an.
     ///
@@ -481,10 +481,11 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         canvas.addGestureRecognizer(observer)
         touchObserver = observer
         handBlocker.guardScrolling(of: canvas)
-        handBlocker.onFirstTouch = { [weak self] in
-            self?.restingPlace = self?.camera
+        handBlocker.onFirstTouch = { [weak self] time in
+            self?.restingPlace = self.map { ($0.camera, time) }
         }
         hand.add(self)
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
 
         addInteraction(UIPencilInteraction(delegate: self))
         updateLayout()
@@ -603,7 +604,22 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         handObserver.attach(to: window)
         if window != nil {
             setContentPopGesture(enabled: false)
+        } else {
+            forgetTouches()
         }
+    }
+
+    /// Die App geht in den Hintergrund: Liegende Berührungen enden dort, ohne dass es immer gemeldet wird.
+    @objc private func appDidEnterBackground() {
+        forgetTouches()
+    }
+
+    /// Vergisst liegende Berührungen: Wechsel in den Hintergrund, Entfernen aus dem Fenster (SW-70).
+    ///
+    /// Dort kann das Ende einer Berührung ausbleiben; ein stehen gebliebener Finger oder Stift verwürfe sonst alles Folgende.
+    func forgetTouches() {
+        hand.reset()
+        restingPlace = nil
     }
 
     // MARK: - Ausschnitt
@@ -1567,17 +1583,19 @@ extension BoardCanvasView: InkSelectionHost {
 extension BoardCanvasView: HandGuardClient {
     /// Die Hand liegt auf: Laufendes Rollen, Zoomen und Ziehen an einem Knoten endet; war die Berührung eine Hand, kehrt die Fläche an die Stelle davor zurück.
     ///
-    /// - Parameter rewinds: `true`, wenn die Fläche zurückkehrt.
-    func handWasRejected(rewinds: Bool) {
+    /// Zurückgekehrt wird nur an eine Stelle, die für diese Berührung gemerkt wurde (SW-71).
+    ///
+    /// - Parameter since: Aufsetzen der frühesten verworfenen Berührung, wenn die Fläche zurückkehrt; sonst `nil`.
+    func handWasRejected(rewindsSince since: TimeInterval?) {
         touchObserver?.dropRejected()
         mindTouches?.cancelFinger()
         for recognizer in [canvas.panGestureRecognizer, canvas.pinchGestureRecognizer].compactMap({ $0 }) where recognizer.isEnabled {
             recognizer.isEnabled = false
             recognizer.isEnabled = true
         }
-        if rewinds, let place = restingPlace {
+        if let since, let place = restingPlace, place.time >= since {
             restingPlace = nil
-            show(place, animated: false)
+            show(place.camera, animated: false)
         }
     }
 }

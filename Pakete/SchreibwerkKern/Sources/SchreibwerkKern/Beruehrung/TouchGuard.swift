@@ -15,12 +15,21 @@
 //  Finger, die beide erst nach dem Abheben des Stifts aufsetzen, dürfen
 //  rollen und zoomen.
 //
+//  Seit 0.6.1 (SW-70, SW-71): Eine gewollte Geste verwirft keine wachsende
+//  Auflagefläche mehr – zwei zugelassene Finger (Zoomen, Rollen) und ein
+//  einzelner Finger, der schon ein Stück gezogen hat (Rollen, Blättern).
+//  Beim Zoomen und Ziehen liegen Daumen und Finger flacher auf als beim
+//  Tippen; das Blatt sprang sonst auf den Stand vor der Geste zurück.
+//  Eine Kennung, die das System neu vergibt, erbt keine alte Entscheidung;
+//  `reset` leert den Zustand (Seitenwechsel, Hintergrund).
+//
 //  Abgrenzung: Gesten, Rollen und Zeichenfläche → App (`HandGuard`,
 //  `HandBlocker`); Blättern mit dem Finger → `PageTurn`.
 //
-//  Abhängigkeiten: Foundation.
+//  Abhängigkeiten: Foundation, CoreGraphics.
 //
 
+import CoreGraphics
 import Foundation
 
 /// Stufe des Handballenschutzes.
@@ -89,6 +98,14 @@ public struct TouchGuard: Equatable, Sendable {
         var radius: Double
         /// Grund, aus dem sie nichts bewirkt, oder `nil`.
         var rejection: TouchRejection?
+        /// Ort beim Aufsetzen oder `nil`, wenn er nicht bekannt ist.
+        var start: CGPoint?
+        /// Größte bisherige Entfernung vom Ort des Aufsetzens in Punkt.
+        var travel: Double = 0
+        /// `true`, sobald die Berührung zu einer gewollten Geste gehört: Wachsende Auflagefläche verwirft sie nicht mehr.
+        var isDeliberate = false
+        /// `true`, wenn die Auflagefläche während einer gewollten Geste auf die Größe einer Hand gewachsen ist.
+        var isSpared = false
     }
 
     /// Folge des Aufsetzens des Stifts.
@@ -97,12 +114,33 @@ public struct TouchGuard: Equatable, Sendable {
         public let rejected: [Int]
         /// `true`, wenn das Blatt an die Stelle zurückkehrt, an der es vor der letzten Fingerberührung stand.
         public let rewinds: Bool
+        /// Zeitpunkt, zu dem die früheste der Berührungen aufsetzte, deren Wirkung zurückgenommen wird; `nil` ohne Rückkehr.
+        public let since: TimeInterval?
+
+        /// Legt die Folge an.
+        ///
+        /// - Parameters:
+        ///   - rejected: verworfene Fingerberührungen.
+        ///   - rewinds: `true`, wenn das Blatt zurückkehrt.
+        ///   - since: Aufsetzen der frühesten betroffenen Berührung.
+        public init(rejected: [Int], rewinds: Bool, since: TimeInterval? = nil) {
+            self.rejected = rejected
+            self.rewinds = rewinds
+            self.since = since
+        }
     }
+
+    /// Weg in Punkt, ab dem ein einzelner Finger als gewollte Bewegung gilt (Rollen, Blättern).
+    public static let deliberateTravel: Double = 20
+    /// Weg in Punkt, ab dem zwei zugelassene Finger als begonnene Geste gelten, wenn sie nicht kurz nacheinander aufsetzten.
+    public static let pairTravel: Double = 10
+    /// Sekunden, innerhalb derer ein zweiter Finger dem ersten folgen muss, damit die beiden schon beim Aufsetzen als Geste gelten.
+    public static let pairTime: TimeInterval = 0.5
 
     /// Stufe des Schutzes.
     public var protection: PalmProtection
-    /// Liegende Stifte.
-    private var pens: Set<Int> = []
+    /// Liegende Stifte mit dem Zeitpunkt ihres Aufsetzens.
+    private var pens: [Int: TimeInterval] = [:]
     /// Zeitpunkt, zu dem der letzte Stift abhob.
     private var liftedAt: TimeInterval?
     /// Liegende Finger.
@@ -154,16 +192,24 @@ public struct TouchGuard: Equatable, Sendable {
     ///   - time: Zeitpunkt.
     /// - Returns: verworfene Finger und ob das Blatt zurückkehrt.
     public mutating func penBegan(_ id: Int, at time: TimeInterval) -> PenArrival {
-        guard pens.insert(id).inserted, protection != .off else {
+        // Dieselbe Berührung, von einem zweiten Beobachter gemeldet.
+        if pens[id] == time {
             return PenArrival(rejected: [], rewinds: false)
         }
-        let active = fingers.filter { $0.value.rejection == nil }.keys.sorted()
-        for finger in active {
+        // Die Kennung gehörte einem Finger, dessen Abheben nie gemeldet wurde.
+        fingers[id] = nil
+        pens[id] = time
+        guard protection != .off else {
+            return PenArrival(rejected: [], rewinds: false)
+        }
+        let active = fingers.filter { $0.value.rejection == nil }
+        for finger in active.keys {
             fingers[finger]?.rejection = .beforePen
         }
         let rewinds = lastFingerBegan.map { time - $0 <= protection.rewindTime } ?? false
+        let since = rewinds ? (active.values.map(\.began) + [lastFingerBegan].compactMap { $0 }).min() : nil
         lastFingerBegan = nil
-        return PenArrival(rejected: active, rewinds: rewinds)
+        return PenArrival(rejected: active.keys.sorted(), rewinds: rewinds, since: since)
     }
 
     /// Der Stift hebt ab oder seine Berührung wird abgebrochen.
@@ -172,23 +218,33 @@ public struct TouchGuard: Equatable, Sendable {
     ///   - id: Kennung der Berührung.
     ///   - time: Zeitpunkt.
     public mutating func penEnded(_ id: Int, at time: TimeInterval) {
-        if pens.remove(id) != nil {
+        if pens.removeValue(forKey: id) != nil {
             liftedAt = time
         }
     }
 
     /// Ein Finger setzt auf.
     ///
+    /// Mehrere Beobachter melden dieselbe Berührung; ein zweiter Aufruf mit derselben Kennung und demselben Zeitpunkt
+    /// ändert nichts. Dieselbe Kennung mit einem anderen Zeitpunkt ist eine neue Berührung: Das System vergibt
+    /// Kennungen neu, und das Abheben der früheren wurde nie gemeldet. Sie erbt deren Entscheidung nicht (SW-70).
+    ///
+    /// Zwei zugelassene Finger, die kurz nacheinander aufsetzen, gelten als gewollte Geste (SW-71).
+    ///
     /// - Parameters:
-    ///   - id: Kennung der Berührung; ein zweiter Aufruf mit derselben Kennung ändert nichts.
+    ///   - id: Kennung der Berührung.
     ///   - radius: Auflagefläche (Halbmesser in Punkt).
-    ///   - time: Zeitpunkt.
+    ///   - time: Zeitpunkt des Aufsetzens.
+    ///   - location: Ort des Aufsetzens oder `nil`, wenn er nicht bekannt ist.
     /// - Returns: Grund, aus dem die Berührung nichts bewirkt, oder `nil`.
     @discardableResult
-    public mutating func fingerBegan(_ id: Int, radius: Double, at time: TimeInterval) -> TouchRejection? {
-        if let known = fingers[id] {
+    public mutating func fingerBegan(_ id: Int, radius: Double, at time: TimeInterval, location: CGPoint? = nil) -> TouchRejection? {
+        if let known = fingers[id], known.began == time {
             return known.rejection
         }
+        fingers[id] = nil
+        // Die Kennung gehörte einem Stift, dessen Abheben nie gemeldet wurde.
+        pens[id] = nil
         var reason = rejection(radius: radius, at: time)
         // Zwei Finger, die beide erst nach dem Abheben kamen, sind Absicht: Sie dürfen rollen und zoomen.
         let waiting = fingers.filter { $0.value.rejection == .lifted }.keys
@@ -196,29 +252,61 @@ public struct TouchGuard: Equatable, Sendable {
             reason = nil
             waiting.forEach { fingers[$0]?.rejection = nil }
         }
-        fingers[id] = Finger(began: time, radius: radius, rejection: reason)
+        let others = fingers.values.map(\.began).max()
+        fingers[id] = Finger(began: time, radius: radius, rejection: reason, start: location)
         if reason == nil {
             lastFingerBegan = time
+            if let others, time - others <= Self.pairTime {
+                markGesture()
+            }
         }
         return reason
     }
 
-    /// Die Auflagefläche eines Fingers ändert sich.
+    /// Liegen mindestens zwei Finger und ist keiner verworfen, gehören alle zu einer gewollten Geste.
+    private mutating func markGesture() {
+        guard fingers.count >= 2, fingers.values.allSatisfy({ $0.rejection == nil }) else {
+            return
+        }
+        for id in fingers.keys {
+            fingers[id]?.isDeliberate = true
+        }
+    }
+
+    /// Ein Finger bewegt sich, oder seine Auflagefläche ändert sich.
+    ///
+    /// Wächst die Auflagefläche auf die Größe einer Hand, wird die Berührung verworfen – außer sie gehört zu einer
+    /// gewollten Geste: zwei zugelassene Finger, die kurz nacheinander aufsetzten oder sich schon bewegt haben, oder
+    /// ein einzelner Finger, der schon `deliberateTravel` gezogen hat. Eine aufgelegte Hand wächst, bevor sie wandert.
     ///
     /// - Parameters:
     ///   - id: Kennung der Berührung.
     ///   - radius: Auflagefläche (Halbmesser in Punkt).
+    ///   - location: Ort der Berührung oder `nil`, wenn er nicht bekannt ist.
     /// - Returns: Grund, wenn die Berührung gerade jetzt verworfen wird; sonst `nil`.
-    public mutating func fingerMoved(_ id: Int, radius: Double) -> TouchRejection? {
+    public mutating func fingerMoved(_ id: Int, radius: Double, location: CGPoint? = nil) -> TouchRejection? {
         guard var finger = fingers[id] else {
             return nil
         }
         finger.radius = max(finger.radius, radius)
-        defer { fingers[id] = finger }
+        if let start = finger.start, let location {
+            finger.travel = max(finger.travel, Double(hypot(location.x - start.x, location.y - start.y)))
+        }
+        if finger.rejection == nil, finger.travel >= Self.deliberateTravel {
+            finger.isDeliberate = true
+        }
+        fingers[id] = finger
+        if finger.rejection == nil, !finger.isDeliberate, finger.travel >= Self.pairTravel {
+            markGesture()
+        }
         guard finger.rejection == nil || finger.rejection == .lifted, let palmRadius = protection.palmRadius, finger.radius >= palmRadius else {
             return nil
         }
-        finger.rejection = .grown
+        if finger.rejection == nil, fingers[id]?.isDeliberate == true {
+            fingers[id]?.isSpared = true
+            return nil
+        }
+        fingers[id]?.rejection = .grown
         return .grown
     }
 
@@ -243,6 +331,35 @@ public struct TouchGuard: Equatable, Sendable {
     /// - Returns: Grund oder `nil`, wenn sie wirken darf oder nicht bekannt ist.
     public func rejection(of id: Int) -> TouchRejection? {
         fingers[id]?.rejection
+    }
+
+    /// Zeitpunkt, zu dem eine liegende Fingerberührung aufsetzte.
+    ///
+    /// - Parameter id: Kennung der Berührung.
+    /// - Returns: Zeitpunkt oder `nil`, wenn die Berührung nicht bekannt ist.
+    public func began(of id: Int) -> TimeInterval? {
+        fingers[id]?.began
+    }
+
+    /// Prüft, ob die Auflagefläche einer liegenden Berührung gewachsen ist, ohne dass sie verworfen wurde.
+    ///
+    /// - Parameter id: Kennung der Berührung.
+    /// - Returns: `true`, wenn die Berührung als Teil einer gewollten Geste trotz großer Auflagefläche weiter wirkt.
+    public func isSpared(_ id: Int) -> Bool {
+        fingers[id]?.isSpared ?? false
+    }
+
+    /// Zeitpunkt, zu dem der früheste der liegenden Finger aufsetzte.
+    public var earliestFingerBegan: TimeInterval? {
+        fingers.values.map(\.began).min()
+    }
+
+    /// Vergisst alle Berührungen und Zeitpunkte; die Stufe bleibt.
+    ///
+    /// Gebraucht bei Seitenwechsel, Wechsel in den Hintergrund und Entfernen aus dem Fenster: Dort kann das Ende einer
+    /// Berührung ausbleiben, und ein stehen gebliebener Finger oder Stift verwürfe sonst alles Folgende (SW-70).
+    public mutating func reset() {
+        self = TouchGuard(protection: protection)
     }
 
     /// `true`, wenn alle liegenden Finger noch wirken können: keiner ist verworfen.

@@ -7,7 +7,9 @@
 //  Zweck: Oberflächentests zu Finger und Leisten: Lage der Seitenleiste,
 //  Blättern mit dem Finger (Blatt, vergrößertes Blatt, Auftragsliste,
 //  letzte Seite; auch auf dem iPhone), Lupe durch Tippen setzen,
-//  Auftragszeichen tippen und verschieben, Einstellung „Handballenschutz“.
+//  Auftragszeichen tippen und verschieben, Einstellung „Handballenschutz“;
+//  seit 0.6.1 Zoomen und Blättern im Wechsel mit echten Gesten (SW-70,
+//  SW-71).
 //
 //  Abgrenzung: Stift und Auflagefläche kennt der Simulator nicht; die
 //  Regeln dazu prüfen TouchGuardTests (Kern) und HandGuardTests (App),
@@ -113,6 +115,80 @@ extension SchreibwerkUITests {
         pull(canvas, by: CGVector(dx: 160, dy: 0), from: CGVector(dx: 0.3, dy: 0.45))
         XCTAssertTrue(waitUntil { self.pagePosition == "1 / 3" }, "Vom Rand eines vergrößerten Blatts wird geblättert: \(pagePosition)")
         shot("120-Blaettern-Seitenleiste-oben")
+    }
+
+    /// Zoomen und Blättern im Wechsel mit echten Gesten (SW-70, SW-71): Der Zoom bleibt nach jeder Geste stehen, und nach dem
+    /// Zoomen blättert der Finger in beide Richtungen – auch wenn das Blatt nicht mehr genau eingepasst ist.
+    func testZoomAndPageTurnInTurns() throws {
+        let canvas = openNewNotebook("Zoomen")
+        let sheet = element("editor.sheet")
+        tap(app.buttons["page.add"])
+        tap(app.buttons["page.add"])
+        XCTAssertTrue(waitUntil { self.pagePosition == "3 / 3" }, "Drei Seiten: \(pagePosition)")
+        if !isPhone {
+            tap(app.buttons["tool.finger"])
+        }
+        let window = app.windows.firstMatch.frame
+        // Das Zusammenziehen lässt sich auf dem iPad nur erzeugen, wenn die Fläche breiter als hoch ist: XCUITest setzt die
+        // Finger dafür an die Enden der kürzeren Seite. Im Hochformat sind das die Bildschirmränder, und die Geste kommt
+        // nicht an – auch nicht mit v0.6 (`testResumeBoard` im Hochformat, 25.12.2026). Dort wird vom Rand des vergrößerten
+        // Blatts aus geblättert; die neue Seite erscheint eingepasst.
+        let canPinchIn = isPhone || canvas.frame.width > canvas.frame.height
+        for round in 1...6 {
+            // Aufziehen: Das Blatt wird größer und bleibt es.
+            let before = sheet.frame.width
+            for _ in 0..<4 where sheet.frame.width < before * 1.15 {
+                canvas.pinch(withScale: 3, velocity: 3)
+                Thread.sleep(forTimeInterval: 0.8)
+            }
+            let grown = sheet.frame.width
+            XCTAssertGreaterThan(grown, before * 1.15, "Runde \(round): Aufziehen vergrößert das Blatt")
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(sheet.frame.width, grown, accuracy: 1, "Runde \(round): Der Zoom springt nicht zurück")
+            guard canPinchIn else {
+                // Vergrößert: erst unter der Schwelle an den Rand, dann darüber hinaus – in beide Richtungen.
+                rest(sheet, on: canvas, pulling: 80)
+                XCTAssertEqual(pagePosition, "3 / 3", "Runde \(round): Unter der Schwelle wird nicht geblättert")
+                pull(canvas, by: CGVector(dx: 170, dy: 60), from: CGVector(dx: 0.3, dy: 0.45))
+                XCTAssertTrue(waitUntil { self.pagePosition == "2 / 3" }, "Runde \(round): zurückblättern vom Rand des vergrößerten Blatts: \(pagePosition)")
+                rest(sheet, on: canvas, pulling: -80)
+                XCTAssertEqual(pagePosition, "2 / 3", "Runde \(round): Unter der Schwelle wird nicht geblättert")
+                pull(canvas, by: CGVector(dx: -170, dy: 60), from: CGVector(dx: 0.7, dy: 0.45))
+                XCTAssertTrue(waitUntil { self.pagePosition == "3 / 3" }, "Runde \(round): vorblättern nach dem Zoomen: \(pagePosition)")
+                continue
+            }
+            // Zuziehen, bis beide Ränder des Blatts im Bild liegen: kleiner und bleibt es.
+            for _ in 0..<6 where sheet.frame.width > window.width - 30 {
+                canvas.pinch(withScale: 0.6, velocity: -1.5)
+                Thread.sleep(forTimeInterval: 0.8)
+            }
+            let shrunk = sheet.frame.width
+            XCTAssertLessThan(shrunk, grown - 10, "Runde \(round): Zuziehen verkleinert das Blatt (Fenster \(window), Fläche \(canvas.frame))")
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(sheet.frame.width, shrunk, accuracy: 1, "Runde \(round): Der Zoom springt nicht zurück")
+            // Blättern in beide Richtungen, der Zug leicht im Bogen.
+            pull(canvas, by: CGVector(dx: 170, dy: 60))
+            XCTAssertTrue(waitUntil { self.pagePosition == "2 / 3" }, "Runde \(round): zurückblättern nach dem Zoomen: \(pagePosition)")
+            pull(canvas, by: CGVector(dx: -170, dy: 60), from: CGVector(dx: 0.7, dy: 0.45))
+            XCTAssertTrue(waitUntil { self.pagePosition == "3 / 3" }, "Runde \(round): vorblättern nach dem Zoomen: \(pagePosition)")
+        }
+    }
+
+    /// Zieht ein vergrößertes Blatt in kleinen Zügen unter der Schwelle des Blätterns, bis es an seinem Rand zur Ruhe kommt.
+    ///
+    /// - Parameters:
+    ///   - sheet: Blatt.
+    ///   - canvas: Zeichenfläche, auf der gezogen wird.
+    ///   - way: waagerechter Weg je Zug in Punkt; positiv zieht nach rechts (zum linken Rand des Blatts).
+    func rest(_ sheet: XCUIElement, on canvas: XCUIElement, pulling way: CGFloat) {
+        for _ in 0..<12 {
+            let last = sheet.frame.minX
+            pull(canvas, by: CGVector(dx: way, dy: 0), from: CGVector(dx: way > 0 ? 0.3 : 0.7, dy: 0.45))
+            Thread.sleep(forTimeInterval: 0.6)
+            if abs(sheet.frame.minX - last) < 0.5 {
+                return
+            }
+        }
     }
 
     /// Prüft die Zahl der Striche einer bestimmten Seite in der Ablage.

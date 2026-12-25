@@ -391,8 +391,10 @@ final class PDFPageView: UIView, UIScrollViewDelegate {
         switch state {
         case .began:
             let inset = scrollView.contentInset
+            // Der Rand der Seite gilt als erreicht, solange er im Bild liegt – wie auf dem Blatt einer Notiz (SW-70).
             pullEdges = touches == 1 ? SheetEdges(
-                offset: restingOffset, lowest: -inset.left, highest: scrollView.contentSize.width + inset.right - bounds.width
+                offset: restingOffset, lowest: -inset.left, highest: scrollView.contentSize.width + inset.right - bounds.width,
+                margin: min(inset.left, inset.right)
             ) : nil
             showPull(nil)
         case .changed:
