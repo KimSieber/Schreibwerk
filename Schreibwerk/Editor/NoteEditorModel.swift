@@ -154,6 +154,10 @@ final class NoteEditorModel {
     private(set) var extractNotice: PageExtractRecord?
     /// Wartet auf das Verschwinden des Hinweises.
     @ObservationIgnored private var extractTask: Task<Void, Never>?
+    /// Wartet auf das erneute Zählen der Fundstellen, wenn dafür noch nicht alles geladen war.
+    @ObservationIgnored private var searchRetryTask: Task<Void, Never>?
+    /// Seite, deren neu verlangte Bilder noch nicht geladen sind; der neue Versuch holt sie nach.
+    @ObservationIgnored private var imagesPendingFor: UUID?
     /// `true`, solange „Rückgängig“ des Hinweises läuft.
     @ObservationIgnored private var isUndoingExtract = false
     /// Meldet eine gelöschte Notiz an die Bibliothek („Rückgängig“ nach dem Herauslösen einer Seite).
@@ -378,6 +382,9 @@ final class NoteEditorModel {
             if needsPageSave {
                 requestPageSave()
             }
+            if let shown = page, shown.id == imagesPendingFor {
+                await loadMissingImages(for: shown)
+            }
         }
     }
 
@@ -461,6 +468,8 @@ final class NoteEditorModel {
         }
         await loadCurrentPage()
         let shown = currentPageID
+        // Lassen sich die Stände gerade nicht lesen, bleiben sie leer: Ohne bekannte Stände liest der erste Durchgang
+        // des Abgleichs alles (siehe `syncFromStorage`) – es geht nichts verloren, nur ein Lesen mehr.
         knownStamps = (try? await service.perform { try $0.noteStamps(id, focus: shown) }) ?? [:]
         isLoaded = true
         isWaitingForStorage = !isPageLoaded
@@ -532,7 +541,7 @@ final class NoteEditorModel {
             }
             let drawing = try store.loadDrawing(noteID: id, pageID: pageID)
             let stamp = store.files.stamp(store.paths.pageItem(StoragePaths.drawingFile, id, pageID))
-            let assignments = store.loadAssignments(noteID: id, pageID: pageID)
+            let assignments = try store.loadAssignments(noteID: id, pageID: pageID)
             let slips = try store.loadSlips(noteID: id, pageID: pageID)
             return PageContent(page: page, drawing: drawing, attachments: attachments, drawingStamp: stamp, assignments: assignments, slips: slips)
         }
@@ -1136,7 +1145,16 @@ final class NoteEditorModel {
         let state = await run { store -> NoteState in
             let note = try store.loadNote(id)
             let position = isFromList ? 0 : current.flatMap { note.pageIDs.firstIndex(of: $0) }.map { $0 + 1 }
-            let reference = try? current.map { try store.loadPage(noteID: id, pageID: $0) }
+            var reference: PageMetadata?
+            do {
+                reference = try current.map { try store.loadPage(noteID: id, pageID: $0) }
+            } catch where StorageError.isNotLoaded(error) {
+                // Die Seite ist nur noch nicht angekommen: Die neue Seite soll ihr Papier bekommen, nicht irgendeines.
+                throw error
+            } catch {
+                // Die Seite lässt sich nicht lesen. Eine neue Seite muss sich trotzdem anlegen lassen: mit dem Papier der Notiz.
+                store.files.logFailure("Papier der Seite nicht lesbar, neue Seite mit dem Papier der Notiz", error, at: store.paths.note(id))
+            }
             let paper = reference?.background == nil ? reference?.paper : nil
             let result = try store.addPage(to: id, at: position, paper: paper, now: time)
             return NoteState(note: result.note, existing: try store.existingPageIDs(of: result.note), created: result.page.id)
@@ -1199,11 +1217,15 @@ final class NoteEditorModel {
         let id = noteID
         let time = now()
         let title = String(localized: "\(note.title) – Seite \(String(position + 1))")
+        // Das Gerät merkt sich die entstehende Notiz: Bleibt nach einem Abbruch ein halber Ordner liegen, wird er weggeräumt (SW-78).
+        let newID = UUID()
+        UnfinishedExtract.begin(newID, defaults: defaults)
         let done = await run { store -> ExtractState in
-            let record = try store.extractPage(pageID, from: id, title: title, isMove: isMove, now: time)
+            let record = try store.extractPage(pageID, from: id, title: title, isMove: isMove, now: time, noteID: newID)
             let notebook = try store.loadNote(id)
             return ExtractState(record: record, state: NoteState(note: notebook, existing: try store.existingPageIDs(of: notebook)))
         }
+        await UnfinishedExtract.end(newID, isDone: done != nil, service: service, defaults: defaults)
         guard let done else {
             if lastFailureWasNotLoaded {
                 errorMessage = ErrorText.message(for: StorageError.notLoaded(StoragePaths.pagesDirectory))
@@ -1421,6 +1443,8 @@ final class NoteEditorModel {
     /// Beendet die Suche; die Markierungen sind fort.
     func closeSearch() {
         searchTask?.cancel()
+        searchRetryTask?.cancel()
+        searchRetryTask = nil
         prepareTask?.cancel()
         isSearchPrepared = false
         search.clear()
@@ -1464,17 +1488,45 @@ final class NoteEditorModel {
         let terms = search.terms
         let requiresAll = search.scope == .note
         let pages = pageIDs
-        let result = try? await service.perform { store -> (isHit: Bool, matches: [PageMatches]) in
-            var counted = current
-            counted.pageIDs = pages
-            let isHit = !requiresAll || store.pagesContainAll(terms, in: counted)
-            return (isHit, isHit ? store.searchCounts(for: terms, in: counted, requiresAll: false) : [])
+        let result: (isHit: Bool, matches: [PageMatches])
+        do {
+            result = try await service.perform { store -> (isHit: Bool, matches: [PageMatches]) in
+                var counted = current
+                counted.pageIDs = pages
+                let isHit = try !requiresAll || store.pagesContainAll(terms, in: counted)
+                return (isHit, isHit ? try store.searchCounts(for: terms, in: counted, requiresAll: false) : [])
+            }
+        } catch {
+            // Noch nicht alles geladen: Eine Zahl aus dem halben Stand wäre zu klein. Die bisherige bleibt stehen,
+            // gezählt wird nach dem üblichen Abstand erneut (SW-78).
+            scheduleSearchRetry()
+            return
         }
-        guard let result, search.terms == terms else {
+        guard search.terms == terms else {
             return
         }
         search.setMatches(result.matches, isHit: result.isHit)
         await refreshSearchMarks()
+    }
+
+    /// Plant, die Fundstellen erneut zu zählen, weil dafür noch nicht alles geladen war.
+    private func scheduleSearchRetry() {
+        guard searchRetryTask == nil, !isClosed else {
+            return
+        }
+        searchRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.retryInterval)
+            guard !Task.isCancelled, let model = self else {
+                return
+            }
+            model.searchRetryTask = nil
+            await model.countMatches()
+        }
+    }
+
+    /// Wartet den geplanten neuen Versuch des Zählens ab (für Tests).
+    func waitForSearchRetry() async {
+        await searchRetryTask?.value
     }
 
     /// Erkennt im Hintergrund den Text der Seiten, denen er oder die Lage der Wörter fehlt, und zählt danach neu.
@@ -1587,7 +1639,12 @@ final class NoteEditorModel {
         let id = noteID
         let terms = search.terms
         let stored = (try? await service.perform { $0.loadRecognizedLayout(noteID: id, pageID: pageID) }) ?? nil
-        let slipMarks = (try? await service.perform { $0.slipMarks(for: terms, noteID: id, pageID: pageID) }) ?? []
+        let foundOnSlips = try? await service.perform { try $0.slipMarks(for: terms, noteID: id, pageID: pageID) }
+        if foundOnSlips == nil {
+            // Die Zettel sind noch nicht geladen: Ihre Fundstellen kommen mit dem nächsten Zählen nach.
+            scheduleSearchRetry()
+        }
+        let slipMarks = foundOnSlips ?? []
         guard search.terms == terms, currentPageID == pageID else {
             return
         }
@@ -1805,18 +1862,33 @@ final class NoteEditorModel {
         let restAge = poll.restAge
         let generation = writeGeneration
         let version = contentVersion
-        let read: NoteDiskState? = try? await service.perform { store -> NoteDiskState? in
-            let current = try store.noteStamps(id, focus: pageID, restAge: restAge)
-            guard known.isEmpty || current != known else {
-                return nil
+        let read: NoteDiskState?
+        do {
+            read = try await service.perform { store -> NoteDiskState? in
+                let current = try store.noteStamps(id, focus: pageID, restAge: restAge)
+                guard known.isEmpty || current != known else {
+                    return nil
+                }
+                if !known.isEmpty, store.files.isOwnChange(from: known, to: current, in: store.paths.note(id), by: writer) {
+                    // Nur eigenes Schreiben: Der Stand ist bekannt, gelesen wird nichts (SW-65).
+                    return NoteDiskState(stamps: current, isOwn: true)
+                }
+                let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1, removed: $2) }
+                do {
+                    _ = try resolver.resolveCopies(of: id)
+                } catch {
+                    // Die Kopien bleiben liegen, der nächste Durchgang versucht es erneut; gelesen wird trotzdem.
+                    store.files.logFailure("Konfliktkopien nicht aufgelöst", error, at: store.paths.noteFile(id))
+                }
+                return try store.diskState(noteID: id, pageID: pageID)
             }
-            if !known.isEmpty, store.files.isOwnChange(from: known, to: current, in: store.paths.note(id), by: writer) {
-                // Nur eigenes Schreiben: Der Stand ist bekannt, gelesen wird nichts (SW-65).
-                return NoteDiskState(stamps: current, isOwn: true)
+        } catch {
+            // Ein Durchgang im Hintergrund: keine Meldung, die beim Schreiben stört. Der nächste Durchgang liest erneut;
+            // ein Fehler, der bleibt, steht im Abgleichprotokoll. „Noch nicht geladen“ ist kein Fehler.
+            if !StorageError.isNotLoaded(error) {
+                service.store.files.logFailure("Abgleich nicht gelesen", error, at: service.store.paths.noteFile(id))
             }
-            let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1, removed: $2) }
-            _ = try? resolver.resolveCopies(of: id)
-            return try store.diskState(noteID: id, pageID: pageID)
+            return
         }
         guard let state = read else {
             return
@@ -1858,14 +1930,19 @@ final class NoteEditorModel {
                 return
             }
         }
-        if assignmentsDiffer {
-            await assignments.reload()
+        if assignmentsDiffer, let pageID {
+            if await !assignments.reload() {
+                // Noch nicht geladen: Der nächste Durchgang liest die Aufträge dieser Seite erneut (SW-78).
+                forgetStamps(Self.assignmentStamps(knownStamps, of: pageID))
+            }
             guard pageID == currentPageID, version == contentVersion else {
                 return
             }
         }
-        if slipsDiffer {
-            await slips.reload()
+        if slipsDiffer, let pageID {
+            if await !slips.reload() {
+                forgetStamps(Self.slipStamps(knownStamps, of: pageID))
+            }
             guard pageID == currentPageID, version == contentVersion else {
                 return
             }
@@ -1877,6 +1954,18 @@ final class NoteEditorModel {
             return
         }
         adoptRemoteDrawing(state.drawing)
+    }
+
+    /// Vergisst die bekannten Stände einiger Dateien, damit der nächste Durchgang des Abgleichs sie als geändert sieht.
+    ///
+    /// So wird erneut gelesen, was beim ersten Mal noch nicht geladen war – im Abstand der vorhandenen Abfrage, ohne
+    /// eine weitere daneben.
+    ///
+    /// - Parameter part: Stände, die vergessen werden.
+    private func forgetStamps(_ part: [String: FileStamp]) {
+        for key in part.keys {
+            knownStamps[key] = nil
+        }
     }
 
     /// Wartet einen gerade laufenden Abgleich ab und gleicht dann erneut ab.
@@ -2112,13 +2201,27 @@ final class NoteEditorModel {
         let loaded = await run { store -> [String: Data] in
             var result: [String: Data] = [:]
             for name in wanted {
-                result[name] = try? store.loadAttachment(name, noteID: id)
+                do {
+                    result[name] = try store.loadAttachment(name, noteID: id)
+                } catch where StorageError.isNotLoaded(error) {
+                    // Ein Bild, das noch nicht angekommen ist, bleibt nicht unsichtbar: Der neue Versuch holt es nach (SW-78).
+                    throw error
+                } catch {
+                    continue
+                }
             }
             return result
         }
-        guard let loaded, page?.id == target.id else {
+        guard let loaded else {
+            if lastFailureWasNotLoaded {
+                imagesPendingFor = target.id
+            }
             return
         }
+        guard page?.id == target.id else {
+            return
+        }
+        imagesPendingFor = nil
         for (name, data) in loaded {
             if let image = UIImage(data: data) {
                 images[name] = image

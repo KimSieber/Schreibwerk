@@ -118,6 +118,8 @@ def contact_sheet(images, target):
 
 def main():
     """Prueft die Aufnahmen und legt sie ab."""
+    if len(sys.argv) != 2:
+        sys.exit("Aufruf: python3 Werkzeuge/Bilder/bilder_ablegen.py <Arbeitsordner>")
     root = pathlib.Path(__file__).resolve().parents[2]
     images, faults = collect(pathlib.Path(sys.argv[1]))
     if faults:

@@ -491,7 +491,13 @@ public struct ConflictResolver: Sendable {
             }
         }
         if try store.files.isPresent(store.paths.noteFile(noteID)) {
-            _ = try? store.reconcilePages(noteID: noteID, now: now)
+            do {
+                _ = try store.reconcilePages(noteID: noteID, now: now)
+            } catch {
+                // Eine Notiz, deren Seiten sich gerade nicht abgleichen lassen, hält den Durchgang für die übrigen nicht
+                // auf. Der nächste Durchgang versucht es erneut; im Abgleichprotokoll steht, dass und warum es nicht gelang.
+                store.files.logFailure("Seiten nicht abgeglichen", error, at: store.paths.note(noteID))
+            }
         }
     }
 

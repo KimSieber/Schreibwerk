@@ -508,10 +508,12 @@ public extension LibraryStore {
     ///   - noteID: Kennung der Notiz.
     ///   - pageID: Kennung der Seite.
     /// - Returns: Text je Zettel, der unterste zuerst; ohne leere.
-    func slipTexts(noteID: UUID, pageID: UUID) -> [PageText] {
-        ((try? loadSlipNotes(noteID: noteID, pageID: pageID)) ?? []).compactMap { slip in
+    /// - Throws: `StorageError.notLoaded`, wenn die Zettel oder ein Text noch nicht geladen sind – „noch nicht
+    ///   geladen“ ist nicht „kein Text“ (SW-78).
+    func slipTexts(noteID: UUID, pageID: UUID) throws -> [PageText] {
+        try loadSlipNotes(noteID: noteID, pageID: pageID).compactMap { slip in
             let unit = RecognitionUnit.slip(note: noteID, page: pageID, slip: slip.id)
-            guard let data = (try? files.readIfPresent(recognitionFiles(unit).text)) ?? nil else {
+            guard let data = try loadedIfPresent(recognitionFiles(unit).text) else {
                 return nil
             }
             let text = String(decoding: data, as: UTF8.self)
@@ -538,10 +540,11 @@ public extension LibraryStore {
     ///   - noteID: Kennung der Notiz.
     ///   - pageID: Kennung der Seite.
     /// - Returns: Fundstellen.
-    func slipMarks(for queryTerms: [String], noteID: UUID, pageID: UUID) -> [SearchMark] {
-        ((try? loadSlipNotes(noteID: noteID, pageID: pageID)) ?? []).flatMap { slip -> [SearchMark] in
+    /// - Throws: `StorageError.notLoaded`, wenn die Zettel oder die Lage ihrer Wörter noch nicht geladen sind.
+    func slipMarks(for queryTerms: [String], noteID: UUID, pageID: UUID) throws -> [SearchMark] {
+        try loadSlipNotes(noteID: noteID, pageID: pageID).flatMap { slip -> [SearchMark] in
             let unit = RecognitionUnit.slip(note: noteID, page: pageID, slip: slip.id)
-            guard let url = recognitionFiles(unit).layout, let data = (try? files.readIfPresent(url)) ?? nil,
+            guard let url = recognitionFiles(unit).layout, let data = try loadedIfPresent(url),
                   let layout = try? JSONDecoder().decode(RecognizedLayout.self, from: data),
                   layout.matches(drawing: (try? loadSlipInk(slip.id, noteID: noteID, pageID: pageID)) ?? nil) else {
                 return []

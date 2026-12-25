@@ -261,7 +261,7 @@ struct BoardCompatTests {
         #expect(before.nodes.count == 2 && before.repairedIDs.isEmpty && before.root.text == "Plan")
         #expect(before.node(Fixture.node)?.text == (isMerged ? "Erster Punkt, geändert" : "Erster Punkt") && before.node(Fixture.node)?.colorHex == "#378ADD")
         #expect(try store.loadMindInk(nodeID: Fixture.node, boardID: map.id) == Data("knotenschrift".utf8))
-        #expect(store.loadMindInkText(nodeID: Fixture.node, boardID: map.id) == "Schrift")
+        #expect(try store.loadMindInkText(nodeID: Fixture.node, boardID: map.id) == "Schrift")
         #expect(try store.loadMindImage(nodeID: Fixture.node, boardID: map.id) == Data("knotenbild".utf8), "das Bild des Knotens ist unversehrt")
         #expect(try store.files.entryNames(in: store.paths.mindNodes(map.id)).count == (isMerged ? 6 : 7), "die Konfliktkopie des Knotens liegt noch da")
 

@@ -97,21 +97,29 @@ final class AssignmentBoard {
 
     /// Liest die Aufträge der gezeigten Seite neu aus der Ablage (Änderungen anderer Geräte).
     ///
-    /// Wurde während des Lesens selbst geändert oder geblättert, wird das Gelesene verworfen.
-    func reload() async {
+    /// Wurde während des Lesens selbst geändert oder geblättert, wird das Gelesene verworfen. Sind die Aufträge noch
+    /// nicht geladen, bleiben die gezeigten stehen (SW-78): „Noch nicht geladen“ ist nicht „keine“.
+    ///
+    /// - Returns: `false`, wenn die Aufträge noch nicht geladen sind und der Aufrufer es erneut versuchen soll.
+    @discardableResult
+    func reload() async -> Bool {
         guard let pageID else {
-            return
+            return true
         }
         await waitForWrites()
         let count = changeCount
         let id = noteID
-        let loaded = try? await service.perform { $0.loadAssignments(noteID: id, pageID: pageID) }
-        guard let loaded, count == changeCount, pageID == self.pageID, loaded != items else {
-            return
+        // Der einzige Fehler dieses Lesens ist „noch nicht geladen“; eine beschädigte Datei bleibt im Kern außen vor.
+        guard let loaded = try? await service.perform({ try $0.loadAssignments(noteID: id, pageID: pageID) }) else {
+            return false
+        }
+        guard count == changeCount, pageID == self.pageID, loaded != items else {
+            return true
         }
         items = loaded
         version += 1
         listVersion += 1
+        return true
     }
 
     // MARK: - Ändern

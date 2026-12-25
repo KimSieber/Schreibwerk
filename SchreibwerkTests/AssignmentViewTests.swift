@@ -133,7 +133,7 @@ struct AssignmentBoardTests {
         let upper = try #require(board.add(kind: .delegation, y: 100))
         #expect(board.items.map(\.id) == [upper.id, added.id])
         await board.waitForWrites()
-        #expect(fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID).map(\.id) == [upper.id, added.id])
+        #expect(try fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID).map(\.id) == [upper.id, added.id])
 
         var edited = added
         edited.note = "Bericht schreiben"
@@ -156,13 +156,13 @@ struct AssignmentBoardTests {
         board.setDone(reopened, pageID: pageID, isDone: true)
         #expect(board.item(added.id)?.completionNote == "abgegeben am Montag")
         await board.waitForWrites()
-        #expect(fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID) == board.items)
+        #expect(try fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID) == board.items)
 
         board.remove(upper.id, pageID: pageID)
         #expect(board.items.map(\.id) == [added.id])
         await board.waitForWrites()
         await board.waitForWrites()
-        #expect(fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID).map(\.id) == [added.id])
+        #expect(try fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID).map(\.id) == [added.id])
         #expect(board.item(upper.id) == nil)
         await fixture.model.close()
     }
@@ -225,11 +225,11 @@ struct AssignmentBoardTests {
         board.adopt(pageID: pageID, items: [])
         let added = try #require(board.add(kind: .own, y: 10))
         await board.waitForWrites()
-        #expect(fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID).isEmpty)
+        #expect(try fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID).isEmpty)
         allowed = true
         board.rewriteItems()
         await board.waitForWrites()
-        #expect(fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID) == [added])
+        #expect(try fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID) == [added])
 
         var messages: [String] = []
         board.onError = { messages.append($0) }
@@ -257,9 +257,9 @@ struct AssignmentBoardTests {
         #expect(board.version == version + 1)
 
         try fixture.store.removeAssignment(foreign.id, noteID: fixture.note.id, pageID: pageID)
-        async let pending: Void = board.reload()
+        async let pending: Bool = board.reload()
         let mine = try #require(board.add(kind: .own, y: 90))
-        await pending
+        _ = await pending
         #expect(board.items.contains(mine))
         await board.reload()
         #expect(board.items == [mine])
@@ -832,7 +832,7 @@ struct AssignmentEditorTests {
         let added = try #require(model.assignments.add(kind: .own, y: 200))
         await model.flush()
         #expect(FileManager.default.fileExists(atPath: previewURL(second).path), "die gezeigte Seite bekommt ihr Vorschaubild mit Zeichen")
-        #expect(fixture.store.loadAssignments(noteID: fixture.note.id, pageID: second) == [added])
+        #expect(try fixture.store.loadAssignments(noteID: fixture.note.id, pageID: second) == [added])
 
         let before = model.previewStamp
         let elsewhere = Assignment(kind: .delegation, y: 100, createdAt: AssignmentSupport.at(0), recipient: "Anna")
@@ -974,7 +974,7 @@ struct AssignmentEditorTests {
         await model.keepDeletedNote()
         #expect(!model.isSuspended)
         await model.flush()
-        #expect(fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID).map(\.note) == ["bleibt erhalten"])
+        #expect(try fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pageID).map(\.note) == ["bleibt erhalten"])
         await model.close()
     }
 }

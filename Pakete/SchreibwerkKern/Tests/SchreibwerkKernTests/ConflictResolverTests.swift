@@ -88,7 +88,7 @@ struct ConflictResolverTests {
         folderCopy.modifiedAt = T.at(5)
         let folderCopyURL = temp.store.paths.folders.appendingPathComponent(folder.id.uuidString + " (Konflikt).json")
         try temp.store.files.write(try StorageCoding.encode(folderCopy), to: folderCopyURL)
-        temp.writeRaw("x", to: temp.store.paths.folders.appendingPathComponent("fremd.txt"))
+        try temp.writeRaw("x", to: temp.store.paths.folders.appendingPathComponent("fremd.txt"))
 
         let note = try temp.store.createNote(kind: .notebook, title: "N", coverColorHex: "#378ADD", now: T.at(1))
         let extra = PageMetadata(paper: .standard, createdAt: T.at(2), modifiedAt: T.at(2))
@@ -108,8 +108,8 @@ struct ConflictResolverTests {
         pageCopy.elements = []
         pageCopy.modifiedAt = T.at(9)
         try temp.store.files.write(try StorageCoding.encode(pageCopy), to: temp.store.paths.page(note.id, pageID).appendingPathComponent("seite 2.json"))
-        temp.writeRaw("x", to: temp.store.paths.pages(note.id).appendingPathComponent("fremd.txt"))
-        temp.writeRaw("x", to: temp.store.paths.notes.appendingPathComponent("fremd.txt"))
+        try temp.writeRaw("x", to: temp.store.paths.pages(note.id).appendingPathComponent("fremd.txt"))
+        try temp.writeRaw("x", to: temp.store.paths.notes.appendingPathComponent("fremd.txt"))
 
         let report = try resolver(temp).resolveAll(now: T.at(10))
         #expect(report.resolved == 3)
@@ -135,10 +135,10 @@ struct ConflictResolverTests {
         try temp.store.files.write(try StorageCoding.encode(folder), to: onlyCopy)
         let brokenID = UUID()
         let broken = temp.store.paths.folders.appendingPathComponent(brokenID.uuidString + " (2).json")
-        temp.writeRaw("{", to: broken)
+        try temp.writeRaw("{", to: broken)
         let noteID = UUID()
         let orphanNoteCopy = temp.store.paths.note(noteID).appendingPathComponent("notiz (Kopie).json")
-        temp.writeRaw("{", to: orphanNoteCopy)
+        try temp.writeRaw("{", to: orphanNoteCopy)
 
         let report = try resolver(temp).resolveAll(now: T.at(2))
         #expect(report.resolved == 1)

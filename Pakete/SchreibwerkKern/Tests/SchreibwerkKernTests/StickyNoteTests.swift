@@ -128,7 +128,7 @@ struct StickyNoteTests {
         for (id, pageID) in [(note.id, copy.id), (extracted.id, extracted.pageIDs[0])] {
             let found = try store.loadSlips(noteID: id, pageID: pageID)
             #expect(found.count == 1 && found[0].ink == Data("schrift".utf8) && found[0].note.id != item.id && found[0].note.frame == item.frame)
-            #expect(store.slipTexts(noteID: id, pageID: pageID).map(\.text) == ["Milch"])
+            #expect(try store.slipTexts(noteID: id, pageID: pageID).map(\.text) == ["Milch"])
             #expect(try store.files.entryNames(in: store.paths.slips(id, pageID)).count == 3)
         }
     }
@@ -155,14 +155,14 @@ struct StickyNoteTests {
         ), for: unit)
         #expect(try store.slipsNeedingText(of: note).isEmpty && store.unitsToReread(of: note, with: engine).isEmpty)
         #expect(try store.unitsToReread(of: note, with: .strokes(version: 10)) == [unit])
-        #expect(NoteSearch.hit(for: ["milch"], in: note, pages: store.searchTexts(of: note))?.pageNumber == 1)
-        #expect(NoteSearch.hit(for: ["mulch"], in: note, pages: store.searchTexts(of: note))?.snippet.contains("Milch") == true)
-        let marks = store.slipMarks(for: ["milch"], noteID: note.id, pageID: page)
+        #expect(try NoteSearch.hit(for: ["milch"], in: note, pages: store.searchTexts(of: note))?.pageNumber == 1)
+        #expect(try NoteSearch.hit(for: ["mulch"], in: note, pages: store.searchTexts(of: note))?.snippet.contains("Milch") == true)
+        let marks = try store.slipMarks(for: ["milch"], noteID: note.id, pageID: page)
         #expect(marks.map(\.frame) == [PageFrame(x: 110, y: 230, width: 50, height: 20)], "das zweite Wort liegt unter dem Rand")
-        #expect(store.searchCounts(for: ["milch"], in: note).map(\.count) == [1, 0])
+        #expect(try store.searchCounts(for: ["milch"], in: note).map(\.count) == [1, 0])
         // Neue Handschrift: Text und Lage gelten nicht mehr.
         try store.saveSlipInk(Data("neu".utf8), replacing: ink, merge: { $0 }, id: item.id, noteID: note.id, pageID: page)
-        #expect(store.slipTexts(noteID: note.id, pageID: page).isEmpty && store.slipMarks(for: ["milch"], noteID: note.id, pageID: page).isEmpty)
+        #expect(try store.slipTexts(noteID: note.id, pageID: page).isEmpty && store.slipMarks(for: ["milch"], noteID: note.id, pageID: page).isEmpty)
     }
 
     @Test("Konfliktkopien: jüngere Beschreibung, Handschrift strichweise, hier Entferntes kommt nicht zurück")

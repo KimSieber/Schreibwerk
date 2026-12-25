@@ -385,7 +385,7 @@ struct HandGuardTests {
         #expect(model.assignments.item(added.id)?.y == 350)
         await model.assignments.waitForWrites()
         let id = model.noteID, page = try #require(model.currentPageID)
-        let stored = try await model.service.perform { $0.loadAssignments(noteID: id, pageID: page) }
+        let stored = try await model.service.perform { try $0.loadAssignments(noteID: id, pageID: page) }
         #expect(stored.map(\.y) == [350], "gespeichert wie jede andere Änderung")
 
         // Letzte Seite: dahinter kommt nichts, es entsteht keine neue Seite.

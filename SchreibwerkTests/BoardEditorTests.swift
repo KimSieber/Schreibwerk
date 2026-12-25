@@ -260,7 +260,14 @@ struct BoardEditorTests {
         #expect(made.model.elements.count == 1)
         #expect(made.model.elements.first?.element.kind == .image)
         #expect(await !insertion.insertImage(Data([0, 1, 2])))
+        made.model.errorMessage = nil
         #expect(await insertion.insertPhoto(PhotosPickerItem(itemIdentifier: "gibt-es-nicht")) == false)
+        #expect(made.model.errorMessage == PickedImage.photoFailureText, "das Scheitern wird gemeldet (SW-78)")
+        made.model.errorMessage = nil
+        await insertion.filePicked(.failure(CocoaError(.userCancelled)))
+        #expect(made.model.errorMessage == nil, "Abbrechen ist kein Fehler")
+        await insertion.filePicked(.failure(CocoaError(.fileReadNoPermission)))
+        #expect(made.model.errorMessage == PickedImage.fileFailureText(CocoaError(.fileReadNoPermission)))
         made.model.errorMessage = nil
 
         let file = fixture.root.appendingPathComponent("bild.png")
@@ -269,6 +276,8 @@ struct BoardEditorTests {
         #expect(made.model.elements.count == 2)
         #expect(await !insertion.importFile(fixture.root.appendingPathComponent("fehlt.png")))
         #expect(made.model.errorMessage == "Die Datei lässt sich nicht lesen.")
+        await insertion.filePicked(.success(file))
+        #expect(made.model.elements.count == 3, "eine gewählte Datei wird eingefügt")
         await made.model.close()
         try await Support.remove(fixture.root)
     }
@@ -322,12 +331,12 @@ struct BoardEditorTests {
         Support.render(NoteFormSheet(model: library, mode: .edit(board)))
 
         // Karte: ohne Vorschaubild die leere Karte, mit Vorschaubild der belegte Bereich.
-        #expect(await BoardCover.load(board.id, service: fixture.service) == nil)
+        #expect(await BoardCover.read(board.id, service: fixture.service).image == nil)
         let model = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next)
         await model.open()
         model.updateElements([PageElement.text(frame: PageFrame(x: 0, y: 0, width: 240, height: 44), text: "Karte")])
         await model.close()
-        #expect(await BoardCover.load(board.id, service: fixture.service) != nil)
+        #expect(await BoardCover.read(board.id, service: fixture.service).image != nil)
         library.selectedSection = .all
         await Support.renderAndWait(LibraryView(model: library, app: AppModel(arguments: ["-UITestStorage", "fresh"], defaults: Support.defaults())), size: CGSize(width: 1180, height: 820))
         await Support.renderAndWait(NoteCard(note: board, hit: "Karte", service: fixture.service), size: CGSize(width: 200, height: 260), milliseconds: 300)
@@ -391,10 +400,11 @@ struct BoardEditorTests {
         let withEmpty = SearchIndexer.boardLines(lines + [TextRecognizer.Line(text: "", words: [])], in: CGRect(x: 0, y: 0, width: 100, height: 100))
         #expect(withEmpty.count == 1, "Zeilen ohne Wörter entfallen")
 
-        let nothing = await SearchIndexer.tileRecognition(drawing: Data([1, 2, 3]))
+        #expect(await SearchIndexer.tileRecognition(drawing: Data([1, 2, 3])) == nil, "nicht lesbar ist nicht „keine Handschrift“ (SW-78)")
+        let nothing = try #require(await SearchIndexer.tileRecognition(drawing: PKDrawing().dataRepresentation()))
         #expect(nothing.text.isEmpty && nothing.layout.lines.isEmpty)
         let drawing = PKDrawing(strokes: [BoardSupport.stroke(x: 9000, y: 9000, length: 300)]).dataRepresentation()
-        let recognized = await SearchIndexer.tileRecognition(drawing: drawing)
+        let recognized = try #require(await SearchIndexer.tileRecognition(drawing: drawing))
         #expect(recognized.layout.matches(drawing: drawing))
         for line in recognized.layout.lines {
             for word in line.words {

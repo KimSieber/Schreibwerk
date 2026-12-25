@@ -380,7 +380,7 @@ final class BoardModel {
             }
             return Opened(
                 board: board, index: try store.loadBoardIndex(id), elements: elements, images: images,
-                marks: store.boardMarks(for: terms, boardID: id),
+                marks: try store.boardMarks(for: terms, boardID: id),
                 mind: board.kind == .mindmap ? try MindModel.read(store, boardID: id, terms: terms) : nil,
                 isPreviewMissing: store.isBoardPreviewMissing(id),
                 stamps: try? store.boardStamps(id)
@@ -1274,33 +1274,52 @@ final class BoardModel {
         let shown = tiles.filter { !dirtyTiles.contains($0.key) }.map { (tile: $0.key, stamp: $0.value.stamp) }
         let held = Set(images.keys)
         let isMind = mind != nil
-        let read = try? await service.perform { store -> Remote in
-            var report = ConflictResolver.Report()
-            try? ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1, removed: $2) }.resolveBoard(id, &report)
-            var remote = Remote()
-            do {
-                remote.board = try store.loadNote(id)
-            } catch StorageError.notFound {
-                remote.stamps = stamps
+        let read: Remote?
+        do {
+            read = try await service.perform { store -> Remote in
+                var report = ConflictResolver.Report()
+                do {
+                    try ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1, removed: $2) }.resolveBoard(id, &report)
+                } catch {
+                    // Die Kopien bleiben liegen, der nächste Durchgang versucht es erneut; gelesen wird trotzdem (SW-78).
+                    store.files.logFailure("Konfliktkopien nicht aufgelöst", error, at: store.paths.board(id))
+                }
+                if !report.isEmpty {
+                    store.files.log?.decision(
+                        "Konfliktkopien", at: store.paths.board(id), detail: "aufgelöst: \(report.resolved), liegen geblieben: \(report.unresolved)"
+                    )
+                }
+                var remote = Remote()
+                do {
+                    remote.board = try store.loadNote(id)
+                } catch StorageError.notFound {
+                    remote.stamps = stamps
+                    return remote
+                }
+                remote.elements = try store.loadBoardElements(id)
+                for name in Set(remote.elements.compactMap(\.element.attachment)).subtracting(held) {
+                    remote.images[name] = try Self.attachment(name, store, id)
+                }
+                remote.index = try store.loadBoardIndex(id)
+                for item in shown where store.tileStamp(boardID: id, tile: item.tile) != item.stamp {
+                    let tile = Self.read(item.tile, store, id)
+                    if tile.isPending {
+                        throw StorageError.notLoaded(item.tile.name)
+                    }
+                    remote.tiles.append(tile)
+                }
+                remote.mind = isMind ? try MindModel.read(store, boardID: id) : nil
+                remote.stamps = (try? store.boardStamps(id, focus: focus)) ?? stamps
                 return remote
             }
-            remote.elements = try store.loadBoardElements(id)
-            for name in Set(remote.elements.compactMap(\.element.attachment)).subtracting(held) {
-                remote.images[name] = try Self.attachment(name, store, id)
+        } catch {
+            // Ließ sich etwas nicht vollständig lesen, wird nichts übernommen; die nächste Prüfung versucht es erneut.
+            // Ein Durchgang im Hintergrund meldet nichts am Bildschirm; ein Fehler, der bleibt, steht im Abgleichprotokoll.
+            if !StorageError.isNotLoaded(error) {
+                service.store.files.logFailure("Abgleich nicht gelesen", error, at: service.store.paths.board(id))
             }
-            remote.index = try store.loadBoardIndex(id)
-            for item in shown where store.tileStamp(boardID: id, tile: item.tile) != item.stamp {
-                let tile = Self.read(item.tile, store, id)
-                if tile.isPending {
-                    throw StorageError.notLoaded(item.tile.name)
-                }
-                remote.tiles.append(tile)
-            }
-            remote.mind = isMind ? try MindModel.read(store, boardID: id) : nil
-            remote.stamps = (try? store.boardStamps(id, focus: focus)) ?? stamps
-            return remote
+            read = nil
         }
-        // Ließ sich etwas nicht vollständig lesen, wird nichts übernommen; die nächste Prüfung versucht es erneut.
         guard let read, isLoaded, !isClosed else {
             return
         }

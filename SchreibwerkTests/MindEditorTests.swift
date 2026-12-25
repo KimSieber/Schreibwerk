@@ -155,7 +155,7 @@ struct MindEditorTests {
         await Support.renderAndWait(
             LibraryView(model: library, app: AppModel(arguments: ["-UITestStorage", "fresh"], defaults: Support.defaults())), size: CGSize(width: 1180, height: 820)
         )
-        #expect(await BoardCover.load(map.id, service: fixture.service) != nil, "eine Mindmap hat nach dem ersten Schließen ein Vorschaubild")
+        #expect(await BoardCover.read(map.id, service: fixture.service).image != nil, "eine Mindmap hat nach dem ersten Schließen ein Vorschaubild")
         await library.waitForIndexing()
         try await Support.remove(fixture.root)
     }

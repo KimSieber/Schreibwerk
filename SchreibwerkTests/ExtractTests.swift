@@ -102,11 +102,22 @@ struct ExtractTests {
         try await Task.sleep(for: .milliseconds(500))
         #expect(model.extractNotice == nil, "und verschwindet wieder von selbst")
         model.errorMessage = nil
-        let count = model.pageCount
-        let gone = model.pageIDs[0], book = model.noteID
+        // Die Beschreibung einer Seite lässt sich nicht lesen: gemeldet, und nichts ist geändert.
+        let pages = model.pageIDs
+        let gone = pages[0], book = model.noteID
+        let file = await model.service.store.paths.pageItem(StoragePaths.pageFile, book, gone)
+        let good = try Data(contentsOf: file)
+        try Data("kaputt".utf8).write(to: file)
+        await model.extractPage(gone, isMove: true)
+        #expect(model.errorMessage != nil && model.extractNotice == nil && model.pageIDs == pages)
+        try good.write(to: file)
+        model.errorMessage = nil
+        // Der Ordner der Seite fehlt: gemeldet, kein Hinweis. Die Seitenzahl wird hier nicht geprüft – einen fehlenden
+        // Seitenordner wertet der Editor als „woanders gelöscht“ und nimmt die Seite von sich aus heraus, sobald sein
+        // Beobachter es bemerkt; ob das vor oder nach dieser Stelle geschieht, steht nicht fest.
         try await model.service.perform { store in try store.files.remove(store.paths.page(book, gone)) }
         await model.extractPage(gone, isMove: true)
-        #expect(model.errorMessage != nil && model.extractNotice == nil && model.pageCount == count)
+        #expect(model.errorMessage != nil && model.extractNotice == nil)
         await model.close()
     }
 

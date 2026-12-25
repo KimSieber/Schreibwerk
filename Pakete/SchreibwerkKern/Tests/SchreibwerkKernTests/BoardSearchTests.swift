@@ -50,15 +50,15 @@ struct BoardSearchTests {
     func texts() throws {
         let storage = TempStorage()
         let (board, _) = try filledBoard(storage)
-        #expect(storage.store.boardSearchTexts(board.id) == ["Garten planen", "Gärtnerei anrufen", "Gartenzaun streichen"])
-        #expect(storage.store.boardSearchTexts(UUID()).isEmpty)
+        #expect(try storage.store.boardSearchTexts(board.id) == ["Garten planen", "Gärtnerei anrufen", "Gartenzaun streichen"])
+        #expect(try storage.store.boardSearchTexts(UUID()).isEmpty)
     }
 
     @Test("Fundstelle für die Bibliothek: alle Suchwörter, auch im Titel; Ausschnitt ohne Seitenzahl")
     func hit() throws {
         let storage = TempStorage()
         let (board, _) = try filledBoard(storage)
-        let texts = storage.store.boardSearchTexts(board.id)
+        let texts = try storage.store.boardSearchTexts(board.id)
         let found = try #require(NoteSearch.boardHit(for: NoteSearch.terms("gartnerei"), in: board, texts: texts))
         #expect(found == SearchHit(noteID: board.id, pageID: nil, pageNumber: nil, snippet: "Gärtnerei anrufen"), "ohne Akzente gefunden")
         #expect(NoteSearch.boardHit(for: NoteSearch.terms("herbst zaun"), in: board, texts: texts)?.snippet == "Gartenzaun streichen", "ein Wort im Titel, eines im Textfeld")
@@ -72,20 +72,20 @@ struct BoardSearchTests {
         let storage = TempStorage()
         let store = storage.store
         let (board, field) = try filledBoard(storage)
-        let marks = store.boardMarks(for: NoteSearch.terms("gart"), boardID: board.id)
+        let marks = try store.boardMarks(for: NoteSearch.terms("gart"), boardID: board.id)
         #expect(marks == [
             SearchMark(frame: PageFrame(x: 3200, y: -1900, width: 80, height: 30), origin: .handwriting),
             SearchMark(frame: PageFrame(x: -500, y: 100, width: 200, height: 40), origin: .element(field.id)),
             SearchMark(frame: PageFrame(x: 300, y: 400, width: 80, height: 30), origin: .handwriting),
         ], "von oben nach unten")
-        #expect(store.boardMarks(for: NoteSearch.terms("anrufen planen"), boardID: board.id).count == 2)
-        #expect(store.boardMarks(for: NoteSearch.terms("garten winter"), boardID: board.id).isEmpty, "nicht jedes Suchwort kommt vor")
-        #expect(store.boardMarks(for: [], boardID: board.id).isEmpty)
-        #expect(store.boardMarks(for: NoteSearch.terms("garten"), boardID: UUID()).isEmpty)
+        #expect(try store.boardMarks(for: NoteSearch.terms("anrufen planen"), boardID: board.id).count == 2)
+        #expect(try store.boardMarks(for: NoteSearch.terms("garten winter"), boardID: board.id).isEmpty, "nicht jedes Suchwort kommt vor")
+        #expect(try store.boardMarks(for: [], boardID: board.id).isEmpty)
+        #expect(try store.boardMarks(for: NoteSearch.terms("garten"), boardID: UUID()).isEmpty)
 
         // Ohne Lage der Wörter bleibt die Kachel durchsuchbar, markiert wird dort nichts.
         try store.saveTileText("Gärtnerei anrufen", layout: nil, boardID: board.id, tile: TileID(x: 0, y: 0))
-        #expect(store.boardMarks(for: NoteSearch.terms("anrufen"), boardID: board.id).isEmpty)
-        #expect(NoteSearch.boardHit(for: NoteSearch.terms("anrufen"), in: board, texts: store.boardSearchTexts(board.id)) != nil)
+        #expect(try store.boardMarks(for: NoteSearch.terms("anrufen"), boardID: board.id).isEmpty)
+        #expect(try NoteSearch.boardHit(for: NoteSearch.terms("anrufen"), in: board, texts: store.boardSearchTexts(board.id)) != nil)
     }
 }

@@ -55,23 +55,38 @@ nonisolated enum TextRecognizer {
     /// Erkennt Text in einem Bild.
     ///
     /// - Parameter image: Bild, z. B. die Handschrift einer Seite auf weißem Grund.
-    /// - Returns: erkannte Zeilen, durch Zeilenumbrüche getrennt; leer, wenn nichts erkannt wurde.
-    static func recognize(_ image: CGImage) async -> String {
-        await recognizeLines(image).map(\.text).joined(separator: "\n")
+    /// - Returns: erkannte Zeilen, durch Zeilenumbrüche getrennt; leer, wenn nichts erkannt wurde; `nil`, wenn die
+    ///   Erkennung gescheitert ist.
+    static func recognize(_ image: CGImage) async -> String? {
+        await recognizeLines(image)?.map(\.text).joined(separator: "\n")
     }
+
+    /// Führt eine Anfrage der Texterkennung aus.
+    typealias Performer = @Sendable (VNImageRequestHandler, VNRecognizeTextRequest) throws -> Void
 
     /// Erkennt Text in einem Bild, Zeile für Zeile mit der Lage jedes Worts.
     ///
-    /// - Parameter image: Bild, z. B. die Handschrift einer Seite auf weißem Grund.
-    /// - Returns: erkannte Zeilen in der Reihenfolge der Erkennung; leer, wenn nichts erkannt wurde.
-    static func recognizeLines(_ image: CGImage) async -> [Line] {
+    /// Eine gescheiterte Erkennung ist nicht „kein Text“ (SW-78): Wer das Ergebnis ablegt, legt dann nichts ab, und der
+    /// nächste Durchlauf versucht es erneut. Sonst gälte die Handschrift als erkannt, bis sie sich ändert.
+    ///
+    /// - Parameters:
+    ///   - image: Bild, z. B. die Handschrift einer Seite auf weißem Grund.
+    ///   - perform: führt die Anfrage aus; ersetzbar, damit sich das Scheitern prüfen lässt.
+    /// - Returns: erkannte Zeilen in der Reihenfolge der Erkennung; leer, wenn nichts erkannt wurde; `nil`, wenn die
+    ///   Erkennung gescheitert ist.
+    static func recognizeLines(_ image: CGImage, perform: @escaping Performer = { try $0.perform([$1]) }) async -> [Line]? {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 let request = VNRecognizeTextRequest()
                 request.recognitionLevel = .accurate
                 request.recognitionLanguages = languages
                 request.usesLanguageCorrection = true
-                try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+                do {
+                    try perform(VNImageRequestHandler(cgImage: image, options: [:]), request)
+                } catch {
+                    continuation.resume(returning: nil)
+                    return
+                }
                 let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first }.map { candidate in
                     Line(text: candidate.string, words: words(of: candidate))
                 }
@@ -176,7 +191,9 @@ enum SearchIndexer {
         guard let drawing = (try? await service.perform({ try $0.loadSlipInk(id, noteID: noteID, pageID: pageID) })) ?? nil else {
             return false
         }
-        let outcome = await tileRecognition(drawing: drawing).outcome
+        guard let outcome = await tileRecognition(drawing: drawing)?.outcome else {
+            return notRecognized(service.store.paths.pageItem(StoragePaths.slipsDirectory, noteID, pageID), service: service)
+        }
         let saved: Bool? = try? await service.perform { store in
             guard try store.loadSlipInk(id, noteID: noteID, pageID: pageID) == drawing else {
                 return false
@@ -285,7 +302,9 @@ enum SearchIndexer {
         guard let drawing = try? await service.perform({ try $0.loadTileDrawing(boardID: boardID, tile: tile) }) else {
             return false
         }
-        let outcome = await tileRecognition(drawing: drawing).outcome
+        guard let outcome = await tileRecognition(drawing: drawing)?.outcome else {
+            return notRecognized(service.store.paths.tileItem(StoragePaths.drawingFile, boardID, tile), service: service)
+        }
         let saved: Bool? = try? await service.perform { store in
             // Hat der Editor die Kachel inzwischen geändert, gilt der Text nicht mehr.
             guard try store.loadTileDrawing(boardID: boardID, tile: tile) == drawing else {
@@ -308,7 +327,9 @@ enum SearchIndexer {
         guard let drawing = (try? await service.perform({ try $0.loadMindInk(nodeID: node, boardID: boardID) })) ?? nil else {
             return false
         }
-        var outcome = await tileRecognition(drawing: drawing).outcome
+        guard var outcome = await tileRecognition(drawing: drawing)?.outcome else {
+            return notRecognized(service.store.paths.mindNode(node, StoragePaths.nodeInkSuffix, boardID), service: service)
+        }
         // Fundstellen markieren den ganzen Knoten; die Lage der Wörter braucht es nicht.
         outcome.layout = nil
         let result = outcome
@@ -321,15 +342,38 @@ enum SearchIndexer {
         return saved == true
     }
 
+    /// Vermerkt im Abgleichprotokoll, dass sich eine Handschrift nicht erkennen ließ; abgelegt wird dann nichts.
+    ///
+    /// - Parameters:
+    ///   - url: Datei oder Ordner der Handschrift.
+    ///   - service: Zugriff auf die Ablage.
+    /// - Returns: immer `false` – es wurde nichts geschrieben.
+    private static func notRecognized(_ url: URL, service: LibraryService) -> Bool {
+        service.store.files.logFailure("Handschrift nicht erkannt", RecognitionFailure(), at: url)
+        return false
+    }
+
+    /// Die Erkennung ist gescheitert, oder die Handschrift lässt sich auf diesem Gerät nicht lesen.
+    struct RecognitionFailure: Error {}
+
     /// Erkannte Handschrift einer Kachel und die Lage ihrer Wörter auf der Fläche.
     ///
-    /// - Parameter drawing: Daten der Zeichnung in Flächenkoordinaten.
-    /// - Returns: Text (leer, wenn nichts erkannt wurde), Lage der Wörter und Lesarten.
-    static func tileRecognition(drawing: Data) async -> Recognition {
-        guard let ink = try? PKDrawing(data: drawing), !ink.strokes.isEmpty else {
+    /// - Parameters:
+    ///   - drawing: Daten der Zeichnung in Flächenkoordinaten.
+    ///   - perform: führt die Anfrage der Erkennung aus dem Bild aus.
+    /// - Returns: Text (leer, wenn nichts erkannt wurde), Lage der Wörter und Lesarten; `nil`, wenn sich die Daten auf
+    ///   diesem Gerät nicht lesen lassen oder die Erkennung gescheitert ist – beides ist nicht „keine Handschrift“.
+    static func tileRecognition(drawing: Data, perform: @escaping TextRecognizer.Performer = { try $0.perform([$1]) }) async -> Recognition? {
+        guard let ink = InkHold.drawing(drawing) else {
+            return nil
+        }
+        guard !ink.strokes.isEmpty else {
             return Recognition(ink: InkText(), drawing: drawing)
         }
-        return Recognition(ink: await inkText(of: ink) { await imageLines(of: ink) }, drawing: drawing)
+        guard let text = await inkText(of: ink, fromImage: { await imageLines(of: ink, perform: perform) }) else {
+            return nil
+        }
+        return Recognition(ink: text, drawing: drawing)
     }
 
     /// Erkennt Handschrift aus dem Bild des Bereichs, den die Striche belegen.
@@ -338,9 +382,11 @@ enum SearchIndexer {
     /// Kachel können über sie hinausreichen –; die Rahmen der Wörter werden
     /// vom Bild auf die Fläche umgerechnet.
     ///
-    /// - Parameter ink: Zeichnung in Flächenkoordinaten, nicht leer.
-    /// - Returns: Text und Zeilen mit der Lage ihrer Wörter.
-    private static func imageLines(of ink: PKDrawing) async -> InkText {
+    /// - Parameters:
+    ///   - ink: Zeichnung in Flächenkoordinaten, nicht leer.
+    ///   - perform: führt die Anfrage der Erkennung aus.
+    /// - Returns: Text und Zeilen mit der Lage ihrer Wörter; `nil`, wenn die Erkennung gescheitert ist.
+    private static func imageLines(of ink: PKDrawing, perform: @escaping TextRecognizer.Performer) async -> InkText? {
         let area = ink.bounds.insetBy(dx: -12, dy: -12)
         let scale = min(tileScale, tileImageSide / max(area.width, area.height))
         let format = UIGraphicsImageRendererFormat()
@@ -357,10 +403,9 @@ enum SearchIndexer {
             }
             picture?.draw(in: CGRect(origin: .zero, size: size))
         }
-        guard let cgImage = image.cgImage else {
-            return InkText()
+        guard let cgImage = image.cgImage, let recognized = await TextRecognizer.recognizeLines(cgImage, perform: perform) else {
+            return nil
         }
-        let recognized = await TextRecognizer.recognizeLines(cgImage)
         return InkText(text: recognized.map(\.text).joined(separator: "\n"), lines: boardLines(recognized, in: area))
     }
 
@@ -379,17 +424,19 @@ enum SearchIndexer {
     /// Verarbeitung: Ab iOS und iPadOS 27 werden die Striche gelesen. Liefert
     /// das nichts, liest wie bisher die Erkennung aus dem Bild; fehlt nur die
     /// Lage einzelner Wörter, ergänzt sie das Bild, damit sich Fundstellen
-    /// hervorheben lassen.
+    /// hervorheben lassen. Scheitert dabei die Erkennung aus dem Bild, bleibt
+    /// der gelesene Text gültig; nur die Lage dieser Wörter fehlt.
     ///
     /// - Parameters:
     ///   - ink: Zeichnung, nicht leer.
-    ///   - fromImage: Erkennung aus dem Bild.
-    /// - Returns: Text, Lage der Wörter und Lesarten.
-    private static func inkText(of ink: PKDrawing, fromImage: () async -> InkText) async -> InkText {
+    ///   - fromImage: Erkennung aus dem Bild; `nil`, wenn sie gescheitert ist.
+    /// - Returns: Text, Lage der Wörter und Lesarten; `nil`, wenn die Striche nichts lieferten und die Erkennung aus
+    ///   dem Bild gescheitert ist.
+    private static func inkText(of ink: PKDrawing, fromImage: () async -> InkText?) async -> InkText? {
         guard let read = await StrokeReader.read(ink) else {
             return await fromImage()
         }
-        let lines = read.isComplete ? read.lines : StrokeReading.supplement(read.lines, with: await fromImage().lines)
+        let lines = read.isComplete ? read.lines : StrokeReading.supplement(read.lines, with: await fromImage()?.lines ?? [])
         return InkText(text: read.text, lines: lines, readings: read.readings)
     }
 
@@ -434,6 +481,10 @@ enum SearchIndexer {
         guard let pending else {
             return false
         }
+        if let drawing = pending.drawing, !InkHold.isReadable(drawing) {
+            // Handschrift, die dieses Gerät nicht lesen kann, ist nicht „keine“: Es wird kein leerer Text abgelegt (SW-74, SW-78).
+            return notRecognized(service.store.paths.pageItem(StoragePaths.drawingFile, noteID, pageID), service: service)
+        }
         var pdf: PDFDocument?
         if let reference = pending.page.background {
             // Für alle Seiten dieselbe geöffnete Datei – nie mehrere Kopien im Speicher (SW-64).
@@ -442,7 +493,10 @@ enum SearchIndexer {
             }
             pdf = document
         }
-        return await save(recognition(of: pending.page, drawing: pending.drawing, pdf: pdf), for: pending, noteID: noteID, service: service)
+        guard let recognized = await recognition(of: pending.page, drawing: pending.drawing, pdf: pdf) else {
+            return notRecognized(service.store.paths.pageItem(StoragePaths.drawingFile, noteID, pageID), service: service)
+        }
+        return await save(recognized, for: pending, noteID: noteID, service: service)
     }
 
     /// Legt das Ergebnis einer Erkennung ab, wenn die Handschrift der Seite noch dieselbe ist.
@@ -504,9 +558,10 @@ enum SearchIndexer {
     ///   - page: Beschreibung der Seite.
     ///   - drawing: Daten der Handschrift oder `nil`.
     ///   - pdf: PDF-Datei des Hintergrunds oder `nil`.
-    /// - Returns: Text; leer, wenn die Seite weder Handschrift noch PDF-Text trägt.
-    static func text(of page: PageMetadata, drawing: Data?, pdf: PDFDocument?) async -> String {
-        await recognition(of: page, drawing: drawing, pdf: pdf).text
+    /// - Returns: Text; leer, wenn die Seite weder Handschrift noch PDF-Text trägt; `nil`, wenn sich die Handschrift
+    ///   nicht lesen oder nicht erkennen ließ.
+    static func text(of page: PageMetadata, drawing: Data?, pdf: PDFDocument?) async -> String? {
+        await recognition(of: page, drawing: drawing, pdf: pdf)?.text
     }
 
     /// Durchsuchbarer Text einer Seite und die Lage seiner Wörter.
@@ -520,20 +575,34 @@ enum SearchIndexer {
     ///   - page: Beschreibung der Seite.
     ///   - drawing: Daten der Handschrift oder `nil`.
     ///   - pdf: PDF-Datei des Hintergrunds oder `nil`.
-    /// - Returns: Text (leer, wenn die Seite weder Handschrift noch PDF-Text trägt), Lage der Wörter und Lesarten.
-    static func recognition(of page: PageMetadata, drawing: Data?, pdf: PDFDocument?) async -> Recognition {
+    ///   - perform: führt die Anfrage der Erkennung aus dem Bild aus.
+    /// - Returns: Text (leer, wenn die Seite weder Handschrift noch PDF-Text trägt), Lage der Wörter und Lesarten;
+    ///   `nil`, wenn sich die Handschrift auf diesem Gerät nicht lesen lässt oder die Erkennung gescheitert ist –
+    ///   beides ist nicht „keine Handschrift“ (SW-78).
+    static func recognition(
+        of page: PageMetadata, drawing: Data?, pdf: PDFDocument?, perform: @escaping TextRecognizer.Performer = { try $0.perform([$1]) }
+    ) async -> Recognition? {
         var handwriting = InkText(), printed = InkText()
-        if let drawing, let ink = try? PKDrawing(data: drawing), !ink.strokes.isEmpty {
-            handwriting = await inkText(of: ink) {
-                var plain = page
-                plain.paper.style = .blank
-                plain.background = nil
-                plain.elements = []
-                guard let image = PageRenderer.image(PageRenderInput(page: plain, drawing: ink), width: recognitionWidth).cgImage else {
-                    return InkText()
+        if let drawing {
+            guard let ink = InkHold.drawing(drawing) else {
+                return nil
+            }
+            if !ink.strokes.isEmpty {
+                let read = await inkText(of: ink) {
+                    var plain = page
+                    plain.paper.style = .blank
+                    plain.background = nil
+                    plain.elements = []
+                    guard let image = PageRenderer.image(PageRenderInput(page: plain, drawing: ink), width: recognitionWidth).cgImage,
+                          let recognized = await TextRecognizer.recognizeLines(image, perform: perform) else {
+                        return nil
+                    }
+                    return InkText(text: recognized.map(\.text).joined(separator: "\n"), lines: handwritingLines(recognized, pageSize: page.size))
                 }
-                let recognized = await TextRecognizer.recognizeLines(image)
-                return InkText(text: recognized.map(\.text).joined(separator: "\n"), lines: handwritingLines(recognized, pageSize: page.size))
+                guard let read else {
+                    return nil
+                }
+                handwriting = read
             }
         }
         if let pdf, let reference = page.background {

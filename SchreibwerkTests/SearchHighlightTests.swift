@@ -117,7 +117,8 @@ struct SearchHighlightTests {
                 .font: UIFont.systemFont(ofSize: 120, weight: .medium), .foregroundColor: UIColor.black,
             ])
         }
-        let lines = await TextRecognizer.recognizeLines(try #require(image.cgImage))
+        let picture = try #require(image.cgImage)
+        let lines = try #require(await TextRecognizer.recognizeLines(picture))
         let words = lines.flatMap(\.words)
         let first = try #require(words.first { $0.text.localizedCaseInsensitiveContains("Zellkern") })
         let second = try #require(words.first { $0.text.contains("2026") })
@@ -186,11 +187,11 @@ struct SearchHighlightTests {
 
         let page = try fixture.store.loadPage(noteID: note.id, pageID: pdfPage)
         let pdf = try fixture.store.loadAttachment(try #require(page.background).attachment, noteID: note.id)
-        let recognition = await SearchIndexer.recognition(of: page, drawing: nil, pdf: PDFDocument(data: pdf))
+        let recognition = try #require(await SearchIndexer.recognition(of: page, drawing: nil, pdf: PDFDocument(data: pdf)))
         #expect(recognition.text.contains("Seite 1"))
         #expect(recognition.layout.drawingSize == 0)
         #expect(recognition.layout.lines.first?.source == .pdf)
-        let sketched = await SearchIndexer.recognition(of: page, drawing: EditorFixture.sketch.dataRepresentation(), pdf: nil)
+        let sketched = try #require(await SearchIndexer.recognition(of: page, drawing: EditorFixture.sketch.dataRepresentation(), pdf: nil))
         #expect(sketched.layout.drawingSize > 0)
         #expect(sketched.layout.lines.allSatisfy { $0.source == .handwriting })
     }

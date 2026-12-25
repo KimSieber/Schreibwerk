@@ -150,8 +150,8 @@ struct NoteAppendTests {
         #expect(Set(record.attachments) == [renamed, script])
 
         // Der Auftrag erscheint im Notizbuch, mit neuer Kennung.
-        let assignments = store.loadAssignments(noteID: notebook.id, pageID: first.id)
-        let original = store.loadAssignments(noteID: made.loose.id, pageID: made.loose.pageIDs[0])
+        let assignments = try store.loadAssignments(noteID: notebook.id, pageID: first.id)
+        let original = try store.loadAssignments(noteID: made.loose.id, pageID: made.loose.pageIDs[0])
         #expect(assignments.count == 1 && assignments.first?.note == "Besorgen")
         #expect(assignments.first?.id != original.first?.id)
 
@@ -338,8 +338,8 @@ struct NoteAppendTests {
         #expect(!record.isMove && record.pageIDs.count == 2)
         #expect(files(of: store, made.loose.id) == sourceBefore, "an der losen Notiz ändert sich nichts")
         #expect(try store.loadNote(made.notebook.id).pageIDs.count == 3)
-        let copied = store.loadAssignments(noteID: made.notebook.id, pageID: record.pageIDs[0])
-        let kept = store.loadAssignments(noteID: made.loose.id, pageID: made.loose.pageIDs[0])
+        let copied = try store.loadAssignments(noteID: made.notebook.id, pageID: record.pageIDs[0])
+        let kept = try store.loadAssignments(noteID: made.loose.id, pageID: made.loose.pageIDs[0])
         #expect(copied.map(\.note) == ["Besorgen"] && copied[0].id != kept[0].id, "Aufträge werden mitkopiert, mit neuer Kennung")
         try store.undoAppend(record, now: T.at(11))
         var after = files(of: store, made.notebook.id)

@@ -413,7 +413,7 @@ struct ReadPathTests {
         #expect(try files.entryNames(in: directory).isEmpty)
         try files.write(Data([1, 2]), to: directory.appendingPathComponent("x.txt"))
         try files.write(Data([3]), to: directory.appendingPathComponent("tief/y.txt"))
-        temp.writeRaw("v", to: directory.appendingPathComponent(".versteckt"))
+        try temp.writeRaw("v", to: directory.appendingPathComponent(".versteckt"))
         #expect(try files.entryNames(in: directory) == ["tief", "x.txt"])
         #expect(try files.isPresent(directory.appendingPathComponent("x.txt")))
         #expect(try !files.isPresent(directory.appendingPathComponent("z.txt")))
@@ -463,7 +463,7 @@ struct ReadPathTests {
         let reopened = Counter()
         let hints = FolderHints(limit: 2)
         let backend = DiskBackend(hints: hints) { reopened.add() }
-        temp.writeRaw("eins", to: temp.root.appendingPathComponent("ordner/a.txt"))
+        try temp.writeRaw("eins", to: temp.root.appendingPathComponent("ordner/a.txt"))
         let directory = temp.root.appendingPathComponent("ordner", isDirectory: true)
         for level in RefreshLevel.allCases {
             #expect(backend.refresh(directory, level: level, deadline: 5) == .done)

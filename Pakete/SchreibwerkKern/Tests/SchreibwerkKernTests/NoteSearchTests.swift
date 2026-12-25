@@ -72,7 +72,7 @@ struct NoteSearchTests {
         page.elements = [.text(frame: PageFrame(x: 0, y: 0, width: 10, height: 10), text: "Getippt")]
         try temp.store.savePage(page, noteID: note.id)
         note.pageIDs.append(UUID())
-        #expect(temp.store.searchTexts(of: note) == [
+        #expect(try temp.store.searchTexts(of: note) == [
             PageText(pageID: first, text: "Handschrift\nGetippt"),
             PageText(pageID: second.page.id, text: ""),
         ])
@@ -174,9 +174,9 @@ struct SearchMarkTests {
         #expect(try temp.store.pagesNeedingRecognition(of: note).isEmpty)
 
         let file = temp.store.paths.pageItem(StoragePaths.layoutFile, note.id, page)
-        temp.writeRaw("kein JSON", to: file)
+        try temp.writeRaw("kein JSON", to: file)
         #expect(temp.store.loadRecognizedLayout(noteID: note.id, pageID: page) == nil)
-        temp.writeRaw(#"{"drawingDigest":"","drawingSize":0,"lines":[{"source":"neu","words":[],"extra":1}],"zusatz":true}"#, to: file)
+        try temp.writeRaw(#"{"drawingDigest":"","drawingSize":0,"lines":[{"source":"neu","words":[],"extra":1}],"zusatz":true}"#, to: file)
         let tolerant = temp.store.loadRecognizedLayout(noteID: note.id, pageID: page)
         #expect(tolerant?.lines.first?.source == RecognizedSource(rawValue: "neu"))
 

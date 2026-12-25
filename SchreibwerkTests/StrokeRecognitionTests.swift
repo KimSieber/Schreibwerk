@@ -59,7 +59,7 @@ struct StrokeRecognitionTests {
     }
 
     @Test("Vergleich auf denselben Strichen: Die Strich-Erkennung liest nicht weniger Wörter richtig als die aus dem Bild")
-    func comparison() async {
+    func comparison() async throws {
         guard readsStrokes else {
             return
         }
@@ -68,8 +68,8 @@ struct StrokeRecognitionTests {
         for (index, lines) in Self.sheets.enumerated() {
             let drawing = written(lines, seed: UInt64(index + 3)).dataRepresentation()
             let words = lines.joined(separator: " ").split(separator: " ").map(String.init)
-            let new = await SearchIndexer.recognition(of: page, drawing: drawing, pdf: nil)
-            let old = await StrokeReader.$engine.withValue(.image) { await SearchIndexer.recognition(of: page, drawing: drawing, pdf: nil) }
+            let new = try #require(await SearchIndexer.recognition(of: page, drawing: drawing, pdf: nil))
+            let old = try #require(await StrokeReader.$engine.withValue(.image) { await SearchIndexer.recognition(of: page, drawing: drawing, pdf: nil) })
             #expect(old.readings == nil && new.readings?.engine == StrokeReader.systemEngine)
             /// Zählt die richtig gelesenen Wörter eines Texts.
             ///
@@ -118,9 +118,11 @@ struct StrokeRecognitionTests {
     @Test("Zeichnung ohne Schrift: Der Vermerk steht trotzdem da, sonst würde sie immer wieder gelesen")
     func sketch() async throws {
         let drawing = EditorFixture.sketch.dataRepresentation()
-        let result = await SearchIndexer.tileRecognition(drawing: drawing)
+        let result = try #require(await SearchIndexer.tileRecognition(drawing: drawing))
         #expect((result.readings != nil) == readsStrokes)
-        #expect((await SearchIndexer.tileRecognition(drawing: Data([1])).readings != nil) == readsStrokes)
+        let empty = try #require(await SearchIndexer.tileRecognition(drawing: PKDrawing().dataRepresentation()))
+        #expect((empty.readings != nil) == readsStrokes)
+        #expect(await SearchIndexer.tileRecognition(drawing: Data([1])) == nil, "nicht lesbare Daten bekommen keinen Vermerk")
     }
 
     @Test("Bestand: Seiten, Kacheln und Knoten werden nachgelesen, wenige je Durchgang – im Stromsparmodus nichts")
@@ -172,7 +174,7 @@ struct StrokeRecognitionTests {
         await model.waitForReread()
         #expect(try left() == 0)
         #expect(try store.loadRecognizedText(noteID: note.id, pageID: note.pageIDs[0]) == "Tomaten")
-        #expect(store.loadMindInkText(nodeID: node, boardID: map.id) == "Tomaten")
+        #expect(try store.loadMindInkText(nodeID: node, boardID: map.id) == "Tomaten")
         #expect(try store.loadTileText(boardID: map.id, tile: tile) == "Tomaten")
         #expect((defaults.dictionary(forKey: LibraryModel.rereadKey) ?? [:]).count == 2, "beide Dokumente sind durchgesehen")
         #expect(await SearchIndexer.indexTile(TileID(x: 5, y: 5), boardID: map.id, service: model.service) == false)

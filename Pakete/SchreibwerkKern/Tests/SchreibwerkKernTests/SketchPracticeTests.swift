@@ -93,7 +93,7 @@ struct SketchPracticeTests {
         #expect(all.keys.sorted() == ["haus", "kreis"] && all["haus"]?.sessions == [T.at(10), T.at(20)] && all["kreis"]?.count == 1)
 
         // Ein Feld einer späteren Version übersteht Markieren und Zurücksetzen.
-        storage.writeRaw(
+        try storage.writeRaw(
             #"{"formatVersion": 1, "templateID": "haus", "sessions": ["2026-01-01T00:00:10Z"], "bewertung": {"sterne": 4}}"#,
             to: store.paths.practice("haus")
         )
@@ -120,11 +120,11 @@ struct SketchPracticeTests {
         let store = storage.store
         try store.prepare(now: T.at(0))
         try store.markPracticed("haus", now: T.at(10))
-        storage.writeRaw("kaputt", to: store.paths.practice("kreis"))
-        storage.writeRaw(#"{"templateID": "anders", "sessions": []}"#, to: store.paths.practice("pfeil"))
-        storage.writeRaw("{}", to: store.paths.practice.appendingPathComponent("Mein Bild.json"))
-        storage.writeRaw("notiz", to: store.paths.practice.appendingPathComponent("liesmich.txt"))
-        storage.writeRaw(#"{"templateID": "alt", "sessions": ["2026-01-01T00:00:05Z"]}"#, to: store.paths.practice("alt"))
+        try storage.writeRaw("kaputt", to: store.paths.practice("kreis"))
+        try storage.writeRaw(#"{"templateID": "anders", "sessions": []}"#, to: store.paths.practice("pfeil"))
+        try storage.writeRaw("{}", to: store.paths.practice.appendingPathComponent("Mein Bild.json"))
+        try storage.writeRaw("notiz", to: store.paths.practice.appendingPathComponent("liesmich.txt"))
+        try storage.writeRaw(#"{"templateID": "alt", "sessions": ["2026-01-01T00:00:05Z"]}"#, to: store.paths.practice("alt"))
 
         let all = try store.loadPractice()
         #expect(all.keys.sorted() == ["alt", "haus"] && all["alt"]?.formatVersion == 1 && all["alt"]?.sessions == [T.at(5)])
@@ -149,7 +149,7 @@ struct SketchPracticeTests {
         var third = SketchPractice(templateID: "haus", sessions: [T.at(5)])
         third.clear(at: T.at(15))
         try store.files.write(try StorageCoding.encode(third), to: store.paths.practice.appendingPathComponent("haus (Konfliktkopie von Tablet).json"))
-        storage.writeRaw("kaputt", to: store.paths.practice.appendingPathComponent("kreis-konflikt.json"))
+        try storage.writeRaw("kaputt", to: store.paths.practice.appendingPathComponent("kreis-konflikt.json"))
         #expect(try store.loadPractice().keys.sorted() == ["haus", "haus2", "kreis"], "Konfliktkopien zählen nicht als Vorlage")
 
         let resolver = ConflictResolver(store: store) { primary, _ in primary }

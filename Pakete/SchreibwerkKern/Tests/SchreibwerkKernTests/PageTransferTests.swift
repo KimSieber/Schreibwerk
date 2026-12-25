@@ -54,7 +54,7 @@ struct PageTransferTests {
         let store = temp.store
         let book = try notebook(in: store)
         let page = book.pageIDs[1]
-        let assignment = try #require(store.loadAssignments(noteID: book.id, pageID: page).first)
+        let assignment = try #require(try store.loadAssignments(noteID: book.id, pageID: page).first)
         let before = contents(store, book.id)
 
         let record = try store.extractPage(page, from: book.id, title: "Heft – Seite 2", isMove: isMove, now: T.at(10))
@@ -70,7 +70,7 @@ struct PageTransferTests {
         #expect(try store.loadDrawing(noteID: note.id, pageID: copy.id) == Data("Striche 1".utf8))
         #expect(try store.loadRecognizedText(noteID: note.id, pageID: copy.id) == "Milch Brot")
         #expect(try store.loadPreview(noteID: note.id, pageID: copy.id) == Data("JPEG".utf8))
-        let copied = store.loadAssignments(noteID: note.id, pageID: copy.id)
+        let copied = try store.loadAssignments(noteID: note.id, pageID: copy.id)
         #expect(copied.map(\.note) == ["Besorgen"] && copied[0].id != assignment.id)
 
         let after = try store.loadNote(book.id)
@@ -90,7 +90,7 @@ struct PageTransferTests {
         let restored = try store.loadPage(noteID: book.id, pageID: page)
         let name = try #require(restored.elements[0].attachment)
         #expect(try store.loadAttachment(name, noteID: book.id) == Data("Zettelbild".utf8))
-        #expect(store.loadAssignments(noteID: book.id, pageID: page).map(\.note) == ["Besorgen"])
+        #expect(try store.loadAssignments(noteID: book.id, pageID: page).map(\.note) == ["Besorgen"])
         #expect(try store.loadAttachment("bild.jpg", noteID: book.id) == Data("Heftbild".utf8), "der gleichnamige Anhang des Notizbuchs bleibt")
     }
 

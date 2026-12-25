@@ -153,21 +153,41 @@ public enum NoteSearch {
 }
 
 public extension LibraryStore {
+    /// Liest die Beschreibung einer Seite für die Suche.
+    ///
+    /// - Parameters:
+    ///   - noteID: Kennung der Notiz.
+    ///   - pageID: Kennung der Seite.
+    /// - Returns: Beschreibung; `nil`, wenn sie sich nicht lesen lässt.
+    /// - Throws: `StorageError.notLoaded`, wenn sie noch nicht geladen ist.
+    internal func loadedPage(noteID: UUID, pageID: UUID) throws -> PageMetadata? {
+        do {
+            return try loadPage(noteID: noteID, pageID: pageID)
+        } catch where StorageError.isNotLoaded(error) {
+            throw error
+        } catch {
+            return nil
+        }
+    }
+
     /// Durchsuchbare Texte der vorhandenen Seiten einer Notiz.
     ///
     /// Verarbeitung: Je Seite werden der abgelegte erkannte Text, der
     /// Text der Textfelder und die Texte der Aufträge (Notiz, Empfänger,
     /// Erledigungsvermerk) verbunden. Seiten, die sich nicht lesen lassen,
-    /// tragen einen leeren Text bei.
+    /// tragen einen leeren Text bei. Was noch nicht geladen ist, gilt dagegen
+    /// nicht als leer (SW-78): Der Aufruf endet mit `StorageError.notLoaded`,
+    /// und wer sucht, versucht es erneut.
     ///
     /// - Parameter note: Notiz.
     /// - Returns: Texte in Seitenreihenfolge.
-    func searchTexts(of note: NoteMetadata) -> [PageText] {
-        ((try? existingPageIDs(of: note)) ?? []).map { pageID in
-            let recognized = (try? loadRecognizedText(noteID: note.id, pageID: pageID)) ?? nil
-            let typed = (try? loadPage(noteID: note.id, pageID: pageID))?.typedText ?? ""
-            let assigned = loadAssignments(noteID: note.id, pageID: pageID).map(\.searchText)
-            let slips = slipTexts(noteID: note.id, pageID: pageID)
+    /// - Throws: `StorageError.notLoaded`, wenn Seiten, Texte, Aufträge oder Zettel noch nicht geladen sind.
+    func searchTexts(of note: NoteMetadata) throws -> [PageText] {
+        try existingPageIDs(of: note).map { pageID in
+            let recognized = try loadedIfPresent(paths.pageItem(StoragePaths.textFile, note.id, pageID)).map { String(decoding: $0, as: UTF8.self) }
+            let typed = try loadedPage(noteID: note.id, pageID: pageID)?.typedText ?? ""
+            let assigned = try loadAssignments(noteID: note.id, pageID: pageID).map(\.searchText)
+            let slips = try slipTexts(noteID: note.id, pageID: pageID)
             let parts = ([recognized ?? "", typed] + slips.map(\.text) + assigned).filter { !$0.isEmpty }
             return PageText(
                 pageID: pageID, text: parts.joined(separator: "\n"),
@@ -336,11 +356,12 @@ public extension LibraryStore {
     ///   - note: Notiz.
     /// - Returns: `true`, wenn jedes Suchwort in Handschrift, Textfeldern, PDF-Text oder Aufträgen einer Seite steht;
     ///   `false` auch ohne Suchwort.
-    func pagesContainAll(_ queryTerms: [String], in note: NoteMetadata) -> Bool {
+    /// - Throws: `StorageError.notLoaded`, wenn etwas noch nicht geladen ist.
+    func pagesContainAll(_ queryTerms: [String], in note: NoteMetadata) throws -> Bool {
         guard !queryTerms.isEmpty else {
             return false
         }
-        let pages = searchTexts(of: note)
+        let pages = try searchTexts(of: note)
         let texts = pages.map { NoteSearch.normalize($0.text) }
         return queryTerms.allSatisfy { term in texts.contains { $0.contains(term) } || pages.contains { $0.readingsContain(term) } }
     }
@@ -361,24 +382,26 @@ public extension LibraryStore {
     ///   - requiresAll: `false` zählt auch, wenn nicht alle Suchwörter auf den Seiten stehen – für eine
     ///     Notiz, die die Suche der Bibliothek schon als Treffer bestimmt hat (dort zählt auch der Titel).
     /// - Returns: Zahl der Fundstellen für jede vorhandene Seite, in Seitenreihenfolge.
-    func searchCounts(for queryTerms: [String], in note: NoteMetadata, requiresAll: Bool = true) -> [PageMatches] {
-        let pageIDs = (try? existingPageIDs(of: note)) ?? []
+    /// - Throws: `StorageError.notLoaded`, wenn etwas noch nicht geladen ist: Eine Zahl aus einem unvollständigen
+    ///   Stand wäre zu klein, ohne dass man es ihr ansieht.
+    func searchCounts(for queryTerms: [String], in note: NoteMetadata, requiresAll: Bool = true) throws -> [PageMatches] {
+        let pageIDs = try existingPageIDs(of: note)
         let none = pageIDs.map { PageMatches(pageID: $0, count: 0) }
-        guard !queryTerms.isEmpty, !requiresAll || pagesContainAll(queryTerms, in: note) else {
+        guard !queryTerms.isEmpty, try !requiresAll || pagesContainAll(queryTerms, in: note) else {
             return none
         }
-        return pageIDs.map { pageID in
+        return try pageIDs.map { pageID in
             var count = 0
             if let layout = loadRecognizedLayout(noteID: note.id, pageID: pageID),
                layout.matches(drawing: (try? loadDrawing(noteID: note.id, pageID: pageID)) ?? nil) {
                 count += NoteSearch.marks(for: queryTerms, in: layout).count
             }
-            count += slipMarks(for: queryTerms, noteID: note.id, pageID: pageID).count
-            if let page = try? loadPage(noteID: note.id, pageID: pageID) {
+            count += try slipMarks(for: queryTerms, noteID: note.id, pageID: pageID).count
+            if let page = try loadedPage(noteID: note.id, pageID: pageID) {
                 for element in page.elements where element.kind == .text {
                     count += NoteSearch.ranges(of: queryTerms, in: element.text ?? "").count
                 }
-                let signs = loadAssignments(noteID: note.id, pageID: pageID)
+                let signs = try loadAssignments(noteID: note.id, pageID: pageID)
                 count += NoteSearch.marks(
                     for: queryTerms, in: signs, placements: AssignmentLayout.placements(for: signs, pageSize: page.size)
                 ).count

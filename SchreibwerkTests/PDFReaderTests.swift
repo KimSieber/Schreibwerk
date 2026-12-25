@@ -123,7 +123,10 @@ struct PDFReaderTests {
         let reader = PDFReaderModel(documentID: broken.id, files: model.pdfs.files, defaults: defaults)
         await reader.open()
         #expect(reader.phase == .failed(try #require(PDFProblem.damaged.errorDescription)))
-        #expect(reader.pageCount == 0 && !reader.isLoaded && reader.shareFile() == nil)
+        #expect(reader.pageCount == 0 && !reader.isLoaded)
+        #expect(throws: StorageError.notLoaded(StoragePaths.pdfFile), "ohne Datei auf dem Gerät sagt „PDF teilen“, warum es nicht geht (SW-78)") {
+            try reader.shareFile()
+        }
         await reader.goToPage(1)
         #expect(await reader.thumbnail(0) == nil)
         try await Support.remove(store.paths.root)
@@ -290,7 +293,7 @@ struct PDFReaderTests {
         reader.closeSearch()
         #expect(!reader.search.isActive)
 
-        let shared = try #require(reader.shareFile())
+        let shared = try reader.shareFile()
         #expect(shared.lastPathComponent == PDFExporter.fileName(for: note.title) && FileManager.default.fileExists(atPath: shared.path))
         #expect(await reader.thumbnail(1) != nil)
         #expect(await reader.thumbnail(1) != nil)
@@ -453,7 +456,7 @@ struct PDFReaderTests {
         await fixture.model.refreshPreviews()
         #expect(await fixture.model.exportPDF() != nil)
         #expect(PDFAttachments.shared.openings == openings, "kein weiteres Öffnen")
-        #expect(fixture.store.searchTexts(of: note).last?.text.contains("Seite 5") == true)
+        #expect(try fixture.store.searchTexts(of: note).last?.text.contains("Seite 5") == true)
 
         let service = fixture.model.service
         #expect(try await PDFAttachments.shared.document("bild.jpg", noteID: note.id, service: service) == nil)

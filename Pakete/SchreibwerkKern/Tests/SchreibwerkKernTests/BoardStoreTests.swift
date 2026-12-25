@@ -77,12 +77,12 @@ struct BoardStoreTests {
 
         // Was unter „Flaechen/“ nicht als Fläche lesbar ist, wird gemeldet, nicht verworfen.
         let stray = UUID()
-        storage.writeRaw("kaputt", to: store.paths.boardFile(stray))
+        try storage.writeRaw("kaputt", to: store.paths.boardFile(stray))
         var wrong = note
         wrong.title = "Notiz am falschen Ort"
         let misplaced = UUID()
-        storage.writeRaw(String(decoding: try StorageCoding.encode(wrong), as: UTF8.self), to: store.paths.boardFile(misplaced))
-        storage.writeRaw("x", to: store.paths.boards.appendingPathComponent("kein-Ordner-einer-Fläche/x.txt"))
+        try storage.writeRaw(String(decoding: try StorageCoding.encode(wrong), as: UTF8.self), to: store.paths.boardFile(misplaced))
+        try storage.writeRaw("x", to: store.paths.boards.appendingPathComponent("kein-Ordner-einer-Fläche/x.txt"))
         let mixed = try store.loadLibrary()
         #expect(Set(mixed.unreadable) == [stray.uuidString, misplaced.uuidString])
         #expect(mixed.notes.count == 2)
@@ -154,11 +154,11 @@ struct BoardStoreTests {
         #expect(index.tiles(reaching: CGRect(x: -1000, y: 12_000, width: 200, height: 400)) == [second], "der Strich reicht aus Spalte −3 bis Spalte −1")
 
         // Fremde Ordner, Kachel ohne Zeichnung, Kachel ohne oder mit beschädigten Angaben.
-        storage.writeRaw("x", to: store.paths.tiles(board.id).appendingPathComponent("Notizen/x.txt"))
-        storage.writeRaw("{}", to: store.paths.tileItem(StoragePaths.tileFile, board.id, TileID(x: 5, y: 5)))
-        storage.writeRaw("drei", to: store.paths.tileItem(StoragePaths.drawingFile, board.id, TileID(x: 7, y: 7)))
-        storage.writeRaw("vier", to: store.paths.tileItem(StoragePaths.drawingFile, board.id, TileID(x: 8, y: 8)))
-        storage.writeRaw("kein JSON", to: store.paths.tileItem(StoragePaths.tileFile, board.id, TileID(x: 8, y: 8)))
+        try storage.writeRaw("x", to: store.paths.tiles(board.id).appendingPathComponent("Notizen/x.txt"))
+        try storage.writeRaw("{}", to: store.paths.tileItem(StoragePaths.tileFile, board.id, TileID(x: 5, y: 5)))
+        try storage.writeRaw("drei", to: store.paths.tileItem(StoragePaths.drawingFile, board.id, TileID(x: 7, y: 7)))
+        try storage.writeRaw("vier", to: store.paths.tileItem(StoragePaths.drawingFile, board.id, TileID(x: 8, y: 8)))
+        try storage.writeRaw("kein JSON", to: store.paths.tileItem(StoragePaths.tileFile, board.id, TileID(x: 8, y: 8)))
         let loose = try store.loadBoardIndex(board.id)
         #expect(Set(loose.tiles.keys) == [first, second, TileID(x: 7, y: 7), TileID(x: 8, y: 8)])
         #expect(loose.tiles[TileID(x: 7, y: 7)] == .some(nil), "ohne Angaben: bekannt, Reichweite vorsichtig")
@@ -196,7 +196,7 @@ struct BoardStoreTests {
         #expect(try store.tilesNeedingText(board.id).isEmpty)
         try store.saveTileText("Wort", layout: nil, boardID: board.id, tile: tile)
         #expect(store.loadTileLayout(boardID: board.id, tile: tile) == nil)
-        storage.writeRaw("kaputt", to: store.paths.tileItem(StoragePaths.layoutFile, board.id, tile))
+        try storage.writeRaw("kaputt", to: store.paths.tileItem(StoragePaths.layoutFile, board.id, tile))
         #expect(store.loadTileLayout(boardID: board.id, tile: tile) == nil)
 
         try store.saveTile(Data("a2".utf8), summary: summary(1100, -900, 80, 50, count: 2), boardID: board.id, tile: tile)
@@ -234,9 +234,9 @@ struct BoardStoreTests {
         #expect(try store.loadBoardElements(board.id) == [text, moved])
 
         // Nicht lesbare und falsch benannte Dateien bleiben außen vor.
-        storage.writeRaw("kaputt", to: store.paths.boardElement(UUID(), board.id))
-        storage.writeRaw("x", to: directory.appendingPathComponent("notiz.txt"))
-        storage.writeRaw(String(decoding: try StorageCoding.encode(text), as: UTF8.self), to: store.paths.boardElement(UUID(), board.id))
+        try storage.writeRaw("kaputt", to: store.paths.boardElement(UUID(), board.id))
+        try storage.writeRaw("x", to: directory.appendingPathComponent("notiz.txt"))
+        try storage.writeRaw(String(decoding: try StorageCoding.encode(text), as: UTF8.self), to: store.paths.boardElement(UUID(), board.id))
         #expect(try store.loadBoardElements(board.id) == [text, moved])
 
         // Anhänge: was kein Bild mehr braucht, wird entfernt.
@@ -274,17 +274,17 @@ struct BoardStoreTests {
         try store.saveTileText("ruhig", layout: nil, boardID: board.id, tile: calm)
 
         // Kachel mit Konfliktkopie der Zeichnung und der abgeleiteten Dateien.
-        storage.writeRaw("b\nc", to: store.paths.tile(board.id, tile).appendingPathComponent("zeichnung (Konfliktkopie).data"))
-        storage.writeRaw("{}", to: store.paths.tile(board.id, tile).appendingPathComponent("kachel 2.json"))
-        storage.writeRaw("neu", to: store.paths.tile(board.id, tile).appendingPathComponent("text-iPad.txt"))
+        try storage.writeRaw("b\nc", to: store.paths.tile(board.id, tile).appendingPathComponent("zeichnung (Konfliktkopie).data"))
+        try storage.writeRaw("{}", to: store.paths.tile(board.id, tile).appendingPathComponent("kachel 2.json"))
+        try storage.writeRaw("neu", to: store.paths.tile(board.id, tile).appendingPathComponent("text-iPad.txt"))
         // Kachel, die es nur als Konfliktkopie gibt.
-        storage.writeRaw("nur", to: store.paths.tile(board.id, fresh).appendingPathComponent("zeichnung 2.data"))
+        try storage.writeRaw("nur", to: store.paths.tile(board.id, fresh).appendingPathComponent("zeichnung 2.data"))
         // Ruhige Kachel: nur eine Kopie des Texts.
-        storage.writeRaw("x", to: store.paths.tile(board.id, calm).appendingPathComponent("text 2.txt"))
+        try storage.writeRaw("x", to: store.paths.tile(board.id, calm).appendingPathComponent("text 2.txt"))
         // Kopie, die sich nicht zusammenführen lässt.
         let stuck = TileID(x: 9, y: 9)
         try store.saveTile(Data("fest".utf8), summary: summary(9300, 9300, 10, 10), boardID: board.id, tile: stuck)
-        storage.writeRaw("kaputt", to: store.paths.tile(board.id, stuck).appendingPathComponent("zeichnung 2.data"))
+        try storage.writeRaw("kaputt", to: store.paths.tile(board.id, stuck).appendingPathComponent("zeichnung 2.data"))
 
         // Elemente: je Element der jüngere Stand.
         let old = BoardElement(element: .text(frame: PageFrame(x: 0, y: 0, width: 100, height: 40), text: "alt"), modifiedAt: T.at(2))
@@ -292,21 +292,21 @@ struct BoardStoreTests {
         newer.element.text = "neu"
         newer.modifiedAt = T.at(7)
         try store.saveBoardElement(old, boardID: board.id)
-        storage.writeRaw(String(decoding: try StorageCoding.encode(newer), as: UTF8.self),
+        try storage.writeRaw(String(decoding: try StorageCoding.encode(newer), as: UTF8.self),
                          to: store.paths.boardElements(board.id).appendingPathComponent(old.id.uuidString + " 2.json"))
         let only = BoardElement(element: .text(frame: PageFrame(x: 50, y: 50, width: 100, height: 40), text: "nur als Kopie"), modifiedAt: T.at(3))
-        storage.writeRaw(String(decoding: try StorageCoding.encode(only), as: UTF8.self),
+        try storage.writeRaw(String(decoding: try StorageCoding.encode(only), as: UTF8.self),
                          to: store.paths.boardElements(board.id).appendingPathComponent(only.id.uuidString + " (Konflikt).json"))
-        storage.writeRaw("kein JSON", to: store.paths.boardElements(board.id).appendingPathComponent(old.id.uuidString + " 3.json"))
+        try storage.writeRaw("kein JSON", to: store.paths.boardElements(board.id).appendingPathComponent(old.id.uuidString + " 3.json"))
 
         // Beschreibung und Vorschau.
         var renamed = board
         renamed.title = "Tafel vom iPad"
         renamed.modifiedAt = T.at(8)
-        storage.writeRaw(String(decoding: try StorageCoding.encode(renamed), as: UTF8.self),
+        try storage.writeRaw(String(decoding: try StorageCoding.encode(renamed), as: UTF8.self),
                          to: store.paths.board(board.id).appendingPathComponent("flaeche 2.json"))
         try store.saveBoardPreview(Data("v".utf8), boardID: board.id)
-        storage.writeRaw("v2", to: store.paths.board(board.id).appendingPathComponent("vorschau 2.jpg"))
+        try storage.writeRaw("v2", to: store.paths.board(board.id).appendingPathComponent("vorschau 2.jpg"))
 
         let report = try resolver.resolveAll(now: T.at(20))
         #expect(report.unresolved == 2, "die kaputte Zeichnung und das unlesbare Element bleiben liegen")

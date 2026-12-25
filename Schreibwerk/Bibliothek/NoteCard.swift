@@ -179,6 +179,48 @@ struct NotebookCover: View {
     }
 }
 
+/// Vorschaubild einer Karte aus der Ablage, mit erneutem Versuch, solange es noch nicht geladen ist (SW-78).
+///
+/// „Noch nicht geladen“ ist nicht „kein Bild“: Die Karte zeigt dann „Wird geladen …“ und liest in den Abständen der
+/// Seitenvorschau erneut (`PagePreview.retryInterval`, höchstens `PagePreview.retryLimit` Versuche je Stand).
+enum CoverPreview {
+    /// Liest ein Vorschaubild einmal.
+    ///
+    /// - Parameters:
+    ///   - service: Zugriff auf die Ablage.
+    ///   - work: liest die Bilddaten; `nil`, wenn es kein Bild gibt.
+    /// - Returns: Bild, wenn eines vorliegt, und ob es noch nicht geladen ist.
+    static func read(service: LibraryService, _ work: @escaping @Sendable (LibraryStore) throws -> Data?) async -> (image: UIImage?, isPending: Bool) {
+        do {
+            return (try await service.perform(work).flatMap { UIImage(data: $0) }, false)
+        } catch {
+            return (nil, StorageError.isNotLoaded(error))
+        }
+    }
+
+    /// Liest ein Vorschaubild und versucht es erneut, solange es noch nicht geladen ist.
+    ///
+    /// - Parameters:
+    ///   - service: Zugriff auf die Ablage.
+    ///   - work: liest die Bilddaten; `nil`, wenn es kein Bild gibt.
+    ///   - adopt: übernimmt nach jedem Versuch das Bild und ob noch gewartet wird.
+    static func load(
+        service: LibraryService, _ work: @escaping @Sendable (LibraryStore) throws -> Data?, adopt: (UIImage?, Bool) -> Void
+    ) async {
+        var attempt = 0
+        var isPending = false
+        repeat {
+            let loaded = await read(service: service, work)
+            isPending = loaded.isPending
+            adopt(loaded.image, isPending)
+            attempt += 1
+            if isPending {
+                try? await Task.sleep(for: PagePreview.retryInterval)
+            }
+        } while isPending && !Task.isCancelled && attempt < PagePreview.retryLimit
+    }
+}
+
 /// Karte eines Whiteboards: der belegte Bereich als Bild, oben ein Streifen in der Farbe des Whiteboards, unten sein Zeichen.
 struct BoardCover: View {
     /// Whiteboard.
@@ -190,6 +232,8 @@ struct BoardCover: View {
 
     /// Geladenes Vorschaubild.
     @State private var image: UIImage?
+    /// `true`, solange das Vorschaubild noch nicht geladen ist.
+    @State private var isPending = false
 
     /// Farbwert des Whiteboards; unbekannte Werte fallen auf Blau zurück.
     private var rgb: UInt32 {
@@ -205,6 +249,9 @@ struct BoardCover: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .padding(.top, 8)
+            } else if isPending {
+                ProgressView()
+                    .accessibilityLabel(Text("Wird geladen …"))
             }
         }
         .aspectRatio(4.0 / 3.0, contentMode: .fit)
@@ -223,19 +270,31 @@ struct BoardCover: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: WerkCornerRadius.medium, style: .continuous))
         .task(id: stamp) {
-            image = await BoardCover.load(note.id, service: service)
+            let id = note.id
+            await CoverPreview.load(service: service, { try $0.loadBoardPreview(id) }, adopt: adopt)
         }
     }
 
-    /// Lädt das Vorschaubild eines Whiteboards.
+    /// Übernimmt das Ergebnis eines Leseversuchs: Solange noch gewartet wird, bleibt ein schon gezeigtes Bild stehen.
+    ///
+    /// - Parameters:
+    ///   - loaded: gelesenes Bild oder `nil`.
+    ///   - pending: `true`, wenn das Bild noch nicht geladen ist.
+    private func adopt(_ loaded: UIImage?, _ pending: Bool) {
+        if loaded != nil || !pending {
+            image = loaded
+        }
+        isPending = pending
+    }
+
+    /// Liest das Vorschaubild eines Whiteboards einmal.
     ///
     /// - Parameters:
     ///   - boardID: Kennung des Whiteboards.
     ///   - service: Zugriff auf die Ablage.
-    /// - Returns: Bild des belegten Bereichs oder `nil`, wenn es keines gibt (leeres Whiteboard).
-    static func load(_ boardID: UUID, service: LibraryService) async -> UIImage? {
-        let data = try? await service.perform { try $0.loadBoardPreview(boardID) }
-        return data.flatMap { UIImage(data: $0) }
+    /// - Returns: Bild des belegten Bereichs – `nil`, wenn es keines gibt (leeres Whiteboard) – und ob es noch nicht geladen ist.
+    static func read(_ boardID: UUID, service: LibraryService) async -> (image: UIImage?, isPending: Bool) {
+        await CoverPreview.read(service: service) { try $0.loadBoardPreview(boardID) }
     }
 }
 
@@ -250,6 +309,8 @@ struct PDFCover: View {
 
     /// Geladenes Bild der ersten Seite.
     @State private var image: UIImage?
+    /// `true`, solange das Bild noch nicht geladen ist.
+    @State private var isPending = false
 
     /// Farbwert der Karte; unbekannte Werte fallen auf Blau zurück.
     private var rgb: UInt32 {
@@ -266,6 +327,12 @@ struct PDFCover: View {
             } else {
                 Color.white
                     .aspectRatio(PaperFormat.a4Portrait.size.width / PaperFormat.a4Portrait.size.height, contentMode: .fit)
+                    .overlay {
+                        if isPending {
+                            ProgressView()
+                                .accessibilityLabel(Text("Wird geladen …"))
+                        }
+                    }
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -281,11 +348,20 @@ struct PDFCover: View {
         .clipShape(RoundedRectangle(cornerRadius: WerkCornerRadius.small, style: .continuous))
         .task(id: stamp) {
             let id = note.id
-            let data = try? await service.perform { try $0.loadPDFPreview(id) }
-            if let loaded = (data ?? nil).flatMap(UIImage.init(data:)) {
-                image = loaded
-            }
+            await CoverPreview.load(service: service, { try $0.loadPDFPreview(id) }, adopt: adopt)
         }
+    }
+
+    /// Übernimmt das Ergebnis eines Leseversuchs: Ein schon gezeigtes Bild bleibt, solange kein neues vorliegt.
+    ///
+    /// - Parameters:
+    ///   - loaded: gelesenes Bild oder `nil`.
+    ///   - pending: `true`, wenn das Bild noch nicht geladen ist.
+    private func adopt(_ loaded: UIImage?, _ pending: Bool) {
+        if let loaded {
+            image = loaded
+        }
+        isPending = pending
     }
 }
 

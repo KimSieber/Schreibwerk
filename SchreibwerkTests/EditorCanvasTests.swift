@@ -496,8 +496,19 @@ struct PageCanvasViewTests {
         #expect(await insertion.insertImage(Data("kein Bild".utf8)) == false)
         #expect(recorder.elements.count == 1)
         // Ein Eintrag der Bildauswahl, der sich nicht laden lässt, fügt nichts ein.
+        fixture.model.errorMessage = nil
         #expect(await insertion.insertPhoto(PhotosPickerItem(itemIdentifier: "gibt-es-nicht")) == false)
         #expect(recorder.elements.count == 1)
+        #expect(fixture.model.errorMessage == PickedImage.photoFailureText, "das Scheitern wird gemeldet (SW-78)")
+        // Dateiauswahl: Abbrechen meldet nichts, ein Fehler der Auswahl schon; eine gewählte Datei wird eingefügt.
+        fixture.model.errorMessage = nil
+        await insertion.filePicked(.failure(CocoaError(.userCancelled)), as: .image)
+        #expect(fixture.model.errorMessage == nil)
+        await insertion.filePicked(.failure(CocoaError(.fileReadNoPermission)), as: .image)
+        #expect(fixture.model.errorMessage == PickedImage.fileFailureText(CocoaError(.fileReadNoPermission)))
+        fixture.model.errorMessage = nil
+        await insertion.filePicked(.success(picture), as: .image)
+        #expect(recorder.elements.count == 2 && fixture.model.errorMessage == nil)
 
         let pdf = folder.appendingPathComponent("blatt.pdf")
         try Support.pdf(sizes: [CGSize(width: 300, height: 400), CGSize(width: 400, height: 300)]).write(to: pdf)
@@ -945,7 +956,8 @@ struct TextRecognitionTests {
                 .font: UIFont.systemFont(ofSize: 120, weight: .medium), .foregroundColor: UIColor.black,
             ])
         }
-        let text = await TextRecognizer.recognize(try #require(image.cgImage))
+        let picture = try #require(image.cgImage)
+        let text = try #require(await TextRecognizer.recognize(picture))
         #expect(text.localizedCaseInsensitiveContains("Zellkern"))
         #expect(text.contains("2026"))
     }
@@ -955,11 +967,11 @@ struct TextRecognitionTests {
         let plain = PageMetadata(paper: .standard, createdAt: Date(), modifiedAt: Date())
         #expect(await SearchIndexer.text(of: plain, drawing: nil, pdf: nil) == "")
         #expect(await SearchIndexer.text(of: plain, drawing: PKDrawing().dataRepresentation(), pdf: nil) == "")
-        #expect(await SearchIndexer.text(of: plain, drawing: Data("kaputt".utf8), pdf: nil) == "")
+        #expect(await SearchIndexer.text(of: plain, drawing: Data("kaputt".utf8), pdf: nil) == nil, "nicht lesbar ist nicht leer (SW-78)")
         var withPDF = plain
         withPDF.background = PageBackground(attachment: "a.pdf", pageIndex: 1)
         let pdf = Support.pdf(sizes: [CGSize(width: 300, height: 400), CGSize(width: 300, height: 400)])
-        let text = await SearchIndexer.text(of: withPDF, drawing: EditorFixture.sketch.dataRepresentation(), pdf: PDFDocument(data: pdf))
+        let text = try #require(await SearchIndexer.text(of: withPDF, drawing: EditorFixture.sketch.dataRepresentation(), pdf: PDFDocument(data: pdf)))
         #expect(text.contains("Seite 2"))
         #expect(await SearchIndexer.text(of: plain, drawing: nil, pdf: PDFDocument(data: pdf)) == "")
     }
@@ -990,7 +1002,7 @@ struct TextRecognitionTests {
         let note = try fixture.store.loadNote(fixture.note.id)
         #expect(try fixture.store.pagesNeedingRecognition(of: note).count == 2)
         #expect(await SearchIndexer.indexMissingPages(of: note, service: fixture.model.service) == 2)
-        let texts = fixture.store.searchTexts(of: note)
+        let texts = try fixture.store.searchTexts(of: note)
         #expect(texts.count == 2)
         #expect(texts.last?.text.contains("Seite 1") == true)
         #expect(NoteSearch.hit(for: NoteSearch.terms("seite"), in: note, pages: texts)?.pageNumber == 2)

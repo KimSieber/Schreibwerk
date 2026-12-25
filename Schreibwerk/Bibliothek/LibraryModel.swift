@@ -83,6 +83,8 @@ final class LibraryModel {
     static let pendingPatience: TimeInterval = 60
     /// `true`, wenn der Text für die laufende Suche im Stromsparmodus schon erkannt wird oder wurde.
     @ObservationIgnored private var isSearchIndexing = false
+    /// `true`, wenn beim letzten Suchen der Inhalt eines Dokuments noch nicht geladen war; die nächste Abfrage sucht erneut.
+    @ObservationIgnored private(set) var isSearchIncomplete = false
     /// Treffer der Volltextsuche je Notiz; `nil`, solange kein Ergebnis zum Suchtext vorliegt.
     private(set) var searchHits: [UUID: SearchHit]?
     /// Zeitpunkt, zu dem zuletzt Vorschaubilder nachgezeichnet wurden; die Karten laden ihre Vorschau danach neu.
@@ -238,13 +240,21 @@ final class LibraryModel {
         isLoading = true
         defer { isLoading = false }
         await pdfs.removeUnfinished()
+        await UnfinishedExtract.cleanUp(service: service, defaults: defaults)
         let time = now()
         let loaded: (contents: LibraryContents, stamps: [String: FileStamp]?)
         do {
             loaded = try await service.perform { store in
                 try store.prepare(now: time)
                 let resolver = ConflictResolver(store: store) { DrawingMerger.merge(primary: $0, other: $1, removed: $2) }
-                _ = try? resolver.resolveAll(now: time)
+                do {
+                    _ = try resolver.resolveAll(now: time)
+                } catch {
+                    // Das Laden geht weiter: Konfliktkopien, die liegen bleiben, löst das nächste Laden auf. Ein Fehler,
+                    // der bleibt, steht im Abgleichprotokoll (SW-78).
+                    store.files.logFailure("Konfliktkopien nicht aufgelöst", error, at: store.paths.root)
+                }
+                // Ohne Stände vergleicht die Abfrage nichts und liest beim nächsten Mal neu – ein Lesen mehr, kein Verlust.
                 return (try store.loadLibrary(), try? store.libraryStamps())
             }
         } catch where StorageError.isNotLoaded(error) {
@@ -285,6 +295,10 @@ final class LibraryModel {
     func refreshIfChanged() async {
         guard !isLoading else {
             return
+        }
+        if isSearchIncomplete {
+            // Beim letzten Suchen war noch nicht alles geladen: im Abstand dieser Abfrage erneut, ohne eine weitere daneben.
+            await runSearch()
         }
         if isIncomplete || !pendingEntries.isEmpty {
             await reload()
@@ -431,32 +445,45 @@ final class LibraryModel {
     /// Verarbeitung: Ohne Suchtext wird das Ergebnis geleert. Sonst werden
     /// Titel, erkannte Handschrift, PDF-Text und Textfelder aller Notizen
     /// durchsucht. Hat sich der Suchtext inzwischen geändert, wird das
-    /// Ergebnis verworfen.
+    /// Ergebnis verworfen. Ist der Inhalt eines Dokuments noch nicht geladen,
+    /// zählt es vorerst nur mit seinem Titel; das Ergebnis gilt dann als
+    /// unvollständig, und die nächste Abfrage der Bibliothek sucht erneut (SW-78).
     func runSearch() async {
         let query = searchText
         let terms = NoteSearch.terms(query)
         guard !terms.isEmpty else {
             searchHits = nil
             isSearchIndexing = false
+            isSearchIncomplete = false
             return
         }
         let notes = snapshot.notes
-        let hits = await run { store -> [UUID: SearchHit] in
+        let result = await run { store -> (hits: [UUID: SearchHit], isComplete: Bool) in
             var found: [UUID: SearchHit] = [:]
+            var isComplete = true
             for note in notes {
-                let hit = note.kind.isBoard
-                    ? NoteSearch.boardHit(
-                        for: terms, in: note, texts: store.boardSearchTexts(note.id), readings: store.boardSearchReadings(note.id)
-                    )
-                    : NoteSearch.hit(for: terms, in: note, pages: note.kind.hasPages ? store.searchTexts(of: note) : [])
+                var hit: SearchHit?
+                do {
+                    hit = try note.kind.isBoard
+                        ? NoteSearch.boardHit(
+                            for: terms, in: note, texts: store.boardSearchTexts(note.id), readings: store.boardSearchReadings(note.id)
+                        )
+                        : NoteSearch.hit(for: terms, in: note, pages: note.kind.hasPages ? store.searchTexts(of: note) : [])
+                } catch {
+                    // Der einzige Fehler dieses Lesens: noch nicht geladen. „Kein Treffer“ wäre hier eine Aussage über
+                    // einen Inhalt, den das Gerät noch gar nicht kennt.
+                    isComplete = false
+                    hit = note.kind.isBoard ? NoteSearch.boardHit(for: terms, in: note, texts: []) : NoteSearch.hit(for: terms, in: note, pages: [])
+                }
                 if let hit {
                     found[note.id] = hit
                 }
             }
-            return found
+            return (found, isComplete)
         }
-        if let hits, query == searchText {
-            searchHits = hits
+        if let result, query == searchText {
+            searchHits = result.hits
+            isSearchIncomplete = !result.isComplete
         }
         if isIndexingDeferred, PowerState.shared.isLowPower(), !isSearchIndexing {
             // Im Stromsparmodus wird Text erst erkannt, wenn jemand sucht.

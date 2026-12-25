@@ -446,6 +446,16 @@ public struct FileAccess: Sendable {
         return true
     }
 
+    /// Hält im Abgleichprotokoll fest, dass eine Arbeit im Hintergrund gescheitert ist; ohne Protokoll geschieht nichts.
+    ///
+    /// - Parameters:
+    ///   - what: was nicht gelang.
+    ///   - error: Fehler.
+    ///   - url: betroffene Datei oder betroffener Ordner.
+    public func logFailure(_ what: String, _ error: Error, at url: URL) {
+        log?.failure(what, error, at: url)
+    }
+
     /// Namen der Einträge eines Ordners, alphabetisch; versteckte Einträge ausgenommen.
     ///
     /// - Parameter directory: Ordner.

@@ -12,7 +12,7 @@ Das Dokument endet mit der Tabelle der Review-Befunde, den Entscheidungen zur Be
 | 2 | Unlesbare Handschrift bleibt erhalten (SW-74) | fertig |
 | 3 | Namen von Anhängen und Grenze der Ablage (SW-75) | fertig |
 | 4 | Ordnerwechsel und „Rückgängig“ (SW-76, SW-77) | fertig |
-| 5 | Fehler nicht mehr verschlucken (SW-78) | offen |
+| 5 | Fehler nicht mehr verschlucken (SW-78) | fertig |
 | 6 | Aufräumen, große PDF-Seiten, Hinweis zur Sperre (SW-79, SW-80, SW-81) | offen |
 | 7 | Testschalter, Werkzeuge, Repository, Testlücken (SW-82) | offen |
 | 8 | Abschluss 0.6.1 | offen |
@@ -200,6 +200,72 @@ Beim Belegen fiel ein zweiter Fehler auf, den der Befund nicht nennt: Ein Eintra
 - Der Zwischenordner ist im Simulator belegt, nicht beim echten Cloud-Anbieter. Trägt er dort nicht, greift der bisherige Weg; ein Abbruch durch das Beenden der App mitten in einem Eintrag kann dann weiter einen halben Eintrag hinterlassen. Der Ordnerwechsel steht in der Prüfliste.
 - Der Übungsstand von „Zeichnen lernen“ (`Zeichnen/`) und das Abgleichprotokoll werden beim Ordnerwechsel wie bisher nicht mitgenommen.
 
+## Schritt 5 – Fehler nicht mehr verschlucken (SW-78)
+
+Der Schritt behebt die 25 Befunde der Regel M10, die nach Schritt 2 offen waren. Sie haben eine gemeinsame Ursache: Ein Fehler wurde mit `try?` oder einem leeren `catch` zu „nichts“ gemacht – und „nichts“ war an der Stelle eine gültige Antwort („keine Aufträge“, „kein Text“, „kein Bild“). Der Aufrufer konnte das eine nicht vom anderen unterscheiden.
+
+### Drei Grundsätze
+
+1. **„Noch nicht geladen“ ist nie „leer“.** Wer aus der Ablage liest, gibt `StorageError.notLoaded` weiter. Der Aufrufer zeigt den bisherigen Stand oder „Wird geladen …“ und versucht es erneut.
+2. **Vom Nutzer Ausgelöstes meldet sein Scheitern** – in der Meldung der Ansicht, in der er es ausgelöst hat.
+3. **Hintergrundarbeit hält ihr Scheitern im Abgleichprotokoll fest** (neue Art `fehler`, `SyncLog.failure`, `FileAccess.logFailure`) und meldet nichts am Bildschirm, was beim Schreiben stört. Sie versucht es beim nächsten Durchgang erneut.
+
+Erneute Versuche folgen den vorhandenen Abständen: dem Abstand des erneuten Versuchs im Editor (2 Sekunden, wie bisher für Seite und Auftragsliste), dem der Seitenvorschau (3 Sekunden, höchstens 20 Versuche) und den Abständen der Abfrage (`PollPlan`). Eine neue regelmäßige Abfrage gibt es nicht; `PollPlan` und seine Tests sind unverändert.
+
+### Die Befunde im Einzelnen
+
+| Befund | Stelle | Vorher | Jetzt |
+|---|---|---|---|
+| `M10-804bc477` | Aufträge einer Seite lesen (Kern) | Ordner oder Datei noch nicht geladen: „keine Aufträge“ | `loadAssignments` wirft `notLoaded`; die Seite zeigt „Wird geladen …“, die gezeigten Aufträge bleiben stehen, die Auftragsliste nennt sich unvollständig |
+| `M10-c82fc1b7` | Texte und Fundstellen der Notizzettel (Kern) | „kein Text“ | `slipTexts`, `slipMarks` werfen `notLoaded` |
+| `M10-d6c913f2` | Texte der Knoten für die Suche (Kern) | „keine Knoten“ | `mindInkTexts`, `mindSearchTexts`, `mindMatches`, `loadMindInkText` werfen `notLoaded` |
+| `M10-feebde43` | Texte und Fundstellen des Whiteboards (Kern) | Fläche fiel aus der Suche | `boardSearchTexts`, `boardSearchReadings`, `boardMarks` werfen `notLoaded`; die Fläche wartet beim Öffnen aus der Suche |
+| `M10-8e060beb` | Seiten abgleichen beim Auflösen der Konfliktkopien | Fehler verworfen | Eintrag im Protokoll, die übrigen Notizen werden weiter abgeglichen |
+| `M10-eb2dc5e2` | Zurücknehmen eines abgebrochenen Anfügens | Fehler verworfen | Eintrag im Protokoll; gemeldet wird der eigentliche Fehler |
+| `M10-6d94b32e` | Zurücknehmen eines abgebrochenen Herauslösens | halber Ordner blieb unbemerkt liegen | Eintrag im Protokoll; das Gerät merkt sich die entstehende Notiz und räumt den Rest weg (`UnfinishedExtract`, `removeUnfinishedNote`) |
+| `M10-6ddbc62b` | Testhilfe des Kerns | Schreibfehler der Testablage verworfen | `writeRaw` wirft; der Test scheitert an der Ursache |
+| `M10-f4b8cfdf` | Bibliothek laden: Konfliktkopien auflösen | Fehler verworfen | Eintrag im Protokoll, das Laden geht weiter |
+| `M10-2f523c3c` | Vorschaubild der Karten von Whiteboard, Mindmap und PDF | noch nicht geladen: leere Karte, bis sich das Dokument ändert | „Wird geladen …“ und erneuter Versuch im Abstand der Seitenvorschau (`CoverPreview`) |
+| `M10-06679125` | Seitenleiste: Sichtbarkeit vergleichen | zwei gescheiterte Kodierungen galten als gleich | ohne Form gilt die Seitenleiste nicht als ausgeblendet |
+| `M10-fe510e99` | Texterkennung | gescheiterte Erkennung und nicht lesbare Handschrift: leerer Text wurde abgelegt, die Einheit galt als erkannt | kein Text wird abgelegt, Eintrag im Protokoll, der nächste Durchlauf erkennt erneut |
+| `M10-06aa0585` | Bilder einer übernommenen Seite nachladen | noch nicht geladenes Bild blieb unsichtbar | erneuter Versuch im Abstand des Editors |
+| `M10-8b9b4cab`, `M10-8b9b4cab-2` | Abgleich der geöffneten Notiz | jeder Fehler verworfen | Lese- und Auflösefehler im Protokoll; Aufträge und Zettel, die noch nicht geladen sind, liest der nächste Durchgang erneut |
+| `M10-1684776c` | Stände beim Öffnen der Notiz | ohne Begründung | bleibt so, begründet: Ohne Stände liest der erste Durchgang alles |
+| `M10-1372f1c3` | Neue Seite: Papier der gezeigten Seite | jede Störung: Papier der Notiz | noch nicht geladen: warten; nicht lesbar: Papier der Notiz und Eintrag im Protokoll |
+| `M10-313c7a45` | Blatt „Erkannter Text“ | noch nicht geladener Text wurde neu erkannt und überschrieben | steht als „noch nicht erkannt“ da; erkannt wird nur, wenn feststeht, dass kein Text abgelegt ist |
+| `M10-df59f365` | Notizzettel neu lesen | endete stumm | noch nicht geladen: der nächste Durchgang liest erneut; anderer Fehler: Eintrag im Protokoll |
+| `M10-a6c4bc63` | Foto einfügen, Datei wählen (Notiz, Whiteboard, Einband, Knoten) | scheiterte stumm | Meldung; ein Abbruch durch den Nutzer bleibt ohne Meldung |
+| `M10-ef5eb883` | Abgleich von Whiteboard und Mindmap | Fehler und Bericht des Auflösens verworfen | Fehler und Bericht im Protokoll |
+| `M10-f222cee8` | „PDF teilen“ | scheiterte stumm | Meldung mit Grund |
+| `M10-86dd7abb` | `bilder_ablegen.py` | Absturz ohne Arbeitsordner | Hinweis zum Aufruf |
+| `M10-e97e947d` | `abdeckung.py` | `--ausnahmen` ohne Wert: Absturz; jede Zahl galt als Schwelle | Argumente über `argparse`; eine Zahl gilt als Schwelle nur am Ende und nur, wenn es keine Datei dieses Namens gibt |
+| `M10-93f51c7c` | `protokolle_pruefen.py` | unlesbare Zeilen fielen stumm weg | je Gerät gezählt und genannt |
+
+`protokolle_pruefen.py --werte` nennt zusätzlich je Gerät, was im Hintergrund gescheitert ist: je Vorgang die Anzahl und den zuletzt festgehaltenen Grund.
+
+### Suche
+
+Die Suche der Bibliothek merkt sich ein unvollständiges Ergebnis nicht als vollständig: Ein Dokument, dessen Inhalt noch nicht geladen ist, zählt vorerst nur mit seinem Titel, und die nächste Abfrage der Bibliothek sucht erneut (`isSearchIncomplete`). Die Suche in der Notiz zählt aus einem halben Stand nicht; die bisherige Zahl bleibt stehen, gezählt wird nach 2 Sekunden erneut.
+
+### Unterbrochenes Herauslösen
+
+Beim Herauslösen einer Seite entsteht die neue Notiz in mehreren Schreibschritten. Scheiterte nach einem Fehler auch das Wegräumen, blieb ein Ordner ohne Beschreibung liegen, den die Bibliothek als „Wird geladen …“ und nach einer Minute als unlesbar führte. Ein solcher Ordner sieht aus wie eine Notiz, die von einem anderen Gerät erst ankommt – er lässt sich deshalb nicht am Inhalt erkennen. Das Gerät vergibt die Kennung der neuen Notiz jetzt selbst und merkt sie sich in seinen Einstellungen, solange der Vorgang läuft (`extract.unfinished`, nach dem Muster der PDF-Dokumente). Nach einem Fehlschlag und bei jedem Laden der Bibliothek räumt es weg, was davon ohne Beschreibung liegen geblieben ist. In der Ablage entsteht dafür keine Datei.
+
+### Tests
+
+- Kern, `NotLoadedTests`: Aufträge, Zettel und Texte einer Notiz, Texte von Kacheln, Textfeldern und Knoten – je als Platzhalter und bei nicht auffrischbarem Ordner „noch nicht geladen“, danach vollständig; eine Notiz mit nicht abgleichbaren Seiten hält das Auflösen nicht auf; gescheitertes Zurücknehmen bei Anfügen und Herauslösen steht im Protokoll; `removeUnfinishedNote` räumt nur den halben Ordner; Protokolleintrag `fehler`.
+- App, `QuietFailureTests`: gescheiterte Erkennung und nicht lesbare Handschrift legen keinen Text ab; Karte mit „Wird geladen …“ und erneutem Versuch; Merker des Herauslösens (laufend, gescheitert, gelungen, nach Neustart, nicht entfernbar); Suche der Bibliothek und in der Notiz mit erneutem Versuch; Aufträge und Zettel eines anderen Geräts kommen mit dem nächsten Durchgang; neue Seite bei nicht lesbarer und bei noch nicht geladener Seite; Lesefehler des Abgleichs im Protokoll, ohne Meldung; Whiteboard und Mindmap warten; Vorschaubild und „Erkannter Text“.
+- Ergänzt: Bild- und Dateiauswahl in `CoverTests`, `EditorCanvasTests`, `BoardEditorTests`; „PDF teilen“ in `PDFReaderTests`.
+- Angepasst, weil sich die Erwartung geändert hat: Nicht lesbare Daten ergeben in der Erkennung kein leeres Ergebnis mehr, sondern keines (`EditorCanvasTests.pageText`, `BoardEditorTests.tileRecognition`, `StrokeRecognitionTests.sketch`).
+- `PollTests` sind unverändert und bestehen: Es gibt keine neue Abfrage.
+
+### Grenzen
+
+- Seiten, die nach einem gescheiterten Zurücknehmen des Anfügens im Notizbuch liegen bleiben, werden nicht eigens weggeräumt. Sie stehen im Protokoll; der Abgleich der Seiten nimmt sie später als Seiten ohne Eintrag in das Notizbuch auf. Verloren ist nichts, die lose Notiz ist unberührt – das Notizbuch hat dann aber Seiten, die der Nutzer so nicht angefügt hat.
+- Scheitert die Erkennung einer Handschrift auf Dauer, wird sie bei jedem Durchlauf erneut versucht. Das kostet Rechenzeit in Schreibpausen, aber keinen falschen Zustand.
+- Einträge der Art `fehler` entstehen nur bei eingeschaltetem Abgleichprotokoll. Ohne Protokoll bleibt Hintergrundarbeit weiter still; für den Test auf Geräten wird das Protokoll deshalb eingeschaltet.
+- Die Fälle „noch nicht geladen“ sind gegen die Nachbildung des Anbieters belegt, nicht beim echten Cloud-Anbieter.
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funktionalität, Bedienbarkeit) entschieden. Je Eintrag: gewählter Weg – verworfene Alternative – Grund.
@@ -245,6 +311,20 @@ Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funkti
 28. **Nach gescheitertem „Rückgängig“ bleibt der Hinweis für die übliche Zeit stehen, auch wenn der Fehler bleibend ist (etwa: die neue Notiz wurde woanders gelöscht).** – Verworfen: nach Art des Fehlers unterscheiden. – Ob ein Fehler vorübergeht, lässt sich nicht verlässlich sagen; der Hinweis verschwindet ohnehin von selbst.
 29. **Die Meldung nach gescheitertem Ordnerwechsel nennt den Grund und sagt, dass der bisherige Ordner bleibt und ein erneuter Versuch fortsetzt.** – Verworfen: nur der Fehlertext wie bisher. – Der Auftrag verlangt, dass die Meldung es sagt.
 30. **Eine zweite Ordnerwahl während eines laufenden Wechsels wird übergangen.** – Verworfen: nacheinander ausführen. – Zwei Kopiervorgänge in verschiedene Ziele ließen offen, welcher Ordner am Ende gilt.
+
+### Schritt 5
+
+31. **Die Lesefunktionen der Suche geben „noch nicht geladen“ weiter, statt ein Teilergebnis zu liefern.** – Verworfen: Teilergebnis mit einem Vermerk „unvollständig“ je Funktion. – Ein Fehler lässt sich nicht übersehen; ein Vermerk neben einem gültig aussehenden Ergebnis schon – genau das war die Ursache.
+32. **In der Bibliothek zählt ein noch nicht geladenes Dokument vorerst mit seinem Titel.** – Verworfen: die ganze Suche zurückhalten, bis alles geladen ist. – Ein Treffer im Titel ist sicher; ihn zurückzuhalten nähme dem Nutzer etwas, das schon feststeht.
+33. **Gescheiterte Hintergrundarbeit steht im Abgleichprotokoll als eigene Art `fehler`.** – Verworfen: Meldung am Bildschirm; eigene Protokolldatei. – Eine Meldung stört beim Schreiben, und der Auftrag schließt sie aus. Eine neue Datei der Ablage ist ausgeschlossen; das Protokoll gibt es schon, und `protokolle_pruefen.py` liest es.
+34. **Der halbe Ordner eines unterbrochenen Herauslösens wird über einen Merker des Geräts weggeräumt.** – Verworfen: Ordner ohne Beschreibung am Inhalt erkennen und entfernen; eine Markierungsdatei in der Ablage. – Ein Ordner ohne Beschreibung kann eine Notiz sein, die gerade von einem anderen Gerät ankommt: Sie zu entfernen wäre Datenverlust. Eine neue Datei der Ablage ist ausgeschlossen.
+35. **Liegen gebliebene Seiten eines gescheiterten Zurücknehmens beim Anfügen werden nur protokolliert.** – Verworfen: ebenfalls über einen Merker wegräumen. – Der Abgleich der Seiten nimmt sie auf, es geht nichts verloren; ein zweiter Merker mit eigenem Aufräumen griffe in einen abgenommenen Ablauf ein, den kein Befund verlangt.
+36. **Nicht lesbare Handschrift und gescheiterte Erkennung legen keinen Text ab – auch nicht den PDF-Text derselben Seite.** – Verworfen: leeren Text oder nur den PDF-Text ablegen. – Mit abgelegtem Text gilt die Seite als erkannt; die Handschrift würde dann nie mehr gelesen, auch wenn sie wieder lesbar ist.
+37. **Neue Seite: Bei nicht lesbarer gezeigter Seite entsteht sie mit dem Papier der Notiz; bei noch nicht geladener wird gewartet.** – Verworfen: in beiden Fällen das Papier der Notiz (bisher); in beiden Fällen verweigern. – Eine Seite muss sich auch dann anlegen lassen, wenn eine andere beschädigt ist; ist sie nur noch nicht angekommen, bekäme die neue Seite sonst ein anderes Papier als erwartet.
+38. **Eine abgebrochene Dateiauswahl bleibt ohne Meldung.** – Verworfen: jede Auswahl ohne Ergebnis melden. – Abbrechen ist kein Fehler.
+39. **Die Karten lesen ihr Vorschaubild im Abstand der Seitenvorschau erneut, höchstens 20-mal je Stand.** – Verworfen: eigener Abstand; an die Abfrage der Bibliothek hängen. – Derselbe Vorgang wie bei den Seitenvorschauen, also dieselben Werte; die Abfrage der Bibliothek vergleicht Beschreibungen und kennt die Vorschaubilder nicht.
+40. **Aufträge und Zettel, die beim Abgleich noch nicht geladen sind, liest der nächste Durchgang erneut: Die geöffnete Notiz vergisst dafür deren bekannte Stände.** – Verworfen: eigener Zeitgeber für den erneuten Versuch. – Kein weiterer Zeitgeber; der Abstand bleibt der von `PollPlan`.
+41. **`abdeckung.py` behält die Schwelle als bloße Zahl am Ende des Aufrufs.** – Verworfen: Schalter `--schwelle`. – `pruefen.sh`, `CLAUDE.md` und die Entwicklungsdokumentationen nennen den Aufruf so; er bleibt gültig.
 
 ### Aus dem Auftrag (Abschnitt 10)
 

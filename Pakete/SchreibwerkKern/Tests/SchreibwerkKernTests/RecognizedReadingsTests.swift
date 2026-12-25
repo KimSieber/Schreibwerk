@@ -118,7 +118,7 @@ struct RecognizedReadingsTests {
         // Eine ältere Version der App kennt den Vermerk nicht und erkennt selbst neu: Er gilt dann nicht mehr.
         try store.files.write(Data("fremd".utf8), to: store.paths.pageItem(StoragePaths.textFile, note.id, page))
         #expect(try store.recognitionEngine(of: unit) == .image)
-        #expect(store.searchTexts(of: note)[0].readings.isEmpty)
+        #expect(try store.searchTexts(of: note)[0].readings.isEmpty)
         #expect(try store.unitsToReread(of: note, with: strokes) == [unit])
 
         // Neue Handschrift: Der alte Vermerk hält nichts auf.
@@ -140,7 +140,7 @@ struct RecognizedReadingsTests {
         let page = note.pageIDs[0], drawing = Data("striche".utf8)
         try store.saveDrawing(drawing, noteID: note.id, pageID: page)
         try store.saveRecognition(outcome(drawing, engine: strokes), for: .page(note: note.id, page: page))
-        let texts = store.searchTexts(of: note)
+        let texts = try store.searchTexts(of: note)
         #expect(texts[0].text == "Brot und Käse")
         let hit = try #require(NoteSearch.hit(for: NoteSearch.terms("vase"), in: note, pages: texts))
         #expect(hit.pageID == page && hit.snippet == "Brot und Käse")
@@ -150,8 +150,8 @@ struct RecognizedReadingsTests {
         let layout = try #require(store.loadRecognizedLayout(noteID: note.id, pageID: page))
         #expect(NoteSearch.marks(for: ["vase"], in: layout).map(\.frame) == [frame(200, 0)])
         #expect(NoteSearch.marks(for: ["pfeil"], in: layout).map(\.frame) == [frame(0, 300)])
-        #expect(store.searchCounts(for: ["vase"], in: note).map(\.count) == [1])
-        #expect(store.pagesContainAll(["vase", "brot"], in: note) && !store.pagesContainAll(["hase"], in: note))
+        #expect(try store.searchCounts(for: ["vase"], in: note).map(\.count) == [1])
+        #expect(try store.pagesContainAll(["vase", "brot"], in: note) && !store.pagesContainAll(["hase"], in: note))
     }
 
     @Test("Whiteboard und Mindmap: Lesarten je Kachel und Knoten, Nachlesen, Aufräumen mit der Handschrift")
@@ -172,11 +172,11 @@ struct RecognizedReadingsTests {
             #expect(try store.saveRecognition(outcome(drawing, engine: strokes), for: unit))
         }
         #expect(try store.unitsToReread(of: board, with: strokes).isEmpty)
-        let readings = store.boardSearchReadings(board.id)
+        let readings = try store.boardSearchReadings(board.id)
         #expect(readings.count == 4)
-        #expect(NoteSearch.boardHit(for: ["vase"], in: board, texts: store.boardSearchTexts(board.id), readings: readings)?.snippet == "Brot und Käse")
-        #expect(store.boardMarks(for: ["vase"], boardID: board.id).map(\.frame) == [frame(200, 0)])
-        #expect(store.mindMatches(for: ["vase"], boardID: board.id) == [node])
+        #expect(try NoteSearch.boardHit(for: ["vase"], in: board, texts: store.boardSearchTexts(board.id), readings: readings)?.snippet == "Brot und Käse")
+        #expect(try store.boardMarks(for: ["vase"], boardID: board.id).map(\.frame) == [frame(200, 0)])
+        #expect(try store.mindMatches(for: ["vase"], boardID: board.id) == [node])
 
         try store.saveTile(Data("neu".utf8), summary: summary, boardID: board.id, tile: tile)
         try store.saveMindInk(Data("neu".utf8), nodeID: node, boardID: board.id)

@@ -370,6 +370,21 @@ extension LibraryStore {
         }
     }
 
+    /// Liest eine Datei, die es geben kann oder nicht – etwa den erkannten Text neben einer Handschrift.
+    ///
+    /// - Parameter url: Datei.
+    /// - Returns: Inhalt; `nil`, wenn die Datei fehlt oder sich nicht lesen lässt.
+    /// - Throws: `StorageError.notLoaded`, wenn sie oder ihr Ordner noch nicht geladen ist: „noch nicht geladen“ ist nicht „fehlt“ (SW-78).
+    func loadedIfPresent(_ url: URL) throws -> Data? {
+        do {
+            return try files.readIfPresent(url)
+        } catch where StorageError.isNotLoaded(error) {
+            throw error
+        } catch {
+            return nil
+        }
+    }
+
     // MARK: - Anhänge und Vorschau
 
     /// Legt ein Bild im Anhangsordner der Fläche ab.

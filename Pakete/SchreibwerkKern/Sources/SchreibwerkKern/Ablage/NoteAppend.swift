@@ -139,7 +139,13 @@ extension LibraryStore {
             }
         } catch {
             // Nichts halb stehen lassen: Die Kopien verschwinden wieder; die lose Notiz ist unberührt.
-            try? removeAppended(record(), now: now)
+            do {
+                try removeAppended(record(), now: now)
+            } catch let cleanup {
+                // Gemeldet wird der eigentliche Fehler. Dass Kopien liegen geblieben sind, steht im Abgleichprotokoll;
+                // als Seiten ohne Eintrag nimmt sie der Abgleich der Seiten später in das Notizbuch auf – verloren ist nichts.
+                files.logFailure("Angefügte Seiten nicht wieder entfernt", cleanup, at: paths.note(notebookID))
+            }
             throw error
         }
         return record()

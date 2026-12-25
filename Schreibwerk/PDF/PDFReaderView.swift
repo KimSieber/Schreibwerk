@@ -227,6 +227,15 @@ struct PDFReaderView: View {
         }
     }
 
+    /// Stellt die PDF-Datei zum Teilen bereit und öffnet das Teilen-Blatt; scheitert das, erscheint die Meldung.
+    private func share() {
+        do {
+            sharedFile = ExportedFile(url: try model.shareFile())
+        } catch {
+            library.errorMessage = ErrorText.message(for: error)
+        }
+    }
+
     /// Leiste: Suche und „Mehr“ mit Teilen.
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
@@ -242,9 +251,7 @@ struct PDFReaderView: View {
         ToolbarItem(placement: .topBarTrailing) {
             // Dialog: pdf.menue.mehr
             Menu {
-                Button {
-                    sharedFile = model.shareFile().map { ExportedFile(url: $0) }
-                } label: {
+                Button(action: share) {
                     Label("PDF teilen", systemImage: "square.and.arrow.up")
                 }
                 .disabled(!model.isLoaded)

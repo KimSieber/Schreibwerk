@@ -37,6 +37,7 @@ Je Lauf ein Bericht und (bei mehreren Läufen) die Zeilendaten, in beliebiger Re
   xcrun xccov view --archive --json <Ergebnis.xcresult> > zeilen.json
 Rückgabewert 1, wenn eine der Prüfungen scheitert.
 """
+import argparse
 import json
 import os
 import sys
@@ -230,25 +231,23 @@ def check(reports, line_sets, limit, exceptions_path, listing=False):
 
 def main():
     """Liest die Aufrufangaben und startet die Prüfung."""
-    arguments = sys.argv[1:]
-    exceptions_path = DEFAULT_EXCEPTIONS
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("angaben", nargs="*", metavar="DATEI|SCHWELLE",
+                        help="Berichte und Zeilendaten der Läufe; eine Zahl am Ende ist die Schwelle in Prozent")
+    parser.add_argument("--ausnahmen", default=DEFAULT_EXCEPTIONS, metavar="DATEI", help="Liste der Ausnahmen")
+    parser.add_argument("--liste", action="store_true", help="nennt die Rückfallwerte in Ausdrücken")
+    options = parser.parse_args()
+    exceptions_path = options.ausnahmen
+    listing = options.liste
+    paths = list(options.angaben)
     limit = DEFAULT_LIMIT
-    listing = False
-    paths = []
-    index = 0
-    while index < len(arguments):
-        argument = arguments[index]
-        if argument == "--ausnahmen":
-            index += 1
-            exceptions_path = arguments[index]
-        elif argument == "--liste":
-            listing = True
-        else:
-            try:
-                limit = float(argument)
-            except ValueError:
-                paths.append(argument)
-        index += 1
+    # Die Schwelle steht wie bisher als bloße Zahl am Ende; eine Datei, die es unter diesem Namen gibt, bleibt eine Datei.
+    if paths and not os.path.exists(paths[-1]):
+        try:
+            limit = float(paths[-1])
+            paths.pop()
+        except ValueError:
+            pass
     if not paths:
         print(__doc__)
         return 2

@@ -42,7 +42,9 @@ final class SidebarState {
     /// - Parameter visibility: Spalten der zweispaltigen Ansicht.
     /// - Returns: `true` nur bei „nur Inhalt“; die Vorgabe des Systems zählt nicht dazu.
     static func isHidden(_ visibility: NavigationSplitViewVisibility) -> Bool {
-        code(of: visibility) == code(of: .detailOnly)
+        // Ließe sich eine Sichtbarkeit nicht in ihre gespeicherte Form bringen, gilt sie nicht als „ausgeblendet“:
+        // Zwei fehlende Formen sind nicht gleich.
+        code(of: visibility).flatMap { shown in code(of: .detailOnly).map { $0 == shown } } ?? false
     }
 
     /// Gespeicherte Form einer Sichtbarkeit.
@@ -53,11 +55,12 @@ final class SidebarState {
     /// gesetzten Wert selbst.
     ///
     /// - Parameter visibility: Spalten der zweispaltigen Ansicht.
-    /// - Returns: Wert, wie das System ihn zum Wiederherstellen ablegt, mit Feldern in fester Reihenfolge.
-    static func code(of visibility: NavigationSplitViewVisibility) -> Data {
+    /// - Returns: Wert, wie das System ihn zum Wiederherstellen ablegt, mit Feldern in fester Reihenfolge; `nil`,
+    ///   wenn er sich nicht bilden lässt.
+    static func code(of visibility: NavigationSplitViewVisibility) -> Data? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        return (try? encoder.encode(visibility)) ?? Data()
+        return try? encoder.encode(visibility)
     }
 
     /// Blendet die Seitenleiste aus.

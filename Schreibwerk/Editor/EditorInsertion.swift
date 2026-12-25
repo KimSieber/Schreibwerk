@@ -76,13 +76,31 @@ struct EditorInsertion {
     /// Lädt ein in der Bildauswahl gewähltes Bild und fügt es auf der gezeigten Seite ein.
     ///
     /// - Parameter item: Eintrag der Bildauswahl.
-    /// - Returns: `true`, wenn das Bild eingefügt wurde; `false`, wenn es sich nicht laden ließ.
+    /// - Returns: `true`, wenn das Bild eingefügt wurde; `false`, wenn es sich nicht laden ließ – dann steht die
+    ///   Meldung im Zustand der Notiz (SW-78).
     @discardableResult
     func insertPhoto(_ item: PhotosPickerItem) async -> Bool {
         guard let data = try? await item.loadTransferable(type: Data.self) else {
+            model.errorMessage = PickedImage.photoFailureText
             return false
         }
         return await insertImage(data)
+    }
+
+    /// Übernimmt das Ergebnis der Dateiauswahl: fügt die Datei ein oder meldet, dass die Auswahl gescheitert ist.
+    ///
+    /// - Parameters:
+    ///   - result: gewählte Datei oder der Fehler der Auswahl.
+    ///   - kind: Bild oder PDF.
+    func filePicked(_ result: Result<URL, Error>, as kind: FileKind) async {
+        switch result {
+        case .success(let url):
+            await importFile(url, as: kind)
+        case .failure(let error):
+            if let text = PickedImage.fileFailureText(error) {
+                model.errorMessage = text
+            }
+        }
     }
 
     /// Liest eine gewählte Datei und fügt sie als Bild oder als PDF-Seiten ein.

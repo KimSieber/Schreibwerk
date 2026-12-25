@@ -82,11 +82,11 @@ struct MindStoreTests {
 
         // Unlesbare Datei, falscher Name, fremde Datei.
         let directory = store.paths.mindNodes(map.id)
-        storage.writeRaw("kein JSON", to: directory.appendingPathComponent(MindSupport.id(7).uuidString + ".json"))
+        try storage.writeRaw("kein JSON", to: directory.appendingPathComponent(MindSupport.id(7).uuidString + ".json"))
         let stray = MindNode(id: MindSupport.id(8), parentID: map.id, text: "falscher Name", modifiedAt: T.at(3))
-        storage.writeRaw(String(decoding: try StorageCoding.encode(stray), as: UTF8.self),
+        try storage.writeRaw(String(decoding: try StorageCoding.encode(stray), as: UTF8.self),
                          to: directory.appendingPathComponent(MindSupport.id(9).uuidString + ".json"))
-        storage.writeRaw("x", to: directory.appendingPathComponent("notizen.md"))
+        try storage.writeRaw("x", to: directory.appendingPathComponent("notizen.md"))
         #expect(try store.loadMindNodes(map.id).map(\.id).sorted { $0.uuidString < $1.uuidString } == [MindSupport.id(1), MindSupport.id(2), map.id].sorted { $0.uuidString < $1.uuidString })
 
         // Löschen samt Ast: Dateien der Knoten, ihre Handschrift und ihr Text verschwinden.
@@ -113,7 +113,7 @@ struct MindStoreTests {
         let map = try store.createMindmap(title: "Thema", coverColorHex: "#333333", now: T.at(1))
         let one = MindSupport.id(1), two = MindSupport.id(2)
         #expect(try store.loadMindInk(nodeID: one, boardID: map.id) == nil)
-        #expect(store.loadMindInkText(nodeID: one, boardID: map.id) == nil)
+        #expect(try store.loadMindInkText(nodeID: one, boardID: map.id) == nil)
         #expect(try store.mindNodesNeedingText(map.id).isEmpty)
 
         try store.saveMindInk(Data("eins".utf8), nodeID: one, boardID: map.id)
@@ -124,16 +124,16 @@ struct MindStoreTests {
         try store.saveMindInkText("Strand", nodeID: one, boardID: map.id)
         try store.saveMindInkText("", nodeID: two, boardID: map.id)
         #expect(try store.mindNodesNeedingText(map.id).isEmpty)
-        #expect(store.loadMindInkText(nodeID: one, boardID: map.id) == "Strand" && store.loadMindInkText(nodeID: two, boardID: map.id)?.isEmpty == true)
-        #expect(store.mindInkTexts(map.id) == [one: "Strand"], "leere Texte zählen nicht")
+        #expect(try store.loadMindInkText(nodeID: one, boardID: map.id) == "Strand" && store.loadMindInkText(nodeID: two, boardID: map.id)?.isEmpty == true)
+        #expect(try store.mindInkTexts(map.id) == [one: "Strand"], "leere Texte zählen nicht")
 
         try store.saveMindInk(Data("eins, geändert".utf8), nodeID: one, boardID: map.id)
-        #expect(store.loadMindInkText(nodeID: one, boardID: map.id) == nil)
+        #expect(try store.loadMindInkText(nodeID: one, boardID: map.id) == nil)
         #expect(try store.mindNodesNeedingText(map.id) == [one])
         try store.saveMindInk(nil, nodeID: one, boardID: map.id)
         #expect(try store.loadMindInk(nodeID: one, boardID: map.id) == nil)
         #expect(try store.mindNodesNeedingText(map.id).isEmpty)
-        #expect(store.mindInkTexts(UUID()).isEmpty)
+        #expect(try store.mindInkTexts(UUID()).isEmpty)
         #expect(try store.mindNodesNeedingText(UUID()).isEmpty)
     }
 
@@ -211,30 +211,30 @@ struct MindStoreTests {
         newer.text = "neu"
         newer.modifiedAt = T.at(9)
         try store.saveMindNode(old, boardID: map.id)
-        storage.writeRaw(String(decoding: try StorageCoding.encode(newer), as: UTF8.self),
+        try storage.writeRaw(String(decoding: try StorageCoding.encode(newer), as: UTF8.self),
                          to: directory.appendingPathComponent(one.uuidString + " 2.json"))
         let kept = MindNode(id: two, parentID: map.id, text: "bleibt", modifiedAt: T.at(9))
         var stale = kept
         stale.text = "veraltet"
         stale.modifiedAt = T.at(3)
         try store.saveMindNode(kept, boardID: map.id)
-        storage.writeRaw(String(decoding: try StorageCoding.encode(stale), as: UTF8.self),
+        try storage.writeRaw(String(decoding: try StorageCoding.encode(stale), as: UTF8.self),
                          to: directory.appendingPathComponent(two.uuidString + " (Konfliktkopie).json"))
         // Knoten 3: nur als Kopie vorhanden – auf dem anderen Gerät neu angelegt.
         let only = MindNode(id: three, parentID: one, text: "nur als Kopie", modifiedAt: T.at(4))
-        storage.writeRaw(String(decoding: try StorageCoding.encode(only), as: UTF8.self),
+        try storage.writeRaw(String(decoding: try StorageCoding.encode(only), as: UTF8.self),
                          to: directory.appendingPathComponent(three.uuidString + "-iPad.json"))
 
         // Handschrift: Knoten 1 mit Kopie, Knoten 2 ruhig mit Kopie nur des Texts, Knoten 4 mit unlesbarer Kopie.
         try store.saveMindInk(Data("a\nb".utf8), nodeID: one, boardID: map.id)
         try store.saveMindInkText("alt", nodeID: one, boardID: map.id)
-        storage.writeRaw("b\nc", to: directory.appendingPathComponent(one.uuidString + " 2.data"))
-        storage.writeRaw("fremd", to: directory.appendingPathComponent(one.uuidString + " 2.txt"))
+        try storage.writeRaw("b\nc", to: directory.appendingPathComponent(one.uuidString + " 2.data"))
+        try storage.writeRaw("fremd", to: directory.appendingPathComponent(one.uuidString + " 2.txt"))
         try store.saveMindInk(Data("ruhig".utf8), nodeID: two, boardID: map.id)
         try store.saveMindInkText("ruhig", nodeID: two, boardID: map.id)
-        storage.writeRaw("x", to: directory.appendingPathComponent(two.uuidString + " 2.txt"))
+        try storage.writeRaw("x", to: directory.appendingPathComponent(two.uuidString + " 2.txt"))
         try store.saveMindInk(Data("fest".utf8), nodeID: four, boardID: map.id)
-        storage.writeRaw("kaputt", to: directory.appendingPathComponent(four.uuidString + " 2.data"))
+        try storage.writeRaw("kaputt", to: directory.appendingPathComponent(four.uuidString + " 2.data"))
 
         let report = try resolver.resolveAll(now: T.at(20))
         #expect(report.unresolved == 1, "die Handschrift, die sich nicht zusammenführen lässt, bleibt liegen")
@@ -244,8 +244,8 @@ struct MindStoreTests {
         #expect(tree.node(one)?.text == "neu" && tree.node(two)?.text == "bleibt" && tree.node(three)?.text == "nur als Kopie")
         #expect(tree.node(three)?.parentID == one && tree.repairedIDs.isEmpty)
         #expect(try store.loadMindInk(nodeID: one, boardID: map.id) == Data("a\nb\nc".utf8), "strichweise zusammengeführt")
-        #expect(store.loadMindInkText(nodeID: one, boardID: map.id) == nil, "der Text wird neu erkannt")
-        #expect(store.loadMindInkText(nodeID: two, boardID: map.id) == "ruhig", "ohne geänderte Handschrift bleibt der Text")
+        #expect(try store.loadMindInkText(nodeID: one, boardID: map.id) == nil, "der Text wird neu erkannt")
+        #expect(try store.loadMindInkText(nodeID: two, boardID: map.id) == "ruhig", "ohne geänderte Handschrift bleibt der Text")
         #expect(try store.loadMindInk(nodeID: four, boardID: map.id) == Data("fest".utf8))
         #expect(names(store, map.id) == [
             one.uuidString + ".data", one.uuidString + ".json", two.uuidString + ".data", two.uuidString + ".json", two.uuidString + ".txt",
@@ -282,14 +282,14 @@ struct MindStoreTests {
         let own = directory.appendingPathComponent(one.uuidString + ".jpg")
         try FileManager.default.setAttributes([.modificationDate: T.at(100)], ofItemAtPath: own.path)
         let older = directory.appendingPathComponent(one.uuidString + " 2.jpg")
-        storage.writeRaw("alt", to: older)
+        try storage.writeRaw("alt", to: older)
         try FileManager.default.setAttributes([.modificationDate: T.at(50)], ofItemAtPath: older.path)
         #expect(try resolver.resolveAll(now: T.at(200)).resolved == 1)
         #expect(try store.loadMindImage(nodeID: one, boardID: map.id) == Data("bild".utf8), "die ältere Kopie ändert nichts")
         let newer = directory.appendingPathComponent(one.uuidString + " (Konfliktkopie).jpg")
-        storage.writeRaw("neu", to: newer)
+        try storage.writeRaw("neu", to: newer)
         try FileManager.default.setAttributes([.modificationDate: T.at(150)], ofItemAtPath: newer.path)
-        storage.writeRaw("fremd", to: directory.appendingPathComponent(two.uuidString + " 2.jpg"))
+        try storage.writeRaw("fremd", to: directory.appendingPathComponent(two.uuidString + " 2.jpg"))
         #expect(try resolver.resolveAll(now: T.at(201)).resolved == 2)
         #expect(try store.loadMindImage(nodeID: one, boardID: map.id) == Data("neu".utf8), "die jüngere Kopie gewinnt")
         #expect(try store.loadMindImage(nodeID: two, boardID: map.id) == Data("fremd".utf8), "nur als Kopie vorhanden: wird zur Datei")
@@ -325,17 +325,17 @@ struct MindStoreTests {
         try store.saveMindInkText("Überbleibsel", nodeID: MindSupport.id(9), boardID: map.id)
         try store.saveMindInkText("Rest", nodeID: MindSupport.id(8), boardID: map.id)
 
-        let texts = store.boardSearchTexts(map.id)
+        let texts = try store.boardSearchTexts(map.id)
         #expect(Set(texts) == ["Reise", "Strand und Meer", "Fähre nach Rügen", "Gebirge", "Überbleibsel", "Rest"])
         #expect(texts.suffix(2) == ["Rest", "Überbleibsel"], "Texte ohne Knoten stehen am Ende, nach Kennung geordnet")
-        #expect(store.mindSearchTexts(UUID()).isEmpty)
+        #expect(try store.mindSearchTexts(UUID()).isEmpty)
 
-        #expect(store.mindMatches(for: NoteSearch.terms("meer"), boardID: map.id) == [one])
-        #expect(store.mindMatches(for: NoteSearch.terms("rugen"), boardID: map.id) == [two], "ohne Akzente und Groß-/Kleinschreibung")
-        #expect(store.mindMatches(for: NoteSearch.terms("meer gebirge"), boardID: map.id) == [one, three])
-        #expect(store.mindMatches(for: NoteSearch.terms("r"), boardID: map.id) == [one, two, three, map.id].sorted { $0.uuidString < $1.uuidString })
-        #expect(store.mindMatches(for: NoteSearch.terms("wüste"), boardID: map.id).isEmpty)
-        #expect(store.mindMatches(for: [], boardID: map.id).isEmpty)
+        #expect(try store.mindMatches(for: NoteSearch.terms("meer"), boardID: map.id) == [one])
+        #expect(try store.mindMatches(for: NoteSearch.terms("rugen"), boardID: map.id) == [two], "ohne Akzente und Groß-/Kleinschreibung")
+        #expect(try store.mindMatches(for: NoteSearch.terms("meer gebirge"), boardID: map.id) == [one, three])
+        #expect(try store.mindMatches(for: NoteSearch.terms("r"), boardID: map.id) == [one, two, three, map.id].sorted { $0.uuidString < $1.uuidString })
+        #expect(try store.mindMatches(for: NoteSearch.terms("wüste"), boardID: map.id).isEmpty)
+        #expect(try store.mindMatches(for: [], boardID: map.id).isEmpty)
 
         // Die Bibliothek findet die Mindmap über Titel, Knotentext und Handschrift.
         #expect(NoteSearch.boardHit(for: NoteSearch.terms("fähre gebirge"), in: map, texts: texts) != nil)

@@ -319,7 +319,7 @@ final class MindModel {
         }
         var images: [UUID: Data] = [:]
         let known = Set(nodes.map(\.id)).union([boardID])
-        for id in ((try? store.mindImageIDs(boardID)) ?? []) where known.contains(id) {
+        for id in try store.mindImageIDs(boardID) where known.contains(id) {
             do {
                 images[id] = try store.loadMindImage(nodeID: id, boardID: boardID)
             } catch where StorageError.isNotLoaded(error) {
@@ -329,7 +329,7 @@ final class MindModel {
                 continue
             }
         }
-        let texts = store.mindInkTexts(boardID)
+        let texts = try store.mindInkTexts(boardID)
         return Loaded(
             nodes: nodes, inks: inks, inkTexts: texts, matches: NoteSearch.nodeMatches(
                 for: terms, nodes: nodes, inkTexts: texts, readings: terms.isEmpty ? [:] : store.mindInkReadings(texts, boardID: boardID)

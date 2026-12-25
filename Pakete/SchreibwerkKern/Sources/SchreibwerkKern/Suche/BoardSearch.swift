@@ -40,23 +40,41 @@ public extension LibraryStore {
     /// Durchsuchbare Texte einer Fläche.
     ///
     /// - Parameter boardID: Kennung der Fläche.
+    /// Eine Kachel, ein Textfeld oder ein Knoten, der sich nicht lesen lässt, trägt nichts bei. Was noch nicht geladen
+    /// ist, gilt dagegen nicht als leer (SW-78): Der Aufruf endet dann mit `StorageError.notLoaded`, und wer sucht,
+    /// versucht es erneut.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
     /// - Returns: erkannte Handschrift je Kachel (zeilenweise über die Fläche), danach die Texte der Textfelder und
     ///   – bei einer Mindmap – die Texte und die erkannte Handschrift der Knoten; ohne leere Texte.
-    func boardSearchTexts(_ boardID: UUID) -> [String] {
-        let tiles = ((try? boardTileIDs(boardID)) ?? []).map { ((try? loadTileText(boardID: boardID, tile: $0)) ?? nil) ?? "" }
-        let typed = ((try? loadBoardElements(boardID)) ?? []).map { $0.element.text ?? "" }
-        return (tiles + typed).filter { !$0.isEmpty } + mindSearchTexts(boardID)
+    /// - Throws: `StorageError.notLoaded`, wenn Kacheln, Textfelder oder Knoten noch nicht geladen sind.
+    func boardSearchTexts(_ boardID: UUID) throws -> [String] {
+        let tiles = try boardTileIDs(boardID).map { try tileSearchText(boardID, $0) ?? "" }
+        let typed = try loadBoardElements(boardID).map { $0.element.text ?? "" }
+        return try (tiles + typed).filter { !$0.isEmpty } + mindSearchTexts(boardID)
+    }
+
+    /// Erkannter Text einer Kachel für die Suche.
+    ///
+    /// - Parameters:
+    ///   - boardID: Kennung der Fläche.
+    ///   - tile: Kachel.
+    /// - Returns: Text; `nil`, wenn keiner abgelegt ist oder er sich nicht lesen lässt.
+    /// - Throws: `StorageError.notLoaded`, wenn er noch nicht geladen ist.
+    private func tileSearchText(_ boardID: UUID, _ tile: TileID) throws -> String? {
+        try loadedIfPresent(paths.tileItem(StoragePaths.textFile, boardID, tile)).map { String(decoding: $0, as: UTF8.self) }
     }
 
     /// Weitere Lesarten der Handschrift einer Fläche: Kacheln und Knoten.
     ///
     /// - Parameter boardID: Kennung der Fläche.
     /// - Returns: Wörter mit weiteren Lesarten.
-    func boardSearchReadings(_ boardID: UUID) -> [RecognizedReading] {
-        let tiles = ((try? boardTileIDs(boardID)) ?? []).flatMap { tile in
-            searchReadings(.tile(board: boardID, tile: tile), text: (try? loadTileText(boardID: boardID, tile: tile)) ?? nil)
+    /// - Throws: `StorageError.notLoaded`, wenn Kacheln oder Knoten noch nicht geladen sind.
+    func boardSearchReadings(_ boardID: UUID) throws -> [RecognizedReading] {
+        let tiles = try boardTileIDs(boardID).flatMap { tile in
+            searchReadings(.tile(board: boardID, tile: tile), text: try tileSearchText(boardID, tile))
         }
-        return tiles + mindInkReadings(mindInkTexts(boardID), boardID: boardID).values.flatMap { $0 }
+        return try tiles + mindInkReadings(mindInkTexts(boardID), boardID: boardID).values.flatMap { $0 }
     }
 
     /// Fundstellen der Suchwörter auf einer Fläche.
@@ -70,22 +88,23 @@ public extension LibraryStore {
     ///   - queryTerms: vereinheitlichte Suchwörter (siehe `NoteSearch.terms`).
     ///   - boardID: Kennung der Fläche.
     /// - Returns: Fundstellen in Flächenkoordinaten, in Lesereihenfolge.
-    func boardMarks(for queryTerms: [String], boardID: UUID) -> [SearchMark] {
+    /// - Throws: `StorageError.notLoaded`, wenn Kacheln, Textfelder oder Knoten noch nicht geladen sind.
+    func boardMarks(for queryTerms: [String], boardID: UUID) throws -> [SearchMark] {
         guard !queryTerms.isEmpty else {
             return []
         }
-        let texts = boardSearchTexts(boardID).map(NoteSearch.normalize)
-        let readings = boardSearchReadings(boardID)
+        let texts = try boardSearchTexts(boardID).map(NoteSearch.normalize)
+        let readings = try boardSearchReadings(boardID)
         guard queryTerms.allSatisfy({ term in texts.contains { $0.contains(term) } || readings.contains { $0.contains(term) } }) else {
             return []
         }
         var marks: [SearchMark] = []
-        for tile in (try? boardTileIDs(boardID)) ?? [] {
+        for tile in try boardTileIDs(boardID) {
             if let layout = loadTileLayout(boardID: boardID, tile: tile) {
                 marks += NoteSearch.marks(for: queryTerms, in: layout)
             }
         }
-        for item in (try? loadBoardElements(boardID)) ?? [] where item.element.kind == .text {
+        for item in try loadBoardElements(boardID) where item.element.kind == .text {
             if !NoteSearch.ranges(of: queryTerms, in: item.element.text ?? "").isEmpty {
                 marks.append(SearchMark(frame: item.element.frame, origin: .element(item.id)))
             }

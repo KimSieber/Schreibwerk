@@ -162,10 +162,11 @@ public extension LibraryStore {
     /// - Parameters:
     ///   - nodeID: Kennung des Knotens.
     ///   - boardID: Kennung der Fläche.
-    /// - Returns: Text – leer, wenn nichts erkannt wurde – oder `nil`, solange die Handschrift nicht erkannt ist.
-    func loadMindInkText(nodeID: UUID, boardID: UUID) -> String? {
-        ((try? files.readIfPresent(paths.mindNode(nodeID, StoragePaths.nodeTextSuffix, boardID))) ?? nil)
-            .map { String(decoding: $0, as: UTF8.self) }
+    /// - Returns: Text – leer, wenn nichts erkannt wurde – oder `nil`, solange die Handschrift nicht erkannt ist
+    ///   oder der Text sich nicht lesen lässt.
+    /// - Throws: `StorageError.notLoaded`, wenn der Text noch nicht geladen ist.
+    func loadMindInkText(nodeID: UUID, boardID: UUID) throws -> String? {
+        try loadedIfPresent(paths.mindNode(nodeID, StoragePaths.nodeTextSuffix, boardID)).map { String(decoding: $0, as: UTF8.self) }
     }
 
     /// Legt den erkannten Text zur Handschrift eines Knotens ab.
@@ -200,11 +201,13 @@ public extension LibraryStore {
     ///
     /// - Parameter boardID: Kennung der Fläche.
     /// - Returns: Text je Kennung, ohne leere Texte.
-    func mindInkTexts(_ boardID: UUID) -> [UUID: String] {
+    /// - Throws: `StorageError.notLoaded`, wenn der Ordner der Knoten oder ein Text noch nicht geladen ist –
+    ///   „noch nicht geladen“ ist nicht „kein Text“ (SW-78).
+    func mindInkTexts(_ boardID: UUID) throws -> [UUID: String] {
         var result: [UUID: String] = [:]
-        for name in (try? files.entryNames(in: paths.mindNodes(boardID))) ?? [] where name.hasSuffix(StoragePaths.nodeTextSuffix) {
+        for name in try files.entryNames(in: paths.mindNodes(boardID)) where name.hasSuffix(StoragePaths.nodeTextSuffix) {
             if let id = UUID(uuidString: String(name.dropLast(StoragePaths.nodeTextSuffix.count))),
-               let text = loadMindInkText(nodeID: id, boardID: boardID), !text.isEmpty {
+               let text = try loadMindInkText(nodeID: id, boardID: boardID), !text.isEmpty {
                 result[id] = text
             }
         }
@@ -274,9 +277,10 @@ public extension LibraryStore {
     ///
     /// - Parameter boardID: Kennung der Fläche.
     /// - Returns: je Knoten sein Text und die erkannte Handschrift, nach Kennung geordnet; ohne leere Texte.
-    func mindSearchTexts(_ boardID: UUID) -> [String] {
-        let ink = mindInkTexts(boardID)
-        let nodes = (try? loadMindNodes(boardID)) ?? []
+    /// - Throws: `StorageError.notLoaded`, wenn Knoten oder Texte noch nicht geladen sind.
+    func mindSearchTexts(_ boardID: UUID) throws -> [String] {
+        let ink = try mindInkTexts(boardID)
+        let nodes = try loadMindNodes(boardID)
         let known = Set(nodes.map(\.id))
         let orphaned = ink.keys.filter { !known.contains($0) }.sorted { $0.uuidString < $1.uuidString }
         return (nodes.flatMap { [$0.trimmedText, ink[$0.id] ?? ""] } + orphaned.map { ink[$0] ?? "" }).filter { !$0.isEmpty }
@@ -288,10 +292,11 @@ public extension LibraryStore {
     ///   - queryTerms: vereinheitlichte Suchwörter (siehe `NoteSearch.terms`).
     ///   - boardID: Kennung der Fläche.
     /// - Returns: Kennungen der Knoten, nach Kennung geordnet (siehe `NoteSearch.nodeMatches`).
-    func mindMatches(for queryTerms: [String], boardID: UUID) -> [UUID] {
-        let texts = mindInkTexts(boardID)
-        return NoteSearch.nodeMatches(
-            for: queryTerms, nodes: (try? loadMindNodes(boardID)) ?? [], inkTexts: texts, readings: mindInkReadings(texts, boardID: boardID)
+    /// - Throws: `StorageError.notLoaded`, wenn Knoten oder Texte noch nicht geladen sind.
+    func mindMatches(for queryTerms: [String], boardID: UUID) throws -> [UUID] {
+        let texts = try mindInkTexts(boardID)
+        return try NoteSearch.nodeMatches(
+            for: queryTerms, nodes: loadMindNodes(boardID), inkTexts: texts, readings: mindInkReadings(texts, boardID: boardID)
         )
     }
 }

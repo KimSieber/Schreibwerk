@@ -56,7 +56,7 @@ struct CoverTests {
         #expect(PickedImage.prepared(Data("kein Bild".utf8), longestSide: 1024) == nil)
     }
 
-    @Test("Dateiauswahl: liefert die Daten der gewählten Datei; unlesbar ergibt „nichts“, Abbrechen meldet nichts")
+    @Test("Dateiauswahl: liefert die Daten der gewählten Datei; unlesbar oder gescheitert ergibt „nichts“, Abbrechen meldet nichts")
     func filePicked() throws {
         var picked: [Data?] = []
         let picker = ImageSourcePicker(isPhotoPickerShown: .constant(false), isFileImporterShown: .constant(false)) { picked.append($0) }
@@ -67,6 +67,12 @@ struct CoverTests {
         picker.filePicked(.success(url.appendingPathExtension("fehlt")))
         picker.filePicked(.failure(CocoaError(.userCancelled)))
         #expect(picked.count == 2 && picked[0] != nil && picked[1] == nil)
+        // Eine Auswahl, die mit einem Fehler endet, bleibt nicht stumm (SW-78): Der Aufrufer bekommt „nichts“ und meldet es.
+        picker.filePicked(.failure(CocoaError(.fileReadNoPermission)))
+        #expect(picked.count == 3 && picked[2] == nil)
+        #expect(PickedImage.fileFailureText(CocoaError(.userCancelled)) == nil)
+        #expect(PickedImage.fileFailureText(CocoaError(.fileReadNoPermission))?.isEmpty == false)
+        #expect(PickedImage.fileFailureText(StorageError.unreadable("x")) != nil && !PickedImage.photoFailureText.isEmpty)
         Support.render(Color.clear.imageSource(isPhotoPickerShown: .constant(false), isFileImporterShown: .constant(false)) { _ in })
     }
 

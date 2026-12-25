@@ -374,11 +374,9 @@ struct NoteEditorView: View {
         .onChange(of: pickedPhoto, photoPicked)
         // Dialog: editor.dateiauswahl
         .fileImporter(isPresented: $isFileImporterShown, allowedContentTypes: importKind == .pdf ? [.pdf] : [.image]) { result in
-            if case .success(let url) = result {
-                let kind = importKind
-                Task {
-                    await insertion.importFile(url, as: kind)
-                }
+            let kind = importKind
+            Task {
+                await insertion.filePicked(result, as: kind)
             }
         }
         // Dialog: editor.hinweis.fehler

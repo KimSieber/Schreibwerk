@@ -83,7 +83,7 @@ enum PreviewRefresher {
                 }
                 pages.append(StoredPage(
                     page: page, drawing: try store.loadDrawing(noteID: noteID, pageID: pageID),
-                    assignments: store.loadAssignments(noteID: noteID, pageID: pageID), slips: try store.loadSlips(noteID: noteID, pageID: pageID)
+                    assignments: try store.loadAssignments(noteID: noteID, pageID: pageID), slips: try store.loadSlips(noteID: noteID, pageID: pageID)
                 ))
             }
             return StoredContent(pages: pages, attachments: attachments)

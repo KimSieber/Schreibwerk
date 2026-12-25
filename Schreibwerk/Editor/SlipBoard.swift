@@ -282,26 +282,40 @@ final class SlipBoard {
     /// Verarbeitung: Beschreibungen gelten nach jüngerem Stand, Handschrift
     /// wird strichweise zusammengeführt; eigene ungespeicherte Striche
     /// bleiben. Solange geschrieben oder gezogen wird, wird gewartet. Ändert
-    /// sich währenddessen selbst etwas, wird erneut gelesen.
-    func reload() async {
+    /// sich währenddessen selbst etwas, wird erneut gelesen. Sind die Zettel
+    /// noch nicht geladen, bleibt der gezeigte Stand stehen (SW-78); ein
+    /// anderer Fehler steht im Abgleichprotokoll – gemeldet wird er nicht,
+    /// weil dieses Lesen im Hintergrund läuft und beim Schreiben nicht stören soll.
+    ///
+    /// - Returns: `false`, wenn die Zettel noch nicht geladen sind und der Aufrufer es erneut versuchen soll.
+    @discardableResult
+    func reload() async -> Bool {
         for _ in 0..<20 {
             guard let pageID else {
-                return
+                return true
             }
             await waitForWrites()
             let count = changeCount, id = noteID
-            guard let stored = try? await service.perform({ try $0.loadSlips(noteID: id, pageID: pageID) }) else {
-                return
+            let stored: [StoredSlip]
+            do {
+                stored = try await service.perform { try $0.loadSlips(noteID: id, pageID: pageID) }
+            } catch where StorageError.isNotLoaded(error) {
+                return false
+            } catch {
+                let store = service.store
+                store.files.logFailure("Zettel nicht gelesen", error, at: store.paths.page(id, pageID))
+                return true
             }
             if pageID != self.pageID {
-                return
+                return true
             }
             if count == changeCount, !isBusy() {
                 merge(stored)
-                return
+                return true
             }
             try? await Task.sleep(for: .milliseconds(300))
         }
+        return true
     }
 
     /// Führt einen gelesenen Stand mit dem eigenen zusammen.

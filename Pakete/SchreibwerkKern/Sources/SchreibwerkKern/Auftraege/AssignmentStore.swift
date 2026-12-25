@@ -82,8 +82,18 @@ public extension LibraryStore {
     ///   - id: Kennung aus dem Dateinamen; sie gilt, auch wenn in der Datei eine andere steht.
     /// - Returns: Auftrag oder `nil`, wenn die Datei fehlt, beschädigt ist oder aus einer neueren Version stammt.
     func readAssignment(at url: URL, id: UUID) -> Assignment? {
-        guard let data = try? files.read(url),
-              let read = try? StorageCoding.decode(Assignment.self, from: data, name: url.lastPathComponent),
+        (try? files.read(url)).flatMap { Self.assignment(from: $0, name: url.lastPathComponent, id: id) }
+    }
+
+    /// Liest einen Auftrag aus dem Inhalt seiner Datei.
+    ///
+    /// - Parameters:
+    ///   - data: Inhalt der Datei.
+    ///   - name: Name der Datei, für die Fehlermeldung.
+    ///   - id: Kennung aus dem Dateinamen; sie gilt, auch wenn in der Datei eine andere steht.
+    /// - Returns: Auftrag oder `nil`, wenn die Datei beschädigt ist oder aus einer neueren Version stammt.
+    internal static func assignment(from data: Data, name: String, id: UUID) -> Assignment? {
+        guard let read = try? StorageCoding.decode(Assignment.self, from: data, name: name),
               read.formatVersion <= StorageFormat.current else {
             return nil
         }
@@ -92,18 +102,22 @@ public extension LibraryStore {
 
     /// Aufträge einer Seite.
     ///
+    /// „Noch nicht geladen“ ist nicht „keine“ (SW-78): Lässt sich der Ordner nicht auffrischen oder ist die Datei eines
+    /// Auftrags noch nicht geladen, endet der Aufruf mit `StorageError.notLoaded`. Eine beschädigte Datei bleibt außen vor.
+    ///
     /// - Parameters:
     ///   - noteID: Kennung der Notiz.
     ///   - pageID: Kennung der Seite.
     /// - Returns: lesbare Aufträge, von oben nach unten; leer, wenn die Seite keine hat.
-    func loadAssignments(noteID: UUID, pageID: UUID) -> [Assignment] {
+    /// - Throws: `StorageError.notLoaded`, wenn der Ordner oder ein Auftrag noch nicht geladen ist.
+    func loadAssignments(noteID: UUID, pageID: UUID) throws -> [Assignment] {
         let directory = paths.assignments(noteID, pageID)
-        let names = (try? files.entryNames(in: directory)) ?? []
-        let found = names.compactMap { name -> Assignment? in
-            guard let file = StoragePaths.assignmentID(ofFile: name), !file.isCopy else {
+        let found = try files.entryNames(in: directory).compactMap { name -> Assignment? in
+            guard let file = StoragePaths.assignmentID(ofFile: name), !file.isCopy,
+                  let data = try loaded(directory.appendingPathComponent(name)) else {
                 return nil
             }
-            return readAssignment(at: directory.appendingPathComponent(name), id: file.id)
+            return Self.assignment(from: data, name: name, id: file.id)
         }
         return AssignmentLayout.ordered(found)
     }
@@ -136,42 +150,25 @@ public extension LibraryStore {
         }
     }
 
-    /// Alle Aufträge einer Notiz mit ihren Seiten.
-    ///
-    /// - Parameter note: Notiz.
-    /// - Returns: Einträge in Seitenreihenfolge, je Seite von oben nach unten.
-    func assignmentEntries(of note: NoteMetadata) -> [AssignmentEntry] {
-        var entries: [AssignmentEntry] = []
-        for (index, pageID) in note.pageIDs.enumerated() {
-            for assignment in loadAssignments(noteID: note.id, pageID: pageID) {
-                entries.append(AssignmentEntry(assignment: assignment, pageID: pageID, pageNumber: index + 1))
-            }
-        }
-        return entries
-    }
-
-    /// Alle Aufträge einer Notiz und ob das schon alle sind.
+    /// Alle Aufträge einer Notiz mit ihren Seiten und ob das schon alle sind.
     ///
     /// Solange ein Ordner nicht aufgefrischt oder ein Auftrag nicht geladen ist, heißt „keiner gefunden“ nicht „es gibt keinen“.
     ///
     /// - Parameter note: Notiz.
-    /// - Returns: Einträge wie `assignmentEntries` und `true`, wenn alles geladen ist.
+    /// - Returns: Einträge in Seitenreihenfolge, je Seite von oben nach unten – von den Seiten, deren Aufträge geladen
+    ///   sind –, und `true`, wenn alles geladen ist.
     func assignmentListing(of note: NoteMetadata) -> (entries: [AssignmentEntry], isComplete: Bool) {
         var isComplete = true
-        for pageID in note.pageIDs {
-            let directory = paths.assignments(note.id, pageID)
-            do {
-                for name in try files.entryNames(in: directory) where StoragePaths.assignmentID(ofFile: name)?.isCopy == false {
-                    _ = try files.read(directory.appendingPathComponent(name))
-                }
-            } catch where StorageError.isNotLoaded(error) {
+        var entries: [AssignmentEntry] = []
+        for (index, pageID) in note.pageIDs.enumerated() {
+            guard let found = try? loadAssignments(noteID: note.id, pageID: pageID) else {
+                // Der einzige Fehler dieses Aufrufs: noch nicht geladen. Die Seite kommt mit dem nächsten Versuch.
                 isComplete = false
-            } catch {
-                // Unlesbar oder inzwischen entfernt: Das ändert sich durch Warten nicht.
                 continue
             }
+            entries += found.map { AssignmentEntry(assignment: $0, pageID: pageID, pageNumber: index + 1) }
         }
-        return (assignmentEntries(of: note), isComplete)
+        return (entries, isComplete)
     }
 
     /// Empfänger, die in den Delegationen dieser Ablage stehen.
@@ -194,7 +191,8 @@ public extension LibraryStore {
                 guard let pageID = UUID(uuidString: pageName) else {
                     continue
                 }
-                for assignment in loadAssignments(noteID: noteID, pageID: pageID) where assignment.kind == .delegation {
+                // Vorschläge für die Eingabe: Was noch nicht geladen ist, fehlt hier nur, bis es da ist.
+                for assignment in (try? loadAssignments(noteID: noteID, pageID: pageID)) ?? [] where assignment.kind == .delegation {
                     let name = assignment.recipient.trimmingCharacters(in: .whitespacesAndNewlines)
                     let key = AssignmentList.recipientKey(name)
                     guard !key.isEmpty else {

@@ -21,10 +21,13 @@ final class TempStorage {
     let store: LibraryStore
 
     /// Legt einen neuen, leeren Ordner an.
+    ///
+    /// Lässt sich der Ordner nicht anlegen, endet der Testlauf hier – mit dem Grund, statt später an einer Erwartung,
+    /// die damit nichts zu tun hat.
     init() {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("SchreibwerkKernTests-" + UUID().uuidString, isDirectory: true)
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         store = LibraryStore(root: root)
     }
 
@@ -37,9 +40,10 @@ final class TempStorage {
     /// - Parameters:
     ///   - text: Inhalt.
     ///   - url: Zieldatei.
-    func writeRaw(_ text: String, to url: URL) {
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data(text.utf8).write(to: url)
+    /// - Throws: Fehler des Dateisystems – ein vorbereiteter Zustand, der nicht entsteht, lässt den Test scheitern.
+    func writeRaw(_ text: String, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
     }
 }
 

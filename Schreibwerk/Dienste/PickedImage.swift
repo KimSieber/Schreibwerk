@@ -68,6 +68,19 @@ enum PickedImage {
         }
         return scaled.jpegData(compressionQuality: 0.85)
     }
+
+    /// Meldung für ein Bild der Bildauswahl, das sich nicht laden ließ.
+    static var photoFailureText: String {
+        String(localized: "Das Bild lässt sich nicht laden.")
+    }
+
+    /// Meldung für eine Dateiauswahl, die mit einem Fehler endete.
+    ///
+    /// - Parameter error: Fehler der Dateiauswahl.
+    /// - Returns: Meldung; `nil`, wenn der Nutzer die Auswahl nur abgebrochen hat.
+    static func fileFailureText(_ error: Error) -> String? {
+        (error as? CocoaError)?.code == .userCancelled ? nil : String(localized: "Die Datei lässt sich nicht lesen.")
+    }
 }
 
 /// Bildauswahl („Fotos“) und Dateiauswahl („Dateien“) des Systems für ein einzelnes Bild.
@@ -105,6 +118,7 @@ struct ImageSourcePicker: ViewModifier {
             return
         }
         pickedPhoto = nil
+        // Lässt sich das Bild nicht laden, bekommt der Aufrufer „nichts“ und meldet es.
         Task { onPick(try? await item.loadTransferable(type: Data.self)) }
     }
 
@@ -112,8 +126,14 @@ struct ImageSourcePicker: ViewModifier {
     ///
     /// - Parameter result: gewählte Datei oder der Fehler der Auswahl.
     func filePicked(_ result: Result<URL, Error>) {
-        if case .success(let url) = result {
+        switch result {
+        case .success(let url):
             onPick(EditorInsertion.read(url))
+        case .failure(let error):
+            // Eine Auswahl, die scheitert, bleibt nicht stumm (SW-78); ein Abbruch durch den Nutzer ist kein Fehler.
+            if PickedImage.fileFailureText(error) != nil {
+                onPick(nil)
+            }
         }
     }
 }

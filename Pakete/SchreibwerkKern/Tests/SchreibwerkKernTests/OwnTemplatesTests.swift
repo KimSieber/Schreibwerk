@@ -56,7 +56,7 @@ struct OwnTemplatesTests {
             "Tiere/Katze.png", "Tiere/Hund.JPG", "Tiere/Hund.png", "Tiere/liesmich.txt", "Tiere/.versteckt.png", "Tiere/Tief/Maus.png",
             "Blumen/Rose 10.jpeg", "Blumen/Rose 2.jpeg", "Leer/notiz.txt", ".Verborgen/Bild.png", "Haus.heic", "allein.png", "text.md"
         ] {
-            temp.writeRaw("bild", to: root.appendingPathComponent(path))
+            try temp.writeRaw("bild", to: root.appendingPathComponent(path))
         }
         let catalog = try OwnTemplateReader.read(root: root, files: files)
         #expect(catalog.categories.map(\.name) == ["Blumen", "Meine Vorlagen", "Tiere"], "nach Namen sortiert; leere und versteckte Ordner fehlen")
@@ -74,8 +74,8 @@ struct OwnTemplatesTests {
         #expect(catalog.category("Tiere")?.id == "Tiere")
 
         // Ein Unterordner mit dem Namen des Ordners: Beide bilden eine Rubrik.
-        temp.writeRaw("bild", to: root.appendingPathComponent("Meine Vorlagen/Baum.png"))
-        temp.writeRaw("bild", to: root.appendingPathComponent("Meine Vorlagen/allein.jpg"))
+        try temp.writeRaw("bild", to: root.appendingPathComponent("Meine Vorlagen/Baum.png"))
+        try temp.writeRaw("bild", to: root.appendingPathComponent("Meine Vorlagen/allein.jpg"))
         let merged = try OwnTemplateReader.read(root: root, files: files)
         #expect(merged.category("Meine Vorlagen")?.templates.map(\.title) == ["allein", "Haus", "Baum"], "gleichnamiges Bild im Unterordner kommt nicht doppelt")
 

@@ -51,11 +51,14 @@ enum RecognizedTextReader {
     static func pageEntries(noteID: UUID, pages: [(id: UUID, number: Int)], showsNumbers: Bool, service: LibraryService) async -> [RecognizedEntry] {
         let ids = pages.map(\.id)
         let texts = (try? await service.perform { store in
-            // Auf die Handschrift der Seite folgt die ihrer Notizzettel.
+            // Auf die Handschrift der Seite folgt die ihrer Notizzettel. Was noch nicht geladen ist oder sich nicht lesen
+            // lässt, steht als „noch nicht erkannt“ da; neu erkannt wird es deshalb nicht (siehe `recognizePages`).
             ids.map { id -> String? in
-                (try? store.loadRecognizedText(noteID: noteID, pageID: id)).map { text in
-                    ([text] + store.slipTexts(noteID: noteID, pageID: id).map(\.text)).filter { !$0.isEmpty }.joined(separator: "\n")
+                guard let text = try? store.loadRecognizedText(noteID: noteID, pageID: id),
+                      let slips = try? store.slipTexts(noteID: noteID, pageID: id) else {
+                    return nil
                 }
+                return ([text] + slips.map(\.text)).filter { !$0.isEmpty }.joined(separator: "\n")
             }
         }) ?? []
         return pages.enumerated().map { index, page in
@@ -82,8 +85,10 @@ enum RecognizedTextReader {
                 }
             }
             if !again {
-                let known = try? await service.perform { try $0.loadRecognizedText(noteID: noteID, pageID: pageID) }
-                if known != nil {
+                // Nur wenn feststeht, dass kein Text abgelegt ist, wird erkannt. Lässt sich das gerade nicht sagen – der
+                // Text eines anderen Geräts ist etwa noch nicht angekommen –, bleibt die Seite, wie sie ist (SW-78).
+                let isKnown = try? await service.perform { try $0.loadRecognizedText(noteID: noteID, pageID: pageID) != nil }
+                if isKnown != false {
                     continue
                 }
             }
@@ -102,6 +107,8 @@ enum RecognizedTextReader {
     /// - Returns: ein Abschnitt für die ganze Fläche; sein Text ist `nil`, solange für eine Kachel noch nichts erkannt ist.
     static func boardEntries(boardID: UUID, service: LibraryService) async -> [RecognizedEntry] {
         let texts = try? await service.perform { store -> [String?] in
+            // Ein Text, der fehlt, noch nicht geladen ist oder sich nicht lesen lässt, lässt den Abschnitt als „noch nicht
+            // erkannt“ stehen; ob neu erkannt wird, entscheidet `recognizeTiles` am aufgefrischten Stand.
             try store.boardTileIDs(boardID).sorted { ($0.y, $0.x) < ($1.y, $1.x) }.map { try? store.loadTileText(boardID: boardID, tile: $0) }
         }
         guard let texts else {

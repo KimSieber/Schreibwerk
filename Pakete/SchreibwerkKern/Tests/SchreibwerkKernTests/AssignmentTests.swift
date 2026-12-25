@@ -332,23 +332,23 @@ struct AssignmentStoreTests {
     func roundTrip() throws {
         let (temp, note, pages) = try fixture()
         let store = temp.store
-        #expect(store.loadAssignments(noteID: note.id, pageID: pages[0]).isEmpty)
+        #expect(try store.loadAssignments(noteID: note.id, pageID: pages[0]).isEmpty)
         var lower = Assignment(kind: .own, y: 400, createdAt: T.at(5), note: "unten")
         let upper = Assignment(kind: .delegation, y: 100, createdAt: T.at(6), recipient: "Anna")
         try store.saveAssignment(lower, noteID: note.id, pageID: pages[0])
         try store.saveAssignment(upper, noteID: note.id, pageID: pages[0])
-        #expect(store.loadAssignments(noteID: note.id, pageID: pages[0]) == [upper, lower])
-        #expect(store.loadAssignments(noteID: note.id, pageID: pages[1]).isEmpty)
+        #expect(try store.loadAssignments(noteID: note.id, pageID: pages[0]) == [upper, lower])
+        #expect(try store.loadAssignments(noteID: note.id, pageID: pages[1]).isEmpty)
         #expect(try store.files.entryNames(in: store.paths.assignments(note.id, pages[0])).sorted() == [lower.id, upper.id].map { $0.uuidString + ".json" }.sorted())
 
         lower.complete(note: "fertig", now: T.at(20))
         try store.saveAssignment(lower, noteID: note.id, pageID: pages[0])
-        #expect(store.loadAssignments(noteID: note.id, pageID: pages[0])[1] == lower)
+        #expect(try store.loadAssignments(noteID: note.id, pageID: pages[0])[1] == lower)
         #expect(try store.noteStamps(note.id).keys.contains("Seiten/\(pages[0].uuidString)/Auftraege/\(lower.id.uuidString).json"))
 
-        temp.writeRaw("x", to: store.paths.assignments(note.id, pages[0]).appendingPathComponent(lower.id.uuidString + " 2.json"))
+        try temp.writeRaw("x", to: store.paths.assignments(note.id, pages[0]).appendingPathComponent(lower.id.uuidString + " 2.json"))
         try store.removeAssignment(lower.id, noteID: note.id, pageID: pages[0])
-        #expect(store.loadAssignments(noteID: note.id, pageID: pages[0]) == [upper])
+        #expect(try store.loadAssignments(noteID: note.id, pageID: pages[0]) == [upper])
         #expect(try store.files.entryNames(in: store.paths.assignments(note.id, pages[0])) == [upper.id.uuidString + ".json"])
         try store.removeAssignment(UUID(), noteID: note.id, pageID: pages[1])
 
@@ -366,14 +366,14 @@ struct AssignmentStoreTests {
         let good = Assignment(kind: .own, y: 10, createdAt: T.at(5), note: "gut")
         try store.saveAssignment(good, noteID: note.id, pageID: pages[0])
         let brokenID = UUID(), newerID = UUID(), renamedID = UUID()
-        temp.writeRaw("kein JSON", to: directory.appendingPathComponent(brokenID.uuidString + ".json"))
+        try temp.writeRaw("kein JSON", to: directory.appendingPathComponent(brokenID.uuidString + ".json"))
         let newer = #"{"formatVersion":2,"id":"\#(newerID.uuidString)","kind":"own","y":5,"createdAt":"2026-01-01T00:00:10Z","neu":true}"#
-        temp.writeRaw(newer, to: directory.appendingPathComponent(newerID.uuidString + ".json"))
-        temp.writeRaw("x", to: directory.appendingPathComponent("liesmich.txt"))
+        try temp.writeRaw(newer, to: directory.appendingPathComponent(newerID.uuidString + ".json"))
+        try temp.writeRaw("x", to: directory.appendingPathComponent("liesmich.txt"))
         let renamed = String(decoding: try StorageCoding.encode(Assignment(kind: .own, y: 50, createdAt: T.at(7), note: "umbenannt")), as: UTF8.self)
-        temp.writeRaw(renamed, to: directory.appendingPathComponent(renamedID.uuidString + ".json"))
+        try temp.writeRaw(renamed, to: directory.appendingPathComponent(renamedID.uuidString + ".json"))
 
-        let loaded = store.loadAssignments(noteID: note.id, pageID: pages[0])
+        let loaded = try store.loadAssignments(noteID: note.id, pageID: pages[0])
         #expect(loaded.map(\.note) == ["gut", "umbenannt"])
         #expect(loaded[1].id == renamedID)
         #expect(String(decoding: try store.files.read(directory.appendingPathComponent(newerID.uuidString + ".json")), as: UTF8.self) == newer)
@@ -388,13 +388,13 @@ struct AssignmentStoreTests {
         let onSecond = Assignment(kind: .delegation, y: 20, createdAt: T.at(6), recipient: "Bert")
         try store.saveAssignment(onFirst, noteID: note.id, pageID: pages[0])
         try store.saveAssignment(onSecond, noteID: note.id, pageID: pages[1])
-        let entries = store.assignmentEntries(of: note)
+        let entries = store.assignmentListing(of: note).entries
         #expect(entries == [
             AssignmentEntry(assignment: onFirst, pageID: pages[0], pageNumber: 1),
             AssignmentEntry(assignment: onSecond, pageID: pages[1], pageNumber: 2)
         ])
         let after = try store.removePage(noteID: note.id, pageID: pages[0], now: T.at(9))
-        #expect(store.assignmentEntries(of: after) == [AssignmentEntry(assignment: onSecond, pageID: pages[1], pageNumber: 1)])
+        #expect(store.assignmentListing(of: after).entries == [AssignmentEntry(assignment: onSecond, pageID: pages[1], pageNumber: 1)])
         #expect(!store.files.exists(store.paths.assignments(note.id, pages[0])))
     }
 
@@ -409,11 +409,11 @@ struct AssignmentStoreTests {
         try store.saveAssignment(first, noteID: note.id, pageID: pages[0])
         try store.saveAssignment(second, noteID: note.id, pageID: pages[0])
         let directory = store.paths.assignments(note.id, pages[0])
-        temp.writeRaw("x", to: directory.appendingPathComponent(first.id.uuidString + " 2.json"))
-        temp.writeRaw("kaputt", to: directory.appendingPathComponent(UUID().uuidString + ".json"))
+        try temp.writeRaw("x", to: directory.appendingPathComponent(first.id.uuidString + " 2.json"))
+        try temp.writeRaw("kaputt", to: directory.appendingPathComponent(UUID().uuidString + ".json"))
 
         let result = try store.duplicatePage(noteID: note.id, pageID: pages[0], now: T.at(50))
-        let copies = store.loadAssignments(noteID: note.id, pageID: result.page.id)
+        let copies = try store.loadAssignments(noteID: note.id, pageID: result.page.id)
         #expect(copies.count == 2)
         #expect(Set(copies.map(\.id)).isDisjoint(with: [first.id, second.id]))
         #expect(copies[0].note == "Bericht" && copies[0].dueDay == first.dueDay && copies[0].unknownFields == first.unknownFields)
@@ -421,10 +421,10 @@ struct AssignmentStoreTests {
         #expect(copies[1].recipient == "Anna" && copies[1].isDone && copies[1].completionNote == "geliefert")
         let names = try store.files.entryNames(in: store.paths.assignments(note.id, result.page.id))
         #expect(names.count == 3, "zwei neue Dateien und die unlesbare, keine Konfliktkopie")
-        #expect(store.loadAssignments(noteID: note.id, pageID: pages[0]) == [first, second])
+        #expect(try store.loadAssignments(noteID: note.id, pageID: pages[0]) == [first, second])
 
         let plain = try store.duplicatePage(noteID: note.id, pageID: pages[1], now: T.at(60))
-        #expect(store.loadAssignments(noteID: note.id, pageID: plain.page.id).isEmpty)
+        #expect(try store.loadAssignments(noteID: note.id, pageID: plain.page.id).isEmpty)
     }
 
     @Test("Früher eingegebene Empfänger der ganzen Ablage")
@@ -445,8 +445,8 @@ struct AssignmentStoreTests {
         try store.saveAssignment(Assignment(kind: .delegation, y: 4, createdAt: T.at(9), recipient: "  "), noteID: note.id, pageID: pages[0])
         try store.saveAssignment(Assignment(kind: .own, y: 5, createdAt: T.at(9), recipient: "zählt nicht"), noteID: note.id, pageID: pages[0])
         try store.saveAssignment(Assignment(kind: .delegation, y: 6, createdAt: T.at(9), recipient: "Bert"), noteID: other.id, pageID: other.pageIDs[0])
-        temp.writeRaw("x", to: store.paths.root.appendingPathComponent("Notizen/kein-ordner-einer-notiz/x.txt"))
-        temp.writeRaw("x", to: store.paths.pages(note.id).appendingPathComponent("keine-seite/x.txt"))
+        try temp.writeRaw("x", to: store.paths.root.appendingPathComponent("Notizen/kein-ordner-einer-notiz/x.txt"))
+        try temp.writeRaw("x", to: store.paths.pages(note.id).appendingPathComponent("keine-seite/x.txt"))
         #expect(store.knownRecipients() == ["Anna", "Bert", "Zoe"])
     }
 
@@ -459,7 +459,7 @@ struct AssignmentStoreTests {
         let delegation = Assignment(kind: .delegation, y: 300, createdAt: T.at(6), note: "", recipient: "Frau Schäfer")
         try store.saveAssignment(task, noteID: note.id, pageID: pages[1])
         try store.saveAssignment(delegation, noteID: note.id, pageID: pages[1])
-        let texts = store.searchTexts(of: note)
+        let texts = try store.searchTexts(of: note)
         #expect(texts[0].text.isEmpty)
         #expect(texts[1].text == "Angebot für Flügel einholen\nRückruf vom Klavierhaus\nFrau Schäfer")
         for query in ["flugel", "klavierhaus", "schafer", "angebot schäfer"] {
@@ -515,10 +515,10 @@ struct AssignmentConflictTests {
 
         let unreadable = Assignment(kind: .own, y: 120, createdAt: T.at(9), note: "bleibt")
         try store.saveAssignment(unreadable, noteID: note.id, pageID: page)
-        temp.writeRaw("kaputt", to: directory.appendingPathComponent(unreadable.id.uuidString + " 2.json"))
+        try temp.writeRaw("kaputt", to: directory.appendingPathComponent(unreadable.id.uuidString + " 2.json"))
 
         let damagedID = UUID()
-        temp.writeRaw("kaputt", to: directory.appendingPathComponent(damagedID.uuidString + ".json"))
+        try temp.writeRaw("kaputt", to: directory.appendingPathComponent(damagedID.uuidString + ".json"))
         let rescue = Assignment(id: damagedID, kind: .own, y: 150, createdAt: T.at(9), note: "Kopie neben beschädigter Datei")
         try store.files.write(try StorageCoding.encode(rescue), to: directory.appendingPathComponent(damagedID.uuidString + " 2.json"))
 
@@ -527,7 +527,7 @@ struct AssignmentConflictTests {
         #expect(report.resolved == 4)
         #expect(report.unresolved == 2)
 
-        let loaded = store.loadAssignments(noteID: note.id, pageID: page)
+        let loaded = try store.loadAssignments(noteID: note.id, pageID: page)
         #expect(loaded.map(\.note) == ["dort, jünger", "", "nur als Kopie", "bleibt"])
         #expect(loaded[0] == theirs)
         #expect(loaded[1] == keeps)

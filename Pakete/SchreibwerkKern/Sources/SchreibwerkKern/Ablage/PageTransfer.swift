@@ -147,13 +147,15 @@ extension LibraryStore {
     ///   - title: Titel der neuen Notiz.
     ///   - isMove: `true` entfernt die Seite danach aus dem Notizbuch; war es die einzige, bekommt es eine leere.
     ///   - now: aktueller Zeitpunkt.
+    ///   - noteID: Kennung der neuen Notiz. Wer sie vorgibt, kann einen unterbrochenen Vorgang später wegräumen
+    ///     (siehe `removeUnfinishedNote`).
     ///   - checkpoint: wird nach jedem Schreibschritt gerufen; wirft er, bricht der Vorgang dort ab (für Tests).
     /// - Returns: Vermerk des Vorgangs für „Rückgängig“.
     /// - Throws: `StorageError.invalid`, wenn das Dokument kein Notizbuch ist; `StorageError.notFound`, wenn es die Seite
     ///   nicht hat; `StorageError.notLoaded`, wenn etwas nicht vollständig geladen ist (dann ist nichts geschrieben);
     ///   sonst Fehler des Dateisystems.
     public func extractPage(
-        _ pageID: UUID, from notebookID: UUID, title: String, isMove: Bool, now: Date,
+        _ pageID: UUID, from notebookID: UUID, title: String, isMove: Bool, now: Date, noteID: UUID = UUID(),
         checkpoint: (PageExtractStage) throws -> Void = { _ in }
     ) throws -> PageExtractRecord {
         // Erst lesen und prüfen – bis hierher wird nichts geschrieben.
@@ -172,7 +174,6 @@ extension LibraryStore {
             _ = try files.read(paths.attachment(name, notebookID))
         }
 
-        let noteID = UUID()
         var copied: PageMetadata?
         do {
             var copier = try PageCopier(store: self, from: notebookID, to: noteID)
@@ -202,10 +203,36 @@ extension LibraryStore {
             // ist sie dort schon fort, bleibt die neue Notiz – sonst wäre der Inhalt verloren.
             let isStillThere = (try? loadNote(notebookID))?.pageIDs.contains(pageID) ?? false
             if isStillThere || copied == nil {
-                try? files.remove(paths.note(noteID))
+                do {
+                    try files.remove(paths.note(noteID))
+                } catch let cleanup {
+                    // Gemeldet wird der eigentliche Fehler; der liegen gebliebene Ordner steht im Abgleichprotokoll.
+                    // Wer die Kennung vorgegeben hat, räumt ihn später weg (`removeUnfinishedNote`).
+                    files.logFailure("Unfertige Notiz nicht entfernt", cleanup, at: paths.note(noteID))
+                }
             }
             throw error
         }
+    }
+
+    /// Räumt den Ordner einer Notiz weg, deren Entstehen beim Herauslösen unterbrochen wurde (seit 0.6.1, SW-78).
+    ///
+    /// Die Beschreibung der neuen Notiz wird geschrieben, bevor die Seite das Notizbuch verlässt: Ein Ordner ohne
+    /// Beschreibung enthält deshalb nichts, was es nicht noch im Notizbuch gibt. Aufgerufen wird das nur für eine
+    /// Kennung, die dieses Gerät selbst vergeben hat – ein Ordner ohne Beschreibung kann sonst auch eine Notiz sein,
+    /// die von einem anderen Gerät erst ankommt.
+    ///
+    /// - Parameter id: Kennung der Notiz, die entstehen sollte.
+    /// - Returns: `true`, wenn etwas zu entfernen war; eine fertige Notiz bleibt.
+    /// - Throws: `StorageError.notLoaded`, wenn sich der Stand nicht feststellen lässt; Fehler des Dateisystems.
+    @discardableResult
+    public func removeUnfinishedNote(_ id: UUID) throws -> Bool {
+        let folder = paths.note(id)
+        guard try files.isPresent(folder), try !files.isPresent(paths.noteFile(id)) else {
+            return false
+        }
+        try files.remove(folder)
+        return true
     }
 
     /// Nimmt das Herauslösen zurück.

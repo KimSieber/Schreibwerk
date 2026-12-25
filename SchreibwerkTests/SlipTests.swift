@@ -571,7 +571,7 @@ struct SlipTests {
         let entries = await RecognizedTextReader.pageEntries(noteID: id, pages: [(id: pageID, number: 1)], showsNumbers: true, service: model.service)
         #expect(entries.first?.text?.contains("Mitochondrium") == true)
         await RecognizedTextReader.recognizePages(noteID: id, pageIDs: [pageID], again: false, service: model.service)
-        #expect(fixture.store.slipTexts(noteID: id, pageID: pageID).map(\.text) == ["Mitochondrium"], "Bekanntes bleibt")
+        #expect(try fixture.store.slipTexts(noteID: id, pageID: pageID).map(\.text) == ["Mitochondrium"], "Bekanntes bleibt")
         await RecognizedTextReader.recognizePages(noteID: id, pageIDs: [pageID], again: true, service: model.service)
         await model.close()
     }

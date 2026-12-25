@@ -64,13 +64,13 @@ struct NoteSearchInNoteTests {
         let temp = TempStorage()
         let note = try sample(in: temp)
         let ids = note.pageIDs
-        let apple = temp.store.searchCounts(for: NoteSearch.terms("apfel"), in: note)
+        let apple = try temp.store.searchCounts(for: NoteSearch.terms("apfel"), in: note)
         #expect(apple == [PageMatches(pageID: ids[0], count: 2), PageMatches(pageID: ids[1], count: 2), PageMatches(pageID: ids[2], count: 1)])
-        let pear = temp.store.searchCounts(for: NoteSearch.terms("BIRNE"), in: note)
+        let pear = try temp.store.searchCounts(for: NoteSearch.terms("BIRNE"), in: note)
         #expect(pear.map(\.count) == [1, 1, 0])
-        #expect(temp.store.searchCounts(for: NoteSearch.terms("ole"), in: note).map(\.count) == [0, 0, 1])
-        #expect(temp.store.searchCounts(for: [], in: note).map(\.count) == [0, 0, 0], "ohne Suchwort keine Fundstelle")
-        #expect(temp.store.searchCounts(for: NoteSearch.terms("garten"), in: note).map(\.count) == [0, 0, 0], "der Titel steht auf keiner Seite")
+        #expect(try temp.store.searchCounts(for: NoteSearch.terms("ole"), in: note).map(\.count) == [0, 0, 1])
+        #expect(try temp.store.searchCounts(for: [], in: note).map(\.count) == [0, 0, 0], "ohne Suchwort keine Fundstelle")
+        #expect(try temp.store.searchCounts(for: NoteSearch.terms("garten"), in: note).map(\.count) == [0, 0, 0], "der Titel steht auf keiner Seite")
     }
 
     @Test("Alle Suchwörter müssen in der Notiz vorkommen, wie in der Bibliothek")
@@ -78,15 +78,15 @@ struct NoteSearchInNoteTests {
         let temp = TempStorage()
         let note = try sample(in: temp)
         // „birne“ und „zaun“ stehen auf verschiedenen Seiten: Die Notiz ist Treffer, markiert wird jedes Vorkommen.
-        #expect(temp.store.searchCounts(for: NoteSearch.terms("birne zaun"), in: note).map(\.count) == [1, 1, 1])
+        #expect(try temp.store.searchCounts(for: NoteSearch.terms("birne zaun"), in: note).map(\.count) == [1, 1, 1])
         // „kirsche“ kommt nirgends vor: kein Treffer, auch nicht für „apfel“.
-        #expect(temp.store.searchCounts(for: NoteSearch.terms("apfel kirsche"), in: note).map(\.count) == [0, 0, 0])
-        #expect(temp.store.pagesContainAll(NoteSearch.terms("birne zaun"), in: note))
-        #expect(!temp.store.pagesContainAll(NoteSearch.terms("apfel kirsche"), in: note))
-        #expect(!temp.store.pagesContainAll([], in: note), "ohne Suchwort kein Treffer")
+        #expect(try temp.store.searchCounts(for: NoteSearch.terms("apfel kirsche"), in: note).map(\.count) == [0, 0, 0])
+        #expect(try temp.store.pagesContainAll(NoteSearch.terms("birne zaun"), in: note))
+        #expect(try !temp.store.pagesContainAll(NoteSearch.terms("apfel kirsche"), in: note))
+        #expect(try !temp.store.pagesContainAll([], in: note), "ohne Suchwort kein Treffer")
         // Aus der Bibliothek geöffnet („garten“ steht im Titel): gezählt wird, was auf den Seiten steht.
-        #expect(temp.store.searchCounts(for: NoteSearch.terms("garten apfel"), in: note, requiresAll: false).map(\.count) == [2, 2, 1])
-        #expect(temp.store.searchCounts(for: [], in: note, requiresAll: false).map(\.count) == [0, 0, 0])
+        #expect(try temp.store.searchCounts(for: NoteSearch.terms("garten apfel"), in: note, requiresAll: false).map(\.count) == [2, 2, 1])
+        #expect(try temp.store.searchCounts(for: [], in: note, requiresAll: false).map(\.count) == [0, 0, 0])
     }
 
     @Test("Lage der Wörter zählt nur, wenn sie zur Handschrift der Seite gehört")
@@ -101,7 +101,7 @@ struct NoteSearchInNoteTests {
         // Auf Seite 1 wird weitergeschrieben; die abgelegte Lage gehört zur alten Handschrift.
         try temp.store.saveDrawing(Data([9, 9, 9, 9]), noteID: note.id, pageID: ids[0])
         #expect(temp.store.pagesNeedingLayout(of: note) == [ids[0]])
-        #expect(temp.store.searchCounts(for: NoteSearch.terms("apfel"), in: note).map(\.count) == [0, 2, 1])
+        #expect(try temp.store.searchCounts(for: NoteSearch.terms("apfel"), in: note).map(\.count) == [0, 2, 1])
     }
 
     @Test("Von Fundstelle zu Fundstelle: über die Seiten hinweg und im Kreis")

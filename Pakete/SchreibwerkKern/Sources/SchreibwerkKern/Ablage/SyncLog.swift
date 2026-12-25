@@ -272,6 +272,19 @@ public final class SyncLog: @unchecked Sendable {
         record(SyncEvent(kind: "entscheidung", path: relativePath(url), result: result, detail: detail))
     }
 
+    /// Nimmt auf, dass eine Arbeit im Hintergrund gescheitert ist (seit 0.6.1, SW-78).
+    ///
+    /// Abgleich, Auflösen von Konfliktkopien und Zurücknehmen halb fertiger Vorgänge melden ihr Scheitern nicht am
+    /// Bildschirm – das würde beim Schreiben stören –, sondern hier.
+    ///
+    /// - Parameters:
+    ///   - what: was nicht gelang, etwa „Konfliktkopien nicht aufgelöst“.
+    ///   - error: Fehler.
+    ///   - url: betroffene Datei oder betroffener Ordner.
+    public func failure(_ what: String, _ error: Error, at url: URL) {
+        record(SyncEvent(kind: "fehler", path: relativePath(url), result: what, detail: String(describing: error)))
+    }
+
     /// Schreibt die aufgenommenen Vorgänge in die Dateien ihrer Tage.
     ///
     /// Fehler beim Schreiben werden übergangen: Das Protokoll darf die App nicht aufhalten.

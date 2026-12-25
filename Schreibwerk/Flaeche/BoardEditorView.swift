@@ -69,9 +69,25 @@ struct BoardInsertion {
     @discardableResult
     func insertPhoto(_ item: PhotosPickerItem) async -> Bool {
         guard let data = try? await item.loadTransferable(type: Data.self) else {
+            // Ein Bild, das sich nicht laden lässt, bleibt nicht stumm (SW-78).
+            model.errorMessage = PickedImage.photoFailureText
             return false
         }
         return await insertImage(data)
+    }
+
+    /// Übernimmt das Ergebnis der Dateiauswahl: fügt das Bild ein oder meldet, dass die Auswahl gescheitert ist.
+    ///
+    /// - Parameter result: gewählte Datei oder der Fehler der Auswahl.
+    func filePicked(_ result: Result<URL, Error>) async {
+        switch result {
+        case .success(let url):
+            await importFile(url)
+        case .failure(let error):
+            if let text = PickedImage.fileFailureText(error) {
+                model.errorMessage = text
+            }
+        }
     }
 
     /// Fügt ein Bild aus einer gewählten Datei ein.
@@ -472,9 +488,7 @@ struct BoardEditorView: View {
     ///
     /// - Parameter result: gewählte Datei oder der Fehler der Auswahl.
     private func filePicked(_ result: Result<URL, Error>) {
-        if case .success(let url) = result {
-            Task { await insertion.importFile(url) }
-        }
+        Task { await insertion.filePicked(result) }
     }
 
     /// Exportiert den belegten Bereich als PDF und öffnet das Teilen-Blatt.

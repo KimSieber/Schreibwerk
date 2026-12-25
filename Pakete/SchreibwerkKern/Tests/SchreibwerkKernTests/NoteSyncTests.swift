@@ -39,8 +39,8 @@ struct NoteSyncTests {
         #expect(try temp.store.noteStamps(UUID()).isEmpty)
 
         _ = try temp.store.addAttachment(Data("bild".utf8), fileExtension: "jpg", noteID: note.id)
-        temp.writeRaw("x", to: temp.store.paths.note(note.id).appendingPathComponent(".versteckt"))
-        temp.writeRaw("x", to: temp.store.paths.note(note.id).appendingPathComponent(".ordner/datei.txt"))
+        try temp.writeRaw("x", to: temp.store.paths.note(note.id).appendingPathComponent(".versteckt"))
+        try temp.writeRaw("x", to: temp.store.paths.note(note.id).appendingPathComponent(".ordner/datei.txt"))
         #expect(try temp.store.noteStamps(note.id) == first)
 
         try temp.store.saveDrawing(Data("abc".utf8), noteID: note.id, pageID: pageID)
@@ -85,7 +85,7 @@ struct NoteSyncTests {
         #expect(!gone.stamps.isEmpty)
         #expect(try temp.store.diskState(noteID: UUID(), pageID: nil) == NoteDiskState())
 
-        temp.writeRaw("kaputt", to: temp.store.paths.noteFile(note.id))
+        try temp.writeRaw("kaputt", to: temp.store.paths.noteFile(note.id))
         #expect(throws: StorageError.unreadable("notiz.json")) { try temp.store.diskState(noteID: note.id, pageID: pageID) }
     }
 
@@ -154,7 +154,7 @@ struct NoteSyncTests {
         #expect(vanished == .changedElsewhere(nil))
         let fresh = try temp.store.savePage(next, replacing: nil, noteID: note.id)
         #expect(fresh == .written)
-        temp.writeRaw("kaputt", to: temp.store.paths.pageItem(StoragePaths.pageFile, note.id, pageID))
+        try temp.writeRaw("kaputt", to: temp.store.paths.pageItem(StoragePaths.pageFile, note.id, pageID))
         #expect(throws: StorageError.unreadable("seite.json")) {
             _ = try temp.store.savePage(next, replacing: next, noteID: note.id)
         }
@@ -300,11 +300,11 @@ struct NoteSyncTests {
         #expect(nothing.isEmpty)
 
         try temp.store.saveDrawing(Data("eins".utf8), noteID: note.id, pageID: pageID)
-        temp.writeRaw("zwei", to: temp.store.paths.page(note.id, pageID).appendingPathComponent("zeichnung (Konflikt).data"))
+        try temp.writeRaw("zwei", to: temp.store.paths.page(note.id, pageID).appendingPathComponent("zeichnung (Konflikt).data"))
         var newer = note
         newer.title = "Biologie"
         newer.modifiedAt = T.at(9)
-        temp.writeRaw(
+        try temp.writeRaw(
             String(decoding: try StorageCoding.encode(newer), as: UTF8.self),
             to: temp.store.paths.note(note.id).appendingPathComponent("notiz (Konflikt).json")
         )

@@ -422,20 +422,19 @@ final class PDFReaderModel: PagedDocument, SearchableDocument {
 
     /// Stellt die PDF-Datei unter ihrem Titel zum Teilen bereit.
     ///
-    /// - Returns: Adresse einer Kopie, die nach dem Dokument benannt ist (ein Klon, der keinen Platz belegt); `nil`, wenn das scheitert.
-    func shareFile() -> URL? {
+    /// - Returns: Adresse einer Kopie, die nach dem Dokument benannt ist (ein Klon, der keinen Platz belegt).
+    /// - Throws: `StorageError.notLoaded`, solange die Datei nicht auf dem Gerät liegt; sonst der Fehler des
+    ///   Dateisystems – wer „PDF teilen“ wählt, erfährt, dass und warum es nicht ging (SW-78).
+    func shareFile() throws -> URL {
         guard let localFile else {
-            return nil
+            throw StorageError.notLoaded(StoragePaths.pdfFile)
         }
         let folder = FileManager.default.temporaryDirectory.appending(path: "Teilen", directoryHint: .isDirectory)
         let target = folder.appending(path: PDFExporter.fileName(for: note?.title ?? ""))
+        // Der Ordner vom letzten Teilen wird ersetzt; gibt es ihn nicht, ist nichts zu entfernen.
         try? FileManager.default.removeItem(at: folder)
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try TransferControl().copy(from: localFile, to: target)
-            return target
-        } catch {
-            return nil
-        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try TransferControl().copy(from: localFile, to: target)
+        return target
     }
 }
