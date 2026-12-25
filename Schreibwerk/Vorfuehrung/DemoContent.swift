@@ -78,23 +78,20 @@ struct DemoContent {
 
     /// Prüft, ob die Startargumente Vorführinhalte verlangen.
     ///
-    /// - Parameter arguments: Startargumente der App.
+    /// - Parameter arguments: Startargumente, soweit sie wirken dürfen.
     /// - Returns: `true` bei `-UITestStorage demo`.
-    static func isRequested(_ arguments: [String]) -> Bool {
-        guard let index = arguments.firstIndex(of: StorageLocationResolver.uiTestArgument) else {
-            return false
-        }
-        return arguments.dropFirst(index + 1).first == mode
+    static func isRequested(_ arguments: TestArguments) -> Bool {
+        arguments.value(of: StorageLocationResolver.uiTestArgument) == mode
     }
 
     /// Füllt eine Ablage, wenn die Startargumente es verlangen – in der Sprache der Oberfläche und passend zum Gerät.
     ///
     /// - Parameters:
-    ///   - arguments: Startargumente der App.
+    ///   - arguments: Startargumente, soweit sie wirken dürfen.
     ///   - service: Ablage der Oberflächentests.
     ///   - defaults: Einstellungen des Geräts.
     /// - Returns: Meldung, wenn das Füllen fehlschlug, sonst `nil`.
-    static func fillIfRequested(_ arguments: [String], service: LibraryService, defaults: UserDefaults) async -> String? {
+    static func fillIfRequested(_ arguments: TestArguments, service: LibraryService, defaults: UserDefaults) async -> String? {
         guard isRequested(arguments) else {
             return nil
         }

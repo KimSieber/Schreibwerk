@@ -14,7 +14,7 @@ Das Dokument endet mit der Tabelle der Review-Befunde, den Entscheidungen zur Be
 | 4 | Ordnerwechsel und „Rückgängig“ (SW-76, SW-77) | fertig |
 | 5 | Fehler nicht mehr verschlucken (SW-78) | fertig |
 | 6 | Aufräumen, große PDF-Seiten, Hinweis zur Sperre (SW-79, SW-80, SW-81) | fertig |
-| 7 | Testschalter, Werkzeuge, Repository, Testlücken (SW-82) | offen |
+| 7 | Testschalter, Werkzeuge, Repository, Testlücken (SW-82) | fertig |
 | 8 | Abschluss 0.6.1 | offen |
 
 ## Schritt 1 – Zoomen und Blättern mit dem Finger (SW-71, SW-70)
@@ -308,6 +308,42 @@ Unter dem Schalter „Schreibwerk sperren“ steht jetzt als zweiter Absatz: „
 - Wie viele Zugriffe das System tatsächlich offen hält, zeigt der Simulator nicht: Für Ordner im Bereich der App gewährt es keinen. Belegt ist die Buchführung – jeder begonnene Zugriff wird wieder abgegeben – gegen eine Aufzeichnung.
 - Die Kopie, die „PDF teilen“ in der Dokumentart „PDF“ anlegt, bleibt wie bisher bis zum nächsten Teilen liegen: Es ist höchstens eine, und sie belegt als Klon keinen Platz.
 
+## Schritt 7 – Testschalter, Werkzeuge, Repository, Testlücken (SW-82)
+
+### Testschalter
+
+**Vorher.** Startargumente für Tests wurden an fünf Stellen gelesen (`AppModel`, `LockModel`, `StorageLocationResolver`, `LibraryModel`, `PenToolbar`), jede mit ihrem eigenen Ausschluss für Release-Bauten. `StorageLocationResolver.resolve` hatte keinen: Mit `-UITestStorage` hätte auch die veröffentlichte App rund zwanzig Einstellungen des Geräts zurückgesetzt und in einem temporären Ordner gearbeitet. Der vorgegebene Ausweis der Tests (`ScriptedAuthenticator`) war im Release-Bau enthalten. An der Sperre führte dennoch kein Weg vorbei, weil `LockModel` seine Argumente selbst ausschloss.
+
+**Jetzt.** `TestArguments` ist die einzige Stelle, die die Startargumente liest; außerhalb von Debug-Bauten liefert der Typ nichts. Wer einen Schalter auswertet, verlangt diesen Typ als Parameter – eine bloße Liste von Texten nimmt keine dieser Funktionen mehr an, der Ausschluss lässt sich also nicht mehr vergessen. `ScriptedAuthenticator` steht nur noch in Abschnitten für Debug-Bauten.
+
+**Festgehalten** an zwei Stellen, weil ein Einzeltest im Debug-Bau läuft und den Release-Bau nicht sieht:
+
+- `TestArgumentsTests`: Mit den Argumenten eines Release-Baus bleiben Ablageordner, Einstellungen, Sperre und alle übrigen Schalter unberührt; keine andere Datei der App liest die Startargumente; `ScriptedAuthenticator` kommt im Quelltext nur in Abschnitten für Debug-Bauten vor. Die beiden Prüfungen am Quelltext erscheinen als übersprungen, wo der Projektordner fehlt.
+- `pruefen.sh` sieht im Release-Archiv nach: Kommt der Name des vorgegebenen Ausweises in der App vor, scheitert der Prüflauf. Gegen das Archiv von 0.6 schlägt die Prüfung an.
+
+### Werkzeuge
+
+- `Werkzeuge/requirements.txt` nennt Pillow 13.0.0 mit fester Version und den Prüfsummen aller Dateien dieser Version. `Werkzeuge/umgebung.sh` legt dafür eine eigene Python-Umgebung im Projektordner an (`Werkzeuge/.venv`, nicht versioniert); systemweit wird nichts installiert. `bilder_erzeugen.sh` arbeitet nur noch mit dieser Umgebung und bricht ab, wenn die Version nicht stimmt.
+- **Vergleich der Bilder** zwischen Pillow 12.3.0 und 13.0.0, je mit denselben Eingaben: Der Übersichtsbogen der Vorlagen und die Bilder für den App Store (PNG) sind Bildpunkt für Bildpunkt gleich. Von zwei Bildern der Webseite (WebP) ist eines gleich; beim anderen weicht schon das verkleinerte Bild geringfügig ab (im Mittel 0,04 von 255 Stufen), nach dem Kodieren 0,6 Stufen im Mittel, 0,003 % der Bildpunkte um mehr als 16 Stufen. Im Bild ist kein Unterschied zu sehen.
+- `README.md` nennt die Versionen von Xcode, Python und Pillow; `pruefen.sh` schreibt sie mit den Simulatoren und dem Stand des Quelltexts als `versionen.txt` in den Ergebnisordner (`Werkzeuge/versionen.sh`).
+- `vorlagen_bauen.py`, das Werkzeug, aus dem `vorlagen.json` entsteht, liegt jetzt versioniert unter `Werkzeuge/Zeichnen/`. Es enthält keine lokalen Pfade; sein Ergebnis stimmt Zeichen für Zeichen mit der versionierten Datei überein.
+
+### Repository
+
+- **`CLAUDE.md`:** Die Erlaubnisse zum Committen, Markieren, Übertragen und Löschen stehen nicht mehr in der versionierten Datei, sondern inhaltlich unverändert in der nicht versionierten `CLAUDE.local.md`. In `CLAUDE.md` steht nur noch, dass sie dort stehen und ohne diese Datei nicht gelten. Eine Änderung an der öffentlichen Datei kann damit keine Erlaubnis erteilen.
+- **Werkbank:** `Werkzeuge/Werkbank/`, der Austauschordner `.werkbank/` und seine Zeile in `.gitignore` sind entfernt. Der Ordner enthielt Bildschirmfotos und Protokolle vom 12. und 13.12.2026; davon wird nichts mehr gebraucht.
+- **Review-Profil:** `review-profile.md` liegt im Wurzelverzeichnis und ist versioniert – Komponenten wie im Review, Pflichtfelder des Dateikopfs Datei, Thema, Autor, erstellt (das Datum der letzten Änderung führt Git). Als bewusst angenommen steht darin: Die Sperre verschlüsselt keine Dateien.
+
+### Testlücken
+
+- `SlipTests.twoDevices`: Der Schritt „Konfliktkopie der Handschrift“ erwartete nichts. Jetzt ist belegt, dass der Strich aus der Konfliktkopie übernommen ist, die eigenen bleiben und die Konfliktkopie verschwindet.
+- `StrokeRecognitionTests`: Drei Tests kehrten ohne Erkennung aus den Strichen vorzeitig zurück und galten dann als bestanden. Sie tragen jetzt die Bedingung und erscheinen als übersprungen. Die Regel „eine schwächere Erkennung überschreibt kein besseres Ergebnis“ belegt zusätzlich `keepsBetterResult` mit einem abgelegten Ergebnis, das kein System braucht.
+
+### Grenzen
+
+- Die Prüfung am Release-Archiv sucht den Namen eines Typs. Ein künftiger Testschalter, der ohne eigenen Typ auskommt und `TestArguments` umgeht, fiele dort nicht auf – wohl aber im Einzeltest, der das Lesen der Startargumente auf eine Datei beschränkt.
+- Für eine Schwachstelle von Pillow (Auswertung von Ausdrücken in `ImageMath`) gibt es noch keine bereinigte Version; die Werkzeuge benutzen diese Funktion nicht.
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funktionalität, Bedienbarkeit) entschieden. Je Eintrag: gewählter Weg – verworfene Alternative – Grund.
@@ -377,6 +413,16 @@ Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funkti
 46. **Die Grenze der Bildpunkte gilt in der Funktion, die zeichnet, nicht bei jedem Aufrufer.** – Verworfen: dieselbe Rechnung an beiden Aufrufern. – Genau so ist die Lücke entstanden: Ein Aufrufer hatte die Grenze, der andere nicht.
 47. **Der Hinweis zur Sperre steht immer unter der Einstellung, auch wenn die Sperre auf dem Gerät nicht einschaltbar ist.** – Verworfen: nur bei eingeschalteter Sperre. – Wer überlegt, die Sperre einzuschalten, soll vorher wissen, was sie leistet.
 48. **Die Kopie beim „PDF teilen“ der Dokumentart „PDF“ bleibt unverändert.** – Verworfen: ebenfalls nach dem Teilen entfernen. – Kein Befund verlangt es; es ist höchstens eine Datei, die als Klon keinen Platz belegt.
+
+### Schritt 7
+
+49. **Jede Stelle, die einen Testschalter auswertet, verlangt den Typ `TestArguments` als Parameter.** – Verworfen: weiter eine Liste von Texten annehmen und sie in der Funktion filtern. – Genau das war die Ursache: Eine der fünf Stellen filterte nicht. Mit dem Typ verhindert der Compiler den Fehler.
+50. **Dass der vorgegebene Ausweis im Release-Bau fehlt, prüft der Prüflauf am Archiv; ein Einzeltest hält die Regel am Quelltext fest.** – Verworfen: nur der Einzeltest. – Er läuft im Debug-Bau und kann den Release-Bau nicht sehen.
+51. **`requirements.txt` nennt neben der festen Version die Prüfsummen aller Dateien der Version.** – Verworfen: nur die Versionsnummer. – Mit Prüfsummen lehnt die Installation ein verändertes Paket ab; mit allen Dateien gelingt sie auf jedem Rechner.
+52. **Der Prüflauf verlangt die Umgebung der Werkzeuge nicht, er nennt nur ihre Version.** – Verworfen: Prüflauf scheitert ohne Umgebung. – Kein Schritt des Prüflaufs braucht Pillow; verlangt wird sie von den Werkzeugen, die Bilder schreiben.
+53. **Der Inhalt von `.werkbank/` ist ohne Sicherung entfernt.** – Verworfen: nach `Documentation/Intern/` verschieben. – Es waren Zwischenergebnisse der Versionen 0.0.x (verkleinerte Bildschirmfotos, ein Bauprotokoll, ein Abdeckungsbericht); alles davon lässt sich neu erzeugen.
+54. **Das Review-Profil ist versioniert; das angenommene Risiko wird bis zum 30.06.2027 wieder vorgelegt.** – Verworfen: Profil unter `Documentation/Intern/`; ohne Wiedervorlage. – Es enthält nichts Internes, und die Review-Anweisung liest es im Wurzelverzeichnis. Eine Wiedervorlage verlangt das Format; ein halbes Jahr liegt vor der geplanten Veröffentlichung im App Store.
+55. **`vorlagen_bauen.py` schreibt ohne Angabe unmittelbar die versionierte Datei.** – Verworfen: Zieldatei als Pflichtangabe. – Es gibt nur dieses eine Ziel; ob sich etwas geändert hat, zeigt Git.
 
 ### Aus dem Auftrag (Abschnitt 10)
 

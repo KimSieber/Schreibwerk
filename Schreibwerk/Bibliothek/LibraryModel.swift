@@ -94,7 +94,7 @@ final class LibraryModel {
     /// Hinweis nach dem Hinzufügen einer Notiz zu einem Notizbuch, mit „Rückgängig“; `nil`, wenn keiner zu sehen ist.
     private(set) var appendNotice: AppendNotice?
     /// Zeit, nach der der Hinweis von selbst verschwindet.
-    nonisolated(unsafe) static var appendNoticeDuration = testNoticeDuration(ProcessInfo.processInfo.arguments) ?? .seconds(8)
+    nonisolated(unsafe) static var appendNoticeDuration = testNoticeDuration(.current) ?? .seconds(8)
     /// Wartet auf das Verschwinden des Hinweises.
     @ObservationIgnored private var appendNoticeTask: Task<Void, Never>?
     /// `true`, solange „Rückgängig“ des Hinweises läuft.
@@ -941,20 +941,12 @@ final class LibraryModel {
     /// Liest die Dauer des Hinweises aus den Startargumenten (`-UITestNoticeSeconds <Sekunden>`).
     ///
     /// Ein Oberflächentest braucht im Simulator mitunter länger als die acht Sekunden, bis er „Rückgängig“ erreicht.
-    /// Wie alle Vorgaben der Oberflächentests gilt das nur im Debug-Bau.
+    /// Wie alle Vorgaben der Oberflächentests gilt das nur im Debug-Bau (`TestArguments`).
     ///
-    /// - Parameter arguments: Startargumente der App.
+    /// - Parameter arguments: Startargumente, soweit sie wirken dürfen.
     /// - Returns: Dauer oder `nil`, wenn das Argument fehlt.
-    nonisolated static func testNoticeDuration(_ arguments: [String]) -> Duration? {
-        #if DEBUG
-        guard let index = arguments.firstIndex(of: "-UITestNoticeSeconds"), arguments.indices.contains(index + 1),
-              let value = Double(arguments[index + 1]) else {
-            return nil
-        }
-        return .seconds(value)
-        #else
-        return nil
-        #endif
+    nonisolated static func testNoticeDuration(_ arguments: TestArguments) -> Duration? {
+        arguments.value(of: "-UITestNoticeSeconds").flatMap { Double($0) }.map { Duration.seconds($0) }
     }
 
     /// Zeigt den Hinweis und lässt ihn nach einigen Sekunden verschwinden.

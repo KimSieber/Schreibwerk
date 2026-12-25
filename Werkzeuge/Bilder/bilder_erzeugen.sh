@@ -26,7 +26,9 @@
 #  Ohne Arbeitsordner entsteht ein temporärer; sein Name wird ausgegeben.
 #  Abgelegt wird nur, wenn alle Läufe bestanden sind.
 #
-#  Voraussetzungen: Xcode mit den drei Gerätearten, Python 3 mit Pillow.
+#  Voraussetzungen: Xcode mit den drei Gerätearten und die Python-Umgebung
+#  der Werkzeuge mit Pillow in der Version aus Werkzeuge/requirements.txt
+#  (einrichten mit Werkzeuge/umgebung.sh).
 #
 
 set -u
@@ -42,8 +44,10 @@ if [ -n "$(ls -A "$OUT")" ]; then
     echo "Der Arbeitsordner muss leer sein: $OUT"
     exit 1
 fi
-python3 -c "import PIL.Image, PIL.features, sys; sys.exit(not PIL.features.check('webp'))" || {
-    echo "Python 3 mit Pillow (samt WebP) fehlt."
+PYTHON="Werkzeuge/.venv/bin/python3"
+Werkzeuge/versionen.sh --pillow || exit 1
+"$PYTHON" -c "import PIL.Image, PIL.features, sys; sys.exit(not PIL.features.check('webp'))" || {
+    echo "Pillow in Werkzeuge/.venv kann kein WebP schreiben."
     exit 1
 }
 echo "Arbeitsordner: $OUT"
@@ -139,5 +143,5 @@ if [ $FAILED -ne 0 ]; then
 fi
 
 echo "== Ablegen =="
-python3 Werkzeuge/Bilder/bilder_ablegen.py "$OUT" || exit 1
+"$PYTHON" Werkzeuge/Bilder/bilder_ablegen.py "$OUT" || exit 1
 echo "Fertig. Jetzt jedes Bild ansehen: Documentation/Intern/AppStore/Uebersicht.png"

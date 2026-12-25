@@ -58,11 +58,8 @@ struct StrokeRecognitionTests {
         }
     }
 
-    @Test("Vergleich auf denselben Strichen: Die Strich-Erkennung liest nicht weniger Wörter richtig als die aus dem Bild")
+    @Test("Vergleich auf denselben Strichen: Die Strich-Erkennung liest nicht weniger Wörter richtig als die aus dem Bild", .enabled(if: StrokeReader.systemEngine != .image, "braucht die Erkennung aus den Strichen"))
     func comparison() async throws {
-        guard readsStrokes else {
-            return
-        }
         let page = PageMetadata(paper: .standard, createdAt: Date(), modifiedAt: Date())
         var right = (strokes: 0, image: 0, readings: 0), total = 0
         for (index, lines) in Self.sheets.enumerated() {
@@ -95,11 +92,8 @@ struct StrokeRecognitionTests {
         #expect(right.strokes >= right.image)
     }
 
-    @Test("Seite: Text, Lage und Lesarten liegen in der Ablage; ein Gerät mit der alten Erkennung überschreibt sie nicht")
+    @Test("Seite: Text, Lage und Lesarten liegen in der Ablage; ein Gerät mit der alten Erkennung überschreibt sie nicht", .enabled(if: StrokeReader.systemEngine != .image, "braucht die Erkennung aus den Strichen"))
     func page() async throws {
-        guard readsStrokes else {
-            return
-        }
         let fixture = try EditorFixture()
         let id = fixture.note.id, page = fixture.note.pageIDs[0], unit = RecognitionUnit.page(note: id, page: page)
         let service = fixture.model.service
@@ -115,6 +109,37 @@ struct StrokeRecognitionTests {
         #expect(try fixture.store.recognitionEngine(of: unit) == StrokeReader.systemEngine)
     }
 
+    @Test("Ein besseres abgelegtes Ergebnis bleibt stehen – auch auf einem Gerät ohne Erkennung aus den Strichen; neue Handschrift wird wieder gelesen")
+    func keepsBetterResult() async throws {
+        let fixture = try EditorFixture()
+        let id = fixture.note.id, page = fixture.note.pageIDs[0], unit = RecognitionUnit.page(note: id, page: page)
+        let service = fixture.model.service
+        let drawing = written(["Einkauf"]).dataRepresentation()
+        try fixture.store.saveDrawing(drawing, noteID: id, pageID: page)
+        // Ein anderes Gerät hat mit einer besseren Erkennung gelesen, als es sie hier gibt (die Version nennt kein System).
+        let better = RecognitionEngine.strokes(version: 999)
+        let stored = RecognitionOutcome(
+            text: "Einkauf", layout: nil, readings: RecognizedReadings(engine: better, drawing: drawing, text: "Einkauf", readings: [])
+        )
+        #expect(try fixture.store.saveRecognition(stored, for: unit))
+        #expect(better.outranks(StrokeReader.systemEngine) && better.outranks(.image))
+
+        let fromImage = await StrokeReader.$engine.withValue(.image) { await SearchIndexer.indexPage(page, noteID: id, service: service) }
+        #expect(!fromImage, "die Erkennung aus dem Bild überschreibt nicht")
+        let fromSystem = await SearchIndexer.indexPage(page, noteID: id, service: service)
+        #expect(!fromSystem, "die Erkennung dieses Geräts überschreibt nicht")
+        #expect(try fixture.store.recognitionEngine(of: unit) == better)
+        #expect(try fixture.store.loadRecognizedText(noteID: id, pageID: page) == "Einkauf")
+
+        // Neue Handschrift: Das abgelegte Ergebnis gehört nicht mehr dazu, jede Erkennung darf schreiben.
+        try fixture.store.saveDrawing(written(["Tomaten"]).dataRepresentation(), noteID: id, pageID: page)
+        #expect(try fixture.store.recognitionEngine(of: unit) == .image)
+        let again = await StrokeReader.$engine.withValue(.image) { await SearchIndexer.indexPage(page, noteID: id, service: service) }
+        #expect(again)
+        #expect(try fixture.store.recognitionEngine(of: unit) == .image)
+        await fixture.model.close()
+    }
+
     @Test("Zeichnung ohne Schrift: Der Vermerk steht trotzdem da, sonst würde sie immer wieder gelesen")
     func sketch() async throws {
         let drawing = EditorFixture.sketch.dataRepresentation()
@@ -125,11 +150,8 @@ struct StrokeRecognitionTests {
         #expect(await SearchIndexer.tileRecognition(drawing: Data([1])) == nil, "nicht lesbare Daten bekommen keinen Vermerk")
     }
 
-    @Test("Bestand: Seiten, Kacheln und Knoten werden nachgelesen, wenige je Durchgang – im Stromsparmodus nichts")
+    @Test("Bestand: Seiten, Kacheln und Knoten werden nachgelesen, wenige je Durchgang – im Stromsparmodus nichts", .enabled(if: StrokeReader.systemEngine != .image, "braucht die Erkennung aus den Strichen"))
     func stock() async throws {
-        guard readsStrokes else {
-            return
-        }
         let root = Support.emptyDirectory(), defaults = Support.defaults()
         let store = LibraryStore(root: root), time = Date(timeIntervalSince1970: 1_790_000_000)
         try store.prepare(now: time)

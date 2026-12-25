@@ -90,25 +90,17 @@ struct PenToolbar: View {
     }
 
     /// Breite, auf die ein Oberflächentest die Rechnung begrenzt, oder `nil`.
-    static let widthLimit = testWidthLimit(ProcessInfo.processInfo.arguments)
+    static let widthLimit = testWidthLimit(.current)
 
     /// Liest die Begrenzung der Breite aus den Startargumenten (`-UITestToolbarWidth <Punkt>`).
     ///
     /// Der Prüflauf nutzt ein großes iPad, auf dem die Leiste immer Platz hat; so belegt er auch das Menü „Mehr“.
-    /// Wie alle Vorgaben der Oberflächentests gilt das nur im Debug-Bau.
+    /// Wie alle Vorgaben der Oberflächentests gilt das nur im Debug-Bau (`TestArguments`).
     ///
-    /// - Parameter arguments: Startargumente der App.
+    /// - Parameter arguments: Startargumente, soweit sie wirken dürfen.
     /// - Returns: Breite in Punkt oder `nil`.
-    static func testWidthLimit(_ arguments: [String]) -> CGFloat? {
-        #if DEBUG
-        guard let index = arguments.firstIndex(of: "-UITestToolbarWidth"), arguments.indices.contains(index + 1),
-              let value = Double(arguments[index + 1]) else {
-            return nil
-        }
-        return CGFloat(value)
-        #else
-        return nil
-        #endif
+    static func testWidthLimit(_ arguments: TestArguments) -> CGFloat? {
+        arguments.value(of: "-UITestToolbarWidth").flatMap { Double($0) }.map { CGFloat($0) }
     }
 
     /// `true`, solange die Einstellungen des gewählten Stifts offen sind.

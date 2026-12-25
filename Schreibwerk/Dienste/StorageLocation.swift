@@ -8,7 +8,8 @@
 //  Geändert: 21.12.2026 (SW-10: Wert `demo` des Startarguments beschrieben)
 //  Geändert: 17.12.2026 (v0.3.2: meldet, ob ein Dateianbieter beteiligt ist; Ordner neu öffnen)
 //  Geändert: 25.12.2026 (v0.6.1: Lesezeichen anlegen und merken getrennt, SW-76;
-//  höchstens ein offener Zugriff auf einen gewählten Ordner, SW-79)
+//  höchstens ein offener Zugriff auf einen gewählten Ordner, SW-79;
+//  Startargumente nur noch über `TestArguments`, SW-82)
 //
 //  Zweck: Bestimmt den Ordner der Ablage beim Start.
 //  - Ohne eigene Wahl ist es der Dokumentenordner der App (in der
@@ -25,7 +26,7 @@
 //    auch die Einstellungen des Geräts im Ausgangszustand (Stiftleiste,
 //    Seitenübersicht, Lupe, gewählter Ordner, Ordner für eigene Vorlagen).
 //
-//  Abhängigkeiten: Foundation.
+//  Abhängigkeiten: Foundation, TestArguments.
 //
 
 import Foundation
@@ -168,13 +169,13 @@ nonisolated enum StorageLocationResolver {
     /// Bestimmt den Ablageordner.
     ///
     /// - Parameters:
-    ///   - arguments: Startargumente der App.
+    ///   - arguments: Startargumente der App, soweit sie wirken dürfen – außerhalb von Debug-Bauten keine (SW-82).
     ///   - defaults: Einstellungen mit dem Lesezeichen.
     ///   - access: Halter des Zugriffs auf einen gewählten Ordner.
     /// - Returns: bereitstehender Ordner oder die Meldung, dass der gewählte Ordner fehlt.
-    static func resolve(arguments: [String], defaults: UserDefaults, access: StorageAccess = .shared) -> StorageResolution {
-        if let index = arguments.firstIndex(of: uiTestArgument) {
-            let mode = arguments.indices.contains(index + 1) ? arguments[index + 1] : "fresh"
+    static func resolve(arguments: TestArguments, defaults: UserDefaults, access: StorageAccess = .shared) -> StorageResolution {
+        if arguments.contains(uiTestArgument) {
+            let mode = arguments.value(of: uiTestArgument) ?? "fresh"
             if mode != "keep" {
                 defaults.removeObject(forKey: ToolboxStore.key)
                 defaults.removeObject(forKey: ToolboxStore.shapeHintKey)

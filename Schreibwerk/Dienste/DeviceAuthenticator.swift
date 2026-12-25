@@ -16,9 +16,10 @@
 //    zum System (`LAContext`) legt eine Fabrik an; Tests geben dort einen
 //    eigenen Zugang vor und prüfen so beide Wege ohne Face ID.
 //  - `ScriptedAuthenticator`: liefert vorgegebene Ergebnisse; für Einzel-
-//    und Oberflächentests (Startargument `-UITestAuthentication`).
+//    und Oberflächentests (Startargument `-UITestAuthentication`). Nur in
+//    Debug-Bauten vorhanden (seit 0.6.1, SW-82).
 //
-//  Abhängigkeiten: Foundation, LocalAuthentication.
+//  Abhängigkeiten: Foundation, LocalAuthentication, TestArguments.
 //
 
 import Foundation
@@ -104,7 +105,8 @@ nonisolated struct SystemAuthenticator: DeviceAuthenticating {
     }
 }
 
-/// Ausweisen mit vorgegebenen Ergebnissen, für Tests.
+#if DEBUG
+/// Ausweisen mit vorgegebenen Ergebnissen, für Tests. Im Release-Bau gibt es diesen Typ nicht.
 nonisolated final class ScriptedAuthenticator: DeviceAuthenticating, @unchecked Sendable {
     /// Startargument für Oberflächentests; der folgende Wert ist eine Folge wie `ok,fail,ok`.
     static let argument = "-UITestAuthentication"
@@ -130,13 +132,12 @@ nonisolated final class ScriptedAuthenticator: DeviceAuthenticating, @unchecked 
 
     /// Liest die Vorgaben aus den Startargumenten.
     ///
-    /// - Parameter arguments: Startargumente der App.
+    /// - Parameter arguments: Startargumente, soweit sie wirken dürfen.
     /// - Returns: Ausweis mit der Folge hinter `-UITestAuthentication` oder `nil`, wenn das Argument fehlt.
-    static func fromArguments(_ arguments: [String]) -> ScriptedAuthenticator? {
-        guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1) else {
+    static func fromArguments(_ arguments: TestArguments) -> ScriptedAuthenticator? {
+        guard let value = arguments.value(of: argument) else {
             return nil
         }
-        let value = arguments[index + 1]
         if value == "unavailable" {
             return ScriptedAuthenticator(capability: .unavailable, results: [false])
         }
@@ -174,3 +175,4 @@ nonisolated final class ScriptedAuthenticator: DeviceAuthenticating, @unchecked 
         }
     }
 }
+#endif

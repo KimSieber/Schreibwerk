@@ -16,7 +16,7 @@ Notizen und Notizbücher für iPad und iPhone – handschriftlich mit dem Apple 
 | `Pakete/WerkDesign/` | gemeinsames Erscheinungsbild der „…werk“-Apps |
 | `SchreibwerkTests/`, `SchreibwerkUITests/` | Tests der App und der Oberfläche |
 | `Documentation/` | Gesamtkonzept und Entwicklungsdokumentation je Version |
-| `Werkzeuge/` | Hilfsskripte (Bau- und Prüfbrücke, String-Katalog, Prüfung der Quelltext-Dokumentation) |
+| `Werkzeuge/` | Hilfsskripte: Prüflauf, String-Katalog, Prüfung der Quelltext-Dokumentation, Vorlagen für „Zeichnen lernen“, App-Symbol, Bildschirmfotos |
 
 ## Stand
 
@@ -37,6 +37,22 @@ Auf dem iPhone alles außer der Stifteingabe. Der Abgleich über einen Cloud-Ord
 ## Bauen und Prüfen
 
 Projekt `Schreibwerk.xcodeproj` in Xcode öffnen, Schema „Schreibwerk“ wählen, mit ⌘U alle Tests samt Abdeckungsmessung ausführen.
+
+Der vollständige Prüflauf – Dialogverzeichnis, Dokumentations- und Textprüfung, Gegenprobe zum Dateiformat, Release-Archiv, alle Tests auf einem iPad- und einem iPhone-Simulator, Abdeckung:
+
+```
+Werkzeuge/Pruefung/pruefen.sh "<iPad-Simulator>" "<iPhone-Simulator>" [Ergebnisordner]
+```
+
+Gebaut und geprüft wird mit:
+
+| Werkzeug | Version | Wofür |
+|---|---|---|
+| Xcode | 27.2 (iOS-27.2-Simulatoren) | Bauen, Tests, Archiv |
+| Python | 3.14 | Prüfwerkzeuge unter `Werkzeuge/` (nur Standardbibliothek) |
+| Pillow | 13.0.0 | nur für die Werkzeuge, die Bilder schreiben: Bildschirmfotos und Übersichtsbogen der Vorlagen |
+
+Pillow steht mit fester Version und Prüfsummen in `Werkzeuge/requirements.txt`. `Werkzeuge/umgebung.sh` richtet dafür eine eigene Python-Umgebung im Projektordner ein (`Werkzeuge/.venv`, nicht versioniert); systemweit wird nichts installiert. Der Prüflauf schreibt die Versionen, mit denen er lief, als `versionen.txt` in seinen Ergebnisordner.
 
 ## Dokumentation
 

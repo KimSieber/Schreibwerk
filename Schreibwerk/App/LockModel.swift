@@ -23,7 +23,8 @@
 //  Fenster in `LockCover`.
 //
 //  Abhängigkeiten: Foundation, Observation, SchreibwerkKern,
-//  DeviceAuthenticator, StorageLocation (Startargument der Oberflächentests).
+//  DeviceAuthenticator, StorageLocation (Startargument der Oberflächentests),
+//  TestArguments.
 //
 
 import Foundation
@@ -60,24 +61,22 @@ final class LockModel {
     ///
     /// - Parameters:
     ///   - defaults: Einstellungen des Geräts.
-    ///   - arguments: Startargumente; Oberflächentests mit leerer Ablage beginnen ohne Sperre
-    ///     und können das Ausweisen vorgeben.
+    ///   - arguments: Startargumente, soweit sie wirken dürfen; Oberflächentests mit leerer Ablage
+    ///     beginnen ohne Sperre und können das Ausweisen vorgeben.
     ///   - authenticator: Ausweisen am Gerät; `nil` wählt das System oder die Vorgabe der Startargumente.
     ///   - now: liefert den aktuellen Zeitpunkt.
     init(
         defaults: UserDefaults = .standard,
-        arguments: [String] = ProcessInfo.processInfo.arguments,
+        arguments: TestArguments = .current,
         authenticator: DeviceAuthenticating? = nil,
         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }
     ) {
-        let testArguments = Self.testArguments(arguments)
-        if let index = testArguments.firstIndex(of: StorageLocationResolver.uiTestArgument),
-           !testArguments.indices.contains(index + 1) || testArguments[index + 1] != "keep" {
+        if arguments.contains(StorageLocationResolver.uiTestArgument), arguments.value(of: StorageLocationResolver.uiTestArgument) != "keep" {
             defaults.removeObject(forKey: Self.enabledKey)
             defaults.removeObject(forKey: Self.delayKey)
         }
         self.defaults = defaults
-        self.authenticator = authenticator ?? ScriptedAuthenticator.fromArguments(testArguments) ?? SystemAuthenticator()
+        self.authenticator = authenticator ?? Self.scriptedAuthenticator(arguments) ?? SystemAuthenticator()
         self.now = now
         let delay = defaults.string(forKey: Self.delayKey).flatMap(LockDelay.init(rawValue:)) ?? .immediately
         let initial = LockState(isEnabled: defaults.bool(forKey: Self.enabledKey), delay: delay)
@@ -85,19 +84,19 @@ final class LockModel {
         promptsOnActivation = initial.isLocked
     }
 
-    /// Startargumente, die die Sperre beeinflussen dürfen.
+    /// Ausweisen mit den Vorgaben eines Oberflächentests.
     ///
-    /// Die Vorgaben der Oberflächentests (Sperre zurücksetzen, Ausweis
-    /// vorgeben) gelten nur in Debug-Bauten. In der veröffentlichten App
-    /// führt kein Startargument an der Sperre vorbei.
+    /// Die Vorgaben der Oberflächentests (Sperre zurücksetzen, Ausweis vorgeben) gelten nur in Debug-Bauten: Dort
+    /// liefert `TestArguments` nichts, und den vorgegebenen Ausweis (`ScriptedAuthenticator`) gibt es im Release-Bau
+    /// gar nicht. In der veröffentlichten App führt kein Startargument an der Sperre vorbei.
     ///
-    /// - Parameter arguments: Startargumente der App.
-    /// - Returns: die Argumente im Debug-Bau, sonst eine leere Liste.
-    nonisolated static func testArguments(_ arguments: [String]) -> [String] {
+    /// - Parameter arguments: Startargumente, soweit sie wirken dürfen.
+    /// - Returns: Ausweis mit vorgegebenen Ergebnissen; `nil` ohne Vorgabe und in jedem Release-Bau.
+    nonisolated static func scriptedAuthenticator(_ arguments: TestArguments) -> DeviceAuthenticating? {
         #if DEBUG
-        return arguments
+        return ScriptedAuthenticator.fromArguments(arguments)
         #else
-        return []
+        return nil
         #endif
     }
 

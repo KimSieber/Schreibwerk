@@ -1,10 +1,10 @@
-.werkbank/
 .DS_Store
 xcuserdata/
 Webseite/
 Documentation/Intern/
 CLAUDE.local.md
 
-# Python-Zwischendateien
+# Python: Zwischendateien und die Umgebung der Werkzeuge (Werkzeuge/umgebung.sh)
 __pycache__/
 *.pyc
+Werkzeuge/.venv/

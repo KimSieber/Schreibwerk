@@ -9,8 +9,11 @@ Name und Hinweis je Schritt in beiden Sprachen, mindestens ein Strich), in den G
 
 Aufruf:  python3 Werkzeuge/Zeichnen/vorlagen_pruefen.py [--bogen <Bild.png>] [Vorlagendatei]
          (im Projektordner; Rückgabewert 1 bei Beanstandungen)
-Mit --bogen entsteht zusätzlich ein Übersichtsbogen aller Vorlagen als Bild (braucht das Python-Paket
-Pillow); er dient der Sichtprüfung und liegt unter Documentation/Intern/.
+Mit --bogen entsteht zusätzlich ein Übersichtsbogen aller Vorlagen als Bild; er dient der Sichtprüfung und
+liegt unter Documentation/Intern/. Dafür braucht es das Python-Paket Pillow in der Version aus
+Werkzeuge/requirements.txt – Aufruf dann mit der Umgebung der Werkzeuge (einrichten mit Werkzeuge/umgebung.sh):
+         Werkzeuge/.venv/bin/python3 Werkzeuge/Zeichnen/vorlagen_pruefen.py --bogen <Bild.png>
+Die Vorlagen selbst schreibt Werkzeuge/Zeichnen/vorlagen_bauen.py.
 """
 import json
 import math

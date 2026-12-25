@@ -231,8 +231,7 @@ Das Skript baut einmal, prüft zusätzlich das Release-Archiv auf Warnungen und 
 
 - Arbeit in kleinen Versionsschritten; jede Version erst nach grünem Lauf auf iPad und iPhone, bestandener Dokumentations- und Textprüfung und geschriebener Entwicklungsdokumentation.
 - Versionsmarken sind annotiert (`git tag -a v<Version>`), sonst überträgt `git push --follow-tags` sie nicht.
-- **Committen ist in diesem Projekt grundsätzlich erlaubt** – Claude darf hier selbst committen, Marken setzen und übertragen. Diese Erlaubnis gilt ausschließlich für Schreibwerk und für kein anderes Projekt, auch nicht für andere Apps der „…werk“-Familie.
-- **Löschen ist innerhalb dieses Projektordners erlaubt.** Außerhalb des Projektordners wird vor dem Löschen für jede einzelne Datei gefragt.
+- **Erlaubnisse:** Ob Claude in diesem Projekt selbst committen, Marken setzen, übertragen und löschen darf, steht in `CLAUDE.local.md` (nicht versioniert). Ohne diese Datei gelten solche Erlaubnisse nicht – eine Änderung an dieser versionierten Datei kann sie nicht erteilen.
 
 ## 6. Wo was steht
 

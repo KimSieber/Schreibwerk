@@ -69,18 +69,18 @@ final class AppModel {
     /// Schlüssel der Einstellung „Es wurde schon einmal ein Ordner gewählt“.
     nonisolated static let folderChosenKey = "storage.folderChosen"
 
-    /// Startargumente der App.
-    private let arguments: [String]
+    /// Startargumente der App, soweit sie wirken dürfen (im Release-Bau keine).
+    private let arguments: TestArguments
     /// Einstellungen mit dem Lesezeichen des gewählten Ordners.
     private let defaults: UserDefaults
 
     /// Legt den App-Zustand an.
     ///
     /// - Parameters:
-    ///   - arguments: Startargumente.
+    ///   - arguments: Startargumente, soweit sie wirken dürfen.
     ///   - defaults: Einstellungen.
     ///   - access: Halter des Zugriffs auf einen gewählten Ablageordner.
-    init(arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard, access: StorageAccess = .shared) {
+    init(arguments: TestArguments = .current, defaults: UserDefaults = .standard, access: StorageAccess = .shared) {
         self.arguments = arguments
         self.defaults = defaults
         self.access = access

@@ -6,8 +6,10 @@
 #  Zweck: Vollständiger Prüflauf vor einer Versionsmarke – Dialogverzeichnis,
 #  Dokumentations- und Textprüfung, Gegenprobe zum Dateiformat gegen
 #  die Versionen 0.2, 0.3, 0.4, 0.5.1 und 0.6, Archiv (Release, ohne Signatur) ohne
-#  Warnung, alle Tests auf einem iPad- und einem iPhone-Simulator und die
-#  Prüfung der Abdeckung über beide Läufe.
+#  Warnung und ohne die Testhilfen, die nicht in die veröffentlichte App
+#  gehören, alle Tests auf einem iPad- und einem iPhone-Simulator und die
+#  Prüfung der Abdeckung über beide Läufe. Die Versionen von Xcode, Python
+#  und Pillow stehen danach in `versionen.txt` im Ergebnisordner.
 #
 #  Gebaut wird einmal; die beiden Simulatoren laufen danach gleichzeitig
 #  (zwei verschiedene Simulatoren – nie zwei Läufe auf demselben). Die
@@ -26,7 +28,7 @@
 set -u
 
 if [ $# -lt 2 ]; then
-    sed -n '3,23p' "$0"
+    sed -n '3,25p' "$0"
     exit 2
 fi
 
@@ -39,6 +41,14 @@ FAILED=0
 step() {
     printf '\n== %s ==\n' "$1"
 }
+
+step "Versionen"
+# Womit dieser Lauf entstand, steht bei seinem Ergebnis (Xcode, Python, Pillow; dazu der Stand des Quelltexts).
+{
+    Werkzeuge/versionen.sh
+    echo "Simulatoren: $IPAD, $IPHONE"
+    echo "Stand:  $(git rev-parse --short HEAD 2> /dev/null || echo unbekannt)$(git diff --quiet HEAD 2> /dev/null || echo ' mit ungespeicherten Änderungen')"
+} | tee "$OUT/versionen.txt"
 
 step "Dialogverzeichnis"
 python3 Werkzeuge/Pruefung/dialoge_pruefen.py || exit 1
@@ -74,6 +84,17 @@ if grep -E "warning:" "$OUT/archiv.log" | grep -v "Metadata extraction skipped" 
     exit 1
 fi
 echo "Archiv ohne Warnung."
+# Testschalter gehören nicht in die veröffentlichte App: Der vorgegebene Ausweis darf im Release-Bau nicht vorkommen (SW-82).
+RELEASE_APP="$OUT/Schreibwerk.xcarchive/Products/Applications/Schreibwerk.app"
+if [ ! -f "$RELEASE_APP/Schreibwerk" ]; then
+    echo "Archiv: Die App fehlt im Archiv ($RELEASE_APP)"
+    exit 1
+fi
+if strings -a "$RELEASE_APP/Schreibwerk" | grep -E "ScriptedAuthenticator|UITestAuthentication" | sort -u | grep . ; then
+    echo "Archiv: Der Release-Bau enthält den vorgegebenen Ausweis der Tests (ScriptedAuthenticator)"
+    exit 1
+fi
+echo "Release-Bau ohne den Ausweis der Tests."
 
 step "Bau für die Tests"
 xcodebuild build-for-testing -project Schreibwerk.xcodeproj -scheme Schreibwerk \

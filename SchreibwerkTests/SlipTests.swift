@@ -359,6 +359,9 @@ struct SlipTests {
             .appendingPathComponent("\(slip.id.uuidString) (iPhones in Konflikt stehende Kopie 2026-12-23).data")
         try other.files.write(PKDrawing(strokes: [SyncSupport.stroke(120)]).dataRepresentation(), to: conflicted)
         await model.syncFromStorage()
+        #expect(SyncSupport.heights(board.items[0].drawing).contains(120), "der Strich aus der Konfliktkopie ist übernommen")
+        #expect(SyncSupport.heights(board.items[0].drawing).contains(60), "die eigenen Striche bleiben")
+        #expect(!FileManager.default.fileExists(atPath: conflicted.path), "die Konfliktkopie ist aufgelöst")
         // Neuer Zettel und Löschen auf dem anderen Gerät.
         let foreign = StickyNote(frame: PageFrame(x: 10, y: 10, width: 160, height: 160), color: .blue, createdAt: Date().addingTimeInterval(60))
         try other.saveSlip(foreign, noteID: id, pageID: pageID)

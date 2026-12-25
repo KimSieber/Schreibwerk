@@ -9,8 +9,9 @@
 #         (nachgesehen am 21.12.2026): iPad 13 Zoll 2752 x 2064, iPhone mit
 #         grosser Anzeige (6,9 Zoll) 1320 x 2868, mittlere Anzeige 1206 x 2622;
 #         1 bis 10 Bilder je Groesse, PNG oder JPEG ohne Transparenz.
-# Aufruf: python3 Werkzeuge/Bilder/bilder_ablegen.py <Arbeitsordner>
-# Abhaengigkeiten: Pillow mit WebP.
+# Aufruf: Werkzeuge/.venv/bin/python3 Werkzeuge/Bilder/bilder_ablegen.py <Arbeitsordner>
+# Abhaengigkeiten: Pillow mit WebP in der Version aus Werkzeuge/requirements.txt
+#         (Umgebung der Werkzeuge, einrichten mit Werkzeuge/umgebung.sh).
 # =============================================================================
 import io
 import json
@@ -119,7 +120,7 @@ def contact_sheet(images, target):
 def main():
     """Prueft die Aufnahmen und legt sie ab."""
     if len(sys.argv) != 2:
-        sys.exit("Aufruf: python3 Werkzeuge/Bilder/bilder_ablegen.py <Arbeitsordner>")
+        sys.exit("Aufruf: Werkzeuge/.venv/bin/python3 Werkzeuge/Bilder/bilder_ablegen.py <Arbeitsordner>")
     root = pathlib.Path(__file__).resolve().parents[2]
     images, faults = collect(pathlib.Path(sys.argv[1]))
     if faults:
