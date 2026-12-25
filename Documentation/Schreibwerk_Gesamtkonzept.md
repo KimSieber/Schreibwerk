@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.6 (24.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.6.1 (27.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -76,14 +76,26 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 - Formen mit Füllung (Rechteck, Ellipse) auf Blatt und Whiteboard
 - Notizzettel mit eigener Handschrift
 
-### 2.7 Spätere Versionen (eingeplant)
+### 2.7 Version 0.6.1 – Stabilität
 
-Stand der Planung: 25.12.2026. Version 0.6 ist im Simulator geprüft; der Test auf echten Geräten hat begonnen, die Abnahme steht aus.
+Keine neue Funktion. Behoben sind zwei Fehler aus dem Test von 0.6 und die Befunde eines Code-Reviews:
+
+- Zoomen mit zwei Fingern bleibt stehen; Blättern mit dem Finger setzt nicht mehr aus
+- Handschrift, die ein Gerät nicht lesen kann, bleibt unverändert erhalten und wird nur gezeigt, nie überschrieben
+- Namen von Anhängen werden geprüft; der Dateizugriff bleibt im Ablageordner
+- Ein gescheiterter Ordnerwechsel lässt den bisherigen Ordner in Kraft; „Rückgängig“ bleibt nach einem Fehlschlag erreichbar
+- Was noch nicht geladen ist, erscheint nicht mehr als leer; Gescheitertes wird gemeldet oder im Abgleichprotokoll festgehalten
+- Exportierte Dateien, Zeitgeber und Zugriffe werden aufgeräumt; sehr große PDF-Seiten überfordern den Speicher nicht mehr; die Einstellungen sagen, was die Sperre nicht schützt
+
+### 2.8 Spätere Versionen (eingeplant)
+
+Stand der Planung: 27.12.2026. Version 0.6 ist auf echten Geräten getestet; offen ist dort nur der Akkuverbrauch im Ganztageseinsatz. Version 0.6.1 ist im Simulator geprüft, die Abnahme auf echten Geräten steht aus.
 
 | Version | Inhalt |
 |---|---|
-| nach 0.6 | „Korrigieren und merken“ für die Handschrifterkennung |
-| später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Aufträge priorisieren und Wochentagen zuordnen, Veröffentlichung im App Store |
+| 0.7 | Aufträge priorisieren und Wochentagen zuordnen, weicher Übergang beim Blättern und weitere Einträge des Backlogs; Prüfung der Ablage nur noch beim Öffnen, Zugriffe nur über den Dienst, Beschreibung des Dateiformats |
+| danach | „Korrigieren und merken“ für die Handschrifterkennung |
+| später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Veröffentlichung im App Store |
 
 Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs nach Vorbild, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
 
@@ -139,6 +151,13 @@ Folgen für das Format:
 **Zusammenführen und Entferntes (seit 0.5).** Zeichnungen zweier Geräte werden strichweise zusammengeführt. Damit ein entfernter Strich dabei nicht zurückkommt, vermerkt das Gerät, was der Nutzer hier entfernt hat (`RemovalLedger`, je Dokument und Einheit; außerhalb der Ablage, Verfall nach 90 Tagen). Der Vermerk wirkt beim Zusammenführen dreier Stände, beim Auflösen einer Konfliktkopie und beim Laden; ein dort neu geschriebener Strich kommt weiter an. Version 0.5 ändert am Dateiformat nichts.
 
 **Neu in 0.6, wieder nur als zusätzliche Dateien und Ordner:** PDF-Dokumente (`Dokumente/<UUID>/`), Formen (`Formen/<UUID>.json` bei Seite und Fläche), Notizzettel (`Zettel/<UUID>.*` bei der Seite) und weitere Lesarten der Handschrift (`lesarten.json`, beim Knoten `<UUID>.lesarten`). Neue Werte in vorhandenen Dateien kommen nicht in Frage: Eine unbekannte Dokument- oder Elementart könnte eine ältere App nicht lesen. Bei Formen, Zetteln und PDF-Dokumenten entsteht beim Kopieren und Verschieben zuerst das Neue vollständig, dann verschwindet das Alte.
+
+**Seit 0.6.1, ohne Änderung am Format:**
+
+- **Nicht lesbar ist nicht leer.** Abgelegte Handschrift, die ein Gerät nicht lesen kann – beschädigt, erst halb angekommen oder von einer späteren Version geschrieben –, wird nie überschrieben, entfernt oder zusammengeführt. Die Einheit (Seite, Kachel, Notizzettel, Knoten) ist auf diesem Gerät nur ansehbar; eigene Striche, die noch nicht in der Ablage stehen, hält das Gerät außerhalb der Ablage zurück und schreibt sie, sobald der Stand wieder lesbar ist.
+- **Namen aus gespeichertem Text werden geprüft.** Der Name eines Anhangs ist ein einfacher Dateiname im Anhangsordner; nur dann entsteht daraus ein Pfad. Unabhängig davon führt der Dateizugriff einer Ablage nichts außerhalb ihres Ordners aus.
+- **Ein Fehler ist keine leere Antwort.** Was noch nicht geladen ist, erscheint als „Wird geladen …“ oder mit dem bisherigen Stand; was der Nutzer auslöst, meldet sein Scheitern; was im Hintergrund scheitert, steht im Abgleichprotokoll.
+- **Ordnerwechsel:** Der neue Ordner gilt erst, wenn alle Einträge kopiert sind; jeder Eintrag wird ganz oder gar nicht kopiert.
 
 Das Format im Einzelnen beschreibt die Entwicklungsdokumentation der Version, die es einführt (0.0.2; Ergänzungen in 0.2, 0.3, 0.4 und 0.6).
 
@@ -220,14 +239,14 @@ Bedienelemente tragen Beschriftungen für VoiceOver. Textfelder, Bilder, Zeichen
 
 ### 4.11 Sperre
 
-Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Geräts (Face ID, Touch ID oder Code); Schreibwerk kennt und speichert kein eigenes Kennwort. Sie schützt vor dem Blick in die App, nicht die Dateien in der Ablage – die bleiben im offenen Format lesbar.
+Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Geräts (Face ID, Touch ID oder Code); Schreibwerk kennt und speichert kein eigenes Kennwort. Sie schützt vor dem Blick in die App, nicht die Dateien in der Ablage – die bleiben im offenen Format lesbar. Seit 0.6.1 steht das auch in den Einstellungen bei der Sperre. Eine Verschlüsselung der Ablage wäre eine Entscheidung über das Dateiformat und ist nicht vorgesehen.
 
 ## 5. Qualität
 
 - Jede Datei trägt einen Kopf mit Zweck, Abgrenzung und Abhängigkeiten; jede Funktion ist beschrieben.
 - Automatische Tests decken jede Funktion ab; verlangt sind mindestens 90 % der Codezeilen insgesamt und in jeder einzelnen Datei, und jede Funktion muss in einem Test laufen (Ausnahmen einzeln mit Begründung). Kernlogik entsteht testgetrieben; Ansichten werden über Oberflächentests geprüft, die zugleich Bildschirmfotos liefern.
 - Ein Verzeichnis führt jeden Dialog mit allen Bedienelementen und dem Oberflächentest, der sie belegt; ein Werkzeug vergleicht es mit dem Quelltext.
-- Eine Gegenprobe mit dem Kern der Versionen 0.2, 0.3, 0.4 und 0.5.1 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt.
+- Eine Gegenprobe mit dem Kern der Versionen 0.2, 0.3, 0.4, 0.5.1 und 0.6 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt.
 - Jede Version hat eine Entwicklungsdokumentation mit den Änderungen.
 - `Werkzeuge/Doku/doku_pruefen.py` prüft Dateiköpfe und Funktionsbeschreibungen, `Werkzeuge/Texte/texte_pruefen.py` die Vollständigkeit der Übersetzungen.
 - Geprüft wird auf iPad- und iPhone-Simulator. Das Schreibgefühl mit dem Apple Pencil (Druck, Neigung, Gesten am Stift) und der Abgleich über einen Cloud-Ordner lassen sich nur auf echten Geräten beurteilen und sind Teil des manuellen Tests.
@@ -280,10 +299,19 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 | 0.5.8 | Formen mit Füllung |
 | 0.5.9 | Notizzettel |
 | 0.6 | Gesamtprüfung und Abschluss der Dokumentation (Build 15) |
+| 0.6.1 | Stabilität: Zoomen und Blättern mit dem Finger, unlesbare Handschrift, Namen von Anhängen und Grenze der Ablage, Ordnerwechsel und „Rückgängig“, Fehler nicht mehr verschlucken, Aufräumen, Testschalter und Werkzeuge (Build 16) |
 
-## 7. Bekannte Grenzen der Version 0.6
+## 7. Bekannte Grenzen der Version 0.6.1
 
-- **Version 0.6 ist im Simulator geprüft; der Test auf echten Geräten läuft seit dem 25.12.2026.** Offen ist dort vor allem: ob und warum das System die App nach dem Ruhezustand beendet, der Handballenschutz, die Güte der Erkennung bei echter Handschrift, die Akkulaufzeit und der Abgleich der neuen Dateien.
+- **Version 0.6.1 ist im Simulator geprüft; der Test auf echten Geräten steht aus.** Die beiden Fehler aus dem Test von 0.6 – Zoomen springt zurück, Blättern mit dem Finger setzt aus – sind am Mechanismus belegt: Zu jeder Ursache gibt es einen Test, der am Stand von 0.6 scheitert. Ob am Gerät genau diese Ursachen wirkten, zeigt die Abnahme.
+- Handschrift, die ein Gerät nicht lesen kann, ist dort nur ansehbar. Auf dem Whiteboard lässt sich eine einzelne Kachel nicht sperren; ein Strich, der in einer solchen Kachel beginnt, bleibt sichtbar und wird auf dem Gerät zurückgehalten, bis die Kachel wieder lesbar ist.
+- Die Grenze der Ablage vergleicht Pfade; einen symbolischen Verweis, den jemand in den Ablageordner legt, erkennt sie nicht.
+- Ordnerwechsel und „noch nicht geladen“ sind mit Ordnern auf dem Gerät und der Nachbildung eines Anbieters belegt, nicht beim echten Cloud-Anbieter.
+- Was im Hintergrund scheitert, steht nur bei eingeschaltetem Abgleichprotokoll im Protokoll.
+- Die Sperre verschlüsselt keine Dateien.
+- Alle Grenzen von 0.6.1 im Einzelnen und die Prüfliste stehen am Ende der Entwicklungsdokumentation 0.6.1. Aus 0.6 gilt weiter:
+
+- **Version 0.6 ist auf echten Geräten getestet; offen ist nur der Akkuverbrauch im Ganztageseinsatz.** Stand vor dem Test, zur Einordnung – offen war dort vor allem: ob und warum das System die App nach dem Ruhezustand beendet, der Handballenschutz, die Güte der Erkennung bei echter Handschrift, die Akkulaufzeit und der Abgleich der neuen Dateien.
 - Auf eine PDF-Datei wird nicht geschrieben; ihr Text wird in der geöffneten Datei durchsucht, nicht in der Bibliothek. Scans ohne Textebene sind nicht durchsuchbar.
 - Formen lassen sich nicht drehen und nicht mit dem Lasso erfassen.
 - Notizzettel gibt es nur auf dem Blatt; Lasso und langer Druck wirken auf ihnen nicht.

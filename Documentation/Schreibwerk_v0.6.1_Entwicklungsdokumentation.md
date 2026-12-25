@@ -1,6 +1,6 @@
 # Schreibwerk v0.6.1 – Entwicklungsdokumentation
 
-Stand: 25.12.2026. Version 0.6.1 (Build 16) ist eine reine Stabilitätsversion nach `Documentation/Schreibwerk_v0.6.1_Auftrag.md`: zwei Fehler aus dem Test von 0.6 (SW-70, SW-71) und die Befunde aus dem Code-Review vom 25.12.2026 (SW-74 bis SW-82). Neue Funktionen gibt es nicht. Die Formatversion bleibt 1, es kommt keine Datei der Ablage hinzu.
+Stand: 27.12.2026. Version 0.6.1 (Build 16, Marke `v0.6.1`) ist eine reine Stabilitätsversion nach `Documentation/Schreibwerk_v0.6.1_Auftrag.md`: zwei Fehler aus dem Test von 0.6 (SW-70, SW-71) und die Befunde aus dem Code-Review vom 25.12.2026 (SW-74 bis SW-82). Neue Funktionen gibt es nicht. Die Formatversion bleibt 1, es kommt keine Datei der Ablage hinzu.
 
 Das Dokument endet mit der Tabelle der Review-Befunde, den Entscheidungen zur Bestätigung, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
@@ -15,7 +15,7 @@ Das Dokument endet mit der Tabelle der Review-Befunde, den Entscheidungen zur Be
 | 5 | Fehler nicht mehr verschlucken (SW-78) | fertig |
 | 6 | Aufräumen, große PDF-Seiten, Hinweis zur Sperre (SW-79, SW-80, SW-81) | fertig |
 | 7 | Testschalter, Werkzeuge, Repository, Testlücken (SW-82) | fertig |
-| 8 | Abschluss 0.6.1 | offen |
+| 8 | Abschluss 0.6.1 | fertig |
 
 ## Schritt 1 – Zoomen und Blättern mit dem Finger (SW-71, SW-70)
 
@@ -344,6 +344,104 @@ Unter dem Schalter „Schreibwerk sperren“ steht jetzt als zweiter Absatz: „
 - Die Prüfung am Release-Archiv sucht den Namen eines Typs. Ein künftiger Testschalter, der ohne eigenen Typ auskommt und `TestArguments` umgeht, fiele dort nicht auf – wohl aber im Einzeltest, der das Lesen der Startargumente auf eine Datei beschränkt.
 - Für eine Schwachstelle von Pillow (Auswertung von Ausdrücken in `ImageMath`) gibt es noch keine bereinigte Version; die Werkzeuge benutzen diese Funktion nicht.
 
+## Schritt 8 – Abschluss
+
+- **Version:** 0.6.1, Build 16 (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`). Eine Marke, `v0.6.1`, annotiert; Zwischenmarken gibt es in dieser Version nicht.
+- **Dokumente:** Gesamtkonzept (Stand, Abschnitt 2.7, Planung, Versionstabelle, Grenzen), `CLAUDE.md`, `README.md` und dieses Dokument.
+- **Gegenprobe zum Dateiformat:** `altversion_pruefen.sh` läuft seit Schritt 1 zusätzlich gegen den Kern der Marke `v0.6` und ist in jedem Prüflauf bestanden.
+- **Archiv:** Das signierte Release-Archiv entsteht aus der Marke `v0.6.1`; das Hochladen nach TestFlight geschieht außerhalb.
+
+### Prüfläufe je Schritt
+
+Jeder Schritt hat einen vollständigen, bestandenen Lauf von `Werkzeuge/Pruefung/pruefen.sh` auf iPad und iPhone; erst danach kam er auf `main`. Auf `main` lag nie ein halber Schritt: Gearbeitet wurde auf einem eigenen Zweig, übertragen erst ab Schritt 3.
+
+| Schritt | Einzeltests (App, Erscheinungsbild, Kern) | Oberflächentests | Abdeckung iPad / iPhone | Dateien | Lauf |
+|---|---|---|---|---|---|
+| 1 | 881 (492, 14, 375) | 86 | 98,4 % / 97,4 % | 182 | zweiter |
+| 2 | 902 (509, 14, 379) | 87 | 98,4 % / 97,4 % | 184 | zweiter |
+| 3 | 915 (511, 14, 390) | 87 | 98,4 % / 97,4 % | 185 | erster |
+| 4 | 921 (515, 14, 392) | 87 | 98,4 % / 97,4 % | 185 | erster |
+| 5 | 938 (527, 14, 397) | 87 | 98,4 % / 97,4 % | 186 | zweiter |
+| 6 | 947 (536, 14, 397) | 87 | 98,4 % / 97,4 % | 188 | zweiter |
+| 7 | 952 (541, 14, 397) | 87 | 98,4 % / 97,4 % | 189 | zweiter |
+| 8 | 952 (541, 14, 397) | 87 | 98,4 % / 97,4 % | 189 | erster |
+
+Auf dem iPhone sind 26 der Oberflächentests übersprungen (was den Stift oder die Stiftleiste der Notizen braucht); dazu kommen auf beiden Geräten die 7 Läufe für Bildschirmfotos, die nur auf Anforderung laufen. In jedem Lauf: keine Datei unter 90 %, jede Funktion aufgerufen oder begründet ausgenommen (10 Ausnahmen, unverändert), Dialogverzeichnis, Dokumentations-, Text- und Vorlagenprüfung in Ordnung, Archiv (Release) ohne Warnung und – ab Schritt 7 – ohne den Ausweis der Tests.
+
+### Was die Prüfläufe gezeigt haben
+
+Fünf Läufe mussten wiederholt werden. In keinem Fall lag es an einer Änderung dieser Version in der App; geändert wurden Tests und eine Arbeitsregel.
+
+- **Schritt 1, Nebenlast:** `testDialogSyncProbe` war auf dem iPad rot (ein Tipp auf einen Schalter kam nicht an), während auf demselben Rechner nebenher der Kern gebaut wurde. Mit demselben Bau bestand der Test danach dreimal einzeln. Folge: Während eines Prüflaufs wird nichts anderes gebaut oder getestet (`CLAUDE.md`, Abschnitt 5).
+- **Schritt 2, Abdeckung:** Alle Tests waren grün, aber ein Abschluss in `DrawingMerger.own` (derselbe Strich zweimal im Ausgangsstand) hatte keinen Aufruf. Ergänzt: `ownStrokes` in `UnreadableInkTests`.
+- **Schritt 5, Wettlauf in einem Test:** `noticeAndFailure` (`ExtractTests`) entfernte einen Seitenordner und erwartete danach dieselbe Seitenzahl. Einen verschwundenen Seitenordner wertet der Editor aber zu Recht als „woanders gelöscht“ und nimmt die Seite heraus, sobald sein Beobachter es bemerkt – im roten Durchgang war er schneller als die Prüfung. Den Wettlauf gab es schon in 0.6. Der Test prüft „nichts geändert“ jetzt an einer unlesbaren Seitenbeschreibung; der fehlende Ordner wird weiter geprüft, ohne die Seitenzahl.
+- **Schritt 6, verkürzter Zug im Simulator:** `testFilledShapeOnSheet` verlangt, dass eine Form dem Finger um mehr als 15 und 20 Punkt folgt, wenn 30 und 40 gezogen werden. Die Bildschirmaufnahme des roten Durchgangs zeigt: Die Form folgte, aber nur um rund 15 und 18 Punkt; auch die beiden Züge davor kamen verkürzt an. Die Geste beginnt erst nach einem Stück Weg, und stockt der Simulator beim Ansetzen, geht bei schnellem Zug entsprechend mehr verloren. Mit demselben Bau bestand der Test sechsmal in Folge. Die Formen-Tests ziehen jetzt langsamer (100 statt 250 Punkt je Sekunde); an der App ist nichts geändert.
+- **Schritt 7, Schreibweise des Pfads in einem neuen Test:** `singleReader` (`TestArgumentsTests`) sucht im Quelltext der App nach Stellen, die Startargumente lesen, und rechnete den Dateinamen aus der Länge des Ordnerpfads aus. Liegt das Projekt unter einem Pfad, den das System in zwei Schreibweisen führt (`/tmp` und `/private/tmp`, so der Ordner des Prüflaufs), stimmt die Länge nicht, und der Test nannte die richtige Datei mit verstümmeltem Namen. Der Helfer vergleicht jetzt beide Seiten in derselben Schreibweise. Im Projektordner selbst fiel das nicht auf.
+
+Dazu aus dem ersten Übersetzen der Schritte 4 bis 7 (sie entstanden, während der Lauf zu Schritt 1 lief, und wurden danach erstmals gebaut): Übersetzungsfehler in neuen Tests, die enger gefasste zweite Schreibweise des Ablageordners (Entscheidung 56), `tilePending` (Schritt 2, „Tests“) und der Helfer der Oberflächentests für exportierte Dateien, der seit Schritt 6 keine liegen gebliebene Datei mehr erwarten darf. Vor den Prüfläufen der Schritte 2 bis 6 liefen deshalb die Einzeltests jedes Schritts mit Abdeckung vorab.
+
+### Stand am Ende
+
+Prüfstand der Version 0.6.1 (Schritt 8, iPad Pro 13 Zoll und iPhone, beide Simulatoren mit iOS 27.2):
+
+- 952 Einzeltests (397 Kern, 14 Erscheinungsbild, 541 App) und 87 Oberflächentests bestanden; auf dem iPhone 26 davon übersprungen.
+- Zeilenabdeckung 98,4 % (iPad-Simulator), 97,4 % (iPhone-Simulator), 189 Dateien, keine Datei unter 90 %; 5784 Funktionen, jede aufgerufen oder begründet ausgenommen (10 Ausnahmen).
+- Dialogverzeichnis in Ordnung (83 Dialoge, 320 Bedienelemente, 7 Ausnahmen); Dokumentationsprüfung 4157 Funktionen, 0 Lücken; Textprüfung 449 von 449; Vorlagenprüfung 94 Vorlagen ohne Beanstandung.
+- Gegenprobe zum Dateiformat gegen die Versionen 0.2, 0.3, 0.4, 0.5.1 und 0.6 bestanden.
+- Archivieren (Release) ohne Warnung; der Release-Bau enthält den Ausweis der Tests nicht.
+- Zusätzlich auf einem 11-Zoll-iPad im Vollbild: die acht Oberflächentests zu Schritt 1 quer und hoch (siehe dort), am Endstand quer 16 weitere zu den Schritten 2 bis 7 (Hinzufügen und Herauslösen, Whiteboard, Meldungen des Editors und der Bibliothek, Sperre, PDF-Dokument, Üben, Auffrischen, Fortsetzen, Einstellungen, Notizzettel, Stiftleiste, nicht lesbare Handschrift, Auftragsliste). `testDialogPickers` scheitert dort, mit dem Stand `v0.6` ebenso (siehe „Bekannte Grenzen“).
+
+## Befunde aus dem Code-Review vom 25.12.2026
+
+Jede bearbeitete Kennung mit ihrem Ergebnis. „Behoben“ heißt: geändert und mit einem Test belegt, der im Prüflauf mitläuft. Keiner der Befunde hat der Prüfung nicht standgehalten; wo die Empfehlung des Reviews nicht oder anders umgesetzt ist, steht der Grund dabei.
+
+| Kennung | Eintrag | Schritt | Ergebnis |
+|---|---|---|---|
+| `M10-50eb0120` | SW-74 | 2 | behoben – nicht lesbare Handschrift einer Seite ist ein eigener Zustand, die Seite ist nur ansehbar |
+| `M10-0a9f134a` | SW-74 | 2 | behoben – nicht lesbarer fremder Stand beendet das Speichern nicht mehr stumm |
+| `M10-566d2766` | SW-74 | 2 | behoben – Notizzettel |
+| `M10-efa294e4` | SW-74 | 2 | behoben – Vorschaubild und PDF des Whiteboards |
+| `M10-113ce2b9` | SW-74 | 2 | behoben – Kachel des Whiteboards |
+| `M10-58a7fa69` | SW-74 | 2 | behoben – Knoten der Mindmap |
+| `S2-783f5c83` | SW-75 | 3 | behoben – „Rückgängig“ entfernt nur geprüfte, selbst erzeugte Namen |
+| `S2-6bf21cbe` | SW-75 | 3 | behoben – Kopieren von Anhängen |
+| `S2-471f5589` | SW-75 | 3 | behoben – Lesen eines Anhangs der Notiz |
+| `S2-09339bf2` | SW-75 | 3 | behoben – Lesen eines Anhangs der Fläche |
+| `S2-db8ce8c0` | SW-75 | 3 | behoben – Herauslösen einer Seite |
+| `S3-666807e0` | SW-75 | 3 | behoben – geprüfter Typ `AttachmentName` |
+| `A5-ea80b873` | SW-75 | 3 | behoben – Grenze der Ablage in `FileAccess`, geprüfter Name in `StoragePaths` |
+| `M13-9f1a140d` | SW-75 | 3 | behoben – `AttachmentNameTests`, `AttachmentBoundaryTests` |
+| `M17-241819e3` | SW-76 | 4 | behoben – nicht nur der Funktionskopf: Der neue Ordner wird erst gemerkt, wenn das Kopieren gelungen ist |
+| `M17-1d8ca2ce` | SW-77 | 4 | behoben – nicht nur der Funktionskopf: Der Hinweis mit „Rückgängig“ bleibt nach einem Fehlschlag stehen |
+| `M10-804bc477`, `M10-c82fc1b7`, `M10-d6c913f2`, `M10-feebde43` | SW-78 | 5 | behoben – „noch nicht geladen“ wird weitergegeben (Aufträge, Zettel, Knoten, Whiteboard) |
+| `M10-8e060beb`, `M10-eb2dc5e2`, `M10-6d94b32e`, `M10-f4b8cfdf`, `M10-8b9b4cab`, `M10-8b9b4cab-2`, `M10-ef5eb883` | SW-78 | 5 | behoben – Fehler der Hintergrundarbeit stehen im Abgleichprotokoll |
+| `M10-2f523c3c`, `M10-06aa0585`, `M10-1372f1c3`, `M10-313c7a45`, `M10-df59f365` | SW-78 | 5 | behoben – „Wird geladen …“ oder bisheriger Stand, erneuter Versuch |
+| `M10-fe510e99` | SW-78 | 5 | behoben – gescheiterte Erkennung legt keinen leeren Text ab |
+| `M10-a6c4bc63`, `M10-f222cee8` | SW-78 | 5 | behoben – Meldung an den Nutzer |
+| `M10-06679125` | SW-78 | 5 | behoben – Seitenleiste |
+| `M10-1684776c` | SW-78 | 5 | behoben nach der ersten Empfehlung: Der Rückfall bleibt und ist begründet (ohne Stände liest der erste Durchgang alles) |
+| `M10-6ddbc62b` | SW-78 | 5 | behoben – Testhilfe des Kerns |
+| `M10-86dd7abb`, `M10-e97e947d`, `M10-93f51c7c` | SW-78 | 5 | behoben – Werkzeuge |
+| `M11-8ae5ebe7` | SW-79 | 6 | behoben – Zugriff auf den gewählten Ordner endet, wenn keine Arbeit mehr auf ihm läuft |
+| `M11-930b0a17` | SW-79 | 6 | behoben – Beobachter des Stromsparmodus |
+| `M11-14b2cdef`, `M11-9f186762` | SW-79 | 6 | behoben – Zeitgeber von Blatt und Fläche |
+| `M11-4eeda936` | SW-79 | 6 | behoben – exportierte Dateien werden nach dem Teilen und beim Start entfernt |
+| `M11-4c430b12`, `M11-61995dc0` | SW-79 | 6 | behoben – Ordner der Tests |
+| `M11-7c837a03`, `M11-c7acb464`, `M11-82d3b16a`, `M11-d20a89bb`, `M11-af002899` | SW-79 | 6 | behoben – Werkzeuge schließen ihre Dateien |
+| `S3-dd1d3370` | SW-80 | 6 | behoben – Obergrenze der Bildpunkte beim Zeichnen einer PDF-Seite |
+| `S8-03b6791c` | SW-81 | 6 | Hinweis in den Einstellungen ergänzt, wie empfohlen. **Nicht umgesetzt:** Verschlüsselung der Ablage – ausdrücklich nicht Teil von 0.6.1; als angenommenes Risiko im Review-Profil vermerkt |
+| `A5-761f4d6b` | SW-82 | 7 | behoben – `TestArguments` als einzige Stelle |
+| `S8-b06cd9db` | SW-82 | 7 | behoben – Testschalter wirken nur in Debug-Bauten, der vorgegebene Ausweis fehlt im Release-Bau |
+| `D1-d33f8ac7` | SW-82 | 7 | behoben – Pillow 13.0.0. Eine Meldung (`ImageMath`) hat noch keine bereinigte Version; die Funktion wird nicht benutzt |
+| `D4-31e56527` | SW-82 | 7 | behoben – `Werkzeuge/requirements.txt` mit fester Version und Prüfsummen |
+| `A7-c98db573` | SW-82 | 7 | behoben – Versionen im README und im Ergebnisordner, `vorlagen_bauen.py` versioniert. **Nicht umgesetzt:** ein Prüflauf auf einem fremden Rechner (im Review als freigestellt genannt) |
+| `S9-c59afdd9` | SW-82 | 7 | behoben – Erlaubnisse stehen nicht mehr in `CLAUDE.md` |
+| `S9-f892de6f` | SW-82 | 7 | behoben – Werkbank entfernt. Eine Kopie des Skripts außerhalb des Projektordners gehört nicht zum Repository und ist nicht angefasst |
+| `M13-40f2acc9` | SW-82 | 7 | behoben – Erwartungen zur Konfliktkopie der Zettel-Handschrift |
+| `M13-a71bc7e1` | SW-82 | 7 | behoben – Tests erscheinen als übersprungen; die Regel ist zusätzlich ohne Erkennung des Systems belegt |
+
+Nicht bearbeitet sind die Befunde der Review-Pakete, die der Auftrag ausdrücklich ausnimmt (Abschnitt 11): Aufteilen großer Klassen, doppelte Stellen, Zeitwerte als übergebener Wert, feste Werte, Swift 6 für die App, Funktions- und Dateiköpfe.
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funktionalität, Bedienbarkeit) entschieden. Je Eintrag: gewählter Weg – verworfene Alternative – Grund.
@@ -424,6 +522,13 @@ Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funkti
 54. **Das Review-Profil ist versioniert; das angenommene Risiko wird bis zum 30.06.2027 wieder vorgelegt.** – Verworfen: Profil unter `Documentation/Intern/`; ohne Wiedervorlage. – Es enthält nichts Internes, und die Review-Anweisung liest es im Wurzelverzeichnis. Eine Wiedervorlage verlangt das Format; ein halbes Jahr liegt vor der geplanten Veröffentlichung im App Store.
 55. **`vorlagen_bauen.py` schreibt ohne Angabe unmittelbar die versionierte Datei.** – Verworfen: Zieldatei als Pflichtangabe. – Es gibt nur dieses eine Ziel; ob sich etwas geändert hat, zeigt Git.
 
+### Schritt 8 und Nachträge aus dem Prüfen
+
+56. **Eine zweite Schreibweise des Ablageordners gilt nur für die Ordner, die das System selbst unter `/private` führt (`var`, `tmp`, `etc`).** – Verworfen: jeden Pfad auch mit und ohne `/private` davor gelten lassen (erste Fassung von Schritt 3). – Sonst zählte ein anderer Ort als „innen“. Aufgefallen ist das, weil ein Test des Kerns im Simulator andere Pfade vorfand als auf dem Mac.
+57. **Der Hinweis mit „Rückgängig“ bleibt nach einem Fehlschlag auch dann stehen, wenn der Grund nicht vergeht (das Notizbuch ist inzwischen gelöscht).** – Verworfen: nach Art des Fehlers unterscheiden. – Die App kann nicht verlässlich wissen, ob ein Fehler vergeht; der Hinweis verschwindet nach seiner üblichen Zeit von selbst.
+58. **Ein Prüflauf mit einem einzelnen roten Oberflächentest wird ganz wiederholt, auch wenn der Test einzeln besteht.** – Verworfen: den einzelnen Test nachholen und den Lauf als bestanden werten. – Verlangt ist ein grüner Lauf je Schritt; die Ursache (Nebenlast durch gleichzeitiges Bauen) ist abgestellt und steht als Regel in `CLAUDE.md`.
+59. **`testDialogPickers` auf dem 11-Zoll-iPad bleibt, wie er ist.** – Verworfen: den Test oder die Farbauswahl jetzt ändern. – Der Fehlschlag tritt mit dem Stand `v0.6` genauso auf und gehört nicht zu den Befunden dieser Version; er steht unter „Bekannte Grenzen“ und ist ein Kandidat für das Backlog.
+
 ### Aus dem Auftrag (Abschnitt 10)
 
 Nr. 1 bis 5 des Auftrags sind abgestimmt. Nr. 6 bis 10 hat der Auftrag ergänzt; sie gelten, solange niemand widerspricht:
@@ -436,3 +541,32 @@ Nr. 1 bis 5 des Auftrags sind abgestimmt. Nr. 6 bis 10 hat der Auftrag ergänzt;
 | A9 | Handballenschutz verfeinern | Schwellen nur anheben oder Schutz abschalten | SW-62 ist abgenommen und bleibt |
 | A10 | Übertragen erst nach Schritt 3 | sofort | das Repository ist öffentlich |
 
+## Bekannte Grenzen
+
+Die Grenzen je Schritt stehen dort. Darüber hinaus gilt für die Version als Ganzes:
+
+- **SW-70 und SW-71 sind am Mechanismus belegt, nicht am Gerät.** Zu jeder Ursache gibt es einen Test, der am Stand von 0.6 scheitert und das gemeldete Verhalten zeigt. Ob am Gerät genau diese Ursachen wirkten, zeigt die Abnahme; der Simulator kennt weder Stift noch Auflagefläche. Das Abgleichprotokoll hält dafür fest, was der Handballenschutz verwirft und belässt.
+- **Zusammenziehen mit zwei Fingern im Hochformat des iPads** lässt sich im Simulator nicht auslösen (das Testwerkzeug setzt die Finger an den Bildschirmrand). Belegt sind Aufziehen im Hochformat und beide Richtungen im Querformat.
+- **Ordnerwechsel:** belegt mit Ordnern auf dem Gerät und der Nachbildung eines Anbieters, nicht mit einem echten Cloud-Anbieter. Das gilt auch für das Ende des Zugriffs auf den bisherigen Ordner.
+- **„Noch nicht geladen“** ist durchgehend gegen die Nachbildung belegt. Wie lange ein echter Anbieter eine Datei schuldig bleibt, zeigt nur das Gerät.
+- **Teilen einer exportierten Datei:** Die Datei wird entfernt, wenn das Teilen-Blatt schließt. Belegt ist, dass sie bis dahin vollständig lesbar ist. Ob jede empfangende App sie bis dahin übernommen hat, lässt sich im Simulator nicht prüfen.
+- **Die Sperre verschlüsselt nicht.** Sie schützt den Blick in die App; die Dateien im Ablageordner bleiben lesbar. Das sagen jetzt auch die Einstellungen.
+- **Farbauswahl im Oberflächentest auf dem 11-Zoll-iPad:** `testDialogPickers` findet dort nach dem Tipp auf „Eigene Farbe“ die Farbauswahl des Systems meist nicht (das Fenster des Stifts bleibt offen). Das ist keine Folge von 0.6.1: Mit dem Stand `v0.6` bestand der Test auf demselben Simulator einmal und scheiterte zweimal, mit Schritt 1 und dem Endstand scheiterte er jedes Mal. Auf dem 13-Zoll-iPad des Prüflaufs besteht er. Ob dahinter das Testwerkzeug, der Simulator oder die App auf kleineren iPads steht, ist nicht untersucht; „Eigene Farbe“ steht deshalb in der Prüfliste.
+- **Unverändert aus 0.6:** alles, was dort unter „Bekannte Grenzen“ steht. 0.6.1 fügt keine Funktion hinzu und nimmt keine weg.
+
+## Prüfliste für echte Geräte
+
+Ergänzt die Prüfliste am Ende der Entwicklungsdokumentation 0.6. **Vor dem Test das Abgleichprotokoll einschalten** (Einstellungen › Abgleich): Es hält fest, was der Handballenschutz verwirft und belässt und was im Hintergrund scheitert. Auswertung danach mit `Werkzeuge/Pruefung/protokolle_pruefen.py --werte`.
+
+1. **Zoomen (SW-71):** im Notizblatt hinein und hinaus, mit Daumen und Zeigefinger, mehrfach hintereinander – der Zoom bleibt stehen. Ebenso auf dem Whiteboard. Auf dem iPad auch im Hochformat zusammenziehen.
+2. **Blättern (SW-70):** mit dem Finger vor und zurück, auch nach längerem Schreiben, nach dem Zoomen und nach dem Ruhezustand. Auch mit dem Daumen im Bogen.
+3. **Aufgelegte Hand (SW-62 bleibt):** mit aufgelegter Hand schreiben – das Blatt bleibt stehen, es entstehen keine Striche der Hand. Die Hand neben das Blatt auf eine Leiste legen und schreiben: Das Blatt springt nicht an eine frühere Stelle.
+4. **Vorhandene Notizbücher** mit Bildern und PDF-Seiten öffnen: Alle Bilder sind da (SW-75).
+5. **Notiz zu einem Notizbuch hinzufügen und „Rückgängig“** (SW-77).
+6. **PDF exportieren und an eine andere App teilen** – Mail, AirDrop und „In Dateien sichern“: Die Datei kommt vollständig an (SW-79).
+7. **Ordner wechseln (SW-76):** in den Einstellungen einen anderen Ordner beim Cloud-Anbieter wählen, während eine Notiz kurz zuvor geändert wurde. Danach: Alle Notizen sind im neuen Ordner, der alte ist unverändert; zurückwechseln gelingt.
+8. **Großes PDF als Seiten (SW-80):** ein PDF mit sehr großen Seiten (Plan, Poster) als Seiten einfügen und hineinzoomen – die App bleibt bedienbar.
+9. **Hinweis zur Sperre (SW-81):** Einstellungen › Sperre zeigt den Satz zu den Dateien im Ablageordner, auf Deutsch und Englisch.
+10. **Bild auf einem zweiten Gerät (SW-78):** auf dem iPad ein Bild einfügen, die Notiz auf dem iPhone geöffnet lassen – das Bild erscheint dort von selbst, ohne die Notiz neu zu öffnen.
+11. **Eigene Farbe:** im Fenster eines Stifts auf „Eigene Farbe“ tippen – die Farbauswahl des Systems erscheint, die gewählte Farbe steht danach vorn im Farbspeicher (auf einem 11-Zoll-iPad und einem größeren).
+12. **Nach dem Test:** Protokoll auswerten. Erwartet: keine Einträge „verworfen“ während des Zoomens und Blättern; Einträge „belassen“ zeigen, wie groß die Finger aufliegen; Einträge der Art `fehler` nennen, was im Hintergrund gescheitert ist.
