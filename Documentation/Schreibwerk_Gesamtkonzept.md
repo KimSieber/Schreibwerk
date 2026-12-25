@@ -78,7 +78,7 @@ Leitlinien für jede Entscheidung, in dieser Reihenfolge: Stabilität, Funktiona
 
 ### 2.7 Spätere Versionen (eingeplant)
 
-Stand der Planung: 24.12.2026. Version 0.6 ist im Simulator geprüft; die Abnahme auf echten Geräten steht aus.
+Stand der Planung: 25.12.2026. Version 0.6 ist im Simulator geprüft; der Test auf echten Geräten hat begonnen, die Abnahme steht aus.
 
 | Version | Inhalt |
 |---|---|
@@ -283,7 +283,7 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 
 ## 7. Bekannte Grenzen der Version 0.6
 
-- **Version 0.6 ist im Simulator geprüft, nicht auf echten Geräten.** Offen ist dort vor allem: ob und warum das System die App nach dem Ruhezustand beendet, der Handballenschutz, die Güte der Erkennung bei echter Handschrift, die Akkulaufzeit und der Abgleich der neuen Dateien.
+- **Version 0.6 ist im Simulator geprüft; der Test auf echten Geräten läuft seit dem 25.12.2026.** Offen ist dort vor allem: ob und warum das System die App nach dem Ruhezustand beendet, der Handballenschutz, die Güte der Erkennung bei echter Handschrift, die Akkulaufzeit und der Abgleich der neuen Dateien.
 - Auf eine PDF-Datei wird nicht geschrieben; ihr Text wird in der geöffneten Datei durchsucht, nicht in der Bibliothek. Scans ohne Textebene sind nicht durchsuchbar.
 - Formen lassen sich nicht drehen und nicht mit dem Lasso erfassen.
 - Notizzettel gibt es nur auf dem Blatt; Lasso und langer Druck wirken auf ihnen nicht.

@@ -1,8 +1,8 @@
 # Schreibwerk v0.6 – Entwicklungsdokumentation
 
-Stand: 24.12.2026. Version 0.6 (Build 15) „Befunde und Wünsche aus dem Gebrauch von 0.5“ ist nach `Documentation/Schreibwerk_v0.6_Auftrag.md` umgesetzt und im Simulator geprüft. **Der Test auf echten Geräten steht aus.** Alle acht Zwischenschritte sind enthalten.
+Stand: 25.12.2026. Version 0.6 (Build 15) „Befunde und Wünsche aus dem Gebrauch von 0.5“ ist nach `Documentation/Schreibwerk_v0.6_Auftrag.md` umgesetzt und im Simulator geprüft. **Der Test auf echten Geräten hat am 25.12.2026 begonnen; Ergebnisse liegen noch nicht vor.** Alle acht Zwischenschritte sind enthalten.
 
-Das signierte Release-Archiv aus der Marke `v0.6` ist auf der Kommandozeile erstellt und erscheint in Xcode unter „Organizer“. Das Hochladen zu TestFlight (Organizer › Distribute App) steht aus.
+Das signierte Release-Archiv aus der Marke `v0.6` ist auf der Kommandozeile erstellt und erscheint in Xcode unter „Organizer“. Die Verteilung über TestFlight ist veranlasst (25.12.2026).
 
 Das Dokument endet mit den Entscheidungen, die der Auftrag offenließ, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
@@ -343,7 +343,9 @@ Verschoben wird am Klebestreifen mit Finger oder Stift, im Inneren mit dem Finge
 
 ## Entscheidungen zur Bestätigung
 
-Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu.
+**Die 40 Entscheidungen dieses Abschnitts sind am 25.12.2026 pauschal angenommen**, vor dem Test auf echten Geräten. Wie sie sich auswirken, zeigt der Test; nötige Anpassungen werden als neue Einträge im Backlog aufgenommen.
+
+Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu. Sie gelten nach dem Auftrag, solange ihnen nicht widersprochen wird; ein Widerspruch liegt nicht vor.
 
 ### Schritt 0.5.2
 
