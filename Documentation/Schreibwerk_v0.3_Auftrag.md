@@ -64,7 +64,7 @@ Auf dem iPhone zeigt die Seitenübersicht das dritte Blatt ohne Inhalt, obwohl e
 
 Die Schnellauswahl der Stifte (`PenRing`) wirkt nicht zeitgemäß.
 
-- Gewünscht: schwebend, mit Schatten, modern. Die bisherige Anordnung bleibt, soweit sie in das neue Bild passt; die Anordnung des Vorbilds wird nicht übernommen.
+- Gewünscht: schwebend, mit Schatten, modern. Die bisherige Anordnung bleibt, soweit sie in das neue Bild passt; eine fremde Anordnung wird nicht übernommen.
 - Liegt unter `Documentation/Intern/` ein Beispielbild mit `SW-19` im Namen, dient es als Anhalt für die Anmutung, nicht als Vorlage zum Nachbauen.
 - Flächen, Schatten und Bewegung kommen aus `WerkDesign`; fehlende Bausteine werden dort ergänzt. Hell und dunkel prüfen.
 - Bedienung, Größe der Tippflächen und Bedienungshilfen bleiben mindestens so gut wie bisher; die Einträge „Auftrag“ und „Delegation“ bleiben.

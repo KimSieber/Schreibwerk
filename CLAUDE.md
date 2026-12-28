@@ -4,7 +4,7 @@ Diese Datei ist der Einstieg für jede neue Sitzung. Einzelheiten stehen in `Doc
 
 ## 1. Ausgangslage
 
-Schreibwerk ist eine Notiz-App für das iPad mit Apple Pencil, nutzbar auch auf dem iPhone. Vorbild im Funktionsumfang ist die App „Stiftwerk: Notizen & Tagebuch“; das Erscheinungsbild stammt aus der eigenen „…werk“-Familie. Texte, Grafiken, Lektionen und Sticker des Vorbilds werden nicht übernommen.
+Schreibwerk ist eine Notiz-App für das iPad mit Apple Pencil, nutzbar auch auf dem iPhone. Der Funktionsumfang folgt dem, was das Schreiben von Hand auf dem iPad braucht; das Erscheinungsbild stammt aus der eigenen „…werk“-Familie. Texte, Grafiken, Lektionen und Sticker anderer Apps werden nicht übernommen.
 
 - **Plattform:** iPadOS und iOS ab 26, Swift und SwiftUI. Eine Mac-Version ist später denkbar, heute kein Ziel.
 - **iPhone:** keine Stifteingabe; alles Übrige, was dort sinnvoll ist (mindestens ansehen und ergänzen).

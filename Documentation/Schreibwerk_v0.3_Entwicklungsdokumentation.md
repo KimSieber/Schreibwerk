@@ -180,7 +180,7 @@ Sechs Erweiterungen aus dem Test von 0.2 (Auftrag 3.4 bis 3.9). Das Dateiformat 
 
 Die Palette schwebt über dem Blatt: durchscheinende Fläche mit feiner Lichtkante und zwei Schatten (ein weicher, weiter und ein kurzer, dichter), eine eigene Spur für die Stifte, in der Mitte eine angehobene Nabe mit „Rückgängig“ und „Wiederholen“. Sie erscheint mit einer kurzen, federnden Bewegung aus der Stelle des Drucks; mit „Bewegung reduzieren“ blendet sie nur ein. Der Hintergrund wird nur noch leicht abgedunkelt, das Blatt bleibt lesbar.
 
-- **Anordnung:** unverändert – Stifte im inneren Ring, Farben außen, Strichstärke als Regler darunter, „Auftrag“ und „Delegation“ darüber. Die Anordnung des Vorbilds ist nicht übernommen.
+- **Anordnung:** unverändert – Stifte im inneren Ring, Farben außen, Strichstärke als Regler darunter, „Auftrag“ und „Delegation“ darüber. Eine fremde Anordnung ist nicht übernommen.
 - **Bausteine in `WerkDesign`:** `WerkElevation` (zwei Höhen mit je zwei Schatten), `WerkFloatingBackground` und `werkFloating(in:elevation:)` (schwebende Fläche in beliebigem Umriss), `werkPop(isShown:)` mit `WerkAnimation.pop`. Sie enthalten keine Texte und keine App-Logik; auch die Einträge „Auftrag“/„Delegation“ und der Regler nutzen sie.
 - **Tippflächen:** Jeder Stift, jede Farbe und beide Knöpfe der Nabe haben mindestens 44 × 44 Punkt (bisher 34 bis 40). Der gewählte Stift und die gewählte Farbe sind größer gezeichnet und tragen für Bedienungshilfen weiter das Merkmal „ausgewählt“.
 - **Hell und dunkel:** geprüft über Bildschirmfotos des Oberflächentests in beiden Darstellungen. Die Stifte liegen auf kleinen Scheiben in der Farbe des Blatts – in der dunklen Darstellung wären dunkle Tinten auf der dunklen Fläche sonst nicht zu erkennen.

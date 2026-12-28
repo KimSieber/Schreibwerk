@@ -97,7 +97,7 @@ Stand der Planung: 28.12.2026. Die Versionen 0.6 und 0.6.1 sind auf echten Gerä
 | 0.7 | Fehler aus dem Test von 0.6.1 (Herauszoomen auf dem Whiteboard, runde Stiftpalette auf Notizzetteln, Stiftleiste mit dem Stift bedienen); Aufträge priorisieren und Wochentagen zuordnen, kompaktere Auftragsliste, mehrere Seiten auswählen, weicher Übergang beim Blättern, „Korrigieren und merken“ für die Handschrifterkennung, runde Stiftpalette mit Notizzettel, Formen und Radierer, Bedienleisten von Whiteboard und Mindmap nach oben; Prüfung der Ablage nur noch beim Öffnen, Zugriffe nur über den Dienst, Beschreibung des Dateiformats |
 | später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele |
 
-Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs nach Vorbild, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
+Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs mit Lektionen, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
 
 Die Architektur (Abschnitt 4) ist so geschnitten, dass diese Bereiche als weitere Dokumentarten und Ansichten hinzukommen, ohne das Dateiformat zu brechen.
 
