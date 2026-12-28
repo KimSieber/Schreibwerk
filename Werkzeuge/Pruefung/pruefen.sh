@@ -4,12 +4,14 @@
 #  Schreibwerk
 #
 #  Zweck: Vollständiger Prüflauf vor einer Versionsmarke – Dialogverzeichnis,
-#  Dokumentations- und Textprüfung, Gegenprobe zum Dateiformat gegen
-#  die Versionen 0.2, 0.3, 0.4, 0.5.1 und 0.6, Archiv (Release, ohne Signatur) ohne
-#  Warnung und ohne die Testhilfen, die nicht in die veröffentlichte App
-#  gehören, alle Tests auf einem iPad- und einem iPhone-Simulator und die
-#  Prüfung der Abdeckung über beide Läufe. Die Versionen von Xcode, Python
-#  und Pillow stehen danach in `versionen.txt` im Ergebnisordner.
+#  Dokumentations- und Textprüfung, Datenschutz-Manifeste, Gegenprobe zum
+#  Dateiformat gegen die Versionen 0.2, 0.3, 0.4, 0.5.1, 0.6 und 0.6.1,
+#  Archiv (Release, ohne Signatur) ohne Warnung, ohne die Testhilfen, die
+#  nicht in die veröffentlichte App gehören, und mit den Datenschutz-
+#  Manifesten in App und Kern, alle Tests auf einem iPad- und einem
+#  iPhone-Simulator und die Prüfung der Abdeckung über beide Läufe. Die
+#  Versionen von Xcode, Python und Pillow stehen danach in `versionen.txt`
+#  im Ergebnisordner.
 #
 #  Gebaut wird einmal; die beiden Simulatoren laufen danach gleichzeitig
 #  (zwei verschiedene Simulatoren – nie zwei Läufe auf demselben). Die
@@ -28,7 +30,7 @@
 set -u
 
 if [ $# -lt 2 ]; then
-    sed -n '3,25p' "$0"
+    sed -n '3,27p' "$0"
     exit 2
 fi
 
@@ -62,12 +64,16 @@ python3 Werkzeuge/Texte/texte_pruefen.py || exit 1
 step "Vorlagen (Zeichnen lernen)"
 python3 Werkzeuge/Zeichnen/vorlagen_pruefen.py || exit 1
 
-step "Gegenprobe zum Dateiformat (Versionen 0.2, 0.3, 0.4, 0.5.1 und 0.6)"
+step "Datenschutz-Manifeste (Quelltext)"
+python3 Werkzeuge/Pruefung/datenschutz_pruefen.py || exit 1
+
+step "Gegenprobe zum Dateiformat (Versionen 0.2, 0.3, 0.4, 0.5.1, 0.6 und 0.6.1)"
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.2 || exit 1
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.3 || exit 1
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.4 || exit 1
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.5.1 || exit 1
 Werkzeuge/Pruefung/altversion_pruefen.sh v0.6 || exit 1
+Werkzeuge/Pruefung/altversion_pruefen.sh v0.6.1 || exit 1
 
 step "Archiv (Release, ohne Signatur)"
 rm -rf "$OUT/Schreibwerk.xcarchive"
@@ -95,6 +101,15 @@ if strings -a "$RELEASE_APP/Schreibwerk" | grep -E "ScriptedAuthenticator|UITest
     exit 1
 fi
 echo "Release-Bau ohne den Ausweis der Tests."
+# Apple prüft je ausführbarer Datei: Die Manifeste müssen in der App und im Framework des Kerns liegen und begründen, was die Symbole zeigen.
+python3 Werkzeuge/Pruefung/datenschutz_pruefen.py --archiv "$RELEASE_APP" > "$OUT/datenschutz.log" 2>&1
+if [ $? -ne 0 ]; then
+    grep -E "MANGEL" "$OUT/datenschutz.log"
+    echo "Archiv: Datenschutz-Manifeste nicht in Ordnung (Protokoll: $OUT/datenschutz.log)"
+    exit 1
+fi
+grep -E "\(Bau\)" "$OUT/datenschutz.log"
+echo "Release-Bau mit Datenschutz-Manifesten in App und Kern."
 
 step "Bau für die Tests"
 xcodebuild build-for-testing -project Schreibwerk.xcodeproj -scheme Schreibwerk \

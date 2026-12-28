@@ -6,7 +6,8 @@
 //  Zweck: Paketbeschreibung des Kerns von Schreibwerk – Datenmodell,
 //  Dateiformat, Ablage im Ordner und alle Regeln, die ohne Oberfläche
 //  auskommen. Der Kern nutzt nur Foundation und CoreGraphics und ist
-//  damit vollständig automatisch prüfbar.
+//  damit vollständig automatisch prüfbar. Das Datenschutz-Manifest des
+//  Kerns (`PrivacyInfo.xcprivacy`) geht als Ressource mit.
 //
 
 import PackageDescription
@@ -18,7 +19,7 @@ let package = Package(
         .library(name: "SchreibwerkKern", targets: ["SchreibwerkKern"]),
     ],
     targets: [
-        .target(name: "SchreibwerkKern"),
+        .target(name: "SchreibwerkKern", resources: [.copy("PrivacyInfo.xcprivacy")]),
         .testTarget(name: "SchreibwerkKernTests", dependencies: ["SchreibwerkKern"]),
     ]
 )

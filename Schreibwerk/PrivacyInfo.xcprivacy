@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  PrivacyInfo.xcprivacy
+  Schreibwerk
+
+  Zweck: Datenschutz-Manifest der App. Es nennt die Schnittstellen, für die
+  Apple eine Begründung verlangt („required reason API“), soweit der
+  Quelltext der App sie anspricht:
+  - UserDefaults (CA92.1): Einstellungen und Merker des Geräts, nur für die
+    App selbst.
+  - Zeit seit dem Systemstart (35F9.1): Zeit zwischen Ereignissen in der App
+    (Speichern, Handballenschutz, Abfrage) über `systemUptime`.
+  Die App verfolgt niemanden und erfasst keine Daten.
+
+  Abgrenzung: Zeitstempel von Dateien spricht nur der Kern an; sie stehen in
+  seinem eigenen Manifest (Pakete/SchreibwerkKern/Sources/SchreibwerkKern).
+
+  Prüfung: Werkzeuge/Pruefung/datenschutz_pruefen.py vergleicht den Quelltext
+  mit diesem Manifest.
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

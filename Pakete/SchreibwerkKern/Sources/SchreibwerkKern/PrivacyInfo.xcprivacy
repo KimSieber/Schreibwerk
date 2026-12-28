@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  PrivacyInfo.xcprivacy
+  SchreibwerkKern
+
+  Zweck: Datenschutz-Manifest des Kerns. Es nennt die Schnittstellen, für die
+  Apple eine Begründung verlangt („required reason API“), soweit der
+  Quelltext des Kerns sie anspricht:
+  - Zeitstempel von Dateien (C617.1): Zeitstempel und Größe von Dateien der
+    Standardablage im Container der App.
+  - Zeitstempel von Dateien (3B52.1): dasselbe für den Ordner, den der
+    Nutzer über die Dateiauswahl freigegeben hat.
+  Der Kern verfolgt niemanden und erfasst keine Daten.
+
+  Prüfung: Werkzeuge/Pruefung/datenschutz_pruefen.py vergleicht den Quelltext
+  mit diesem Manifest.
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+				<string>3B52.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
