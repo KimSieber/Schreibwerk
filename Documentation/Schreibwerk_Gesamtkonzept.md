@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.6.1 (27.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.6.1 (28.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -89,13 +89,13 @@ Keine neue Funktion. Behoben sind zwei Fehler aus dem Test von 0.6 und die Befun
 
 ### 2.8 Spätere Versionen (eingeplant)
 
-Stand der Planung: 27.12.2026. Version 0.6 ist auf echten Geräten getestet; offen ist dort nur der Akkuverbrauch im Ganztageseinsatz. Version 0.6.1 ist im Simulator geprüft, die Abnahme auf echten Geräten steht aus.
+Stand der Planung: 28.12.2026. Die Versionen 0.6 und 0.6.1 sind auf echten Geräten getestet; offen ist nur der Akkuverbrauch im Ganztageseinsatz.
 
 | Version | Inhalt |
 |---|---|
-| 0.7 | Aufträge priorisieren und Wochentagen zuordnen, weicher Übergang beim Blättern und weitere Einträge des Backlogs; Prüfung der Ablage nur noch beim Öffnen, Zugriffe nur über den Dienst, Beschreibung des Dateiformats |
-| danach | „Korrigieren und merken“ für die Handschrifterkennung |
-| später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele, Veröffentlichung im App Store |
+| vor 0.7 | Veröffentlichung im App Store |
+| 0.7 | Fehler aus dem Test von 0.6.1 (Herauszoomen auf dem Whiteboard, runde Stiftpalette auf Notizzetteln, Stiftleiste mit dem Stift bedienen); Aufträge priorisieren und Wochentagen zuordnen, kompaktere Auftragsliste, mehrere Seiten auswählen, weicher Übergang beim Blättern, „Korrigieren und merken“ für die Handschrifterkennung, runde Stiftpalette mit Notizzettel, Formen und Radierer, Bedienleisten von Whiteboard und Mindmap nach oben; Prüfung der Ablage nur noch beim Öffnen, Zugriffe nur über den Dienst, Beschreibung des Dateiformats |
+| später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele |
 
 Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs nach Vorbild, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
 
@@ -303,7 +303,7 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 
 ## 7. Bekannte Grenzen der Version 0.6.1
 
-- **Version 0.6.1 ist im Simulator geprüft; der Test auf echten Geräten steht aus.** Die beiden Fehler aus dem Test von 0.6 – Zoomen springt zurück, Blättern mit dem Finger setzt aus – sind am Mechanismus belegt: Zu jeder Ursache gibt es einen Test, der am Stand von 0.6 scheitert. Ob am Gerät genau diese Ursachen wirkten, zeigt die Abnahme.
+- **Version 0.6.1 ist am 28.12.2026 auf echten Geräten getestet.** Zoomen mit zwei Fingern arbeitet auf Notizen und Mindmap; auf dem Whiteboard gelingt das Herauszoomen erst nach kurzem Hineinzoomen in derselben Geste. Die runde Stiftpalette fehlt auf Notizzetteln, und die Stiftleiste nimmt einen Tipp mit dem Stift oft nicht an. Diese Fehler sind für 0.7 vorgesehen.
 - Handschrift, die ein Gerät nicht lesen kann, ist dort nur ansehbar. Auf dem Whiteboard lässt sich eine einzelne Kachel nicht sperren; ein Strich, der in einer solchen Kachel beginnt, bleibt sichtbar und wird auf dem Gerät zurückgehalten, bis die Kachel wieder lesbar ist.
 - Die Grenze der Ablage vergleicht Pfade; einen symbolischen Verweis, den jemand in den Ablageordner legt, erkennt sie nicht.
 - Ordnerwechsel und „noch nicht geladen“ sind mit Ordnern auf dem Gerät und der Nachbildung eines Anbieters belegt, nicht beim echten Cloud-Anbieter.

@@ -1,6 +1,6 @@
 # Schreibwerk v0.6 – Entwicklungsdokumentation
 
-Stand: 25.12.2026. Version 0.6 (Build 15) „Befunde und Wünsche aus dem Gebrauch von 0.5“ ist nach `Documentation/Schreibwerk_v0.6_Auftrag.md` umgesetzt und im Simulator geprüft. **Der Test auf echten Geräten hat am 25.12.2026 begonnen; Ergebnisse liegen noch nicht vor.** Alle acht Zwischenschritte sind enthalten.
+Stand: 25.12.2026. Version 0.6 (Build 15) „Befunde und Wünsche aus dem Gebrauch von 0.5“ ist nach `Documentation/Schreibwerk_v0.6_Auftrag.md` umgesetzt und im Simulator geprüft. **Der Test auf echten Geräten ist seit dem 25.12.2026 durch;** seine beiden Fehler (SW-70, SW-71) behebt Version 0.6.1. Offen ist nur der Akkuverbrauch (SW-65), der im Ganztageseinsatz geprüft wird (Testvermerk SW-73). Alle acht Zwischenschritte sind enthalten.
 
 Das signierte Release-Archiv aus der Marke `v0.6` ist auf der Kommandozeile erstellt und erscheint in Xcode unter „Organizer“. Die Verteilung über TestFlight ist veranlasst (25.12.2026).
 
@@ -429,7 +429,7 @@ Die Entscheidungen Nr. 17 bis 23 aus Abschnitt 11 des Auftrags gehören mit dazu
 
 ## Bekannte Grenzen
 
-- **Nicht auf echten Geräten geprüft.** Warum das System die App nach dem Ruhezustand beendet, ist nicht belegt; behoben ist, was danach geschieht, und ein möglicher Auslöser (Dateizugriffe im Hintergrund).
+- **Stand vor dem Test auf echten Geräten.** Warum das System die App nach dem Ruhezustand beendet, ist nicht belegt; behoben ist, was danach geschieht, und ein möglicher Auslöser (Dateizugriffe im Hintergrund).
 - Die Werte des Handballenschutzes sind Annahmen. Der Simulator kennt weder echte Auflageflächen noch Berührungen des Stifts. Seine festen Ersatzwerte (32 und 37 Punkt) liegen nahe an den Schwellen (35 und 28 Punkt); ob ein gewöhnlicher Finger auf dem echten Gerät deutlich darunter bleibt, zeigt erst der Test.
 - Der Vergleich der Handschrifterkennung beruht auf erzeugter Schrift. Auf Geräten mit iOS oder iPadOS 26 bleibt es bei der Erkennung aus dem Bild.
 - Belegt ist weniger Arbeit der App, nicht eine längere Akkulaufzeit.

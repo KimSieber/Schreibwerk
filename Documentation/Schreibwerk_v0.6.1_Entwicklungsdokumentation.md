@@ -1,8 +1,8 @@
 # Schreibwerk v0.6.1 – Entwicklungsdokumentation
 
-Stand: 27.12.2026. Version 0.6.1 (Build 16, Marke `v0.6.1`) ist eine reine Stabilitätsversion nach `Documentation/Schreibwerk_v0.6.1_Auftrag.md`: zwei Fehler aus dem Test von 0.6 (SW-70, SW-71) und die Befunde aus dem Code-Review vom 25.12.2026 (SW-74 bis SW-82). Neue Funktionen gibt es nicht. Die Formatversion bleibt 1, es kommt keine Datei der Ablage hinzu.
+Stand: 28.12.2026. Version 0.6.1 (Build 16, Marke `v0.6.1`) ist eine reine Stabilitätsversion nach `Documentation/Schreibwerk_v0.6.1_Auftrag.md`: zwei Fehler aus dem Test von 0.6 (SW-70, SW-71) und die Befunde aus dem Code-Review vom 25.12.2026 (SW-74 bis SW-82). Neue Funktionen gibt es nicht. Die Formatversion bleibt 1, es kommt keine Datei der Ablage hinzu. **Die Version ist am 28.12.2026 auf echten Geräten getestet und abgenommen**; Ergebnis und Auffälligkeiten stehen im Abschnitt „Test auf echten Geräten (28.12.2026)“.
 
-Das Dokument endet mit der Tabelle der Review-Befunde, den Entscheidungen zur Bestätigung, den bekannten Grenzen und der Prüfliste für echte Geräte.
+Das Dokument endet mit dem Test auf echten Geräten, der Tabelle der Review-Befunde, den Entscheidungen zur Bestätigung, den bekannten Grenzen und der Prüfliste für echte Geräte.
 
 ## Schritte
 
@@ -391,6 +391,25 @@ Prüfstand der Version 0.6.1 (Schritt 8, iPad Pro 13 Zoll und iPhone, beide Simu
 - Archivieren (Release) ohne Warnung; der Release-Bau enthält den Ausweis der Tests nicht.
 - Zusätzlich auf einem 11-Zoll-iPad im Vollbild: die acht Oberflächentests zu Schritt 1 quer und hoch (siehe dort), am Endstand quer 16 weitere zu den Schritten 2 bis 7 (Hinzufügen und Herauslösen, Whiteboard, Meldungen des Editors und der Bibliothek, Sperre, PDF-Dokument, Üben, Auffrischen, Fortsetzen, Einstellungen, Notizzettel, Stiftleiste, nicht lesbare Handschrift, Auftragsliste). `testDialogPickers` scheitert dort, mit dem Stand `v0.6` ebenso (siehe „Bekannte Grenzen“).
 
+## Test auf echten Geräten (28.12.2026)
+
+Version 0.6.1 (Build 16) ist auf echten Geräten nach der Prüfliste am Ende dieses Dokuments getestet und damit abgenommen. Alle Einträge der Version (SW-70, SW-71, SW-74 bis SW-82) sind erledigt.
+
+- **Zoomen (SW-71):** Auf Notizen und in der Mindmap arbeitet der Zoom mit zwei Fingern einwandfrei. Auf dem **Whiteboard** bleibt ein Fehler: Hineinzoomen gelingt, Herauszoomen erst, nachdem in derselben Geste etwas hineingezoomt wurde (SW-86).
+- **Was der Test nicht klärt:** ob am Gerät genau die in Schritt 1 belegten Ursachen wirkten. Eine Auswertung des Abgleichprotokolls (Punkt 12 der Prüfliste) ist hier nicht festgehalten.
+- **Akkuverbrauch (SW-65):** weiter offen aus 0.6, wird im Ganztageseinsatz geprüft (Testvermerk SW-73).
+
+Auffälligkeiten und Wünsche aus dem Test, alle für Version 0.7 vorgesehen:
+
+| Eintrag | Art | Inhalt |
+|---|---|---|
+| SW-86 | Fehler | Whiteboard: Herauszoomen gelingt erst nach kurzem Hineinzoomen |
+| SW-89 | Fehler | Die runde Stiftpalette lässt sich auf einem Notizzettel nicht aufrufen |
+| SW-90 | Fehler | Die Stiftleiste nimmt einen Tipp mit dem Stift oft nicht an, mit dem Finger schon |
+| SW-87 | Aufgabe | Whiteboard und Mindmap: Zoom-Zeile und Übersicht nach oben |
+| SW-88 | Aufgabe | Notizzettel, Formen und Radierer auch über die runde Stiftpalette |
+| SW-91 | Aufgabe | Die runde Stiftpalette schließt nach der Auswahl |
+
 ## Befunde aus dem Code-Review vom 25.12.2026
 
 Jede bearbeitete Kennung mit ihrem Ergebnis. „Behoben“ heißt: geändert und mit einem Test belegt, der im Prüflauf mitläuft. Keiner der Befunde hat der Prüfung nicht standgehalten; wo die Empfehlung des Reviews nicht oder anders umgesetzt ist, steht der Grund dabei.
@@ -442,9 +461,24 @@ Jede bearbeitete Kennung mit ihrem Ergebnis. „Behoben“ heißt: geändert und
 
 Nicht bearbeitet sind die Befunde der Review-Pakete, die der Auftrag ausdrücklich ausnimmt (Abschnitt 11): Aufteilen großer Klassen, doppelte Stellen, Zeitwerte als übergebener Wert, feste Werte, Swift 6 für die App, Funktions- und Dateiköpfe.
 
+### Stand der übrigen Befunde (28.12.2026)
+
+Von 786 Befunden sind 64 bearbeitet. Für Version 0.7 eingeplant sind `A4-40a5e463` (Zugriffe nur über den Dienst, SW-84) und `A6-8076c78b` (Beschreibung des Dateiformats, SW-85). Dazu kommt aus Paket 12 der Befund `M2-85090b8b` (Strich überall auf demselben Weg abbrechen, SW-92). Die übrigen 719 sind nicht eingeplant; ein Sicherheitsbefund ist nicht darunter. Gezählt sind Kennungen; ob einzelne Stellen durch die Änderungen von 0.6.1 nebenbei entfallen sind, zeigt erst ein neues Review.
+
+| Review-Paket | Befunde | Inhalt | Stand |
+|---|---|---|---|
+| 11 | 171 | vier sehr große Klassen (`A4-3d4746a5`), lange Funktionen (M3), Trennung von Ein- und Ausgabe (M4) | zurückgestellt; schrittweise, wo ohnehin gearbeitet wird |
+| 12 | 35 | doppelte Stellen (M2, ohne `M2-85090b8b`), Abhängigkeit von internem Verhalten des Systems (`A3-472a5ce2`, `A3-aa8d49fa`) | zurückgestellt |
+| 13 | 2 | Zeitwerte als übergebener Wert (`A4-df5defa9`), zwei Ausnahmen der Schichtung (`A4-6e9ba8c1`) | zurückgestellt |
+| 14 | 117 | feste Werte im Quelltext (M9) | nicht vorgesehen |
+| 15 | 1 | Swift 6 für die App (`A1-a497c318`) | eigenes Vorhaben |
+| 17 | 393 | Dateiköpfe (M16: 205), Funktionsköpfe (M15: 152), Namen (M5: 14), Beschreibungen (M17: 11, M8: 6, M7: 1), ungenutzter Code (M1: 4) | nicht vorgesehen; 195 der 205 Befunde zu Dateiköpfen entfallen durch das Review-Profil |
+
 ## Entscheidungen zur Bestätigung
 
 Was der Auftrag offenließ, ist nach der Entscheidungsregel (Stabilität, Funktionalität, Bedienbarkeit) entschieden. Je Eintrag: gewählter Weg – verworfene Alternative – Grund.
+
+**Alle 59 Entscheidungen und Nr. 6 bis 10 aus dem Auftrag sind am 28.12.2026 nach dem Test auf echten Geräten pauschal bestätigt.** Zeigt sich eine im Gebrauch als ungünstig, wird sie über einen Eintrag im Backlog geändert.
 
 ### Schritt 1
 
@@ -545,7 +579,8 @@ Nr. 1 bis 5 des Auftrags sind abgestimmt. Nr. 6 bis 10 hat der Auftrag ergänzt;
 
 Die Grenzen je Schritt stehen dort. Darüber hinaus gilt für die Version als Ganzes:
 
-- **SW-70 und SW-71 sind am Mechanismus belegt, nicht am Gerät.** Zu jeder Ursache gibt es einen Test, der am Stand von 0.6 scheitert und das gemeldete Verhalten zeigt. Ob am Gerät genau diese Ursachen wirkten, zeigt die Abnahme; der Simulator kennt weder Stift noch Auflagefläche. Das Abgleichprotokoll hält dafür fest, was der Handballenschutz verwirft und belässt.
+- **Whiteboard:** Herauszoomen gelingt am Gerät erst nach kurzem Hineinzoomen in derselben Geste (SW-86, Test vom 28.12.2026).
+- **Die Ursachen von SW-70 und SW-71 sind am Mechanismus belegt, nicht am Gerät.** Zu jeder Ursache gibt es einen Test, der am Stand von 0.6 scheitert und das gemeldete Verhalten zeigt. Der Test auf echten Geräten bestätigt das Verhalten auf Notizen und Mindmap, nicht die einzelne Ursache; der Simulator kennt weder Stift noch Auflagefläche. Das Abgleichprotokoll hält dafür fest, was der Handballenschutz verwirft und belässt.
 - **Zusammenziehen mit zwei Fingern im Hochformat des iPads** lässt sich im Simulator nicht auslösen (das Testwerkzeug setzt die Finger an den Bildschirmrand). Belegt sind Aufziehen im Hochformat und beide Richtungen im Querformat.
 - **Ordnerwechsel:** belegt mit Ordnern auf dem Gerät und der Nachbildung eines Anbieters, nicht mit einem echten Cloud-Anbieter. Das gilt auch für das Ende des Zugriffs auf den bisherigen Ordner.
 - **„Noch nicht geladen“** ist durchgehend gegen die Nachbildung belegt. Wie lange ein echter Anbieter eine Datei schuldig bleibt, zeigt nur das Gerät.
@@ -555,6 +590,8 @@ Die Grenzen je Schritt stehen dort. Darüber hinaus gilt für die Version als Ga
 - **Unverändert aus 0.6:** alles, was dort unter „Bekannte Grenzen“ steht. 0.6.1 fügt keine Funktion hinzu und nimmt keine weg.
 
 ## Prüfliste für echte Geräte
+
+**Am 28.12.2026 durchlaufen;** Ergebnis im Abschnitt „Test auf echten Geräten (28.12.2026)“.
 
 Ergänzt die Prüfliste am Ende der Entwicklungsdokumentation 0.6. **Vor dem Test das Abgleichprotokoll einschalten** (Einstellungen › Abgleich): Es hält fest, was der Handballenschutz verwirft und belässt und was im Hintergrund scheitert. Auswertung danach mit `Werkzeuge/Pruefung/protokolle_pruefen.py --werte`.
 
