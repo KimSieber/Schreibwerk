@@ -17,7 +17,8 @@
 #  gesetzt; das iPad läuft im Vollbild (nicht im Modus „Fenster-Apps“).
 #
 #  Ergebnis:
-#    Webseite/assets/bilder/<de|en>/<Name>.webp             (acht je Sprache)
+#    Webseite/assets/bilder/<de|en>/<Name>.webp             (neun je Sprache:
+#                                                            acht Motive und das iPhone)
 #    Documentation/Intern/AppStore/<de|en>/<ipad|iphone|iphone-pro>/NN-Name.png
 #    Documentation/Intern/AppStore/Uebersicht.png
 #

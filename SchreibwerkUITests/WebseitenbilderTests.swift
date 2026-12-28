@@ -3,6 +3,7 @@
 //  SchreibwerkUITests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 21.12.2026 (SW-10)
+//  Geändert: 28.12.2026 (v0.6.2: achtes Motiv – geöffnetes PDF-Dokument)
 //
 //  Zweck: Nimmt die Bildschirmfotos für Webseite und App Store auf. Jeder
 //  Test startet die App mit den Vorführinhalten (`-UITestStorage demo`),
@@ -81,6 +82,23 @@ final class WebseitenbilderTests: XCTestCase {
         return target
     }
 
+    /// Sucht die Karte eines Dokuments in der Bibliothek und rollt bei Bedarf zu ihr.
+    ///
+    /// Auf dem iPhone liegen die hinteren Dokumente unter dem sichtbaren Bereich; dort gibt es ihre Karte erst nach dem Rollen.
+    ///
+    /// - Parameters:
+    ///   - title: Titel des Dokuments.
+    ///   - line: Zeile des Aufrufers (für Fehlermeldungen).
+    /// - Returns: die Karte.
+    @discardableResult
+    private func card(_ title: String, line: UInt = #line) -> XCUIElement {
+        let target = element("note." + title)
+        for _ in 0 ..< 4 where !target.waitForExistence(timeout: 5) {
+            app.swipeUp()
+        }
+        return waitFor("note." + title, line: line)
+    }
+
     /// Zahl der Aufnahmen einer Ansicht mit Handschrift.
     private static let takes = 4
 
@@ -92,8 +110,9 @@ final class WebseitenbilderTests: XCTestCase {
     ///
     /// - Parameters:
     ///   - name: Name des Bildes.
+    ///   - title: Titel des Dokuments; seine Karte zeigt, dass die Bibliothek wieder da ist.
     ///   - open: öffnet die Ansicht aus der Bibliothek.
-    private func shotsOfInk(_ name: String, open: () -> Void) {
+    private func shotsOfInk(_ name: String, of title: String, open: () -> Void) {
         for take in 1 ... Self.takes {
             open()
             shot("\(name)-\(take)")
@@ -101,7 +120,7 @@ final class WebseitenbilderTests: XCTestCase {
                 let back = app.navigationBars.buttons["BackButton"].firstMatch
                 XCTAssertTrue(back.waitForExistence(timeout: 10), "Der Zurück-Knopf fehlt")
                 back.tap()
-                waitFor("note." + text("Garten", "Garden"))
+                card(title)
                 Thread.sleep(forTimeInterval: 1)
             }
         }
@@ -129,12 +148,12 @@ final class WebseitenbilderTests: XCTestCase {
 
     /// Notizbuch: Seite mit Handschrift, Textmarker, Form, Symbolen und Aufträgen am Rand.
     func testNotiz() {
-        shotsOfInk("notiz", open: openGarden)
+        shotsOfInk("notiz", of: text("Garten", "Garden"), open: openGarden)
     }
 
     /// Suche in der geöffneten Notiz mit hervorgehobenen Fundstellen und Zähler.
     func testSuche() {
-        shotsOfInk("suche") {
+        shotsOfInk("suche", of: text("Garten", "Garden")) {
             openGarden()
             if !element("editor.search").exists {
                 waitFor("editor.more").tap()
@@ -160,16 +179,18 @@ final class WebseitenbilderTests: XCTestCase {
 
     /// Whiteboard mit Handschrift, Symbolen, Textfeld und kleiner Übersicht.
     func testWhiteboard() {
-        shotsOfInk("whiteboard") {
-            waitFor("note." + text("Werkstatt", "Garage")).tap()
+        let title = text("Werkstatt", "Garage")
+        shotsOfInk("whiteboard", of: title) {
+            card(title).tap()
             waitFor("board.canvas")
         }
     }
 
     /// Mindmap mit Ästen, einem geschriebenen Knoten und einem Knoten mit Bild.
     func testMindmap() {
-        shotsOfInk("mindmap") {
-            waitFor("note." + text("Reiseplan", "Trip plan")).tap()
+        let title = text("Reiseplan", "Trip plan")
+        shotsOfInk("mindmap", of: title) {
+            card(title).tap()
             waitFor("mind.node")
         }
     }
@@ -180,6 +201,20 @@ final class WebseitenbilderTests: XCTestCase {
             waitFor("section.all")
         }
         shot("bibliothek")
+    }
+
+    /// Geöffnetes PDF-Dokument auf seiner zweiten Seite mit Seitenleiste; auf dem iPad dazu die Seitenübersicht als Leiste.
+    func testPDF() {
+        waitFor("note." + text("Kräuterfibel", "Herb guide")).tap()
+        waitFor("pdf.page")
+        waitFor("page.next").tap()
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "2 / 6"), object: waitFor("page.indicator"))
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 20), .completed, "Die zweite Seite erscheint nicht")
+        if !isPhone {
+            waitFor("page.overview").tap()
+            waitFor("pdf.overview.page.2")
+        }
+        shot("pdf")
     }
 
     /// „Zeichnen lernen“: Raster der Gruppe „Gegenstände und Symbole“.

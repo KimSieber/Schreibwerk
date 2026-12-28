@@ -3,12 +3,14 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 21.12.2026 (SW-10)
+//  Geändert: 28.12.2026 (v0.6.2: Form mit Füllung auf Blatt und Whiteboard,
+//  Notizzettel mit Handschrift, PDF-Dokument)
 //
 //  Zweck: Vorführinhalte für die Bildschirmfotos von Webseite und App
 //  Store: acht Notizbücher, lose Notizen, ein Whiteboard, eine Mindmap,
-//  Ordner, Aufträge und ein Übungsstand – alles erfunden, in der Sprache
-//  der Oberfläche. Der Text der Handschrift wird von der echten
-//  Texterkennung gelesen, bevor die Bibliothek erscheint.
+//  ein PDF-Dokument, Ordner, Aufträge und ein Übungsstand – alles
+//  erfunden, in der Sprache der Oberfläche. Der Text der Handschrift wird
+//  von der echten Texterkennung gelesen, bevor die Bibliothek erscheint.
 //
 //  Verwendung: Startargument `-UITestStorage demo`. Es füllt den leeren
 //  Ordner der Oberflächentests; an die Ablage des Nutzers kommt es nicht
@@ -18,8 +20,8 @@
 //  Werkzeuge/Bilder/bilder_erzeugen.sh.
 //
 //  Abhängigkeiten: PencilKit, UIKit, SchreibwerkKern, WerkDesign,
-//  DemoHand, DemoPicture, LibraryService, SearchIndexer, BoardModel,
-//  MindPainter, ErrorText.
+//  DemoHand, DemoPicture, DemoBooklet, LibraryService, SearchIndexer,
+//  BoardModel, MindPainter, PDFSource, PDFFiles, ErrorText.
 //
 
 #if DEBUG
@@ -145,6 +147,7 @@ struct DemoContent {
         let folders = try await makeFolders()
         try await makeNotebooks(folders)
         try await makeLooseNotes(folders)
+        try await makeDocument(folders[0])
         try await makeWhiteboard(folders[0])
         try await makeMindmap(folders[2])
         try await service.perform { store in
@@ -158,7 +161,7 @@ struct DemoContent {
             if note.kind.isBoard {
                 await SearchIndexer.indexMissingTiles(of: note.id, service: service)
                 await SearchIndexer.indexMissingNodes(of: note.id, service: service)
-            } else {
+            } else if note.kind.hasPages {
                 await SearchIndexer.indexMissingPages(of: note, service: service)
             }
         }
@@ -251,16 +254,40 @@ struct DemoContent {
         }
     }
 
+    /// Legt das PDF-Dokument „Kräuterfibel“ an. Die App zeichnet die Datei selbst (`DemoBooklet`).
+    ///
+    /// - Parameter folder: Ordner.
+    /// - Throws: Fehler des Dateisystems oder beim Lesen der eben gezeichneten Datei.
+    private func makeDocument(_ folder: UUID) async throws {
+        let changed = date(-1, minutes: -40)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        try DemoBooklet.data(isGerman: isGerman).write(to: file, options: .atomic)
+        defer {
+            // Die Zwischendatei liegt im temporären Ordner; bleibt sie liegen, räumt das System sie weg.
+            try? FileManager.default.removeItem(at: file)
+        }
+        let preview = try await PDFSource(url: file).preview(longestSide: PDFLibrary.previewSide)
+        let title = DemoBooklet.title(isGerman: isGerman)
+        _ = try await service.perform { store in
+            try store.createPDF(from: file, preview: preview, title: title, coverColorHex: WerkSwatch.teal.rawValue, folderID: folder, now: changed)
+        }
+    }
+
     // MARK: - Notizbuch „Garten“
 
+    /// Rahmen des gezeichneten Beets auf der Seite „Kräuterbeet“; dahinter liegt eine Form mit Füllung.
+    private static let bedFrame = CGRect(x: 336, y: 132, width: 216, height: 116)
+
     /// Beschreibt die Seiten des Gartenbuchs, legt seine Aufträge an und merkt Seite 3 als zuletzt gezeigte.
+    ///
+    /// Auf Seite 3 liegen außerdem eine Form mit Füllung hinter dem gezeichneten Beet und ein Notizzettel mit Handschrift.
     ///
     /// - Parameters:
     ///   - note: Notizbuch.
     ///   - changed: Zeitpunkt der letzten Änderung.
     /// - Throws: Fehler des Dateisystems.
     private func writeGarden(_ note: NoteMetadata, changed: Date) async throws {
-        let bed = herbBed(changed).dataRepresentation()
+        let herbs = herbBed(changed).dataRepresentation()
         let boards = plainPage(
             text("Hochbeet", "Raised bed"), [text("Bretter zuschneiden lassen", "Have the boards cut"), text("Folie innen antackern", "Staple the liner inside")],
             symbol: "wuerfel", seed: 5, changed: changed
@@ -274,24 +301,47 @@ struct DemoContent {
             "Kräutererde: 2 Teile Gartenerde, 1 Teil Sand, 1 Teil Kompost. Nach dem Einpflanzen gut angießen.",
             "Herb soil: 2 parts garden soil, 1 part sand, 1 part compost. Water well after planting."
         )
+        let bed = Self.bedFrame
+        let fill = PageElement.shape(
+            frame: PageFrame(x: bed.minX, y: bed.minY, width: bed.width, height: bed.height),
+            style: ShapeLook(outline: .rectangle, fillHex: Pens.mint.colorHex, fillOpacity: ShapeLook.opacities[1], lineHex: nil, createdAt: changed)
+        )
+        // Oben neben der Überschrift: Im Querformat zeigt das iPad nur die obere Hälfte des Blatts.
+        let slip = StickyNote(frame: PageFrame(x: 318, y: 8, width: 142, height: 80), color: .yellow, createdAt: changed)
+        let memo = slipInk(changed).dataRepresentation()
         try await service.perform { store in
             let ids = note.pageIDs
-            try store.saveDrawing(bed, noteID: note.id, pageID: ids[2])
+            try store.saveDrawing(herbs, noteID: note.id, pageID: ids[2])
             try store.saveDrawing(boards, noteID: note.id, pageID: ids[4])
             try store.saveDrawing(compost, noteID: note.id, pageID: ids[6])
             var page = try store.loadPage(noteID: note.id, pageID: ids[2])
             let name = try store.addAttachment(picture, fileExtension: "jpg", noteID: note.id)
             page.elements = [
+                fill,
                 .image(frame: PageFrame(x: 372, y: 430, width: 176, height: 176), attachment: name),
                 .text(frame: PageFrame(x: 366, y: 618, width: 190, height: 110), text: caption, fontSize: 13),
             ]
             page.modifiedAt = changed
             try store.savePage(page, noteID: note.id)
+            try store.saveSlip(slip, noteID: note.id, pageID: ids[2])
+            // Der Zettel ist neu: Es gibt keinen abweichenden Stand, der zusammenzuführen wäre.
+            try store.saveSlipInk(memo, replacing: nil, merge: { $0 }, id: slip.id, noteID: note.id, pageID: ids[2])
             for (index, assignment) in gardenAssignments().enumerated() {
                 try store.saveAssignment(assignment, noteID: note.id, pageID: ids[index < 4 ? 2 : (index == 4 ? 6 : 4)])
             }
         }
         defaults.set(RememberedPage.page(id: note.pageIDs[2], index: 2).text, forKey: PageMemory.key(for: note.id))
+    }
+
+    /// Schreibt den Notizzettel der Seite „Kräuterbeet“, in Koordinaten des Zettels.
+    ///
+    /// - Parameter changed: Zeitpunkt des Schreibens.
+    /// - Returns: Zeichnung.
+    private func slipInk(_ changed: Date) -> PKDrawing {
+        var hand = DemoHand(seed: 9, start: changed)
+        hand.write(text("Nicht vergessen:", "Don't forget:"), at: CGPoint(x: 12, y: 42), height: 12, pen: Pens.coral)
+        hand.write(text("Samstag gießen!", "water Saturday!"), at: CGPoint(x: 12, y: 68), height: 12, pen: Pens.ink)
+        return hand.drawing
     }
 
     /// Aufträge des Gartenbuchs: vier auf Seite 3, danach je einer auf Seite 7 und 5.
@@ -379,7 +429,7 @@ struct DemoContent {
     ///
     /// - Parameter hand: Blatt.
     private func drawBed(_ hand: inout DemoHand) {
-        let bed = CGRect(x: 336, y: 132, width: 216, height: 116)
+        let bed = Self.bedFrame
         hand.rectangle(bed, pen: Pens.title)
         for (index, name) in [text("Thymian", "Thyme"), text("Salbei", "Sage"), text("Minze", "Mint")].enumerated() {
             let left = bed.minX + CGFloat(index) * 72
@@ -421,7 +471,7 @@ struct DemoContent {
 
     // MARK: - Whiteboard und Mindmap
 
-    /// Legt das Whiteboard „Werkstatt“ an.
+    /// Legt das Whiteboard „Werkstatt“ an; hinter der Einkaufsliste liegt eine Form mit Füllung.
     ///
     /// - Parameter folder: Ordner.
     /// - Throws: Fehler des Dateisystems.
@@ -461,12 +511,20 @@ struct DemoContent {
         let list = text("Einkaufsliste\n• 6 Bretter, 200 × 20 cm\n• 12 Winkel, 40 Schrauben\n• Leuchte für die Werkbank", "Shopping list\n• 6 boards, 200 × 20 cm\n• 12 brackets, 40 screws\n• Lamp for the workbench")
         let place = onPhone(x: 280, y: 335)
         let element = PageElement.text(frame: PageFrame(x: -600 + place.x, y: 220 + place.y, width: 330, height: 124), text: list, fontSize: 20)
+        let card = PageElement.shape(
+            frame: PageFrame(x: -616 + place.x, y: 206 + place.y, width: 362, height: 152),
+            style: ShapeLook(
+                outline: .rectangle, fillHex: Pens.marker.colorHex, fillOpacity: ShapeLook.opacities[0], lineHex: Pens.amber.colorHex,
+                lineWidth: ShapeLook.lineWidths[0], createdAt: changed
+            )
+        )
         let tiles = tileData(hand.strokes)
         let board = try await service.perform { store -> NoteMetadata in
             let board = try store.createBoard(
                 title: text("Werkstatt", "Garage"), coverColorHex: WerkSwatch.teal.rawValue, background: .dotted, folderID: folder, now: changed
             )
             try store.saveBoardElement(BoardElement(element: element, modifiedAt: changed), boardID: board.id)
+            try store.saveBoardElement(BoardElement(element: card, modifiedAt: changed), boardID: board.id)
             try tiles.forEach { try store.saveTile($0.data, summary: $0.summary, boardID: board.id, tile: $0.tile) }
             return board
         }

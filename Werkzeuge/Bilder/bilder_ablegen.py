@@ -2,13 +2,19 @@
 # =============================================================================
 # Datei:  bilder_ablegen.py
 # Zweck:  Legt die Aufnahmen von bilder_erzeugen.sh ab: Bilder der Webseite als
-#         WebP, Bilder des App Store als PNG ohne Transparenz, dazu ein
+#         WebP, Bilder des App Store als PNG ohne Transparenz in sRGB, dazu ein
 #         Uebersichtsbogen. Prueft vorher, dass alle Aufnahmen da sind und die
-#         verlangten Groessen haben; sonst wird nichts geschrieben.
+#         verlangten Groessen haben; sonst wird nichts geschrieben. Die
+#         Zielordner des App Store werden vor dem Schreiben geleert, damit kein
+#         Bild mit alter Nummer liegen bleibt.
 # Groessen App Store: Hilfe von App Store Connect, „Screenshot specifications“
-#         (nachgesehen am 21.12.2026): iPad 13 Zoll 2752 x 2064, iPhone mit
-#         grosser Anzeige (6,9 Zoll) 1320 x 2868, mittlere Anzeige 1206 x 2622;
-#         1 bis 10 Bilder je Groesse, PNG oder JPEG ohne Transparenz.
+#         (nachgesehen am 28.12.2026): iPad 13 Zoll 2752 x 2064, iPhone mit
+#         grosser Anzeige (6,9 Zoll) 1320 x 2868, mittlere Anzeige (6,3 Zoll)
+#         1206 x 2622 – die mittlere ist die Pflichtgroesse fuer das iPhone,
+#         die fuer 13 Zoll die des iPad; 1 bis 10 Bilder je Groesse, PNG oder
+#         JPEG ohne Transparenz. Bilder fuer das iPhone Duo (aeussere Anzeige
+#         1398 x 2034, innere 2007 x 2853) verlangt Apple ab April 2027; sie
+#         entstehen hier noch nicht.
 # Aufruf: Werkzeuge/.venv/bin/python3 Werkzeuge/Bilder/bilder_ablegen.py <Arbeitsordner>
 # Abhaengigkeiten: Pillow mit WebP in der Version aus Werkzeuge/requirements.txt
 #         (Umgebung der Werkzeuge, einrichten mit Werkzeuge/umgebung.sh).
@@ -23,8 +29,8 @@ from PIL import Image, ImageChops, ImageCms, ImageDraw
 
 LANGUAGES = ["de", "en"]
 # Reihenfolge der Webseite; sie ist auch die Reihenfolge im App Store.
-MOTIFS = ["notiz", "suche", "auftraege", "whiteboard", "mindmap", "bibliothek", "zeichnen"]
-STORE_NAMES = ["Notizbuch", "Suche", "Auftraege", "Whiteboard", "Mindmap", "Bibliothek", "Zeichnen"]
+MOTIFS = ["notiz", "suche", "auftraege", "whiteboard", "mindmap", "bibliothek", "pdf", "zeichnen"]
+STORE_NAMES = ["Notizbuch", "Suche", "Auftraege", "Whiteboard", "Mindmap", "Bibliothek", "PDF", "Zeichnen"]
 SIZES = {"ipad": (2752, 2064), "iphone": (1320, 2868), "iphone-pro": (1206, 2622)}
 WEB_WIDTH = {"ipad": 1600, "iphone-pro": 804}
 WEB_QUALITY = 84
@@ -99,6 +105,17 @@ def save_web(image, width, target):
     image.resize((width, height), Image.Resampling.LANCZOS).save(target, "WEBP", quality=WEB_QUALITY, method=6)
 
 
+def clear(store):
+    """Leert die Zielordner des App Store: Entfernt werden nur Bilder mit Nummer (`NN-Name.png`), nichts sonst."""
+    for language in LANGUAGES:
+        for device in SIZES:
+            folder = store / language / device
+            if folder.is_dir():
+                for old in folder.iterdir():
+                    if re.fullmatch(r"\d\d-[A-Za-z]+\.png", old.name):
+                        old.unlink()
+
+
 def contact_sheet(images, target):
     """Zeichnet den Uebersichtsbogen: je Sprache und Geraet eine Zeile."""
     height, gap, label = 460, 24, 34
@@ -127,6 +144,7 @@ def main():
         print("\n".join(faults))
         sys.exit(1)
     store, web = root / "Documentation/Intern/AppStore", root / "Webseite/assets/bilder"
+    clear(store)
     for (language, device, motif), image in images.items():
         position = MOTIFS.index(motif)
         folder = store / language / device
