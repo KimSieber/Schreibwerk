@@ -324,8 +324,9 @@ struct DemoContent {
             page.modifiedAt = changed
             try store.savePage(page, noteID: note.id)
             try store.saveSlip(slip, noteID: note.id, pageID: ids[2])
-            // Der Zettel ist neu: Es gibt keinen abweichenden Stand, der zusammenzuführen wäre.
-            try store.saveSlipInk(memo, replacing: nil, merge: { $0 }, id: slip.id, noteID: note.id, pageID: ids[2])
+            // Der Zettel ist neu: Es gibt keinen abweichenden Stand, der zusammenzuführen wäre. Verlangt wird die Angabe trotzdem;
+            // `Optional.some` reicht unverändert durch und braucht keine eigene Funktion, die nie liefe.
+            try store.saveSlipInk(memo, replacing: nil, merge: Optional.some, id: slip.id, noteID: note.id, pageID: ids[2])
             for (index, assignment) in gardenAssignments().enumerated() {
                 try store.saveAssignment(assignment, noteID: note.id, pageID: ids[index < 4 ? 2 : (index == 4 ? 6 : 4)])
             }
