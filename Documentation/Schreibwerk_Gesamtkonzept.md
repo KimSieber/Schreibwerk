@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.6.1 (28.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.6.2 (29.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -87,14 +87,23 @@ Keine neue Funktion. Behoben sind zwei Fehler aus dem Test von 0.6 und die Befun
 - Was noch nicht geladen ist, erscheint nicht mehr als leer; Gescheitertes wird gemeldet oder im Abgleichprotokoll festgehalten
 - Exportierte Dateien, Zeitgeber und Zugriffe werden aufgeräumt; sehr große PDF-Seiten überfordern den Speicher nicht mehr; die Einstellungen sagen, was die Sperre nicht schützt
 
-### 2.8 Spätere Versionen (eingeplant)
+### 2.8 Version 0.6.2 – Version für den App Store
 
-Stand der Planung: 28.12.2026. Die Versionen 0.6 und 0.6.1 sind auf echten Geräten getestet; offen ist nur der Akkuverbrauch im Ganztageseinsatz.
+Keine neue Funktion, keine Fehlerbehebung, keine Änderung am Verhalten der App:
+
+- Datenschutz-Manifeste für App und Kern, dazu eine Prüfung, die sie in jedem Prüflauf mit Quelltext und Release-Bau vergleicht
+- neutrale Beschreibung des Projekts in allen Dokumenten
+- neue Vorführinhalte (nur in Debug-Bauten) und Bildschirmfotos in acht Motiven
+- Webseite auf dem Stand der App
+
+### 2.9 Spätere Versionen (eingeplant)
+
+Stand der Planung: 29.12.2026. Die Versionen 0.6 und 0.6.1 sind auf echten Geräten getestet; offen ist nur der Akkuverbrauch im Ganztageseinsatz. Version 0.6.2 ist im Simulator geprüft; ihr kurzer Test auf echten Geräten gehört zur Abnahme.
 
 | Version | Inhalt |
 |---|---|
-| vor 0.7 | Veröffentlichung im App Store |
-| 0.7 | Fehler aus dem Test von 0.6.1 (Herauszoomen auf dem Whiteboard, runde Stiftpalette auf Notizzetteln, Stiftleiste mit dem Stift bedienen); Aufträge priorisieren und Wochentagen zuordnen, kompaktere Auftragsliste, mehrere Seiten auswählen, weicher Übergang beim Blättern, „Korrigieren und merken“ für die Handschrifterkennung, runde Stiftpalette mit Notizzettel, Formen und Radierer, Bedienleisten von Whiteboard und Mindmap nach oben; Prüfung der Ablage nur noch beim Öffnen, Zugriffe nur über den Dienst, Beschreibung des Dateiformats |
+| vor 0.7 | Veröffentlichung im App Store mit Version 0.6.2 |
+| 0.7 | Bildschirmfotos für das iPhone Duo; Fehler aus dem Test von 0.6.1 (Herauszoomen auf dem Whiteboard, runde Stiftpalette auf Notizzetteln, Stiftleiste mit dem Stift bedienen); Aufträge priorisieren und Wochentagen zuordnen, kompaktere Auftragsliste, mehrere Seiten auswählen, weicher Übergang beim Blättern, „Korrigieren und merken“ für die Handschrifterkennung, runde Stiftpalette mit Notizzettel, Formen und Radierer, Bedienleisten von Whiteboard und Mindmap nach oben; Prüfung der Ablage nur noch beim Öffnen, Zugriffe nur über den Dienst, Beschreibung des Dateiformats |
 | später | Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele |
 
 Nicht mehr vorgesehen: Lernen (Lernkarten, Vokabeln, Quiz, Mitrechnen), Termine aus dem Gerätekalender, Zeichenkurs mit Lektionen, Freundebuch, Spiele, eigene Mac-Version (die iPad-App läuft auf Macs mit Apple-Chip).
@@ -246,7 +255,8 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 - Jede Datei trägt einen Kopf mit Zweck, Abgrenzung und Abhängigkeiten; jede Funktion ist beschrieben.
 - Automatische Tests decken jede Funktion ab; verlangt sind mindestens 90 % der Codezeilen insgesamt und in jeder einzelnen Datei, und jede Funktion muss in einem Test laufen (Ausnahmen einzeln mit Begründung). Kernlogik entsteht testgetrieben; Ansichten werden über Oberflächentests geprüft, die zugleich Bildschirmfotos liefern.
 - Ein Verzeichnis führt jeden Dialog mit allen Bedienelementen und dem Oberflächentest, der sie belegt; ein Werkzeug vergleicht es mit dem Quelltext.
-- Eine Gegenprobe mit dem Kern der Versionen 0.2, 0.3, 0.4, 0.5.1 und 0.6 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt.
+- `Werkzeuge/Pruefung/datenschutz_pruefen.py` vergleicht die Datenschutz-Manifeste mit den Schnittstellen, die Quelltext und Release-Bau nutzen.
+- Eine Gegenprobe mit dem Kern der Versionen 0.2, 0.3, 0.4, 0.5.1, 0.6 und 0.6.1 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt.
 - Jede Version hat eine Entwicklungsdokumentation mit den Änderungen.
 - `Werkzeuge/Doku/doku_pruefen.py` prüft Dateiköpfe und Funktionsbeschreibungen, `Werkzeuge/Texte/texte_pruefen.py` die Vollständigkeit der Übersetzungen.
 - Geprüft wird auf iPad- und iPhone-Simulator. Das Schreibgefühl mit dem Apple Pencil (Druck, Neigung, Gesten am Stift) und der Abgleich über einen Cloud-Ordner lassen sich nur auf echten Geräten beurteilen und sind Teil des manuellen Tests.
@@ -300,9 +310,11 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 | 0.5.9 | Notizzettel |
 | 0.6 | Gesamtprüfung und Abschluss der Dokumentation (Build 15) |
 | 0.6.1 | Stabilität: Zoomen und Blättern mit dem Finger, unlesbare Handschrift, Namen von Anhängen und Grenze der Ablage, Ordnerwechsel und „Rückgängig“, Fehler nicht mehr verschlucken, Aufräumen, Testschalter und Werkzeuge (Build 16) |
+| 0.6.2 | Version für den App Store: Datenschutz-Manifeste, neutrale Beschreibung, Vorführinhalte und Bildschirmfotos, Webseite (Build 17) |
 
-## 7. Bekannte Grenzen der Version 0.6.1
+## 7. Bekannte Grenzen der Version 0.6.2
 
+- **Version 0.6.2 ändert nichts am Verhalten der App;** es gelten die Grenzen von 0.6.1. Apples Prüfung der Datenschutz-Manifeste beim Hochladen ist am Rechner nicht zu belegen. Bildschirmfotos für das iPhone Duo fehlen noch. Mac mit Apple-Chip und Apple Vision Pro sind nicht getestet.
 - **Version 0.6.1 ist am 28.12.2026 auf echten Geräten getestet.** Zoomen mit zwei Fingern arbeitet auf Notizen und Mindmap; auf dem Whiteboard gelingt das Herauszoomen erst nach kurzem Hineinzoomen in derselben Geste. Die runde Stiftpalette fehlt auf Notizzetteln, und die Stiftleiste nimmt einen Tipp mit dem Stift oft nicht an. Diese Fehler sind für 0.7 vorgesehen.
 - Handschrift, die ein Gerät nicht lesen kann, ist dort nur ansehbar. Auf dem Whiteboard lässt sich eine einzelne Kachel nicht sperren; ein Strich, der in einer solchen Kachel beginnt, bleibt sichtbar und wird auf dem Gerät zurückgehalten, bis die Kachel wieder lesbar ist.
 - Die Grenze der Ablage vergleicht Pfade; einen symbolischen Verweis, den jemand in den Ablageordner legt, erkennt sie nicht.

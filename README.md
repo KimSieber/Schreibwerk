@@ -20,11 +20,11 @@ Notizen und Notizbücher für iPad und iPhone – handschriftlich mit dem Apple 
 
 ## Stand
 
-Version 0.6.1 (im Simulator geprüft und auf echten Geräten getestet). Eine Stabilitätsversion ohne neue Funktionen; der Funktionsumfang ist der von 0.6:
+Version 0.6.2 (Marke `v0.6.2`, im Simulator geprüft), die Version für den App Store. Sie enthält keine neuen Funktionen und verhält sich wie 0.6.1, das auf echten Geräten getestet ist; der Funktionsumfang ist der von 0.6:
 
 - **Notizen und Bibliothek:** Notizbücher mit Einband und eigenem Einbandbild, lose Notizen, Ordner und Papierkorb; Seiteneditor mit acht Stiftarten, Radierer, Lineal und Formenerkennung; Textfelder, Bilder und PDF-Seiten; Suche über Handschrift und Text mit Fundstellen auf der Seite; erkannter Text zum Ansehen und Kopieren; Export als PDF.
 - **Stiftleiste und Auswahl:** Stifte durch Halten und Verschieben umordnen; die Leiste kürzt bei wenig Platz von rechts ins Menü „Mehr“. Eigene Auswahl mit Rahmen und Griffen: verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, löschen.
-- **Aufträge und Lupe:** Aufträge und Delegationen als gemalte Zeichen am Seitenrand, Auftragsliste als erste Seite des Notizbuchs; Lupenleiste zum Schreiben in Vergrößerung (iPad); optionale Sperre über die Anmeldung des Geräts.
+- **Aufträge und Lupe:** Aufträge und Delegationen als gemalte Zeichen am Seitenrand, Auftragsliste als erste Seite des Notizbuchs, sobald es Aufträge gibt; Lupenleiste zum Schreiben in Vergrößerung (iPad); optionale Sperre über die Anmeldung des Geräts.
 - **Whiteboard:** Fläche ohne Seitenrand zum Schreiben, mit Textfeldern, Bildern, kleiner Übersicht als Miniatur des Inhalts und Export als PDF.
 - **Mindmap:** Knoten mit Text, Handschrift oder Bild, selbsttätige Anordnung, freie Handschrift daneben, Export als PDF und als Text.
 - **Zeichnen lernen:** mitgelieferte Vorlagen aus Grundformen zum Nachzeichnen – Schritt für Schritt, Durchpausen, Frei üben – und als Symbole in Notiz, Whiteboard und Mindmap, eingefügt an der getippten Stelle. Dazu eigene Vorlagen aus einem frei gewählten Ordner: Jeder Unterordner ist eine Rubrik, jedes Bild eine Vorlage zum Durchpausen und freien Üben.
@@ -32,6 +32,7 @@ Version 0.6.1 (im Simulator geprüft und auf echten Geräten getestet). Eine Sta
 - **PDF-Dokumente:** große Dateien, etwa eingescannte Notizbücher, in der Bibliothek ablegen, ansehen und durchsuchen.
 - **Neu in 0.6:** Nach einer Unterbrechung geht es an derselben Stelle weiter; Handballenschutz in drei Stufen; blättern mit dem Finger; Seiten aus einem Notizbuch herauslösen und hinzufügen, wahlweise verschoben oder kopiert; Formen mit Füllung; Notizzettel mit eigener Handschrift; Handschrifterkennung aus den Strichen (ab iOS und iPadOS 27); weniger Arbeit im Hintergrund.
 - **0.6.1 – Stabilität:** Zoomen mit zwei Fingern bleibt stehen, Blättern mit dem Finger setzt nicht mehr aus; Handschrift, die ein Gerät nicht lesen kann, bleibt unverändert erhalten; ein gescheiterter Ordnerwechsel lässt den bisherigen Ordner in Kraft; was noch nicht geladen ist, erscheint nicht als leer; exportierte Dateien werden nach dem Teilen entfernt. Die Sperre schützt den Blick in die App, sie verschlüsselt keine Dateien.
+- **0.6.2 – für den App Store:** Datenschutz-Manifeste für App und Kern (es werden keine Daten erfasst), neue Bildschirmfotos.
 
 Auf dem iPhone alles außer der Stifteingabe. Der Abgleich über einen Cloud-Ordner ist auf iPad und iPhone mit einem Anbieter geprüft: Neue Dokumente und Änderungen in einem Dokument kommen in beiden Richtungen an. Bekannte Grenze: Andere Anbieter sind ungeprüft.
 
@@ -39,11 +40,13 @@ Auf dem iPhone alles außer der Stifteingabe. Der Abgleich über einen Cloud-Ord
 
 Projekt `Schreibwerk.xcodeproj` in Xcode öffnen, Schema „Schreibwerk“ wählen, mit ⌘U alle Tests samt Abdeckungsmessung ausführen.
 
-Der vollständige Prüflauf – Dialogverzeichnis, Dokumentations- und Textprüfung, Gegenprobe zum Dateiformat, Release-Archiv, alle Tests auf einem iPad- und einem iPhone-Simulator, Abdeckung:
+Der vollständige Prüflauf – Dialogverzeichnis, Dokumentations- und Textprüfung, Datenschutz-Manifeste, Gegenprobe zum Dateiformat, Release-Archiv, alle Tests auf einem iPad- und einem iPhone-Simulator, Abdeckung:
 
 ```
 Werkzeuge/Pruefung/pruefen.sh "<iPad-Simulator>" "<iPhone-Simulator>" [Ergebnisordner]
 ```
+
+Die Datenschutz-Manifeste (`PrivacyInfo.xcprivacy`) prüft `Werkzeuge/Pruefung/datenschutz_pruefen.py` auch einzeln gegen den Quelltext; mit `--archiv <Schreibwerk.app>` gegen einen Release-Bau.
 
 Gebaut und geprüft wird mit:
 
