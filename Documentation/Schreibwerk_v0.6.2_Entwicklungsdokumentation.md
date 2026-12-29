@@ -8,6 +8,8 @@ Stand: 29.12.2026. Version 0.6.2 (Build 17, Marke `v0.6.2`) ist die Version für
 
 Die Version ist im Simulator vollständig geprüft. Das Hochladen zu App Store Connect, der kurze Test auf echten Geräten, das Übertragen der Webseite und das Einreichen sind ein Vorgang der Abnahme (Prüfliste am Ende).
 
+> **Nachtrag vom 29.12.2026:** Version 0.6.2 (Build 17) ist zu App Store Connect hochgeladen und bei Apple zur Prüfung eingereicht; die Webseite ist übertragen. Die „Entscheidungen zur Bestätigung“ dieses Dokuments sind bestätigt, mit einer Ausnahme: Nr. 11 des Auftrags (Bilder für das iPhone Duo mit 0.7) ist überholt, das iPhone Duo wird nicht unterstützt. Die Aussagen unten zum ausstehenden Hochladen und Übertragen beschreiben den Stand davor.
+
 ## Schritte
 
 | Schritt | Inhalt | Stand |
@@ -265,12 +267,12 @@ Sie gelten, solange kein Widerspruch kommt:
 
 - **Nr. 9:** zwei Manifeste (App und Kern) – verworfen: eines für alles.
 - **Nr. 10:** Der Verlauf des Repositorys bleibt, wie er ist – verworfen: umschreiben.
-- **Nr. 11:** Bilder für das iPhone Duo erst mit 0.7 – verworfen: jetzt.
+- **Nr. 11:** Bilder für das iPhone Duo erst mit 0.7 – verworfen: jetzt. Überholt (29.12.2026): Das iPhone Duo wird nicht unterstützt.
 
 ## Bekannte Grenzen
 
 - **Drei offene Fehler aus dem Test von 0.6.1**, vorgesehen für 0.7: Auf dem Whiteboard gelingt das Herauszoomen erst nach kurzem Hineinzoomen in derselben Geste (SW-86); die runde Stiftpalette lässt sich auf einem Notizzettel nicht aufrufen (SW-89); die Stiftleiste nimmt einen Tipp mit dem Stift oft nicht an, mit dem Finger schon (SW-90).
-- **Bildschirmfotos für das iPhone Duo fehlen.** Apple verlangt sie nach heutigem Stand ab April 2027 (äußere Anzeige 1398 × 2034, innere 2007 × 2853); sie sind für 0.7 vorzumerken.
+- **Das iPhone Duo wird nicht unterstützt** (entschieden am 29.12.2026); Bildschirmfotos dafür entstehen nicht.
 - **Apples Prüfung beim Hochladen** ist am Rechner nicht zu belegen (Schritt 2, „Grenzen“).
 - **Kein Test auf echten Geräten** mit diesem Build; er ist Teil der Abnahme. Am Verhalten der App hat sich gegenüber 0.6.1 nichts geändert.
 - **Mac mit Apple-Chip und Apple Vision Pro** sind nicht getestet.
