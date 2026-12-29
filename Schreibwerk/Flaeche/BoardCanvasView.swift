@@ -443,7 +443,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         canvas.contentInsetAdjustmentBehavior = .never
         canvas.showsVerticalScrollIndicator = false
         canvas.showsHorizontalScrollIndicator = false
-        canvas.bouncesZoom = false
+        // An der Grenze federt die Fläche: Sonst sähe es aus, als käme die Geste nicht an (SW-86).
+        canvas.bouncesZoom = true
         canvas.minimumZoomScale = minimumZoom
         canvas.maximumZoomScale = CGFloat(BoardCamera.maximumZoom)
         canvas.accessibilityIdentifier = "board.canvas"
@@ -723,6 +724,18 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     /// - Parameter zoom: kleinste Zoomstufe.
     func setMinimumZoom(_ zoom: CGFloat) {
         minimumZoom = min(max(zoom, CGFloat(BoardCamera.lowestZoom)), 1)
+        applyMinimumZoom()
+    }
+
+    /// Gibt der PencilKit-Fläche die kleinste Zoomstufe vor.
+    ///
+    /// Steht die Fläche tiefer (z. B. weil Inhalt entfernt wurde), gilt so lange die gezeigte Stufe; sie springt nicht.
+    /// Während einer Zoomgeste und beim Zurückfedern bleibt die Grenze stehen: Sonst wanderte sie mit den Fingern nach
+    /// unten, und die Fläche federte nie zurück.
+    private func applyMinimumZoom() {
+        guard !canvas.isZooming, !canvas.isZoomBouncing else {
+            return
+        }
         canvas.minimumZoomScale = min(minimumZoom, canvas.zoomScale)
     }
 
@@ -810,7 +823,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     ///   - view: gezoomte Ansicht.
     ///   - scale: erreichte Zoomstufe.
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
-        canvas.minimumZoomScale = min(minimumZoom, canvas.zoomScale)
+        applyMinimumZoom()
         refreshContentScale()
     }
 

@@ -102,11 +102,11 @@ extension SchreibwerkUITests {
         let exported = try latestExport()
         let document = try XCTUnwrap(PDFDocument(url: exported), "Die PDF-Datei ist nicht lesbar")
         let count = document.pageCount
-        let close = app.navigationBars["UIActivityContentView"].buttons.firstMatch
+        let close = app.navigationBars[SystemNames.shareBar].buttons.firstMatch
         if close.waitForExistence(timeout: 15) {
             close.tap()
         } else {
-            dismissWithoutChoice(app.otherElements["ActivityListView"])
+            dismissWithoutChoice(app.otherElements[SystemNames.shareList])
         }
         XCTAssertTrue(app.buttons["editor.more"].waitForExistence(timeout: 15), "Der Editor erscheint nach dem Teilen nicht wieder")
         XCTAssertTrue(
@@ -421,7 +421,7 @@ extension SchreibwerkUITests {
         typeIntoNewTextBox("neu")
         XCTAssertTrue(spot.waitForExistence(timeout: 8))
         spot.press(forDuration: 1.0)
-        let yellow = app.otherElements["gelb 49"]
+        let yellow = app.otherElements[SystemNames.paletteYellow]
         XCTAssertTrue(yellow.waitForExistence(timeout: 15), "Der lange Druck öffnet die Farbauswahl")
         shot("64-Farbe-ersetzen")
         closeColorChooser(yellow)

@@ -372,6 +372,7 @@ struct BoardCanvasTests {
         #expect(view.camera == settled)
 
         view.setMinimumZoom(0.5)
+        #expect(view.canvas.bouncesZoom, "an der Grenze federt die Fläche (SW-86)")
         #expect(view.minimumZoom == 0.5)
         #expect(view.canvas.minimumZoomScale == 0.5)
         view.setMinimumZoom(0.0001)

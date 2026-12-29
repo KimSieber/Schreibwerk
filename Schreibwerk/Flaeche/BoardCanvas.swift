@@ -92,7 +92,7 @@ struct BoardCanvas: UIViewRepresentable {
             coordinator.shownMarks = model.marksVersion
             view.showSearchMarks(model.marks, currentIndex: model.marks.isEmpty ? nil : 0)
         }
-        view.setMinimumZoom(CGFloat(model.minimumZoom))
+        view.setMinimumZoom(CGFloat(model.minimumZoom(covered: view.coveredEdges)))
         if coordinator.shownStart != model.startVersion {
             coordinator.shownStart = model.startVersion
             if let camera = model.startCamera {

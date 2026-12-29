@@ -199,7 +199,7 @@ struct BoardModelTests {
         #expect(model.occupied == nil)
         #expect(model.startCamera == nil)
         #expect(model.startVersion == 1)
-        #expect(model.minimumZoom == BoardCamera.overviewZoom)
+        #expect(model.minimumZoom(covered: .none) == BoardCamera.overviewZoom)
         await model.open()
         #expect(model.startVersion == 1)
         model.viewportChanged(.home, viewSize: Self.viewSize)
@@ -252,7 +252,7 @@ struct BoardModelTests {
         let occupied = try #require(model.occupied)
         #expect(occupied.minX < 100 && occupied.maxX > 1199)
         #expect(fixture.reported.last?.occupied?.cgRect == occupied)
-        #expect(model.minimumZoom <= BoardCamera.overviewZoom)
+        #expect(model.minimumZoom(covered: .none) <= BoardCamera.overviewZoom)
 
         let camera = BoardCamera(center: CGPoint(x: 400, y: 250), zoom: 1)
         model.viewportChanged(camera, viewSize: Self.viewSize)

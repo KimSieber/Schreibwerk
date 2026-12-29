@@ -6,6 +6,8 @@
 //
 //  Geändert: 25.12.2026 (v0.6.1: Gesten mit zwei Fingern und einzelnem Finger nach dem neuen Regelwerk, Eintrag „belassen“ im Protokoll, SW-71, SW-70)
 //
+//  Geändert: 29.12.2026 (v0.7: Ein Knopf, den der Stift drückt, löst auch aus, wenn sich dabei die Hand auflegt, SW-90)
+//
 //  Zweck: Handballenschutz eines geöffneten Dokuments. Die Regeln stehen im
 //  Kern (`TouchGuard`); hier werden Berührungen beobachtet und verworfen:
 //  - `HandGuard`: Zustand je Dokument, gemeinsam für Blatt, Fläche,
@@ -29,9 +31,10 @@
 //  an eine Stelle zurück, die zu dieser Berührung gehört. `reset` leert
 //  den Zustand bei Seitenwechsel, im Hintergrund und ohne Fenster.
 //
-//  Abhängigkeiten: SwiftUI, UIKit, SchreibwerkKern.
+//  Abhängigkeiten: SwiftUI, UIKit, PencilKit, SchreibwerkKern.
 //
 
+import PencilKit
 import SchreibwerkKern
 import SwiftUI
 import UIKit
@@ -49,6 +52,8 @@ struct HandTouch: Equatable {
     let time: TimeInterval
     /// Ort im Fenster oder `nil`, wenn er nicht bekannt ist.
     let location: CGPoint?
+    /// `true`, wenn die Berührung auf einer Zeichenfläche aufsetzte – sie kann dann keinen Knopf drücken.
+    let isOnInk: Bool
 
     /// Legt die Angaben an.
     ///
@@ -58,12 +63,29 @@ struct HandTouch: Equatable {
     ///   - radius: Auflagefläche.
     ///   - time: Zeitpunkt.
     ///   - location: Ort im Fenster.
-    init(id: Int, isPen: Bool, radius: Double = 8, time: TimeInterval, location: CGPoint? = nil) {
+    ///   - isOnInk: `true` auf einer Zeichenfläche.
+    init(id: Int, isPen: Bool, radius: Double = 8, time: TimeInterval, location: CGPoint? = nil, isOnInk: Bool = true) {
         self.id = id
         self.isPen = isPen
         self.radius = radius
         self.time = time
         self.location = location
+        self.isOnInk = isOnInk
+    }
+
+    /// Prüft, ob eine Ansicht zu einer Zeichenfläche gehört.
+    ///
+    /// - Parameter view: Ansicht, die eine Berührung getroffen hat.
+    /// - Returns: `true` für eine PencilKit-Fläche und alles darin.
+    static func isInk(_ view: UIView?) -> Bool {
+        var current = view
+        while let candidate = current {
+            if candidate is PKCanvasView {
+                return true
+            }
+            current = candidate.superview
+        }
+        return false
     }
 
     /// Liest die Angaben einer Berührung des Systems.
@@ -74,11 +96,14 @@ struct HandTouch: Equatable {
     /// - Parameter touch: Berührung.
     init(_ touch: UITouch) {
         #if targetEnvironment(simulator)
-        self.init(id: ObjectIdentifier(touch).hashValue, isPen: touch.type == .pencil, time: touch.timestamp, location: touch.location(in: nil))
+        self.init(
+            id: ObjectIdentifier(touch).hashValue, isPen: touch.type == .pencil, time: touch.timestamp, location: touch.location(in: nil),
+            isOnInk: Self.isInk(touch.view)
+        )
         #else
         self.init(
             id: ObjectIdentifier(touch).hashValue, isPen: touch.type == .pencil, radius: Double(touch.majorRadius), time: touch.timestamp,
-            location: touch.location(in: nil)
+            location: touch.location(in: nil), isOnInk: Self.isInk(touch.view)
         )
         #endif
     }
@@ -128,6 +153,8 @@ final class HandGuard {
     private var clients: [() -> HandGuardClient?] = []
     /// Letzte Fingerberührung des Fensters: Kennung, ob sie verworfen ist, und wann sie endete.
     private var lastPress: (id: Int, isRejected: Bool, endedAt: TimeInterval?)?
+    /// Letzte Berührung des Stifts neben den Zeichenflächen: Kennung und wann sie endete.
+    private var penPress: (id: Int, endedAt: TimeInterval?)?
     /// Liefert die Betriebszeit.
     private let uptime: () -> TimeInterval
 
@@ -175,6 +202,7 @@ final class HandGuard {
                 tellClients(rewindsSince: arrival.since)
             }
             lastPress = nil
+            penPress = touch.isOnInk ? nil : (touch.id, nil)
             return true
         }
         let isKnown = rules.began(of: touch.id) == touch.time
@@ -220,6 +248,9 @@ final class HandGuard {
     func ended(_ touch: HandTouch) -> Bool {
         if touch.isPen {
             rules.penEnded(touch.id, at: touch.time)
+            if penPress?.id == touch.id {
+                penPress?.endedAt = uptime()
+            }
             return true
         }
         let isAccepted = rules.rejection(of: touch.id) == nil
@@ -253,14 +284,19 @@ final class HandGuard {
     func reset() {
         rules.reset()
         lastPress = nil
+        penPress = nil
     }
 
     /// Prüft, ob ein Knopf auslösen darf: nicht, wenn ihn eine verworfene Berührung gedrückt hat.
     ///
-    /// Der Stift und die Bedienungshilfen lösen Knöpfe immer aus.
+    /// Der Stift und die Bedienungshilfen lösen Knöpfe immer aus – der Stift auch dann, wenn sich beim Tippen die Hand
+    /// auflegt (SW-90). Ein Stift, der auf einer Zeichenfläche schreibt, drückt keinen Knopf; dann gilt die Hand.
     ///
     /// - Returns: `true`, wenn der Knopf auslösen darf.
     func allowsPress() -> Bool {
+        if let pen = penPress, pen.endedAt.map({ uptime() - $0 <= Self.pressTime }) ?? true {
+            return true
+        }
         guard let press = lastPress, press.isRejected else {
             return true
         }

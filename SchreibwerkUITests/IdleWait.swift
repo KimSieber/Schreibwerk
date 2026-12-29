@@ -48,7 +48,7 @@ nonisolated enum IdleWait {
             return
         }
         isInstalled = true
-        guard let type = NSClassFromString("XCUIApplicationProcess") else {
+        guard let type = NSClassFromString(SystemNames.idleWaitClass) else {
             return
         }
         var count: UInt32 = 0
@@ -67,7 +67,7 @@ nonisolated enum IdleWait {
     /// - Returns: `true`, wenn die Methode umgelenkt wurde.
     private static func hook(_ method: Method) -> Bool {
         let selector = method_getName(method)
-        guard NSStringFromSelector(selector).hasPrefix("waitForQuiescenceIncludingAnimationsIdle:"),
+        guard NSStringFromSelector(selector).hasPrefix(SystemNames.idleWaitMethod),
               returnsNothing(method) else {
             return false
         }

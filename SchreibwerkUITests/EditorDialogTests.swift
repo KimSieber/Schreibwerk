@@ -442,7 +442,7 @@ extension SchreibwerkUITests {
         // „Foto“: Bildauswahl öffnen und abbrechen.
         tap(insert)
         tap(app.buttons["insert.photo"])
-        let cancelPhotos = app.buttons["Cancel"]
+        let cancelPhotos = app.buttons[SystemNames.photosCancel]
         XCTAssertTrue(cancelPhotos.waitForExistence(timeout: 30), "Die Bildauswahl erscheint nicht")
         shot("49-Bildauswahl")
         cancelPhotos.tap()
@@ -478,7 +478,7 @@ extension SchreibwerkUITests {
         let copy = app.cells.matching(NSPredicate(format: "label == 'Kopieren'")).firstMatch
         XCTAssertTrue(copy.waitForExistence(timeout: 30), "Das Ziel „Kopieren“ fehlt im Teilen-Blatt")
         copy.tap()
-        XCTAssertTrue(app.buttons["header.closeButton"].waitForNonExistence(timeout: 15), "Nach „Kopieren“ schließt sich das Teilen-Blatt")
+        XCTAssertTrue(app.buttons[SystemNames.shareClose].waitForNonExistence(timeout: 15), "Nach „Kopieren“ schließt sich das Teilen-Blatt")
 
         // Listen der Aufträge wegwischen.
         openAssignmentList()
@@ -496,7 +496,7 @@ extension SchreibwerkUITests {
             XCTAssertTrue(first.waitForExistence(timeout: 8), "Fenster des Stifts fehlt")
             let stored = first.label
             app.buttons["Eigene Farbe"].coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-            let color = app.otherElements["gelb 49"]
+            let color = app.otherElements[SystemNames.paletteYellow]
             XCTAssertTrue(color.waitForExistence(timeout: 15), "Die Farbauswahl erscheint nicht")
             shot("50-Farbauswahl")
             color.tap()

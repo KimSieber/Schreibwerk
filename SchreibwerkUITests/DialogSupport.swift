@@ -227,7 +227,7 @@ extension SchreibwerkUITests {
         XCTAssertTrue(waitUntil(timeout: 30) { isFilePickerOpen }, "Die Dateiauswahl erscheint nicht", file: file, line: line)
         // Liegt die Auswahl über einem Formular, gibt es zwei „Abbrechen“: Gemeint ist das der Auswahl, nicht das des Formulars.
         let cancel = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Abbrechen", "form.cancel")).firstMatch
-        let more = app.buttons["TopOverflowBarButtonItem"].firstMatch
+        let more = app.buttons[SystemNames.filePickerMore].firstMatch
         XCTAssertTrue(waitUntil(timeout: 8) { cancel.exists || more.exists }, "Die Leiste der Dateiauswahl fehlt", file: file, line: line)
         // Die Auswahl des Systems übergeht den Tipp auf „Mehr“ gelegentlich, solange sie noch einblendet;
         // dann wird er wiederholt.
@@ -247,9 +247,9 @@ extension SchreibwerkUITests {
     /// Die Liste der Dateien („File View“) fehlt, solange der gezeigte Ordner leer ist; deshalb zählen auch
     /// die Leisten der Auswahl (Titelleiste auf dem iPad, Reiter auf dem iPhone).
     var isFilePickerOpen: Bool {
-        app.collectionViews["File View"].exists
-            || app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].exists
-            || app.tabBars["DOC.browsingModeTabBar"].exists
+        app.collectionViews[SystemNames.fileList].exists
+            || app.navigationBars[SystemNames.filePickerBar].exists
+            || app.tabBars[SystemNames.filePickerTabs].exists
     }
 
     /// Wartet, bis die Einstellungen einen Ablageort nennen.
@@ -270,7 +270,7 @@ extension SchreibwerkUITests {
     ///   - line: Zeile des Aufrufers.
     func showLocalFilesInPicker(file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(waitUntil(timeout: 30) { isFilePickerOpen }, "Die Dateiauswahl erscheint nicht", file: file, line: line)
-        let named = NSPredicate(format: "identifier BEGINSWITH 'DOC.sidebar.item.Auf meinem' OR label BEGINSWITH 'Auf meinem'")
+        let named = NSPredicate(format: "identifier BEGINSWITH %@ OR label BEGINSWITH 'Auf meinem'", SystemNames.localStorageItem)
         let location = app.cells.matching(named).firstMatch
         if !location.waitForExistence(timeout: 4) {
             let browse = app.tabBars.buttons["Durchsuchen"]
@@ -296,7 +296,7 @@ extension SchreibwerkUITests {
         let entry = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ OR label BEGINSWITH %@", name, name)).firstMatch
         if !entry.waitForExistence(timeout: 6) {
             // Die Auswahl des Systems übergeht den Tipp auf den Speicherort gelegentlich, solange sie noch einblendet.
-            let named = NSPredicate(format: "identifier BEGINSWITH 'DOC.sidebar.item.Auf meinem' OR label BEGINSWITH 'Auf meinem'")
+            let named = NSPredicate(format: "identifier BEGINSWITH %@ OR label BEGINSWITH 'Auf meinem'", SystemNames.localStorageItem)
             let location = app.cells.matching(named).firstMatch
             if location.exists, location.isHittable {
                 location.tap()
@@ -319,7 +319,7 @@ extension SchreibwerkUITests {
         let title = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 15), "Die Auswahl zeigt den Ordner „\(name)“ nicht", file: file, line: line)
         Thread.sleep(forTimeInterval: 0.8)
-        let open = app.buttons["DOCPicker.actionButton"]
+        let open = app.buttons[SystemNames.filePickerOpen]
         XCTAssertTrue(open.waitForExistence(timeout: 8), "„Öffnen“ fehlt in der Ordnerwahl", file: file, line: line)
         open.tap()
         if !waitUntil(timeout: 5, { !isFilePickerOpen }), open.exists {

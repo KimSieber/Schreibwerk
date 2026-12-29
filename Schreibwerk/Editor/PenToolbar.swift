@@ -4,7 +4,9 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 12.12.2026
 //  Geändert: 17.12.2026 (v0.3.3: neue Reihenfolge, Kürzen von rechts ins
-//  Menü „Mehr“, Stifte durch Halten und Verschieben umordnen)
+//  Menü „Mehr“, Stifte durch Halten und Verschieben umordnen);
+//  29.12.2026 (v0.7: Tipp, Halten und Rollen auf einem Stift entscheidet
+//  der Kern, auch für eine rutschende Stiftspitze, SW-90)
 //
 //  Zweck: Stiftleiste über der Zeichenfläche – die eigenen Stifte,
 //  Radierer, Lasso, Textfelder und Bilder, Lineal, Formenerkennung,
@@ -18,13 +20,13 @@
 //    der Leiste keinen Platz hat.
 //  - `PenMove`: verschiebt einen Stift in der Reihenfolge.
 //  - `PenRow`: Plätze der Stifte und Lage des Fingers.
-//  - `PenTap`, `PenTapMemory`: Tipp auf einen Stift, je Berührung einmal.
+//  - `PenTap`: Tipp auf einen Stift.
 //  - `PenEditor`: Einstellungen des gewählten Stifts (Art, Farbe, Stärke).
 //  - `EraserEditor`: Einstellungen des Radierers.
 //  - `ColorDots`: Farbspeicher als Reihe farbiger Kreise.
 //
 //  Abhängigkeiten: SwiftUI, SchreibwerkKern, WerkDesign, ToolboxStore,
-//  PageCanvas (CanvasProxy), InkMapping.
+//  PageCanvas (CanvasProxy), PenPressGesture, InkMapping.
 //
 
 import SchreibwerkKern
@@ -58,12 +60,6 @@ struct PenToolbar: View {
     static let maxWidth: CGFloat = ToolbarLayout.width(
         penCount: ToolboxState.maximumPens, items: PenBarItem.allCases, metrics: metrics
     ) - 2 * WerkSpacing.large
-    /// Dauer, die ein Stift gehalten wird, bevor er sich verschieben lässt.
-    static let holdDuration = 0.35
-    /// Sekunden, in denen eine zweite Meldung derselben Berührung nicht als neuer Tipp zählt.
-    static let tapPause = 0.25
-    /// Weg in Punkt, bis zu dem ein gehaltener Stift als nicht bewegt gilt.
-    static let stillDistance: CGFloat = 8
     /// Name des Koordinatenraums der Reihe der Stifte.
     static let penSpace = "pen.row"
 
@@ -111,20 +107,8 @@ struct PenToolbar: View {
     @State private var draggedPen: UUID?
     /// Versatz des gehaltenen Stifts gegenüber seinem Platz.
     @State private var dragOffset: CGFloat = 0
-    /// Plätze, um die der gehaltene Stift schon gewandert ist.
-    @State private var dragSteps = 0
     /// Abstand des Fingers von der Mitte des gehaltenen Stifts beim Anheben.
     @State private var dragGrip: CGFloat?
-    /// `true`, sobald der gehaltene Stift merklich bewegt wurde.
-    @State private var didMoveWhileHeld = false
-    /// Stift, auf dem gerade ein Finger liegt; fällt zurück, sobald die Berührung endet oder abgebrochen wird.
-    @GestureState private var pressingPen: UUID?
-    /// `true`, wenn die laufende Berührung die Haltezeit erreicht hat – dann ist sie kein kurzer Tipp mehr.
-    @State private var didReachHold = false
-    /// `true`, wenn die Leiste während der laufenden Berührung verschoben wurde – dann ist sie kein Tipp.
-    @State private var didScrollWhilePressed = false
-    /// Merkt die letzte gezählte Berührung, damit dieselbe Berührung nicht doppelt zählt.
-    @State private var tapMemory = PenTapMemory()
 
     /// Kantenlänge eines Knopfs der Leiste.
     private let buttonSize = PenToolbar.buttonSize
@@ -156,14 +140,6 @@ struct PenToolbar: View {
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .scrollDisabled(draggedPen != nil)
-        .onScrollPhaseChange { _, phase in
-            if phase != .idle {
-                didScrollWhilePressed = true
-            }
-        }
-        .onChange(of: pressingPen) { old, new in
-            pressChanged(from: old, to: new)
-        }
         .background(WerkTheme.card, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
         .frame(maxWidth: Self.maxWidth)
@@ -236,47 +212,31 @@ struct PenToolbar: View {
     private func penButton(_ pen: PenPreset, index: Int, state: ToolboxState) -> some View {
         let isSelected = state.activeTool == .pen && state.selectedPenID == pen.id
         let isDragged = draggedPen == pen.id
-        return Button(action: penTap(pen).perform) {
-            VStack(spacing: 3) {
-                Image(systemName: pen.kind.systemImage)
-                    .font(.system(size: 17, weight: .medium))
-                Capsule()
-                    .fill(Color(uiColor: InkMapping.color(hex: pen.colorHex)))
-                    .frame(width: 22, height: 2 + 4 * pen.width)
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.15), lineWidth: 0.5))
-            }
-            .frame(width: buttonSize, height: buttonSize)
-            .background(highlight(isSelected || isDragged))
+        let tap = PenTap(toolbox: toolbox, penID: pen.id, isEditorShown: $isPenEditorShown)
+        return VStack(spacing: 3) {
+            Image(systemName: pen.kind.systemImage)
+                .font(.system(size: 17, weight: .medium))
+            Capsule()
+                .fill(Color(uiColor: InkMapping.color(hex: pen.colorHex)))
+                .frame(width: 22, height: 2 + 4 * pen.width)
+                .overlay(Capsule().stroke(Color.primary.opacity(0.15), lineWidth: 0.5))
         }
-        .buttonStyle(.plain)
+        .frame(width: buttonSize, height: buttonSize)
+        .background(highlight(isSelected || isDragged))
+        .contentShape(Rectangle())
         .scaleEffect(isDragged ? 1.15 : 1)
         .offset(x: isDragged ? dragOffset : 0)
         .zIndex(isDragged ? 1 : 0)
-        // Vorrang vor dem Tipp des Knopfs: Sonst bekäme das Halten nie die Bewegung. Der Knopf selbst bekommt den
-        // kurzen Tipp daneben nicht mehr (er bleibt für Bedienungshilfen und Tastatur); der Tipp wird deshalb am
-        // Verlauf dieser Geste erkannt: begonnen und beendet, ohne dass die Haltezeit erreicht war (`pressChanged`).
-        // Eine zweite Geste nur für den Tipp verzögert das Anheben des gehaltenen Stifts und scheidet deshalb aus.
-        .highPriorityGesture(
-            LongPressGesture(minimumDuration: Self.holdDuration)
-                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.penSpace)))
-                .updating($pressingPen) { _, pressing, _ in
-                    pressing = pen.id
-                }
-                .onChanged { value in
-                    if case .second(true, let drag) = value {
-                        didReachHold = true
-                        dragPen(pen.id, fingerX: drag?.location.x, translation: drag?.translation.width ?? 0)
-                    }
-                }
-                .onEnded { _ in
-                    if endPenDrag() {
-                        penTap(pen).perform()
-                    }
-                }
-        )
+        // Kein Knopf von SwiftUI: Der bekäme neben dem Halten den Tipp nicht verlässlich (SW-90). Ob die Berührung ein
+        // Tipp, ein Halten oder ein Rollen ist, entscheidet der Kern (`PenPress`).
+        .gesture(PenPressGesture(
+            space: Self.penSpace, tapped: tap.perform, dragged: { dragPen(pen.id, fingerX: $0, isMoved: $1) }, dropped: endPenDrag
+        ))
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: pen.kind.displayName))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("pen.\(index)")
+        .accessibilityAction(.default, tap.perform)
         .accessibilityAction(named: Text("Nach links"), PenMove(toolbox: toolbox, penID: pen.id, step: -1).perform)
         .accessibilityAction(named: Text("Nach rechts"), PenMove(toolbox: toolbox, penID: pen.id, step: 1).perform)
         // Dialog: stiftleiste.fenster.stift
@@ -292,70 +252,40 @@ struct PenToolbar: View {
     ///
     /// - Parameters:
     ///   - penID: gehaltener Stift.
-    ///   - fingerX: Lage des Fingers in der Reihe der Stifte; `nil`, solange nur gehalten wird.
-    ///   - translation: waagerechter Weg des Fingers seit dem Halten.
-    private func dragPen(_ penID: UUID, fingerX: CGFloat?, translation: CGFloat) {
+    ///   - fingerX: Lage des Fingers in der Reihe der Stifte.
+    ///   - isMoved: `true`, sobald der Stift den Platz wechseln darf; ein kleines Rutschen ordnet nicht um (SW-90).
+    private func dragPen(_ penID: UUID, fingerX: CGFloat, isMoved: Bool) {
         if draggedPen != penID {
             draggedPen = penID
-            dragSteps = 0
             dragGrip = nil
         }
-        guard let fingerX, let index = toolbox.state.pens.firstIndex(where: { $0.id == penID }) else {
+        guard let index = toolbox.state.pens.firstIndex(where: { $0.id == penID }) else {
             return
         }
         let row = PenRow(button: buttonSize, gap: WerkSpacing.xSmall, count: toolbox.state.pens.count)
         let grip = dragGrip ?? row.grip(of: fingerX, at: index)
         dragGrip = grip
-        let target = row.slot(at: fingerX)
+        let target = isMoved ? row.slot(at: fingerX) : index
         var place = index
         if target != index {
             let done = withAnimation(WerkAnimation.standard) {
                 PenMove(toolbox: toolbox, penID: penID, step: target - index).performCounting()
             }
-            dragSteps += abs(done)
             place = index + done
         }
         dragOffset = fingerX - grip - row.center(of: place)
-        if abs(translation) >= Self.stillDistance {
-            didMoveWhileHeld = true
-        }
     }
 
-    /// Verfolgt Beginn und Ende einer Berührung auf einem Stift und erkennt daran den kurzen Tipp.
-    ///
-    /// - Parameters:
-    ///   - old: Stift, auf dem der Finger lag.
-    ///   - new: Stift, auf dem der Finger jetzt liegt; `nil`, wenn die Berührung zu Ende ist.
-    private func pressChanged(from old: UUID?, to new: UUID?) {
-        if new != nil {
-            didReachHold = false
-            didScrollWhilePressed = false
-        } else if let old, !didReachHold, !didScrollWhilePressed {
-            PenTap(toolbox: toolbox, penID: old, memory: tapMemory, isEditorShown: $isPenEditorShown).perform()
+    /// Lässt den gehaltenen Stift auf seinem neuen Platz los; ohne gehaltenen Stift (nach einem Tipp) ändert sich nichts.
+    private func endPenDrag() {
+        guard draggedPen != nil else {
+            return
         }
-    }
-
-    /// Lässt den gehaltenen Stift auf seinem neuen Platz los.
-    ///
-    /// - Returns: `true`, wenn der Stift nur gehalten und nicht bewegt wurde – das gilt wie bisher als Tipp.
-    private func endPenDrag() -> Bool {
-        let wasStill = dragSteps == 0 && abs(dragOffset) < Self.stillDistance && !didMoveWhileHeld
         withAnimation(WerkAnimation.standard) {
             draggedPen = nil
             dragOffset = 0
         }
-        dragSteps = 0
         dragGrip = nil
-        didMoveWhileHeld = false
-        return wasStill
-    }
-
-    /// Tipp auf einen Stift: wählt ihn; auf den gewählten öffnet er die Einstellungen.
-    ///
-    /// - Parameter pen: Stift.
-    /// - Returns: der Tipp als Wert, für Knopf, Halte-Geste und Bedienungshilfen derselbe.
-    private func penTap(_ pen: PenPreset) -> PenTap {
-        PenTap(toolbox: toolbox, penID: pen.id, memory: tapMemory, isEditorShown: $isPenEditorShown)
     }
 
     /// Menü zum Hinzufügen eines Stifts.
@@ -681,42 +611,20 @@ struct PenRow {
     }
 }
 
-/// Gedächtnis für den Tipp auf einen Stift: die zuletzt gezählte Berührung.
-final class PenTapMemory {
-    /// Zeitpunkt des letzten gezählten Tipps.
-    var lastTap = Date.distantPast
-    /// Stift des letzten gezählten Tipps.
-    var lastPen: UUID?
-
-    /// Legt ein leeres Gedächtnis an.
-    init() {}
-}
-
-/// Tipp auf einen Stift der Leiste.
-///
-/// Knopf (Bedienungshilfen, Tastatur), Halten ohne Bewegung und der an der Halte-Geste erkannte kurze Tipp
-/// können dieselbe Berührung melden; sie zählt einmal.
+/// Tipp auf einen Stift der Leiste, für die Geste und die Bedienungshilfen derselbe.
 struct PenTap {
     /// Zustand der Stiftleiste.
     let toolbox: ToolboxStore
     /// Getippter Stift.
     let penID: UUID
-    /// Zuletzt gezählte Berührung.
-    let memory: PenTapMemory
     /// Einstellungen des gewählten Stifts geöffnet.
     let isEditorShown: Binding<Bool>
 
     /// Wählt den Stift; ist er schon gewählt, öffnen sich seine Einstellungen.
     func perform() {
-        let now = Date()
-        guard memory.lastPen != penID || now.timeIntervalSince(memory.lastTap) > PenToolbar.tapPause else {
-            return
-        }
         guard toolbox.state.pens.contains(where: { $0.id == penID }) else {
             return
         }
-        memory.lastTap = now
-        memory.lastPen = penID
         let state = toolbox.state
         if state.activeTool == .pen && state.selectedPenID == penID {
             isEditorShown.wrappedValue = true

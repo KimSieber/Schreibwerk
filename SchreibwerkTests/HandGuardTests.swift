@@ -112,6 +112,31 @@ struct HandGuardTests {
         #expect(pressed == 4, "der Stift drückt immer")
     }
 
+    @Test("SW-90: Drückt der Stift einen Knopf, zählt der Tipp auch, wenn sich dabei die Hand auflegt; beim Schreiben gilt die Hand")
+    func penPressesWithRestingHand() {
+        var time: TimeInterval = 100
+        let hand = HandGuard(defaults: Support.defaults(), uptime: { time })
+        hand.isActive = true
+        // Der Stift steht auf einem Knopf, erst danach legt sich die Hand auf und bleibt liegen.
+        hand.began(HandTouch(id: 1, isPen: true, time: 100, isOnInk: false))
+        #expect(!hand.began(HandTouch(id: 2, isPen: false, time: 100.05)))
+        #expect(hand.allowsPress(), "der Knopf meldet sich vor dem Beobachter")
+        hand.ended(HandTouch(id: 1, isPen: true, time: 100.1))
+        #expect(hand.allowsPress(), "der Knopf meldet sich nach dem Beobachter")
+        // Später gilt wieder die Hand.
+        time = 101
+        #expect(!hand.allowsPress())
+        // Der Stift schreibt: Die Hand drückt keinen Knopf.
+        hand.began(HandTouch(id: 1, isPen: true, time: 101))
+        #expect(!hand.began(HandTouch(id: 3, isPen: false, time: 101.1)))
+        #expect(!hand.allowsPress())
+
+        // Zeichenflächen und alles darin zählen als Fläche, Leisten nicht.
+        let canvas = PKCanvasView(), inner = UIView(), bar = UIView()
+        canvas.addSubview(inner)
+        #expect(HandTouch.isInk(canvas) && HandTouch.isInk(inner) && !HandTouch.isInk(bar) && !HandTouch.isInk(nil))
+    }
+
     @Test("Zeichenflächen erfahren, wann Rollen und Ziehen enden; das Protokoll nennt Größe und Grund")
     func clients() async throws {
         let hand = HandGuard(defaults: Support.defaults())

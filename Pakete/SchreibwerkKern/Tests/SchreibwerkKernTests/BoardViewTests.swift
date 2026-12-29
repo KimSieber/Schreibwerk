@@ -128,7 +128,13 @@ struct BoardViewTests {
         #expect(BoardCamera.minimumZoom(occupied: CGRect(x: 0, y: 0, width: 500, height: 300), viewSize: view) == BoardCamera.overviewZoom, "auch bei wenig Inhalt lässt sich verkleinern")
         let wide = CGRect(x: 0, y: 0, width: 20_000, height: 1000)
         let minimum = BoardCamera.minimumZoom(occupied: wide, viewSize: view)
-        #expect(abs(minimum - (1200 - 96) / 20_000) < 1e-9, "so weit, dass alles zu sehen ist")
+        #expect(abs(minimum - 0.75 * (1200 - 96) / 20_000) < 1e-9, "tiefer, als „Alles zeigen“ es braucht")
+        #expect(minimum < BoardCamera.showingAll(wide, viewSize: view).zoom)
+        // Leisten verdecken einen Teil der Ansicht: Auch dann liegt „Alles zeigen“ über der Grenze (SW-86).
+        let tall = CGRect(x: 0, y: 0, width: 800, height: 9000), covered = BoardEdges(top: 180, left: 0, bottom: 90, right: 0)
+        let limit = BoardCamera.minimumZoom(occupied: tall, viewSize: view, covered: covered)
+        #expect(abs(limit - 0.75 * BoardCamera.showingAll(tall, viewSize: view, covered: covered).zoom) < 1e-9)
+        #expect(limit < BoardCamera.minimumZoom(occupied: tall, viewSize: view))
         #expect(BoardCamera.minimumZoom(occupied: BoardGrid.bounds, viewSize: view) == BoardCamera.lowestZoom)
 
         #expect(BoardCamera(center: .zero, zoom: 9).limited(minimumZoom: minimum).zoom == BoardCamera.maximumZoom)

@@ -60,7 +60,7 @@ extension SchreibwerkUITests {
 
         // „Foto“: Die Bildauswahl öffnet sich; „Abbrechen“ wählt nichts.
         chooseCoverSource("note.form.cover.photo")
-        let cancelPhotos = app.buttons["Cancel"]
+        let cancelPhotos = app.buttons[SystemNames.photosCancel]
         XCTAssertTrue(cancelPhotos.waitForExistence(timeout: 30), "Die Bildauswahl erscheint nicht")
         cancelPhotos.tap()
         XCTAssertTrue(cancelPhotos.waitForNonExistence(timeout: 10), "„Abbrechen“ schließt die Bildauswahl")

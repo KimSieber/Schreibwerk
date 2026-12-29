@@ -295,7 +295,7 @@ extension SchreibwerkUITests {
         // „Foto“: Bildauswahl öffnen und abbrechen.
         tap(insert)
         tap(app.buttons["insert.photo"])
-        let cancelPhotos = app.buttons["Cancel"]
+        let cancelPhotos = app.buttons[SystemNames.photosCancel]
         XCTAssertTrue(cancelPhotos.waitForExistence(timeout: 30), "Die Bildauswahl erscheint nicht")
         cancelPhotos.tap()
         XCTAssertTrue(cancelPhotos.waitForNonExistence(timeout: 10), "„Abbrechen“ schließt die Bildauswahl")
@@ -321,7 +321,7 @@ extension SchreibwerkUITests {
         let copy = app.cells.matching(NSPredicate(format: "label == 'Kopieren'")).firstMatch
         XCTAssertTrue(copy.waitForExistence(timeout: 30), "Das Ziel „Kopieren“ fehlt im Teilen-Blatt")
         copy.tap()
-        XCTAssertTrue(app.buttons["header.closeButton"].waitForNonExistence(timeout: 15), "Nach „Kopieren“ schließt sich das Teilen-Blatt")
+        XCTAssertTrue(app.buttons[SystemNames.shareClose].waitForNonExistence(timeout: 15), "Nach „Kopieren“ schließt sich das Teilen-Blatt")
 
         guard !isPhone else {
             return

@@ -890,7 +890,7 @@ final class SchreibwerkUITests: XCTestCase {
     ///   - file: Datei des Aufrufers (für Fehlermeldungen).
     ///   - line: Zeile des Aufrufers.
     func closeShareSheet(_ missing: String = "Das Teilen-Blatt erscheint nicht", file: StaticString = #filePath, line: UInt = #line) {
-        let close = app.buttons["header.closeButton"]
+        let close = app.buttons[SystemNames.shareClose]
         XCTAssertTrue(close.waitForExistence(timeout: 30), missing, file: file, line: line)
         waitUntilSettled(close)
         close.tap()

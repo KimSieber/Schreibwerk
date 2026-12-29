@@ -231,8 +231,11 @@ final class BoardModel {
     }
 
     /// Kleinste Zoomstufe, bis zu der sich die Fläche verkleinern lässt.
-    var minimumZoom: Double {
-        BoardCamera.minimumZoom(occupied: occupied, viewSize: viewSize)
+    ///
+    /// - Parameter covered: von Leisten bedeckte Ränder der Ansicht.
+    /// - Returns: Zoomstufe; sie liegt immer unter „Alles zeigen“ (SW-86).
+    func minimumZoom(covered: BoardEdges) -> Double {
+        BoardCamera.minimumZoom(occupied: occupied, viewSize: viewSize, covered: covered)
     }
 
     /// Schlüssel, unter dem das Gerät den zuletzt gezeigten Ausschnitt merkt.

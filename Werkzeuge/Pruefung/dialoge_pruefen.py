@@ -29,7 +29,8 @@ Aufbau des Verzeichnisses:
 Als belegt gilt ein Bedienelement, wenn der genannte Oberflächentest existiert und seine
 Kennung in einem Zeichenkettenliteral des Tests oder einer von ihm aufgerufenen Hilfsfunktion
 vorkommt; die Kennung darf auch der Name einer solchen Hilfsfunktion sein (etwa
-`dismissWithoutChoice` für das Schließen ohne Auswahl). Ob der Test die Wirkung prüft, steht
+`dismissWithoutChoice` für das Schließen ohne Auswahl). Namen von Systemdialogen stehen in den
+Tests als Konstanten (SystemNames.swift) und zählen wie ihr Text. Ob der Test die Wirkung prüft, steht
 im Test selbst.
 
 Aufruf: python3 Werkzeuge/Pruefung/dialoge_pruefen.py [--liste]   (im Projektordner)
@@ -210,6 +211,18 @@ def blank_strings(text):
     return "".join(out), literals
 
 
+def system_names():
+    """Liest die Namen von Systemdialogen, die die Oberflächentests an einer Stelle führen (SystemNames.swift).
+
+    Rückgabe: Wörterbuch Konstante -> Name.
+    """
+    path = os.path.join(ROOT, TEST_SOURCES, "SystemNames.swift")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as handle:
+        return dict(re.findall(r'static let (\w+) = "([^"]*)"', handle.read()))
+
+
 def load_tests():
     """Liest alle Funktionen der Oberflächentests.
 
@@ -217,10 +230,13 @@ def load_tests():
     """
     by_name = {}
     tests = set()
+    names = system_names()
     for path in swift_files(TEST_SOURCES):
         with open(os.path.join(ROOT, path), encoding="utf-8") as handle:
             text = handle.read()
         for name, owner, body, literals in scan_swift(text):
+            # `SystemNames.x` steht im Test für den Namen, den die Konstante nennt.
+            literals = literals + [names[used] for used in re.findall(r"\bSystemNames\.(\w+)", body) if used in names]
             by_name.setdefault(name, []).append((owner, body, literals))
             if name.startswith("test"):
                 tests.add("%s.%s" % (owner, name))

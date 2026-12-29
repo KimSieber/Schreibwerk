@@ -9,6 +9,7 @@
 //  - SW-21, SW-30: Reihenfolge der Stiftleiste; was bei Platzmangel von
 //    rechts verschwindet, steht im Menü „Mehr“ und wirkt dort genauso.
 //  - SW-29: Halten und Verschieben ändert die Reihenfolge der Stifte.
+//  - SW-90 (v0.7): Ein Tipp mit rutschender Spitze wählt den Stift.
 //  - SW-31: Die Leisten zählen als Rand der Anzeige – das Blatt liegt nach
 //    dem Öffnen und nach neuem Einpassen sichtbar darunter und lässt sich
 //    oben wie unten ganz hervorschieben.
@@ -264,6 +265,38 @@ extension SchreibwerkUITests {
         tap(app.buttons["note.Stifte"])
         XCTAssertTrue(app.buttons["pen.0"].waitForExistence(timeout: 10))
         XCTAssertEqual(labels(), expected)
+    }
+
+    /// SW-90: Ein Tipp wählt einen Stift auch dann, wenn die Spitze beim Tippen einige Punkt rutscht und etwas länger aufliegt.
+    ///
+    /// Der Simulator kennt keinen Stift; der Finger rutscht hier so, wie es eine Stiftspitze tut.
+    func testPenTapWithSlippingTip() throws {
+        _ = openNewNotebook("Rutschen")
+        guard !isPhone else {
+            throw XCTSkip("Die Stiftleiste gibt es nur auf dem iPad")
+        }
+        XCTAssertTrue(app.buttons["pen.0"].waitForExistence(timeout: 8))
+        // Mit vielen Stiften ist die Reihe breiter als die Leiste und lässt sich rollen: So gingen Tipps verloren.
+        while penCount < 12, app.buttons["pen.add"].isEnabled {
+            let before = penCount
+            tap(app.buttons["pen.add"])
+            tap(app.buttons["pen.add.crayon"])
+            XCTAssertTrue(waitUntil { self.penCount > before })
+        }
+        let labels = (0..<penCount).map { app.buttons["pen.\($0)"].label }
+        var missed: [String] = []
+        for round in 0..<15 {
+            let pen = app.buttons["pen.\((round + 1) % 3)"]
+            // Bis gut eine drittel Knopfbreite; mit 0,3 Sekunden Ruhe davor ist die Haltezeit beim Abheben überschritten.
+            let slip = CGFloat([0, 5, 9, 12, 15][round % 5]), time = [0.0, 0.15, 0.3][round / 5]
+            let start = pen.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+            start.press(forDuration: time, thenDragTo: start.withOffset(CGVector(dx: slip, dy: slip / 3)), withVelocity: 60, thenHoldForDuration: 0)
+            if !waitUntil(timeout: 2, { pen.isSelected }) {
+                missed.append("Runde \(round): \(Int(slip)) Punkt, \(time) s")
+            }
+        }
+        XCTAssertEqual(missed, [], "Jeder Tipp wählt seinen Stift")
+        XCTAssertEqual((0..<labels.count).map { app.buttons["pen.\($0)"].label }, labels, "Kein Tipp ordnet um")
     }
 
     /// SW-31: Das Blatt liegt nach dem Öffnen und nach neuem Einpassen unter der Leiste und lässt sich oben wie unten ganz hervorschieben.

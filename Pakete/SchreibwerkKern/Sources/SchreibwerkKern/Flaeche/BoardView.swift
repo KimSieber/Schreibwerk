@@ -153,6 +153,8 @@ public struct BoardCamera: Equatable, Sendable {
     public static let lowestZoom: Double = 0.02
     /// Zoom, bis zu dem sich immer verkleinern lässt, auch wenn wenig belegt ist.
     public static let overviewZoom: Double = 0.25
+    /// Anteil von „Alles zeigen“, bis zu dem sich eine große Fläche weiter verkleinern lässt.
+    public static let limitShare: Double = 0.75
     /// Rand um den belegten Bereich bei „Alles zeigen“ in Bildschirmpunkten.
     public static let fitPadding: Double = 48
     /// Ausschnitt nach dem Anlegen und bei „Zum Anfang“: der Anfang der Fläche in natürlicher Größe.
@@ -193,15 +195,19 @@ public struct BoardCamera: Equatable, Sendable {
         return min(width / max(Double(area.width), 1), height / max(Double(area.height), 1))
     }
 
-    /// Kleinster Zoom für eine Fläche: so weit, dass der belegte Bereich ganz zu sehen ist.
+    /// Kleinster Zoom für eine Fläche: weit genug, dass der belegte Bereich samt Rand zwischen den Leisten zu sehen ist – und noch etwas darunter.
+    ///
+    /// Die Grenze liegt mit Absicht unter „Alles zeigen“: Lägen beide aufeinander, bewirkte ein Zusammenziehen der Finger
+    /// dort nichts, und es sähe aus, als würde die Geste nicht angenommen (SW-86).
     ///
     /// - Parameters:
     ///   - occupied: belegter Bereich oder `nil`.
     ///   - viewSize: Größe der Ansicht.
+    ///   - covered: von Leisten bedeckte Ränder.
     /// - Returns: Zoom zwischen dem kleinsten überhaupt und der Übersichtsstufe.
-    public static func minimumZoom(occupied: CGRect?, viewSize: CGSize) -> Double {
-        let fit = occupied.flatMap { fitZoom(for: $0, viewSize: viewSize) } ?? overviewZoom
-        return max(lowestZoom, min(overviewZoom, fit))
+    public static func minimumZoom(occupied: CGRect?, viewSize: CGSize, covered: BoardEdges = .none) -> Double {
+        let whole = showingAll(occupied, viewSize: viewSize, covered: covered).zoom
+        return max(lowestZoom, min(overviewZoom, whole * limitShare))
     }
 
     /// „Alles zeigen“: Der belegte Bereich passt samt Rand in die Ansicht.

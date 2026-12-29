@@ -56,7 +56,7 @@ extension SchreibwerkUITests {
             hint.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Im PDF fehlt Handschrift'")).firstMatch.exists,
             "Die Meldung nennt die fehlende Handschrift nicht"
         )
-        let closeShare = app.buttons["header.closeButton"]
+        let closeShare = app.buttons[SystemNames.shareClose]
         XCTAssertFalse(closeShare.exists, "Das Teilen-Blatt wartet auf die Meldung")
         hint.buttons["OK"].tap()
         closeShareSheet("Nach der Meldung erscheint das Teilen-Blatt nicht")
