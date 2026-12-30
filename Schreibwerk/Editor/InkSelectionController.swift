@@ -495,8 +495,7 @@ final class InkSelectionController: NSObject {
         guard lassoRecognizer.isEnabled else {
             return
         }
-        lassoRecognizer.isEnabled = false
-        lassoRecognizer.isEnabled = true
+        lassoRecognizer.cancelCurrent()
         endTrace()
     }
 

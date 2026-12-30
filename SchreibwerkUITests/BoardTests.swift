@@ -329,26 +329,24 @@ extension SchreibwerkUITests {
         // Runde Stiftpalette: über den Knopf und über den langen Druck; ohne Einträge für Aufträge.
         tap(app.buttons["pen.0"])
         draw(on: canvas, (CGVector(dx: 0.25, dy: 0.30), CGVector(dx: 0.45, dy: 0.34)))
-        tap(app.buttons["tool.ring"])
-        XCTAssertTrue(app.buttons["ring.pen.0"].waitForExistence(timeout: 8), "Stiftpalette fehlt")
-        XCTAssertFalse(app.buttons["ring.assignment"].exists, "Auf dem Whiteboard gibt es keine Aufträge")
-        tap(app.buttons["ring.pen.2"])
-        XCTAssertTrue(app.buttons["ring.pen.2"].isSelected)
-        tap(app.buttons["ring.color.5"])
-        XCTAssertTrue(app.buttons["ring.color.5"].isSelected, "Die gewählte Farbe ist markiert")
-        moveSlider("ring.width", to: 0.8)
-        tap(app.buttons["ring.undo"])
-        XCTAssertTrue(waitUntil { self.app.buttons["editor.redo"].isEnabled }, "„Rückgängig“ der Palette nimmt den Strich zurück")
-        tap(app.buttons["ring.redo"])
-        XCTAssertTrue(waitUntil { !self.app.buttons["editor.redo"].isEnabled }, "„Wiederholen“ der Palette bringt den Strich zurück")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["ring.pen.0"].waitForNonExistence(timeout: 8), "Die Palette schließt sich durch Tipp daneben")
-        XCTAssertTrue(app.buttons["pen.2"].isSelected, "Der in der Palette gewählte Stift gilt")
-
-        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)).press(forDuration: 1.0)
+        checkRing(
+            open: { self.tap(self.app.buttons["tool.ring"]) }, undone: { self.app.buttons["editor.redo"].isEnabled },
+            redone: { !self.app.buttons["editor.redo"].isEnabled }
+        )
+        let press = { canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)).press(forDuration: 1.0) }
+        press()
         XCTAssertTrue(app.buttons["ring.pen.0"].waitForExistence(timeout: 8), "Ein langer Druck öffnet die Stiftpalette an der Stelle")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["ring.pen.0"].waitForNonExistence(timeout: 8))
+        for identifier in ["ring.assignment", "ring.delegation", "ring.slip"] {
+            XCTAssertFalse(app.buttons[identifier].exists, "\(identifier) gibt es auf dem Whiteboard nicht")
+        }
+        closeRing()
+        // Formen: an der Stelle des langen Drucks, über den Knopf nach einem Tipp.
+        for (index, outline) in ["ring.shape.rectangle", "ring.shape.ellipse"].enumerated() {
+            pickInRing(outline, open: press)
+            XCTAssertTrue(waitUntil(timeout: 10) { self.storedFiles(in: folder, named: "Formen") == index + 1 }, "\(outline) liegt auf der Fläche")
+        }
+        pickInRing("ring.shape.ellipse") { tap(app.buttons["tool.ring"]) }
+        tap(app.buttons["symbol.cancel"])
         XCTAssertTrue(waitUntil(timeout: 10) { self.boardTiles(in: folder).count == 1 }, "Der lange Druck hinterlässt keinen Punkt in einer weiteren Kachel")
     }
 }

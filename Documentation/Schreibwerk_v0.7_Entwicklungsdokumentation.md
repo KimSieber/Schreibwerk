@@ -1,6 +1,6 @@
 # Schreibwerk v0.7 – Entwicklungsdokumentation
 
-Stand: 29.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.md`.
+Stand: 30.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.md`.
 
 ## Schritte
 
@@ -8,7 +8,7 @@ Stand: 29.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.m
 |---|---|---|
 | 0 | Auftrag und Dokumente übernehmen, Protokoll auswerten | fertig |
 | 1 | Fehler: Herauszoomen auf dem Whiteboard, Stiftleiste mit dem Stift, `testDialogPickers` | fertig |
-| 2 | Runde Stiftpalette | offen |
+| 2 | Runde Stiftpalette | fertig |
 | 3 | Bedienzeile und Übersicht von Whiteboard und Mindmap nach oben | offen |
 | 4 | Ablage: Zugriffe über den Dienst, Prüfung nur beim Öffnen | offen |
 | 5 | Notizbuch: mehrere Seiten auswählen, weicher Übergang beim Blättern | offen |
@@ -83,3 +83,44 @@ Die Oberflächentests stützen sich an einigen Stellen auf interne Namen des Sys
 - App: `BoardCanvasTests` (Federn), `PenPressGestureTests` (zehn rutschende Tipps zählen zehnmal, Haltezeit, zweite Berührung, Abbruch), `HandGuardTests` (`penPressesWithRestingHand`).
 - Oberfläche: `testBoardZoomOut` (breites Whiteboard: aus 100 % in vier Runden, aus „Alles zeigen“ und an der Grenze, danach wieder vergrößern), `testPenTapWithSlippingTip` (volle Stiftreihe, 0 bis 15 Punkt Rutschen, kurz und über die Haltezeit). Beide scheitern am Stand von 0.6.2.
 - Zusätzlich auf dem 11-Zoll-iPad quer und hoch: beide Tests, `testPenReorder` und `testDialogPickers`. `testBoardZoomOut` entfällt dort im Hochformat: XCUITest setzt die Finger in die Ecken der Fläche, und einer trifft die Stiftleiste. Das gilt auch am Gerät – ein Finger auf einer Leiste gehört der Leiste.
+
+## Schritt 2 – Runde Stiftpalette
+
+### Ein Weg, einen begonnenen Strich abzubrechen (SW-92; `M2-85090b8b`, `M2-3c4448b8`, `A3-472a5ce2`)
+
+**Ursache.** PencilKit führt auf seiner Fläche zwei Zeichengesten, nennt aber nur eine. Nur das Notizblatt brach beide ab. Whiteboard, Mindmap und die Formenerkennung sperrten die genannte; die zweite konnte weiterzeichnen, und nach einem langen Druck oder einer erkannten Form blieb ein Punkt oder Strichrest zurück. Das Aus- und Einschalten einer Geste stand verstreut an vielen Stellen.
+
+**Lösung.** `StrokeCancel.swift` enthält den einen Weg: `cancelCurrent()` für jede Geste, `cancelDrawing()` und `cancelInput()` für eine PencilKit-Fläche. Alle Flächen und die Formenerkennung nutzen ihn. Ein Test zählt die Zeichengesten einer frischen Fläche und schlägt an, wenn eine Systemversion die Annahme ändert. Die Zurück-Geste der Navigation wird über die typisierte Eigenschaft des Systems erreicht, nicht mehr über einen Textschlüssel.
+
+**Beleg.** `StrokeCancelTests.bothGestures` beobachtet beide Zeichengesten und zählt, wie oft jede gesperrt wird. Am Stand von Schritt 1 sperrten der lange Druck auf dem Whiteboard und die Formenerkennung nur die genannte (gezählt 1 und 0), jetzt beide. Den zurückbleibenden Punkt selbst zeigt der Simulator nicht: `testDialogBoard` prüft seit 0.6, dass ein langer Fingerdruck keinen Punkt hinterlässt, und war am alten Stand grün. Belegt ist deshalb die Regel als Einzeltest; am Gerät prüft es die Prüfliste.
+
+### Palette auf dem Notizzettel (SW-89; `M2-8eb674ce`)
+
+**Ursache.** Den langen Druck kannten nur Blatt und Fläche; der Zettel verfolgte Berührungen mit einer eigenen, kürzeren Kopie ohne ihn.
+
+**Lösung.** Die Verfolgung einer Berührung – ruhiges Strichende, Form am Stift, langer Druck, Tipp – liegt in einem Typ (`StrokeTracker`) für Blatt, Whiteboard und Mindmap, Schreibstreifen und Zettel; die vier Kopien sind entfernt. Ein langer Druck auf einen Zettel öffnet die Palette mit Stiften, Farben, Stärke, Rückgängig, Wiederholen und Radierer. Einträge der Seite fehlen dort.
+
+**Beleg.** Am Stand von Schritt 1 öffnete ein langer Druck auf einen Zettel im Oberflächentest keine Palette; `testRingOnSlip` prüft es jetzt.
+
+### Einträge und Schließen (SW-88, SW-91)
+
+- Über der Scheibe stehen auf dem Blatt „Auftrag“ und „Delegation“, darunter „Notizzettel“, „Rechteck“ und „Ellipse“; auf dem Whiteboard nur die beiden Formen; auf Zettel, Mindmap und beim Üben keine Einträge. Der Radierer sitzt überall in der Nabe unter Rückgängig und Wiederholen. Alle Tippflächen sind mindestens 44 Punkt groß.
+- Nach einem langen Druck entstehen Zettel und Form an dieser Stelle, mit den zuletzt benutzten Einstellungen. Ohne Stelle wartet der Eintrag auf einen Tipp, wie im Menü. Beide Wege nutzen denselben Code (`CanvasInsertion`).
+- Die Palette schließt nach jeder Auswahl, bei der Stärke mit dem Abheben. Danach liegt nichts mehr über der Fläche.
+- Der Platz der Palette richtet sich nach der Zahl der Einträge (`RingPlace`); sie bleibt am Rand vollständig sichtbar.
+
+### Beim Prüfen gefunden
+
+Drei Oberflächentests waren im ersten Lauf rot. Jeder zeigte einen Fehler der App; keiner wurde im Test umgangen.
+
+- **Whiteboard, langer Druck über einer Form.** Auf dem Whiteboard verhinderte jede Form den langen Druck: Dort hindert ihn jedes Element, und seit 0.6 sind Formen Elemente (auf dem Blatt galt das für Formen nie). Nach „Rechteck“ aus der Palette öffnete sie sich an derselben Stelle nicht mehr. Jetzt hindert eine Form den langen Druck auch dort nicht; Textfelder und Bilder weiterhin. Test: `BoardCanvasTests.longPressOverShape`, `testDialogBoard`.
+- **Notizzettel, „Wiederholen“ nach einem langen Druck.** Nach „Rückgängig“ auf einem Zettel nahm der nächste lange Druck „Wiederholen“ weg: Die Schreibfläche meldet den abgebrochenen Strich als Änderung ohne Unterschied, und daraus wurde ein Schritt. Auf dem Blatt trat das nicht auf. `SlipBoard.setDrawing` übergeht jetzt unveränderte Handschrift. Test: `SlipTests.sameDrawingIsNoStep`, `testRingOnSlip`.
+- **Mindmap, Bildschirmtastatur beim Menü.** Bei gewähltem Knoten nimmt die Knotenebene Tasten an. Öffnete sich dann ein Menü, erschien die Bildschirmtastatur und verdeckte die untere Hälfte. Der Fehler bestand schon vor 0.7 (am Stand von Schritt 1 nachgestellt) und gehört nicht zum Auftrag; er fiel auf, weil `testDialogMindmap` einzeln gestartet scheiterte: Der Tipp neben das Menü traf die Tastatur. Im ganzen Prüflauf blieb er verborgen: Dort zeigte der Simulator an dieser Stelle keine Bildschirmtastatur – vermutlich, weil frühere Tests Tasten senden und er danach von einer angeschlossenen Tastatur ausgeht. Die Knotenebene hat jetzt eine leere Eingabefläche, wie seit 0.6 die Schreibflächen des Schreibstreifens der Lupe; die Tasten einer angeschlossenen Tastatur wirken weiter. Test: `testDialogMindmap` (prüft, dass keine Tastatur erscheint), `MindSheetTests`.
+
+Dazu ein Fehler im Test, nicht in der App: `testListPage` scheiterte, wenn er als erster Test auf einem frisch gestarteten Simulator lief. Das Teilen-Blatt baute sich beim Tipp auf „Schließen“ noch auf, und das System nahm den Tipp nicht an (in der Aufzeichnung zu sehen). Der Helfer `exportedPageCount` wartet jetzt wie `closeShareSheet`, bis der Knopf an seinem Platz steht.
+
+### Tests
+
+- App: `StrokeCancelTests` (zwei Zeichengesten, beide werden abgebrochen, Abbruch auf jeder Fläche, `StrokeTracker`), `BoardCanvasTests.longPressOverShape`, `SlipTests.sameDrawingIsNoStep`, `MindSheetTests` (leere Eingabefläche), angepasst `ShapeHoldTests`, `SlipTests`, `LensViewTests`, `BoardCanvasTests`, `EditorCanvasTests`, `ViewRenderTests`, `ContentPopHoldTests`.
+- Oberfläche: `RingTests`, `BoardTests`, `PracticePenTests` – auf Blatt, Zettel, Whiteboard, Mindmap und beim Üben jeden Eintrag einmal, die Palette schließt, es bleibt kein Punkt, danach wird sofort geschrieben. Die drei früheren Fassungen der Bedienung sind ein Helfer (`M2-1fd29153`).
+- Zusätzlich auf dem 11-Zoll-iPad quer und hoch: `testRingOnSheet`, `testRingOnSlip`, `testToolbarLensAndRing`, `testDialogBoard`, `testPracticePens`, `testDialogMindmap`, `testSlipWriting` und `testFilledShapeOnBoard` – je acht von acht bestanden.

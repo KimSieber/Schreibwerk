@@ -328,8 +328,7 @@ final class AssignmentMarksView: UIView {
         guard moving != nil else {
             return
         }
-        moveRecognizer.isEnabled = false
-        moveRecognizer.isEnabled = true
+        moveRecognizer.cancelCurrent()
         move(by: 0, state: .cancelled)
     }
 

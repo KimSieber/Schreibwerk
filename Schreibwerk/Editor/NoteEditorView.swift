@@ -493,7 +493,7 @@ struct NoteEditorView: View {
                     AssignmentChoice(proxy: proxy, onAssign: addAssignment)
                 } else {
                     // Dialog: editor.stiftpalette
-                    PenRing(toolbox: toolbox, proxy: proxy, onAssign: addAssignment)
+                    PenRing(toolbox: toolbox, proxy: proxy, place: proxy.ringAnchor?.isOnSlip == true ? .slip : .sheet, onAssign: addAssignment)
                 }
             }
         }
@@ -845,11 +845,7 @@ struct NoteEditorView: View {
     ///
     /// Danach kann der Stift gleich darauf schreiben; war der Modus für Textfelder, Bilder und Formen gewählt, kommt der Stift zurück.
     private func insertSlip() {
-        proxy.beginPlacing(SlipMemory.color()) {
-            if !isReadOnly, toolbox.state.activeTool != .pen {
-                toolbox.update { $0.select(.pen) }
-            }
-        }
+        CanvasInsertion(proxy: proxy, toolbox: toolbox).insertSlip(canWrite: !isReadOnly)
     }
 
     /// Wechselt auf dem iPad in den Modus „Textfelder und Bilder“.

@@ -155,12 +155,12 @@ final class LensPane: UIView, UIGestureRecognizerDelegate {
     private(set) var shownWindow: CGRect?
     /// Größe der Schreibfläche, für die die Fläche eingestellt ist.
     private(set) var stripSize = CGSize.zero
-    /// Verfolgt, ob der Stift am Strichende stillsteht.
-    var holdTracker = HoldTracker()
+    /// Verfolgt die laufende Berührung: ruhiger Stift und Form, auf einem Notizzettel auch der lange Druck (SW-89).
+    let touch = StrokeTracker()
     /// Wandelt den laufenden Strich beim Ruhen des Stifts in eine Form um und führt sie am Stift (SW-44).
-    let shapeHold = ShapeHoldController()
-    /// `true`, wenn die letzte Berührung mit ruhig gehaltenem Stift endete.
-    var endedWithHold = false
+    var shapeHold: ShapeHoldController {
+        touch.shapeHold
+    }
     /// Anzahl der Striche nach der letzten bekannten Änderung.
     private(set) var knownStrokeCount = 0
     /// `true`, solange PencilKit ein Werkzeug führt.
@@ -203,7 +203,8 @@ final class LensPane: UIView, UIGestureRecognizerDelegate {
         observer.delaysTouchesEnded = false
         observer.delegate = self
         canvas.addGestureRecognizer(observer)
-        shapeHold.attach(to: canvas)
+        touch.keepsShapeUnderHand = true
+        touch.attach(to: canvas)
     }
 
     /// Der Beobachter läuft neben allen anderen Gesten mit. Sonst endete er, sobald eine andere Geste anschlägt –
@@ -571,25 +572,9 @@ final class LensStripView: UIView, PKCanvasViewDelegate, PageDrawingMirror {
     ///   - time: Zeitpunkt in Sekunden.
     ///   - touchType: Finger oder Stift.
     func track(_ phase: TouchObserver.Phase, in pane: LensPane, at point: CGPoint, time: TimeInterval, touchType: UITouch.TouchType) {
-        switch phase {
-        case .began:
-            pane.endedWithHold = false
-            pane.holdTracker.began(at: point, time: time)
-            pane.shapeHold.began(at: point, time: time)
-            if isFieldShown, pane === fieldPane, canDraw(with: touchType) {
-                acceptField()
-            }
-        case .moved:
-            pane.holdTracker.moved(to: point, time: time)
-            pane.shapeHold.moved(to: point, time: time)
-        case .ended:
-            let held = pane.holdTracker.ended(time: time)
-            // Ist die Form schon umgewandelt und übergeben, wird nach dem Abheben nicht noch einmal erkannt.
-            pane.endedWithHold = pane.shapeHold.ended(time: time) ? false : held
-        case .discarded:
-            // Die Hand auf dem Streifen: Sie ist kein Strich, eine Form am Stift bleibt davon unberührt.
-            _ = pane.holdTracker.ended(time: time)
-            pane.endedWithHold = false
+        pane.touch.track(phase, at: point, time: time)
+        if phase == .began, isFieldShown, pane === fieldPane, canDraw(with: touchType) {
+            acceptField()
         }
     }
 
@@ -689,8 +674,7 @@ final class LensStripView: UIView, PKCanvasViewDelegate, PageDrawingMirror {
     /// - Parameter pane: Fläche, in der geschrieben wurde.
     private func forward(from pane: LensPane) {
         let change = pane.takeChange()
-        let held = pane.endedWithHold
-        pane.endedWithHold = false
+        let held = pane.touch.takeHold()
         if let lens, let added = change.added, !added.intersects(CGRect(origin: .zero, size: lens.pageSize)) {
             var kept = change.drawing
             kept.strokes.removeLast()

@@ -29,7 +29,7 @@ struct ContentPopHoldTests {
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         navigation.view.layoutIfNeeded()
-        let gesture = try #require(PageCanvasView.contentPopGesture(of: navigation))
+        let gesture = try #require(navigation.interactiveContentPopGestureRecognizer)
 
         // Wechsel der Übungsart: Das neue Feld kommt, bevor das alte geht.
         let old = SketchCanvasView(), new = SketchCanvasView()

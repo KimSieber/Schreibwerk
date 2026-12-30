@@ -290,9 +290,9 @@ struct HandGuardTests {
         defer { window.isHidden = true }
         view.track(.began, at: CGPoint(x: 200, y: 200), time: 1)
         view.track(.discarded, at: .zero, time: 0)
-        view.longPressTimerFired()
+        view.touch.longPressTimerFired()
         view.track(.ended, at: CGPoint(x: 200, y: 200), time: 1.1, touchCount: 0)
-        #expect(recorder.taps == 0 && !view.didLongPress)
+        #expect(recorder.taps == 0 && !view.touch.didLongPress)
     }
 
     @Test("Blättern: über den Rand gezogen, mit einem Finger, vom Rand aus – sonst federt das Blatt zurück")
@@ -498,7 +498,7 @@ struct HandGuardTests {
         strip.hand = hand
         #expect(strip.activePane.observer.hand === hand && strip.fieldPane.observer.hand === hand)
         strip.track(.discarded, in: strip.activePane, at: .zero, time: 0, touchType: .direct)
-        #expect(!strip.activePane.endedWithHold)
+        #expect(!strip.activePane.touch.endedWithHold)
     }
 }
 

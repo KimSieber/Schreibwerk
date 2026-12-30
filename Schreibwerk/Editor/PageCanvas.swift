@@ -74,6 +74,13 @@ protocol CanvasSurface: InkUndoing {
     ///   - done: wird aufgerufen, wenn das Warten endet – `true` nach dem Einfügen, `false` nach dem Abbrechen.
     func beginPlacing(_ style: ShapeLook, done: @escaping (Bool) -> Void)
 
+    /// Fügt eine Form an einer Stelle ein, ohne das Werkzeug zu wechseln.
+    ///
+    /// - Parameters:
+    ///   - style: Aussehen der Form.
+    ///   - point: Mitte in den Koordinaten der Zeichenfläche.
+    func insert(_ style: ShapeLook, at point: CGPoint)
+
     /// Beendet das Warten auf einen Tipp, ohne etwas einzufügen.
     func cancelPlacing()
 }
@@ -148,6 +155,8 @@ final class CanvasProxy {
         let point: CGPoint
         /// Höhe der Stelle in Seitenkoordinaten; dort wird ein Auftrag erfasst.
         let pageY: CGFloat
+        /// `true`, wenn auf einen Notizzettel gedrückt wurde (SW-89).
+        var isOnSlip = false
     }
 
     /// Auftrag, dessen Fenster gezeigt wird.
@@ -288,6 +297,28 @@ final class CanvasProxy {
             self?.refresh()
         }
         placing = .slip
+    }
+
+    /// Fügt eine Form an der Stelle ein, an der die Stiftpalette geöffnet wurde, und schließt sie (SW-88).
+    ///
+    /// - Parameters:
+    ///   - style: Aussehen.
+    ///   - point: Stelle in den Koordinaten der Zeichenfläche.
+    func insert(_ style: ShapeLook, at point: CGPoint) {
+        closeRing()
+        surface?.insert(style, at: point)
+        refresh()
+    }
+
+    /// Fügt einen Notizzettel an der Stelle ein, an der die Stiftpalette geöffnet wurde, und schließt sie (SW-88).
+    ///
+    /// - Parameters:
+    ///   - color: Farbe.
+    ///   - point: Stelle in den Koordinaten der Zeichenfläche.
+    func insert(_ color: StickyColor, at point: CGPoint) {
+        closeRing()
+        view?.insert(color, at: point)
+        refresh()
     }
 
     /// Dupliziert die gewählte Form.
@@ -621,6 +652,11 @@ struct PageCanvas: UIViewRepresentable {
         /// Ein langer Druck öffnet die Stiftpalette an dieser Stelle.
         func pageCanvas(_ view: PageCanvasView, didLongPressAt pagePoint: CGPoint, anchor: CGPoint) {
             proxy.openRing(at: CanvasProxy.RingAnchor(point: anchor, pageY: pagePoint.y))
+        }
+
+        /// Ein langer Druck auf einen Notizzettel öffnet die Stiftpalette dort, ohne die Einträge, die zur Seite gehören (SW-89).
+        func pageCanvas(_ view: PageCanvasView, didLongPressSlipAt anchor: CGPoint) {
+            proxy.openRing(at: CanvasProxy.RingAnchor(point: anchor, pageY: 0, isOnSlip: true))
         }
 
         /// Ein Tipp auf das Zeichen eines Auftrags öffnet sein Fenster.

@@ -179,11 +179,7 @@ final class ShapeHoldController {
         overlay.tintColor = canvas.tintColor
         canvas.addSubview(overlay)
         cancelStroke = { [weak canvas] in
-            guard let recognizer = canvas?.drawingGestureRecognizer, recognizer.isEnabled else {
-                return
-            }
-            recognizer.isEnabled = false
-            recognizer.isEnabled = true
+            canvas?.cancelDrawing()
         }
     }
 

@@ -62,7 +62,7 @@ struct ShapeMenu: View {
         Menu {
             ForEach(ShapeLook.Outline.allCases, id: \.self) { outline in
                 Button {
-                    insert(outline)
+                    CanvasInsertion(proxy: proxy, toolbox: toolbox).insertShape(outline)
                 } label: {
                     Label(outline.displayName, systemImage: outline.systemImage)
                 }
@@ -72,17 +72,6 @@ struct ShapeMenu: View {
             Label("Form", systemImage: "square.on.circle")
         }
         .accessibilityIdentifier("insert.shape")
-    }
-
-    /// Wartet mit der Form auf den Tipp und wechselt danach in den Modus, in dem sie sich ändern lässt.
-    ///
-    /// - Parameter outline: Umriss.
-    private func insert(_ outline: ShapeLook.Outline) {
-        let style = ShapeMemory.style(outline, penHex: toolbox.state.selectedPen.colorHex)
-        proxy.beginPlacing(style) {
-            ShapeMemory.remember(style)
-            toolbox.update { $0.select(.elements) }
-        }
     }
 }
 

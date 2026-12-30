@@ -171,23 +171,13 @@ extension SchreibwerkUITests {
         outside.tap()
         XCTAssertTrue(element("eraser.mode").waitForNonExistence(timeout: 8), "Das Fenster schließt sich durch Tipp daneben")
 
-        // Runde Stiftpalette: Stift, Farbe, Stärke, Rückgängig, Wiederholen, Schließen.
+        // Runde Stiftpalette: Stift, Farbe, Stärke, Rückgängig, Wiederholen, Radierer, Schließen.
         tap(app.buttons["pen.0"])
         draw(on: canvas, (CGVector(dx: 0.25, dy: 0.30), CGVector(dx: 0.55, dy: 0.34)))
-        tap(app.buttons["tool.ring"])
-        XCTAssertTrue(app.buttons["ring.pen.0"].waitForExistence(timeout: 8), "Stiftpalette fehlt")
-        tap(app.buttons["ring.pen.2"])
-        XCTAssertTrue(app.buttons["ring.pen.2"].isSelected)
-        tap(app.buttons["ring.color.5"])
-        XCTAssertTrue(app.buttons["ring.color.5"].isSelected, "Die gewählte Farbe ist markiert")
-        moveSlider("ring.width", to: 0.8)
-        tap(app.buttons["ring.undo"])
-        XCTAssertTrue(waitUntil { self.app.buttons["editor.redo"].isEnabled }, "„Rückgängig“ der Palette nimmt den Strich zurück")
-        tap(app.buttons["ring.redo"])
-        XCTAssertTrue(waitUntil { !self.app.buttons["editor.redo"].isEnabled }, "„Wiederholen“ der Palette bringt den Strich zurück")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["ring.pen.0"].waitForNonExistence(timeout: 8), "Die Palette schließt sich durch Tipp daneben")
-        XCTAssertTrue(app.buttons["pen.2"].isSelected, "Der in der Palette gewählte Stift gilt")
+        checkRing(
+            open: { self.tap(self.app.buttons["tool.ring"]) }, undone: { self.app.buttons["editor.redo"].isEnabled },
+            redone: { !self.app.buttons["editor.redo"].isEnabled }
+        )
     }
 
     /// Fenster eines Auftrags: Datum, Schließen ohne „Fertig“, „Abbrechen“ und „Entfernen“ mit Rückfrage; Auswahl ohne Wahl schließen.

@@ -143,7 +143,7 @@ struct ViewRenderTests {
         Support.render(EraserEditor(toolbox: toolbox), size: CGSize(width: 340, height: 300))
         toolbox.update { $0.eraserMode = .stroke }
         Support.render(EraserEditor(toolbox: toolbox), size: CGSize(width: 340, height: 300))
-        Support.render(PenRing(toolbox: toolbox, proxy: proxy), size: CGSize(width: 820, height: 900))
+        Support.render(PenRing(toolbox: toolbox, proxy: proxy, place: .board), size: CGSize(width: 820, height: 900))
         Support.render(ColorDots(colors: toolbox.state.colors, selected: "#111111") { _ in }, size: CGSize(width: 300, height: 200))
         #expect(PenRing.offset(index: 0, count: 4, radius: 100).height == -100)
         #expect(abs(PenRing.offset(index: 1, count: 4, radius: 100).width - 100) < 0.001)

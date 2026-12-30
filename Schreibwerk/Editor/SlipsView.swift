@@ -221,6 +221,8 @@ final class SlipsView: UIView, UIGestureRecognizerDelegate {
     weak var hand: HandGuard?
     /// Prüft, ob an einer Stelle etwas liegt, das vorgeht (Zeichen eines Auftrags).
     var isForeign: ((CGPoint) -> Bool)?
+    /// Ein langer Druck auf einen Zettel, auf dem geschrieben werden darf (SW-89). Ort in dieser Ansicht.
+    var onLongPress: ((CGPoint) -> Void)?
     /// Fingertipp.
     let tapRecognizer = UITapGestureRecognizer()
     /// Ziehen im Inneren, nur mit dem Finger.
@@ -261,6 +263,15 @@ final class SlipsView: UIView, UIGestureRecognizerDelegate {
         }
         pen.onBegin = { [weak self] in
             self?.board?.select(nil)
+        }
+        pen.onLongPress = { [weak self] point in
+            guard let self else {
+                return
+            }
+            // Der Finger, der gedrückt hat, soll den Zettel danach weder verschieben noch wählen.
+            [self.tapRecognizer, self.bodyRecognizer].forEach { $0.cancelCurrent() }
+            self.cancelDrag()
+            self.onLongPress?(self.convert(point, from: self.pen.pane.canvas))
         }
     }
 
@@ -573,6 +584,8 @@ final class SlipPen: NSObject, PKCanvasViewDelegate {
     var onChange: ((PKDrawing, UUID) -> Void)?
     /// Auf einem Zettel beginnt ein Strich.
     var onBegin: (() -> Void)?
+    /// Ein langer Druck auf den Zettel; der begonnene Strich ist verworfen. Ort in der PencilKit-Fläche des Zettels.
+    var onLongPress: ((CGPoint) -> Void)?
     /// Handballenschutz des Dokuments.
     weak var hand: HandGuard? {
         didSet { pane.observer.hand = hand }
@@ -586,13 +599,19 @@ final class SlipPen: NSObject, PKCanvasViewDelegate {
         pane.canvas.delegate = self
         pane.canvas.accessibilityIdentifier = "slip.canvas"
         pane.shapeHold.isAllowed = { [weak self] in
-            self?.pane.isUsingTool == true && self?.isShapeAssistOn == true
+            self?.pane.isUsingTool == true && self?.isShapeAssistOn == true && self?.pane.touch.didLongPress == false
+        }
+        pane.touch.canLongPress = { [weak self] _ in
+            self?.slipID != nil
+        }
+        pane.touch.onLongPress = { [weak self] point in
+            self?.onLongPress?(point)
         }
         pane.shapeHold.onCommit = { [weak self] original, shape in
             self?.commitShape(original: original, shape: shape)
         }
         pane.observer.handler = { [weak self] phase, point, time in
-            self?.track(phase, at: point, time: time)
+            self?.pane.touch.track(phase, at: point, time: time)
         }
     }
 
@@ -670,30 +689,6 @@ final class SlipPen: NSObject, PKCanvasViewDelegate {
 
     // MARK: - Eingabe
 
-    /// Verfolgt eine Berührung für die Formenerkennung.
-    ///
-    /// - Parameters:
-    ///   - phase: Abschnitt.
-    ///   - point: Ort in der Fläche.
-    ///   - time: Zeitpunkt.
-    func track(_ phase: TouchObserver.Phase, at point: CGPoint, time: TimeInterval) {
-        switch phase {
-        case .began:
-            pane.endedWithHold = false
-            pane.holdTracker.began(at: point, time: time)
-            pane.shapeHold.began(at: point, time: time)
-        case .moved:
-            pane.holdTracker.moved(to: point, time: time)
-            pane.shapeHold.moved(to: point, time: time)
-        case .ended:
-            let held = pane.holdTracker.ended(time: time)
-            pane.endedWithHold = pane.shapeHold.ended(time: time) ? false : held
-        case .discarded:
-            _ = pane.holdTracker.ended(time: time)
-            pane.endedWithHold = false
-        }
-    }
-
     /// PencilKit beginnt, ein Werkzeug zu führen.
     func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
         pane.isUsingTool = true
@@ -725,8 +720,7 @@ final class SlipPen: NSObject, PKCanvasViewDelegate {
     /// Übernimmt die geänderte Handschrift; ein neuer Strich endet am Rand des Zettels.
     private func forward() {
         let change = pane.takeChange()
-        let held = pane.endedWithHold
-        pane.endedWithHold = false
+        let held = pane.touch.takeHold()
         guard let slipID else {
             return
         }

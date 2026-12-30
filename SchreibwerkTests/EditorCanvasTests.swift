@@ -136,6 +136,14 @@ final class CanvasRecorder: PageCanvasViewDelegate {
         longPresses.append((pagePoint, anchor))
     }
 
+    /// Gemeldete lange Drücke auf Notizzettel.
+    var slipPresses: [CGPoint] = []
+
+    /// Merkt einen gemeldeten langen Druck auf einen Notizzettel.
+    func pageCanvas(_ view: PageCanvasView, didLongPressSlipAt anchor: CGPoint) {
+        slipPresses.append(anchor)
+    }
+
     /// Merkt den gemeldeten Tipp auf ein Auftragszeichen.
     func pageCanvas(_ view: PageCanvasView, didTapAssignment id: UUID) {
         assignmentTaps.append(id)
@@ -356,12 +364,12 @@ struct PageCanvasViewTests {
         view.track(.began, at: CGPoint(x: 280, y: 200), time: 0)
         view.track(.moved, at: CGPoint(x: 120, y: 200), time: 0.2)
         view.track(.ended, at: CGPoint(x: 280, y: 200), time: 1.0)
-        #expect(view.endedWithHold)
+        #expect(view.touch.endedWithHold)
         view.canvas.drawing = handDrawn
-        if view.endedWithHold {
+        if view.touch.endedWithHold {
             view.canvasViewDrawingDidChange(view.canvas)
         }
-        #expect(!view.endedWithHold)
+        #expect(!view.touch.endedWithHold)
         try await Task.sleep(for: .milliseconds(200))
         let replaced = view.canvas.drawing
         #expect(replaced.strokes.count == 1)
@@ -382,7 +390,7 @@ struct PageCanvasViewTests {
 
         view.track(.began, at: .zero, time: 5)
         view.track(.ended, at: .zero, time: 5.1)
-        #expect(!view.endedWithHold)
+        #expect(!view.touch.endedWithHold)
         #expect(view.gestureRecognizer(UITapGestureRecognizer(), shouldRecognizeSimultaneouslyWith: UITapGestureRecognizer()))
         window.isHidden = true
     }
@@ -393,8 +401,7 @@ struct PageCanvasViewTests {
         let window = Support.window(size: CGSize(width: 800, height: 1000))
         window.rootViewController = navigation
         window.makeKeyAndVisible()
-        let gesture = PageCanvasView.contentPopGesture(of: navigation)
-        #expect(PageCanvasView.contentPopGesture(of: NSObject()) == nil)
+        let gesture = navigation.interactiveContentPopGestureRecognizer
         navigation.view.layoutIfNeeded()
         let view = PageCanvasView(frame: CGRect(x: 0, y: 0, width: 800, height: 1000))
         navigation.topViewController?.view.addSubview(view)

@@ -577,24 +577,24 @@ struct BoardCanvasTests {
         #expect(view.isIdle)
 
         view.track(.began, at: point, time: 40)
-        view.longPressTimerFired()
-        #expect(view.didLongPress)
+        view.touch.longPressTimerFired()
+        #expect(view.touch.didLongPress)
         #expect(recorder.longPresses.count == 1)
-        view.longPressTimerFired()
+        view.touch.longPressTimerFired()
         view.track(.ended, at: point, time: 40.7)
         #expect(recorder.taps == 1)
-        #expect(!view.endedWithHold)
-        view.longPressTimerFired()
+        #expect(!view.touch.endedWithHold)
+        view.touch.longPressTimerFired()
         #expect(recorder.longPresses.count == 1)
 
         view.track(.began, at: point, time: 50)
-        BoardSupport.wait(BoardCanvasView.longPressDuration + 0.2)
+        BoardSupport.wait(StrokeTracker.longPressDuration + 0.2)
         #expect(recorder.longPresses.count == 2)
         view.track(.ended, at: point, time: 51)
 
         view.track(.began, at: point, time: 60)
         view.track(.moved, at: CGPoint(x: point.x + 30, y: point.y), time: 60.1)
-        view.longPressTimerFired()
+        view.touch.longPressTimerFired()
         view.track(.ended, at: point, time: 60.2)
         #expect(recorder.longPresses.count == 2)
 
@@ -615,6 +615,21 @@ struct BoardCanvasTests {
         view.reportPencil(.squeeze, isEnded: true)
         #expect(recorder.gestures == [.doubleTap, .squeeze])
         #expect(view.gestureRecognizer(UITapGestureRecognizer(), shouldRecognizeSimultaneouslyWith: UIPanGestureRecognizer()))
+    }
+
+    @Test("SW-88: Über einer Form öffnet der lange Druck die Stiftpalette wie auf freier Fläche, über einem Textfeld nicht")
+    func longPressOverShape() {
+        let (view, _, window) = BoardSupport.canvas()
+        defer { window.isHidden = true }
+        view.apply(ToolboxStore(defaults: Support.defaults()).state, isRulerOn: false, isReadOnly: false)
+        let style = ShapeLook(outline: .rectangle, fillHex: "#0000FF", fillOpacity: 1, lineHex: "#000000", lineWidth: 6)
+        let shape = PageElement.shape(frame: PageFrame(x: 0, y: 0, width: 200, height: 100), style: style)
+        view.showElements([shape], images: [:])
+        let point = BoardSupport.contentPoint(CGPoint(x: 40, y: 40), in: view)
+        #expect(view.canLongPress(at: point), "die Form liegt hinter der Handschrift; der Stift drückt darauf wie auf freier Fläche")
+        let text = PageElement.text(frame: PageFrame(x: 0, y: 0, width: 200, height: 100), text: "Text")
+        view.showElements([shape, text], images: [:])
+        #expect(!view.canLongPress(at: point))
     }
 
     @Test("Änderungen der Fläche warten auf die Schreibpause")
@@ -657,10 +672,10 @@ struct BoardCanvasTests {
         let point = BoardSupport.contentPoint(CGPoint(x: 380, y: 300), in: view)
         view.track(.began, at: point, time: 100)
         view.track(.ended, at: point, time: 101)
-        #expect(view.endedWithHold)
+        #expect(view.touch.endedWithHold)
         view.canvas.drawing = PKDrawing(strokes: BoardInk.toCanvas([circle]))
         view.canvasViewDrawingDidChange(view.canvas)
-        #expect(!view.endedWithHold)
+        #expect(!view.touch.endedWithHold)
         try await Task.sleep(for: .milliseconds(300))
         #expect(view.history.undoSteps.count == 2)
         #expect(view.canvas.drawing.strokes.count == 1)
@@ -692,7 +707,7 @@ struct BoardCanvasTests {
         controller.view.addSubview(view)
         view.frame = controller.view.bounds
         navigation.view.layoutIfNeeded()
-        let gesture = PageCanvasView.contentPopGesture(of: navigation)
+        let gesture = navigation.interactiveContentPopGestureRecognizer
         if let gesture {
             #expect(!gesture.isEnabled)
             view.removeFromSuperview()

@@ -277,8 +277,8 @@ struct CleanupTests {
         #expect(timer.isValid && runs == 0)
         // Die Fläche verlässt das Fenster, während die Berührung liegt: Der wartende lange Druck ist abgesagt.
         view.willMove(toWindow: nil)
-        view.longPressTimerFired()
-        #expect(recorder.longPresses.isEmpty && !view.didLongPress)
+        view.touch.longPressTimerFired()
+        #expect(recorder.longPresses.isEmpty && !view.touch.didLongPress)
         // Was auf die Schreibpause wartet, geht dabei nicht verloren.
         view.track(.ended, at: point, time: 0.1)
         #expect(await SyncSupport.wait(seconds: 3) { runs == 1 })
@@ -299,8 +299,8 @@ struct CleanupTests {
         let timer = try #require(view.idleTimer)
         #expect(timer.isValid && runs == 0)
         view.willMove(toWindow: nil)
-        view.longPressTimerFired()
-        #expect(recorder.longPresses.isEmpty && !view.didLongPress)
+        view.touch.longPressTimerFired()
+        #expect(recorder.longPresses.isEmpty && !view.touch.didLongPress)
         view.track(.ended, at: point, time: 10.1)
         #expect(await SyncSupport.wait(seconds: 3) { runs == 1 })
         #expect(view.idleTimer == nil && !timer.isValid)

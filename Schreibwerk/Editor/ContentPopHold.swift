@@ -30,7 +30,7 @@ enum ContentPopHold {
     static func hold(for view: UIView) {
         var responder: UIResponder? = view
         while let current = responder {
-            if let navigation = current as? UINavigationController, let gesture = PageCanvasView.contentPopGesture(of: navigation) {
+            if let gesture = (current as? UINavigationController)?.interactiveContentPopGestureRecognizer {
                 let views = holders.object(forKey: gesture) ?? .weakObjects()
                 views.add(view)
                 holders.setObject(views, forKey: gesture)

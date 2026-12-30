@@ -184,7 +184,7 @@ struct PracticePenHost<Content: View>: View {
             }
             if pens.proxy.isRingShown {
                 // Dialog: zeichnen.stiftpalette
-                PenRing(toolbox: pens.toolbox, proxy: pens.proxy, hasAssignments: false)
+                PenRing(toolbox: pens.toolbox, proxy: pens.proxy, place: .practice)
             }
         }
         .background(HandWatcher(hand: pens.proxy.hand, isActive: !pens.allowsFinger).accessibilityHidden(true))

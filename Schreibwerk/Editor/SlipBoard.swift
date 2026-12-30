@@ -473,6 +473,11 @@ final class SlipBoard {
             }
             return
         }
+        // Dieselbe Handschrift ist kein Schritt: Ein abgebrochener Strich (langer Druck, SW-89) meldet sich ohne
+        // Unterschied; als Schritt nähme er „Wiederholen“ alles, was gerade zurückgenommen wurde.
+        guard !DrawingMerger.isSame(before.drawing, drawing) else {
+            return
+        }
         var after = before
         after.drawing = drawing
         set(after, of: id)

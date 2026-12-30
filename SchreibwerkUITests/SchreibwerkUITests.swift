@@ -519,12 +519,12 @@ final class SchreibwerkUITests: XCTestCase {
         tap(app.buttons["tool.finger"])
         tap(app.buttons["tool.finger"])
 
+        pickInRing("ring.pen.0") { tap(app.buttons["tool.ring"]) }
         tap(app.buttons["tool.ring"])
-        tap(app.buttons["ring.pen.0"])
-        tap(app.buttons["ring.color.3"])
+        XCTAssertTrue(app.buttons["ring.color.3"].waitForExistence(timeout: 8))
         shot("12-Stiftring")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        XCTAssertFalse(app.buttons["ring.pen.0"].waitForExistence(timeout: 1))
+        tap(app.buttons["ring.color.3"])
+        assertRingClosed("nach der Farbe")
         draw(on: canvas, (CGVector(dx: 0.25, dy: 0.82), CGVector(dx: 0.70, dy: 0.80)))
         shot("13-Editor-Ende")
 

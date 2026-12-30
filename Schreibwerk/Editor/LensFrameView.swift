@@ -259,8 +259,7 @@ final class LensFrameView: UIView, UIGestureRecognizerDelegate {
     /// Bricht laufendes Ziehen ab: Die Berührung war die Hand.
     func cancelDrag() {
         for recognizer in [panRecognizer, interiorRecognizer] where dragMode != nil {
-            recognizer.isEnabled = false
-            recognizer.isEnabled = true
+            recognizer.cancelCurrent()
         }
         dragMode = nil
     }

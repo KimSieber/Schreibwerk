@@ -246,7 +246,7 @@ struct ShapeHoldTests {
         clock.time += 0.1
         view.track(.ended, at: CGPoint(x: 400 * zoom, y: 300 * zoom), time: clock.time)
         #expect(!view.shapeHold.isShaping && view.shapeHold.overlay.isHidden)
-        #expect(!view.endedWithHold, "nach dem Abheben wird nicht noch einmal erkannt")
+        #expect(!view.touch.endedWithHold, "nach dem Abheben wird nicht noch einmal erkannt")
         #expect(recorder.taps == 0)
         let shape = view.canvas.drawing.strokes
         #expect(shape.count == 1)
@@ -302,7 +302,7 @@ struct ShapeHoldTests {
         view.shapeHold.holdTimerFired()
         #expect(view.canvas.isRulerActive && !view.shapeHold.isShaping)
         view.track(.ended, at: .zero, time: clock.time)
-        #expect(view.endedWithHold, "der Weg nach dem Abheben bleibt")
+        #expect(view.touch.endedWithHold, "der Weg nach dem Abheben bleibt")
         view.apply(ToolboxState.standard(), isRulerOn: false, isReadOnly: false)
 
         // PencilKit führt kein Werkzeug (z. B. Finger bei „nur Stift“): nichts.
@@ -342,8 +342,8 @@ struct ShapeHoldTests {
 
         // Der lange Druck beendet das Warten.
         view.track(.began, at: CGPoint(x: 100 * zoom, y: 500 * zoom), time: clock.time)
-        view.longPressTimerFired()
-        #expect(view.didLongPress)
+        view.touch.longPressTimerFired()
+        #expect(view.touch.didLongPress)
         clock.time += 1
         view.shapeHold.holdTimerFired()
         #expect(!view.shapeHold.isShaping)
@@ -410,11 +410,11 @@ struct ShapeHoldTests {
         view.shapeHold.holdTimerFired()
         #expect(view.shapeHold.isShaping)
         view.track(.ended, at: to, time: clock.time)
-        #expect(!view.endedWithHold && view.canvas.drawing.strokes.count == 1)
+        #expect(!view.touch.endedWithHold && view.canvas.drawing.strokes.count == 1)
 
         // Der lange Druck beendet das Warten; ohne Striche der Form wird nichts übernommen.
         view.track(.began, at: from, time: clock.time)
-        view.longPressTimerFired()
+        view.touch.longPressTimerFired()
         clock.time += 1
         view.shapeHold.holdTimerFired()
         #expect(!view.shapeHold.isShaping)
@@ -466,7 +466,7 @@ struct ShapeHoldTests {
         hold(from: CGPoint(x: 120, y: 220), to: CGPoint(x: 300, y: 222))
         #expect(pane.shapeHold.isShaping)
         strip.track(.ended, in: pane, at: .zero, time: clock.time, touchType: .pencil)
-        #expect(!pane.endedWithHold, "nach dem Abheben wird nicht noch einmal erkannt")
+        #expect(!pane.touch.endedWithHold, "nach dem Abheben wird nicht noch einmal erkannt")
         #expect(received.count == 1)
         #expect(abs((received.first?.shape.first?.renderBounds.minX ?? 0) - 120) < 6)
         #expect(pane.canvas.drawing.strokes.count == 1, "die schreibende Fläche zeigt den Stand des Blatts")

@@ -1215,7 +1215,7 @@
       "id": "editor.stiftpalette",
       "art": "Eigener Dialog",
       "datei": "Schreibwerk/Editor/NoteEditorView.swift",
-      "ausloeser": "langer Druck auf die Seite, Knopf „Stiftpalette“ der Stiftleiste oder Geste am Apple Pencil (iPad)",
+      "ausloeser": "langer Druck auf die Seite oder auf einen Notizzettel (dort ohne die Einträge der Seite), Knopf „Stiftpalette“ der Stiftleiste oder Geste am Apple Pencil (iPad)",
       "bedienelemente": [
         {
           "name": "Auftrag",
@@ -1260,10 +1260,34 @@
           "kennung": "ring.redo"
         },
         {
+          "name": "Radierer",
+          "wirkung": "wählt den Radierer in seiner eingestellten Art",
+          "test": "SchreibwerkUITests.testDialogPenTools",
+          "kennung": "ring.eraser"
+        },
+        {
+          "name": "Notizzettel",
+          "wirkung": "legt an der Stelle einen Notizzettel an, ohne Stelle nach einem Tipp",
+          "test": "SchreibwerkUITests.testRingOnSheet",
+          "kennung": "ring.slip"
+        },
+        {
+          "name": "Rechteck",
+          "wirkung": "legt an der Stelle ein Rechteck an, ohne Stelle nach einem Tipp",
+          "test": "SchreibwerkUITests.testRingOnSheet",
+          "kennung": "ring.shape.rectangle"
+        },
+        {
+          "name": "Ellipse",
+          "wirkung": "legt an der Stelle eine Ellipse an, ohne Stelle nach einem Tipp",
+          "test": "SchreibwerkUITests.testRingOnSheet",
+          "kennung": "ring.shape.ellipse"
+        },
+        {
           "name": "Tipp daneben",
           "wirkung": "schließt die Palette",
           "test": "SchreibwerkUITests.testDialogPenTools",
-          "kennung": "ring.pen.0"
+          "kennung": "ring.undo"
         }
       ]
     },
@@ -1679,7 +1703,7 @@
       "id": "flaeche.stiftpalette",
       "art": "Eigener Dialog",
       "datei": "Schreibwerk/Flaeche/BoardEditorView.swift",
-      "ausloeser": "langer Druck auf die Fläche, Knopf „Stiftpalette“ der Stiftleiste oder Geste am Apple Pencil (iPad); ohne die Einträge für Aufträge",
+      "ausloeser": "langer Druck auf die Fläche, Knopf „Stiftpalette“ der Stiftleiste oder Geste am Apple Pencil (iPad); ohne Aufträge und Notizzettel, in der Mindmap auch ohne Formen",
       "bedienelemente": [
         {
           "name": "Stifte",
@@ -1712,10 +1736,28 @@
           "kennung": "ring.redo"
         },
         {
+          "name": "Radierer",
+          "wirkung": "wählt den Radierer in seiner eingestellten Art",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "ring.eraser"
+        },
+        {
+          "name": "Rechteck",
+          "wirkung": "legt an der Stelle ein Rechteck an, ohne Stelle nach einem Tipp",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "ring.shape.rectangle"
+        },
+        {
+          "name": "Ellipse",
+          "wirkung": "legt an der Stelle eine Ellipse an, ohne Stelle nach einem Tipp",
+          "test": "SchreibwerkUITests.testDialogBoard",
+          "kennung": "ring.shape.ellipse"
+        },
+        {
           "name": "Tipp daneben",
           "wirkung": "schließt die Palette",
           "test": "SchreibwerkUITests.testDialogBoard",
-          "kennung": "ring.pen.0"
+          "kennung": "ring.undo"
         }
       ]
     },
@@ -1948,10 +1990,16 @@
           "kennung": "ring.redo"
         },
         {
+          "name": "Radierer",
+          "wirkung": "wählt den Radierer in seiner eingestellten Art",
+          "test": "SchreibwerkUITests.testPracticePens",
+          "kennung": "ring.eraser"
+        },
+        {
           "name": "Tipp daneben",
           "wirkung": "schließt die Palette",
           "test": "SchreibwerkUITests.testPracticePens",
-          "kennung": "ring.pen.0"
+          "kennung": "ring.undo"
         }
       ]
     },

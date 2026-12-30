@@ -688,7 +688,7 @@ struct LensStripTests {
         strip.track(.began, in: pane, at: CGPoint(x: 700, y: 60), time: 10, touchType: .pencil)
         strip.track(.moved, in: pane, at: CGPoint(x: 760, y: 60), time: 10.1, touchType: .pencil)
         strip.track(.ended, in: pane, at: CGPoint(x: 760, y: 60), time: 11, touchType: .pencil)
-        #expect(pane.endedWithHold)
+        #expect(pane.touch.endedWithHold)
         pane.canvas.drawing = second
         if drawn.isEmpty {
             strip.canvasViewDrawingDidChange(pane.canvas)
@@ -697,7 +697,7 @@ struct LensStripTests {
         #expect(drawn.first?.0.strokes.count == 2)
         #expect(drawn.first?.1 == second.strokes[1].renderBounds)
         #expect(drawn.first?.2 == true)
-        #expect(!pane.endedWithHold)
+        #expect(!pane.touch.endedWithHold)
         #expect(strip.latestDrawing.strokes.count == 2)
         #expect(pane.canvas.discardedUndo.canUndo == false)
 

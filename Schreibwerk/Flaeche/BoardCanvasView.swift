@@ -302,14 +302,6 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     static let maximumContentScale: CGFloat = 4
     /// Zeit ohne Eingabe, nach der eine Schreibpause gilt.
     static let quietTime: TimeInterval = 0.35
-    /// Längste Dauer einer Berührung, die als Tipp gilt.
-    static let tapDuration: TimeInterval = 0.35
-    /// Größte Bewegung einer Berührung, die als Tipp gilt.
-    static let tapDistance: CGFloat = 10
-    /// Dauer eines langen Drucks.
-    static let longPressDuration: TimeInterval = 0.5
-    /// Größte Bewegung während eines langen Drucks.
-    static let longPressTolerance: CGFloat = 6
 
     /// Hintergrund.
     let backdrop = BoardBackdropView(frame: .zero)
@@ -346,16 +338,14 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     private var needsCanvasUpdate = false
     /// Formenerkennung eingeschaltet.
     private(set) var isShapeAssistOn = true
-    /// Erkennung des ruhig gehaltenen Stifts.
-    private var holdTracker = HoldTracker()
+    /// Verfolgt die laufende Berührung: ruhiger Stift, Form, langer Druck und Tipp (SW-89).
+    let touch = StrokeTracker()
     /// Wandelt den laufenden Strich beim Ruhen des Stifts in eine Form um und führt sie am Stift (SW-44).
-    let shapeHold = ShapeHoldController()
-    /// `true`, wenn der letzte Strich mit ruhig gehaltenem Stift endete.
-    private(set) var endedWithHold = false
+    var shapeHold: ShapeHoldController {
+        touch.shapeHold
+    }
     /// Zuletzt gesetzte Werkzeugeinstellung.
     private var appliedTool: AppliedTool?
-    /// `true`, solange eine Berührung auf der Fläche liegt.
-    private var hasActiveTouch = false
     /// `true`, solange PencilKit ein Werkzeug führt.
     private var isUsingTool = false
     /// Zeitpunkt der letzten Eingabe mit einem Werkzeug.
@@ -364,16 +354,6 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     private var pendingChanges: [() -> Void] = []
     /// Uhr, die auf die Schreibpause wartet; endet mit der Fläche (`IdlePoll`).
     private(set) var idleTimer: Timer?
-    /// Beginn der laufenden Berührung.
-    private var touchStart: (point: CGPoint, time: TimeInterval)?
-    /// Weiteste Bewegung der laufenden Berührung.
-    private var touchTravel: CGFloat = 0
-    /// Uhr des langen Drucks.
-    private var longPressTimer: Timer?
-    /// `true`, wenn die laufende Berührung ein langer Druck war.
-    private(set) var didLongPress = false
-    /// `true`, solange auf einen langen Druck gewartet wird.
-    private var isLongPressPending = false
     /// Beobachter der Berührungen.
     private var touchObserver: TouchObserver?
     /// Größe, für die der Ausschnitt zuletzt eingerichtet wurde.
@@ -461,12 +441,13 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             self?.belongsToElement(view) ?? false
         }
 
-        shapeHold.attach(to: canvas)
+        touch.attach(to: canvas)
+        connectTouch()
         shapeHold.isAllowed = { [weak self] in
             guard let self else {
                 return false
             }
-            return self.isUsingTool && self.isShapeAssistOn && !self.didLongPress
+            return self.isUsingTool && self.isShapeAssistOn && !self.touch.didLongPress
         }
         shapeHold.onCommit = { [weak self] original, shape in
             self?.commitShape(original: original, shape: shape)
@@ -597,7 +578,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         if newWindow == nil {
             setContentPopGesture(enabled: true)
             // Ein langer Druck, der noch wartet, löst außerhalb des Fensters nichts mehr aus.
-            cancelLongPress()
+            touch.cancelLongPress()
         }
     }
 
@@ -979,6 +960,17 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         }, done: done)
     }
 
+    /// Fügt eine Form an einer Stelle ein, ohne das Werkzeug zu wechseln: Der Stift schreibt gleich weiter (SW-88).
+    ///
+    /// - Parameters:
+    ///   - style: Aussehen.
+    ///   - point: Mitte in den Koordinaten dieser Ansicht.
+    func insert(_ style: ShapeLook, at point: CGPoint) {
+        elementsView.endEditing(true)
+        elementsView.addShape(style, at: convert(point, to: elementsView))
+        elementsView.select(nil)
+    }
+
     /// Wendet einen Schritt an den Formen an.
     ///
     /// - Parameters:
@@ -1166,7 +1158,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         let state = canvas.drawingGestureRecognizer.state
         let isDrawing = isUsingTool || state == .began || state == .changed
         let isMoving = canvas.isDragging || canvas.isZooming || canvas.isDecelerating
-        return !isDrawing && !selection.isDragging && (!hasActiveTouch || isMoving) && uptime - lastActivity >= Self.quietTime
+        return !isDrawing && !selection.isDragging && (!touch.hasActiveTouch || isMoving) && uptime - lastActivity >= Self.quietTime
     }
 
     /// Führt eine Änderung aus, sobald nicht geschrieben wird – sie würde einen begonnenen Strich sonst abbrechen.
@@ -1217,7 +1209,30 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
 
     // MARK: - Berührungen
 
-    /// Verfolgt eine Berührung für die Erkennung des ruhig gehaltenen Stifts, des langen Drucks, des Tipps und der Schreibpausen.
+    /// Verbindet die Verfolgung der Berührungen mit der Fläche: wo ein langer Druck möglich ist, was er und ein Tipp bewirken.
+    private func connectTouch() {
+        touch.canLongPress = { [weak self] point in
+            self?.canLongPress(at: point) ?? false
+        }
+        touch.onLongPress = { [weak self] point in
+            guard let self else {
+                return
+            }
+            self.delegate?.boardCanvas(self, didLongPressAt: self.canvas.convert(point, to: self))
+        }
+        touch.onSecondTouch = { [weak self] in
+            self?.selection.cancelTrace()
+        }
+        touch.onTap = { [weak self] point in
+            guard let self else {
+                return
+            }
+            self.selection.tap(at: point)
+            self.delegate?.boardCanvasDidTap(self)
+        }
+    }
+
+    /// Verfolgt eine Berührung (`StrokeTracker`).
     ///
     /// - Parameters:
     ///   - phase: Abschnitt der Berührung.
@@ -1225,67 +1240,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     ///   - time: Zeitpunkt in Sekunden.
     ///   - touchCount: Anzahl der Berührungen, die nach diesem Abschnitt auf der Fläche liegen; `nil` steht für eine einzelne.
     func track(_ phase: TouchObserver.Phase, at point: CGPoint, time: TimeInterval, touchCount: Int? = nil) {
-        let touchCount = touchCount ?? (phase == .ended ? 0 : 1)
-        switch phase {
-        case .began:
-            hasActiveTouch = true
-            endedWithHold = false
-            holdTracker.began(at: point, time: time)
-            cancelLongPress()
-            didLongPress = false
-            guard touchCount <= 1 else {
-                touchStart = nil
-                // Zwei Finger verschieben die Fläche; eine begonnene Auswahllinie endet, eine Form am Stift steht fest.
-                selection.cancelTrace()
-                shapeHold.interrupt()
-                return
-            }
-            shapeHold.began(at: point, time: time)
-            touchStart = (point, time)
-            touchTravel = 0
-            if canLongPress(at: point) {
-                isLongPressPending = true
-                startLongPressTimer()
-            }
-        case .moved:
-            holdTracker.moved(to: point, time: time)
-            if touchCount > 1 {
-                shapeHold.interrupt()
-            } else {
-                shapeHold.moved(to: point, time: time)
-            }
-            if let start = touchStart {
-                touchTravel = max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y))
-            }
-            if touchTravel > Self.longPressTolerance || touchCount > 1 {
-                cancelLongPress()
-            }
-        case .ended:
-            cancelLongPress()
-            hasActiveTouch = touchCount > 0
-            if shapeHold.ended(time: time) {
-                // Die Form ist schon umgewandelt und übergeben: kein zweites Erkennen, kein Tipp.
-                _ = holdTracker.ended(time: time)
-                endedWithHold = false
-                touchStart = nil
-                return
-            }
-            endedWithHold = holdTracker.ended(time: time) && !didLongPress
-            if let start = touchStart, !didLongPress, time - start.time <= Self.tapDuration,
-               max(touchTravel, hypot(point.x - start.point.x, point.y - start.point.y)) <= Self.tapDistance {
-                selection.tap(at: point)
-                delegate?.boardCanvasDidTap(self)
-            }
-            touchStart = nil
-        case .discarded:
-            // Die Hand, nicht der Finger: kein Tipp, kein langer Druck, keine Form.
-            cancelLongPress()
-            shapeHold.interrupt()
-            _ = holdTracker.ended(time: time)
-            endedWithHold = false
-            hasActiveTouch = false
-            touchStart = nil
-        }
+        touch.track(phase, at: point, time: time, touchCount: touchCount)
     }
 
     /// Ort der Fläche, an dem ein Ort der PencilKit-Fläche liegt.
@@ -1307,7 +1262,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         return canvas.convert(content, to: self)
     }
 
-    /// Prüft, ob eine Berührung an einem Ort ein langer Druck werden kann: mit Stift oder Radierer, nicht auf einem Textfeld oder Bild.
+    /// Prüft, ob eine Berührung an einem Ort ein langer Druck werden kann: mit Stift oder Radierer, nicht auf einem Textfeld oder Bild;
+    /// eine Form liegt hinter der Handschrift und hindert ihn nicht.
     ///
     /// Beim Ansehen (iPhone) gibt es keinen langen Druck: Er öffnet die Stiftpalette, und Aufträge kennt die Fläche nicht.
     /// Auf einem Knoten der Mindmap gibt es ihn ebenfalls nicht.
@@ -1325,41 +1281,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         guard mindView?.model?.node(at: onBoard) == nil else {
             return false
         }
-        return !elementsView.elements.contains { $0.frame.cgRect.contains(onBoard) }
-    }
-
-    /// Beginnt zu warten, ob die Berührung zum langen Druck wird.
-    private func startLongPressTimer() {
-        let timer = Timer(timeInterval: Self.longPressDuration, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.longPressTimerFired()
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        longPressTimer = timer
-    }
-
-    /// Beendet das Warten auf einen langen Druck.
-    func cancelLongPress() {
-        longPressTimer?.invalidate()
-        longPressTimer = nil
-        isLongPressPending = false
-    }
-
-    /// Die Dauer des langen Drucks ist erreicht: verwirft den begonnenen Strich und meldet die Stelle.
-    func longPressTimerFired() {
-        longPressTimer = nil
-        guard isLongPressPending, let start = touchStart, hasActiveTouch, canLongPress(at: start.point) else {
-            return
-        }
-        isLongPressPending = false
-        didLongPress = true
-        shapeHold.interrupt()
-        for recognizer in [canvas.drawingGestureRecognizer, canvas.panGestureRecognizer] where recognizer.isEnabled {
-            recognizer.isEnabled = false
-            recognizer.isEnabled = true
-        }
-        delegate?.boardCanvas(self, didLongPressAt: canvas.convert(start.point, to: self))
+        // Über einer Form schreibt und drückt der Stift wie auf freier Fläche, wie auf dem Blatt (SW-88).
+        return !elementsView.elements.contains { $0.kind != .shape && $0.frame.cgRect.contains(onBoard) }
     }
 
     // MARK: - Änderungen der Zeichnung
@@ -1379,8 +1302,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         lastActivity = uptime
         // Wer schreibt oder radiert, arbeitet nicht mehr an der Auswahl.
         selection.clear()
-        let held = endedWithHold
-        endedWithHold = false
+        let held = touch.takeHold()
         guard let step = adoptDrawing() else {
             return
         }
@@ -1601,10 +1523,8 @@ extension BoardCanvasView: HandGuardClient {
     func handWasRejected(rewindsSince since: TimeInterval?) {
         touchObserver?.dropRejected()
         mindTouches?.cancelFinger()
-        for recognizer in [canvas.panGestureRecognizer, canvas.pinchGestureRecognizer].compactMap({ $0 }) where recognizer.isEnabled {
-            recognizer.isEnabled = false
-            recognizer.isEnabled = true
-        }
+        canvas.panGestureRecognizer.cancelCurrent()
+        canvas.pinchGestureRecognizer?.cancelCurrent()
         if let since, let place = restingPlace, place.time >= since {
             restingPlace = nil
             show(place.camera, animated: false)

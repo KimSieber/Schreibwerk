@@ -104,6 +104,8 @@ extension SchreibwerkUITests {
         let count = document.pageCount
         let close = app.navigationBars[SystemNames.shareBar].buttons.firstMatch
         if close.waitForExistence(timeout: 15) {
+            // Erst tippen, wenn das Blatt an seinem Platz steht: Solange es sich aufbaut, nimmt das System den Tipp nicht an.
+            waitUntilSettled(close)
             close.tap()
         } else {
             dismissWithoutChoice(app.otherElements[SystemNames.shareList])
@@ -578,7 +580,7 @@ extension SchreibwerkUITests {
         let assignment = app.buttons["ring.assignment"], delegation = app.buttons["ring.delegation"]
         XCTAssertTrue(assignment.waitForExistence(timeout: 8), "Eintrag „Auftrag“ fehlt")
         XCTAssertTrue(delegation.exists, "Eintrag „Delegation“ fehlt")
-        for identifier in ["ring.undo", "ring.redo", "ring.pen.0", "ring.color.0"] {
+        for identifier in ["ring.undo", "ring.redo", "ring.eraser", "ring.slip", "ring.shape.ellipse", "ring.pen.0", "ring.color.0"] {
             let button = app.buttons[identifier]
             XCTAssertTrue(button.exists, "\(identifier) fehlt")
             XCTAssertGreaterThanOrEqual(button.frame.width, 43.5, "Tippfläche von \(identifier) ist zu schmal")
@@ -593,11 +595,11 @@ extension SchreibwerkUITests {
         Thread.sleep(forTimeInterval: 1)
         shot("68-Stiftpalette-dunkel")
         XCUIDevice.shared.appearance = .light
-        let color = app.buttons["ring.color.1"]
-        tap(color)
-        XCTAssertTrue(waitUntil { color.isSelected }, "Die gewählte Farbe ist markiert; die Palette bleibt für die Stärke offen")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        XCTAssertTrue(assignment.waitForNonExistence(timeout: 8), "Ein Tipp daneben schließt die Palette")
+        tap(app.buttons["ring.color.1"])
+        assertRingClosed("nach der Farbe")
+        tap(ring)
+        XCTAssertTrue(waitUntil { self.app.buttons["ring.color.1"].isSelected }, "Die gewählte Farbe ist markiert")
+        closeRing()
         _ = canvas
     }
 }

@@ -311,7 +311,7 @@ struct BoardEditorView: View {
             }
             if proxy.isRingShown, !isReadOnly {
                 // Dialog: flaeche.stiftpalette
-                PenRing(toolbox: toolbox, proxy: proxy, hasAssignments: false)
+                PenRing(toolbox: toolbox, proxy: proxy, place: model.mind == nil ? .board : .mindmap)
             }
             if model.isWaitingForStorage {
                 LoadingCover()

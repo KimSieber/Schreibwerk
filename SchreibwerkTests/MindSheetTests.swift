@@ -124,6 +124,7 @@ struct MindSheetTests {
         #expect(stage.view.accessibilityElements?.count == 1 + 4, "Zeichenfläche und Knoten")
         #expect(!sheet.point(inside: try stage.center(of: first), with: nil), "die Ebene selbst nimmt keine Berührung an")
         #expect(sheet.canBecomeFirstResponder)
+        #expect(sheet.inputView != nil, "eine leere Eingabefläche: Bei gewähltem Knoten ruft kein Menü die Bildschirmtastatur")
 
         // Gezeichnet wird mit dem Zeichner der Mindmap: gefüllter Hauptast, Auswahl mit Rahmen in der Akzentfarbe.
         let plain = AssignmentSupport.image(size: nodeView.bounds.size) {

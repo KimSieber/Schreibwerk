@@ -241,7 +241,7 @@ struct SlipTests {
         ///   - phase: Abschnitt.
         ///   - x: waagerechte Stelle in Zettelkoordinaten.
         func touch(_ phase: TouchObserver.Phase, _ x: CGFloat) {
-            pen.track(phase, at: CGPoint(x: x * zoom, y: 80 * zoom), time: clock.time)
+            pen.pane.touch.track(phase, at: CGPoint(x: x * zoom, y: 80 * zoom), time: clock.time)
         }
         touch(.began, 20)
         pen.canvasViewDidBeginUsingTool(pen.pane.canvas)
@@ -266,12 +266,12 @@ struct SlipTests {
 
         // Erst nach dem Abheben erkannt (Ruhe am Ende ohne laufende Form).
         refresh(fixture, stage)
-        pen.pane.endedWithHold = true
+        pen.pane.touch.endedWithHold = true
         write(Support.stroke((0...20).map { CGPoint(x: 20 + CGFloat($0) * 5, y: 100 + CGFloat($0 % 2) * 0.4) }), with: pen)
         #expect(board.item(slip.id)?.drawing.strokes.count == 1)
         touch(.began, 20)
         touch(.discarded, 20)
-        #expect(!pen.pane.endedWithHold)
+        #expect(!pen.pane.touch.endedWithHold)
         await fixture.model.close()
     }
 
@@ -379,6 +379,28 @@ struct SlipTests {
         let kept = try other.loadSlips(noteID: id, pageID: pageID)
         #expect(board.items.count == 1 && kept.first?.ink != nil)
         await model.close()
+    }
+
+    @Test("SW-89: Dieselbe Handschrift noch einmal ist kein Schritt; „Wiederholen“ bleibt nach einem abgebrochenen Strich erhalten")
+    func sameDrawingIsNoStep() async throws {
+        let (fixture, stage) = try await makeEditor()
+        defer { stage.window.isHidden = true }
+        let board = fixture.model.slips, manager = try #require(stage.view.canvas.undoManager)
+        let slip = try #require(board.add(.yellow, at: CGPoint(x: 300, y: 300), on: PageSize(page)))
+        let written = PKDrawing(strokes: [SyncSupport.stroke(40)])
+        board.setDrawing(written, of: slip.id)
+        manager.undo()
+        #expect(board.item(slip.id)?.drawing.strokes.isEmpty == true && manager.canRedo)
+        // Ein langer Druck bricht den begonnenen Strich ab; die Schreibfläche meldet den unveränderten Stand.
+        board.setDrawing(PKDrawing(), of: slip.id)
+        #expect(manager.canRedo, "ohne Änderung bleibt „Wiederholen“")
+        manager.redo()
+        #expect(board.item(slip.id)?.drawing.strokes.count == 1)
+        var steps = 0
+        board.onStep = { _ in steps += 1 }
+        board.setDrawing(written, of: slip.id)
+        #expect(steps == 0)
+        await fixture.model.close()
     }
 
     @Test("Auf andere Seite: mit Handschrift, Hinweis und „Rückgängig“; alte Schritte holen ihn nicht zurück")

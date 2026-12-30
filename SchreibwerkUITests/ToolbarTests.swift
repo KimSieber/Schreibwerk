@@ -96,8 +96,7 @@ extension SchreibwerkUITests {
         }
         moreEntry("tool.ring").tap()
         XCTAssertTrue(app.buttons[ringEntry].waitForExistence(timeout: 8), "Der Eintrag öffnet die Stiftpalette")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons[ringEntry].waitForNonExistence(timeout: 8))
+        closeRing()
     }
 
     /// SW-21, SW-30 auf dem Whiteboard: Auch dort steht im Menü „Mehr“, was in der Stiftleiste keinen Platz hat.
@@ -156,8 +155,7 @@ extension SchreibwerkUITests {
         XCTAssertFalse(app.buttons["tool.ring"].exists, "zuerst verschwindet die Schnellauswahl")
         moreEntry("tool.ring").tap()
         XCTAssertTrue(app.buttons["ring.assignment"].waitForExistence(timeout: 8), "Der Eintrag öffnet die Stiftpalette")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["ring.assignment"].waitForNonExistence(timeout: 8))
+        closeRing()
 
         // So schmal, dass nur Stifte, „+“, Lupe und Radierer bleiben.
         relaunch(toolbarWidth: barWidth(pens: pens, items: 2, groups: 1))
@@ -257,8 +255,7 @@ extension SchreibwerkUITests {
         tap(app.buttons["tool.ring"])
         XCTAssertTrue(app.buttons["ring.pen.0"].waitForExistence(timeout: 8))
         XCTAssertEqual((0..<count).map { app.buttons["ring.pen.\($0)"].label }, expected)
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["ring.pen.0"].waitForNonExistence(timeout: 8))
+        closeRing()
 
         // Sie gilt je Gerät: Nach dem Schließen und Öffnen steht sie noch.
         leaveEditor()

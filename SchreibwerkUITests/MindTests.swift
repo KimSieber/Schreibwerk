@@ -338,6 +338,7 @@ extension SchreibwerkUITests {
         selectMindNode("Dialoge")
         tap(more)
         XCTAssertFalse(app.buttons["mind.rearrangeBranch"].isEnabled, "Am Thema gibt es keinen Ast neu anzuordnen")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Bei gewähltem Knoten ruft das Menü keine Bildschirmtastatur")
         dismissWithoutChoice(app.buttons["mind.rearrange"])
 
         // Farbwahl: ohne Wahl schließen, eine Kennfarbe wählen, zurücksetzen.

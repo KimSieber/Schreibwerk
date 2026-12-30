@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.5)
 //  Geändert: 18.12.2026 (v0.3.5: Bild im Knoten, SW-37)
+//  Geändert: 30.12.2026 (v0.7: keine Bildschirmtastatur bei gewähltem Knoten)
 //
 //  Zweck: Knotenebene der Zeichenfläche einer Mindmap. Sie liegt über der
 //  Handschrift, zeigt Verbindungen, Knoten und Zähler eingeklappter Äste,
@@ -289,8 +290,7 @@ final class MindTouchRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegat
         }
         self.tracked = nil
         sheet?.touchCancelled()
-        isEnabled = false
-        isEnabled = true
+        cancelCurrent()
     }
 
     /// Alle anderen Gesten warten, bis feststeht, dass die Berührung keinen Knoten trifft – außer dem Beobachter der Fläche, der immer mitläuft.
@@ -396,6 +396,15 @@ final class MindSheetView: UIView, UITextViewDelegate {
     /// Die Ebene nimmt Tasten an, solange ein Knoten gewählt ist.
     override var canBecomeFirstResponder: Bool {
         true
+    }
+
+    /// Leere Eingabefläche.
+    private let emptyInput = UIView(frame: .zero)
+
+    /// Statt der Bildschirmtastatur: nichts. Die Ebene nimmt bei gewähltem Knoten nur Tasten einer angeschlossenen
+    /// Tastatur an; ohne dies erschiene die Bildschirmtastatur, sobald sich ein Menü öffnet (wie `LensCanvasView`).
+    override var inputView: UIView? {
+        emptyInput
     }
 
     /// Tasten bei gewähltem Knoten: Tabulator = Unterpunkt, Eingabe = Nachbarpunkt, Löschen = Knoten löschen.
