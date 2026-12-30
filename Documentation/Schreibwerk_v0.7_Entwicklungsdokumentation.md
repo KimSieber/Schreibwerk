@@ -1,6 +1,6 @@
 # Schreibwerk v0.7 – Entwicklungsdokumentation
 
-Stand: 30.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.md`.
+Stand: 31.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.md`.
 
 ## Schritte
 
@@ -9,7 +9,7 @@ Stand: 30.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.m
 | 0 | Auftrag und Dokumente übernehmen, Protokoll auswerten | fertig |
 | 1 | Fehler: Herauszoomen auf dem Whiteboard, Stiftleiste mit dem Stift, `testDialogPickers` | fertig |
 | 2 | Runde Stiftpalette | fertig |
-| 3 | Bedienzeile und Übersicht von Whiteboard und Mindmap nach oben | offen |
+| 3 | Bedienzeile und Übersicht von Whiteboard und Mindmap nach oben | fertig |
 | 4 | Ablage: Zugriffe über den Dienst, Prüfung nur beim Öffnen | offen |
 | 5 | Notizbuch: mehrere Seiten auswählen, weicher Übergang beim Blättern | offen |
 | 6 | Auftragsliste: eine Zeile je Auftrag, Spalten je Wochentag | offen |
@@ -124,3 +124,30 @@ Dazu ein Fehler im Test, nicht in der App: `testListPage` scheiterte, wenn er al
 - App: `StrokeCancelTests` (zwei Zeichengesten, beide werden abgebrochen, Abbruch auf jeder Fläche, `StrokeTracker`), `BoardCanvasTests.longPressOverShape`, `SlipTests.sameDrawingIsNoStep`, `MindSheetTests` (leere Eingabefläche), angepasst `ShapeHoldTests`, `SlipTests`, `LensViewTests`, `BoardCanvasTests`, `EditorCanvasTests`, `ViewRenderTests`, `ContentPopHoldTests`.
 - Oberfläche: `RingTests`, `BoardTests`, `PracticePenTests` – auf Blatt, Zettel, Whiteboard, Mindmap und beim Üben jeden Eintrag einmal, die Palette schließt, es bleibt kein Punkt, danach wird sofort geschrieben. Die drei früheren Fassungen der Bedienung sind ein Helfer (`M2-1fd29153`).
 - Zusätzlich auf dem 11-Zoll-iPad quer und hoch: `testRingOnSheet`, `testRingOnSlip`, `testToolbarLensAndRing`, `testDialogBoard`, `testPracticePens`, `testDialogMindmap`, `testSlipWriting` und `testFilledShapeOnBoard` – je acht von acht bestanden.
+
+## Schritt 3 – Bedienzeile und Übersicht nach oben (SW-87)
+
+**Ursache.** Auf dem Notizblatt liegt die Seitenleiste seit 0.6 unter der Stiftleiste; auf Whiteboard und Mindmap lagen Bedienzeile und kleine Übersicht noch unten, wo beim Schreiben die Hand aufliegt.
+
+**Lösung.**
+
+- Auf dem iPad steht unter der Stiftleiste eine Zeile: in der Mitte die Bedienzeile, rechts die Übersicht. Tippen und Ziehen in der Übersicht versetzen den Ausschnitt wie bisher. Auf dem iPhone bleibt alles unten.
+- Der Hinweis beim Einfügen („Tippe auf die Stelle …“) steht neben der Bedienzeile, wenn zwischen den Rändern und der Übersicht mindestens 900 Punkt frei sind (13-Zoll-iPad quer), sonst darunter (11-Zoll-iPad, Hochformat). Er bekommt höchstens die Breite, die neben der Übersicht frei ist, und bricht um, statt unter die Übersicht zu geraten.
+- Unten bleiben die Leiste am gewählten Knoten (`MindBar`) und die am gewählten Element oder an der gewählten Form (`ElementBar`). Sie teilen sich den Rand nicht mehr mit der Bedienzeile.
+- Die Leiste einer Auswahl, die an der Handschrift hängt, weicht der Übersicht aus: links daneben, sonst darunter.
+- „Zum Anfang“, „Alles zeigen“ und die Zoomgrenze rechnen mit den neuen bedeckten Rändern (iPad oben 176 statt 124 Punkt, unten 76 statt 88). Der Anfang der Fläche steht dadurch auf dem iPad 32 Punkt tiefer als bisher, in der Mitte des freien Bereichs.
+- Eine Suchleiste haben Whiteboard und Mindmap nicht; Fundstellen der Bibliothekssuche werden dort nur markiert. Der Punkt des Auftrags trifft deshalb nichts.
+- Dialogverzeichnis: Der Hinweis `hinweis.symbol` hat auf der Fläche jetzt zwei Stellen im Quelltext (iPad oben, iPhone wie bisher); Einträge und Bedienelemente sind unverändert.
+
+### Beim Prüfen gefunden
+
+Zwei Tests waren im ersten Lauf rot. Beide Male lag es am Test, nicht an der App.
+
+- **`BoardCanvasTests.cameraOnLargeSurface`** rechnete die Lage des Anfangs nur gegen die Ränder des Fensters und ließ für die Leisten 12 Punkt Spielraum. Mit der Bedienzeile oben reicht das nicht mehr. Der Test rechnet jetzt gegen die bedeckten Ränder der Ansicht (`coveredEdges`) und lässt nur noch 2 Punkt zu.
+- **`testResumeBoard` im Hochformat des 11-Zoll-iPads.** XCUITest setzt die Finger zum Zusammenziehen in die Ecken der Fläche; im Hochformat liegt dort die Stiftleiste, die die ganze Breite einnimmt (aus den aufgezeichneten Berührungen abgelesen: ein Finger auf der Stiftleiste, der andere zeichnete einen Strich). Das gilt seit jeher und ist bei `testBoardZoomOut` schon vermerkt; der Hauptlauf prüft im Querformat. Der Test lässt im Hochformat des iPads das Zusammenziehen aus und prüft alles Übrige.
+
+### Tests
+
+- App: `InkSelectionViewTests` (Ausweichen der Auswahlleiste), `BoardCanvasTests.cameraOnLargeSurface` (Anfang in der Mitte des freien Bereichs).
+- Oberfläche: `testBoardBarsOnTop` – Lage quer und hoch, der Hinweis überdeckt nichts, Ziehen in der Übersicht versetzt den Ausschnitt; auf dem iPhone bleibt beides unten.
+- Zusätzlich auf dem 11-Zoll-iPad quer und hoch alle 18 Oberflächentests, die Whiteboard oder Mindmap öffnen: `testBoard`, `testBoardBarsOnTop`, `testDialogBoard`, `testBoardZoomOut`, `testFilledShapeOnBoard`, `testMindNodeImage`, `testMindmap`, `testDialogMindmap`, `testRecognizedTextOnBoard`, `testResumeBoard`, `testSelectionOnBoard`, `testShapeOnBoard`, `testSketchSymbolOnBoard`, `testSketchSymbolInMindmap`, `testSymbolInkOnBoard`, `testToolbarOverflowOnBoard`, `testUndoOnBoard` und `testUndoInMindNode`. Quer 18 von 18 bestanden; hoch 17 bestanden, `testBoardZoomOut` wird dort übersprungen (Finger der Testgeste auf der Stiftleiste).

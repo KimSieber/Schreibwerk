@@ -294,10 +294,10 @@ enum BoardStep {
 /// Zeichenfläche eines Whiteboards oder einer Mindmap.
 final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate, PageElementsViewDelegate,
     CanvasSurface {
-    /// Höhe, die Stiftleiste und obere Leiste am oberen Rand bedecken.
-    static let topBarSpace: CGFloat = 124
-    /// Höhe, die die Knöpfe am unteren Rand bedecken.
-    static let bottomSpace: CGFloat = 88
+    /// Höhe, die die Leisten am oberen Rand bedecken: Stiftleiste, auf dem iPad darunter die Bedienzeile (SW-87).
+    static let topBarSpace: CGFloat = PageCanvasView.hasBottomBar ? 124 : 176
+    /// Höhe, die am unteren Rand bedeckt ist: auf dem iPhone die Bedienzeile, auf dem iPad die Leiste am gewählten Knoten oder Element.
+    static let bottomSpace: CGFloat = PageCanvasView.hasBottomBar ? 88 : 76
     /// Größte Auflösung, in der Textfelder und Bilder gezeichnet werden.
     static let maximumContentScale: CGFloat = 4
     /// Zeit ohne Eingabe, nach der eine Schreibpause gilt.
@@ -364,6 +364,14 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     private(set) var minimumZoom = CGFloat(BoardCamera.overviewZoom)
     /// Eigene Auswahl von Handschrift und Einfügen eines Symbols an der getippten Stelle.
     let selection = InkSelectionController()
+    /// Rahmen der kleinen Übersicht in dieser Ansicht, wenn sie über der Fläche liegt.
+    var coveredCorner = CGRect.null {
+        didSet {
+            if coveredCorner != oldValue {
+                selection.layout()
+            }
+        }
+    }
     /// `true`, wenn beim letzten Blick ein Symbol auf einen Tipp wartete.
     private var wasPlacing = false
 
@@ -1479,6 +1487,11 @@ extension BoardCanvasView: InkSelectionHost {
     /// Höhe, die die Stiftleiste am oberen Rand verdeckt.
     var inkCoveredTop: CGFloat {
         CGFloat(coveredEdges.top)
+    }
+
+    /// Rahmen der kleinen Übersicht: Die Leiste der Auswahl weicht ihr aus.
+    var inkCoveredCorner: CGRect {
+        coveredCorner
     }
 
     /// Zeigt während des Ziehens an einer Auswahl die Fläche ohne die gezogenen Striche – der bekannte Stand bleibt, es entsteht kein Schritt.

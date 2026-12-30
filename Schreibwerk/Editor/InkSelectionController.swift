@@ -47,6 +47,8 @@ protocol InkSelectionHost: AnyObject {
     var inkLimits: CGRect { get }
     /// Höhe am oberen Rand der Fläche, die Leisten verdecken.
     var inkCoveredTop: CGFloat { get }
+    /// Verdeckter Bereich in der Ansicht, dem die Leiste ausweicht, oder `.null`.
+    var inkCoveredCorner: CGRect { get }
 
     /// Zeigt während des Ziehens vorübergehend andere Striche – ohne Schritt für „Rückgängig“ und ohne Meldung.
     ///
@@ -338,13 +340,13 @@ final class InkSelectionController: NSObject {
             frameView.isHidden = false
             frameView.setNeedsDisplay()
             bar.show(isDragging ? [] : [.duplicate, .copy, .cut, .delete])
-            placeBar(around: frameView.frame, on: host.inkCanvas, coveredTop: host.inkCoveredTop)
+            placeBar(around: frameView.frame, on: host.inkCanvas, coveredTop: host.inkCoveredTop, corner: host.inkCoveredCorner)
         } else {
             frameView.isHidden = true
             if let pastePoint {
                 bar.show([.paste])
                 let at = contentRect(for: CGRect(origin: pastePoint, size: .zero))
-                placeBar(around: at, on: host.inkCanvas, coveredTop: host.inkCoveredTop)
+                placeBar(around: at, on: host.inkCanvas, coveredTop: host.inkCoveredTop, corner: host.inkCoveredCorner)
             } else {
                 bar.show([])
             }
@@ -357,7 +359,8 @@ final class InkSelectionController: NSObject {
     ///   - rect: Rahmen in den Inhaltskoordinaten der PencilKit-Fläche.
     ///   - canvas: PencilKit-Fläche.
     ///   - coveredTop: Höhe, die Leisten am oberen Rand verdecken.
-    private func placeBar(around rect: CGRect, on canvas: UIScrollView, coveredTop: CGFloat) {
+    ///   - corner: verdeckter Bereich im sichtbaren Ausschnitt oder `.null`.
+    private func placeBar(around rect: CGRect, on canvas: UIScrollView, coveredTop: CGFloat, corner: CGRect) {
         let size = bar.bounds.size
         let visible = CGRect(origin: canvas.contentOffset, size: canvas.bounds.size)
         var origin = CGPoint(x: rect.midX - size.width / 2, y: rect.minY - Self.barGap - size.height)
@@ -366,6 +369,15 @@ final class InkSelectionController: NSObject {
         }
         if visible.width > size.width + 2 * Self.barGap {
             origin.x = min(max(origin.x, visible.minX + Self.barGap), visible.maxX - Self.barGap - size.width)
+        }
+        let covered = corner.offsetBy(dx: visible.minX, dy: visible.minY).insetBy(dx: -Self.barGap, dy: -Self.barGap)
+        if covered.intersects(CGRect(origin: origin, size: size)) {
+            // Links daneben, sonst darunter.
+            if covered.minX - size.width >= visible.minX + Self.barGap {
+                origin.x = covered.minX - size.width
+            } else {
+                origin.y = covered.maxY
+            }
         }
         bar.frame = CGRect(origin: origin, size: size)
     }

@@ -337,10 +337,11 @@ struct BoardCanvasTests {
         #expect(recorder.moves > 0)
         let home = view.viewRect(forBoardRect: CGRect(x: -1, y: -1, width: 2, height: 2))
         #expect(abs(home.midX - 400) < 2)
-        // Die Mitte der Fläche liegt in der Mitte dessen, was die Ränder des Fensters frei lassen. Die Ränder hängen vom
-        // Simulator ab (Vollbild oder Modus „Fenster-Apps“), deshalb wird gegen sie gerechnet, nicht gegen eine feste Zahl.
-        let insets = view.safeAreaInsets
-        #expect(abs(home.midY - (500 + (insets.top - insets.bottom) / 2)) < 12)
+        // Die Mitte der Fläche liegt in der Mitte dessen, was Ränder und Leisten frei lassen. Die Ränder hängen vom
+        // Simulator ab (Vollbild oder Modus „Fenster-Apps“), die Leisten vom Gerät (auf dem iPad liegt die Bedienzeile
+        // oben, SW-87); deshalb wird gegen die bedeckten Ränder gerechnet, nicht gegen eine feste Zahl.
+        let edges = view.coveredEdges
+        #expect(abs(Double(home.midY) - (500 + (edges.top - edges.bottom) / 2)) < 2)
 
         view.show(BoardCamera(center: CGPoint(x: 50_000, y: -60_000), zoom: 2), animated: false)
         #expect(abs(view.camera.center.x - 50_000) < 1 && abs(view.camera.center.y + 60_000) < 1)

@@ -740,6 +740,16 @@ struct InkSelectionViewTests {
         #expect(view.history.undoSteps.count == 1 && recorder.changedTiles.last == [home, neighbour], "ein Schritt; beide Kacheln sind geändert")
         #expect(selection.hasSelection)
 
+        // Die Leiste der Auswahl weicht der kleinen Übersicht aus: links daneben, sonst darunter (SW-87).
+        let place = { selection.bar.frame.offsetBy(dx: -view.canvas.contentOffset.x, dy: -view.canvas.contentOffset.y) }
+        let bar = place()
+        view.coveredCorner = CGRect(x: bar.midX, y: bar.minY - 4, width: 172, height: 112)
+        #expect(!place().intersects(view.coveredCorner) && place().minY == bar.minY && place().minX < bar.minX)
+        view.coveredCorner = CGRect(x: 4, y: bar.minY - 4, width: view.bounds.width - 8, height: 60)
+        #expect(!place().intersects(view.coveredCorner) && place().minY >= view.coveredCorner.maxY)
+        view.coveredCorner = .null
+        #expect(place() == bar)
+
         // Größe ändern und duplizieren – je ein Schritt.
         let before = view.strokes(of: neighbour)[0].renderBounds
         selection.drag(.resize(.bottomRight), translation: .zero, state: .began)

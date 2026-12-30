@@ -3,14 +3,9 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.4)
-//  Geändert: 15.12.2026 (v0.2.5: Mindmap – Leiste am gewählten Knoten, Schreibfeld, Rückfrage vor dem
-//  Löschen, „Neu anordnen“, „Als Text kopieren“)
-//  Geändert: 15.12.2026 (v0.2.6: Einfügen › Symbol; „Rückgängig“ und „Wiederholen“ auch auf dem iPhone)
-//  Geändert: 17.12.2026 (v0.3.2: Abdeckung „Wird geladen …“, Prüfung in Abständen, woanders gelöscht;
-//  v0.3.3: Knöpfe der Stiftleiste ohne Platz stehen im Menü „Mehr“)
-//  Geändert: 18.12.2026 (v0.3.4: Hinweis „Tippe auf die Stelle …“ beim Einfügen eines Symbols)
-//  Geändert: 18.12.2026 (v0.3.5: Blatt „Erkannter Text“ auf dem Whiteboard, Miniatur in der kleinen Übersicht)
-//  Geändert: 22.12.2026 (v0.5.2: Fortsetzen nach dem Start, Sichern in einer Hintergrundaufgabe, SW-56); 25.12.2026 (v0.6.1: Meldung vor dem Teilen des PDF, SW-74)
+//  Geändert: bis 25.12.2026 (v0.2.5 bis v0.6.1: Mindmap, Symbole, „Wird geladen …“, Menü „Mehr“, erkannter Text,
+//  Miniatur, Fortsetzen, Meldung vor dem Teilen; Einzelheiten in den Entwicklungsdokumentationen)
+//  Geändert: 29.12.2026 (v0.7: Bedienzeile und Übersicht auf dem iPad oben, SW-87)
 //
 //  Zweck: Ansicht eines geöffneten Whiteboards – Zeichenfläche mit
 //  derselben Stiftleiste und derselben runden Stiftpalette wie auf dem
@@ -18,7 +13,7 @@
 //  Einfügen von Textfeldern und Bildern, Hintergrund, Export als PDF.
 //
 //  - `BoardEditorView`: die Ansicht.
-//  - `BoardBar`: Knöpfe am unteren Rand.
+//  - `BoardBar`: Bedienzeile, auf dem iPad oben, auf dem iPhone unten.
 //  - `BoardInsertion`: legt Bilder als Anhang ab und fügt sie ein.
 //
 //  Nicht auf dem Whiteboard: Lupenleiste, Aufträge, PDF-Seiten,
@@ -104,7 +99,7 @@ struct BoardInsertion {
     }
 }
 
-/// Knöpfe am unteren Rand eines Whiteboards: Zum Anfang, Alles zeigen, Zoomstufe, Übersicht.
+/// Bedienzeile eines Whiteboards, auf dem iPad unter der Stiftleiste, auf dem iPhone am unteren Rand: Zum Anfang, Alles zeigen, Zoomstufe, Übersicht.
 struct BoardBar: View {
     /// Handballenschutz des Dokuments: Die aufgelegte Hand löst keinen Knopf aus (SW-62).
     var hand = HandGuard()
@@ -204,6 +199,10 @@ struct BoardEditorView: View {
     @State private var saver: UUID?
     /// Kleine Übersicht eingeblendet; das Gerät merkt sich die Wahl.
     @AppStorage(BoardEditorView.minimapKey) private var isMinimapShown = true
+    /// Rahmen der Übersicht über der Fläche, solange sie oben liegt; sonst leer.
+    @State private var minimapFrame = CGRect.null
+    /// Name des Koordinatenraums der Ansicht.
+    private static let space = "board.editor"
     /// Fotoauswahl offen.
     @State private var isPhotoPickerShown = false
     /// `true`, solange die Auswahl eines Symbols aus „Zeichnen lernen“ offen ist.
@@ -259,29 +258,24 @@ struct BoardEditorView: View {
     /// Zeichenfläche mit Leisten, Übersicht und Meldungen.
     var body: some View {
         ZStack {
-            BoardCanvas(model: model, toolbox: toolbox, proxy: proxy, navigator: navigator, isRulerOn: isRulerOn, isReadOnly: isReadOnly)
+            BoardCanvas(model: model, toolbox: toolbox, proxy: proxy, navigator: navigator, isRulerOn: isRulerOn, isReadOnly: isReadOnly, coveredCorner: minimapFrame)
                 .ignoresSafeArea(.container, edges: .bottom)
             VStack(spacing: WerkSpacing.regular) {
-                if !isReadOnly {
+                if hasTopBar {
                     PenToolbar(toolbox: toolbox, proxy: proxy, isRulerOn: $isRulerOn, layout: toolbarLayout)
                         .padding(.top, WerkSpacing.regular)
-                }
-                if proxy.isPlacingSymbol {
+                    upperRow
+                } else if proxy.isPlacingSymbol {
                     // Dialog: hinweis.symbol
                     PlacementHint(proxy: proxy)
-                        .padding(.top, isReadOnly ? WerkSpacing.regular : 0)
+                        .padding(.top, WerkSpacing.regular)
                 }
                 Spacer(minLength: 0)
-                if isMinimapShown, model.isLoaded {
+                if !hasTopBar, isMinimapVisible {
                     HStack {
                         Spacer(minLength: 0)
-                        BoardMinimapView(
-                            occupied: model.occupied, visible: model.camera.visibleRect(viewSize: model.viewSize),
-                            miniature: model.miniature.image, miniatureArea: model.miniature.area
-                        ) { point in
-                            proxy.hand.press { navigator.go(.center(point)) }
-                        }
-                        .padding(.trailing, WerkSpacing.large)
+                        minimap
+                            .padding(.trailing, WerkSpacing.large)
                     }
                     .transition(.opacity)
                 }
@@ -293,21 +287,16 @@ struct BoardEditorView: View {
                 .animation(.easeInOut(duration: 0.25), value: toolbox.isShapeHintVisible)
                 if proxy.selectedElement != nil {
                     ElementBar(proxy: proxy, toolbox: toolbox)
+                        .padding(.bottom, hasTopBar ? WerkSpacing.large : 0)
                 }
                 if let mind = model.mind, mind.selectedID != nil {
                     MindBar(mind: mind, canWrite: !isReadOnly)
+                        .padding(.bottom, hasTopBar ? WerkSpacing.large : 0)
                 }
-                BoardBar(
-                    hand: proxy.hand, zoom: model.camera.zoom, isMinimapShown: isMinimapShown, isDisabled: !model.isLoaded,
-                    goHome: { navigator.go(.home) },
-                    showAll: { navigator.go(.showAll) },
-                    toggleMinimap: {
-                        withAnimation(WerkAnimation.standard) {
-                            isMinimapShown.toggle()
-                        }
-                    }
-                )
-                .padding(.bottom, WerkSpacing.large)
+                if !hasTopBar {
+                    boardBar
+                        .padding(.bottom, WerkSpacing.large)
+                }
             }
             if proxy.isRingShown, !isReadOnly {
                 // Dialog: flaeche.stiftpalette
@@ -315,6 +304,12 @@ struct BoardEditorView: View {
             }
             if model.isWaitingForStorage {
                 LoadingCover()
+            }
+        }
+        .coordinateSpace(.named(Self.space))
+        .onChange(of: isMinimapVisible) { _, isVisible in
+            if !isVisible {
+                minimapFrame = .null
             }
         }
         .werkBackground()
@@ -405,6 +400,72 @@ struct BoardEditorView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(verbatim: model.errorMessage ?? "")
+        }
+    }
+
+    /// `true` auf dem iPad: Bedienzeile und Übersicht liegen oben unter der Stiftleiste, fern der aufgelegten Hand (SW-87).
+    private var hasTopBar: Bool {
+        !isReadOnly
+    }
+
+    /// `true`, wenn die kleine Übersicht zu sehen ist.
+    private var isMinimapVisible: Bool {
+        isMinimapShown && model.isLoaded
+    }
+
+    /// Bedienzeile: Zum Anfang, Alles zeigen, Zoomstufe, Übersicht.
+    private var boardBar: some View {
+        BoardBar(
+            hand: proxy.hand, zoom: model.camera.zoom, isMinimapShown: isMinimapShown, isDisabled: !model.isLoaded,
+            goHome: { navigator.go(.home) },
+            showAll: { navigator.go(.showAll) },
+            toggleMinimap: {
+                withAnimation(WerkAnimation.standard) {
+                    isMinimapShown.toggle()
+                }
+            }
+        )
+    }
+
+    /// Kleine Übersicht; Tippen und Ziehen versetzen den Ausschnitt.
+    private var minimap: some View {
+        BoardMinimapView(
+            occupied: model.occupied, visible: model.camera.visibleRect(viewSize: model.viewSize),
+            miniature: model.miniature.image, miniatureArea: model.miniature.area
+        ) { point in
+            proxy.hand.press { navigator.go(.center(point)) }
+        }
+    }
+
+    /// Zeile unter der Stiftleiste auf dem iPad: in der Mitte die Bedienzeile, daneben oder darunter der Hinweis beim Einfügen, rechts die Übersicht.
+    ///
+    /// Der Hinweis bekommt höchstens die Breite, die links und rechts neben der Übersicht frei ist; im Hochformat steht
+    /// er unter der Bedienzeile und bricht um, statt unter die Übersicht zu geraten.
+    private var upperRow: some View {
+        let side = isMinimapVisible ? BoardMinimapView.size.width + 2 * WerkSpacing.large : 0
+        let width = model.viewSize.width
+        let isWide = width - 2 * side >= NoteEditorView.wideRow
+        let layout = isWide ? AnyLayout(HStackLayout(spacing: WerkSpacing.regular)) : AnyLayout(VStackLayout(spacing: WerkSpacing.small))
+        return ZStack(alignment: .top) {
+            layout {
+                boardBar
+                if proxy.isPlacingSymbol {
+                    // Dialog: hinweis.symbol
+                    PlacementHint(proxy: proxy)
+                }
+            }
+            .frame(maxWidth: max(width - 2 * side, 0))
+            if isMinimapVisible {
+                HStack {
+                    Spacer(minLength: 0)
+                    minimap
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame in
+                            minimapFrame = frame
+                        }
+                        .padding(.trailing, WerkSpacing.large)
+                }
+                .transition(.opacity)
+            }
         }
     }
 

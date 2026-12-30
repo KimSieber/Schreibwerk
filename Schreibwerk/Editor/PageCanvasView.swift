@@ -2022,6 +2022,11 @@ extension PageCanvasView: InkSelectionHost {
         topCover + safeAreaInsets.top
     }
 
+    /// Auf dem Blatt liegt keine Übersicht in der Ecke.
+    var inkCoveredCorner: CGRect {
+        .null
+    }
+
     /// Zeigt während des Ziehens an einer Auswahl die Seite ohne die gezogenen Striche – ohne Schritt für „Rückgängig“ und ohne Meldung.
     ///
     /// - Parameter strokes: Striche der Vorschau; `nil` zeigt wieder den wirklichen Stand.

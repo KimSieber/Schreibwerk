@@ -63,6 +63,8 @@ struct BoardCanvas: UIViewRepresentable {
     let isRulerOn: Bool
     /// `true` sperrt das Zeichnen (iPhone).
     let isReadOnly: Bool
+    /// Rahmen der kleinen Übersicht, wenn sie über der Fläche liegt; Leisten auf der Fläche weichen ihm aus.
+    var coveredCorner = CGRect.null
 
     /// Legt den Vermittler zwischen Fläche und Modell an.
     func makeCoordinator() -> Coordinator {
@@ -93,6 +95,7 @@ struct BoardCanvas: UIViewRepresentable {
             view.showSearchMarks(model.marks, currentIndex: model.marks.isEmpty ? nil : 0)
         }
         view.setMinimumZoom(CGFloat(model.minimumZoom(covered: view.coveredEdges)))
+        view.coveredCorner = coveredCorner
         if coordinator.shownStart != model.startVersion {
             coordinator.shownStart = model.startVersion
             if let camera = model.startCamera {

@@ -266,6 +266,55 @@ extension SchreibwerkUITests {
         XCTAssertTrue(waitUntil { self.boardBackground(in: folder) == "squared" }, "Der Hintergrund lässt sich in der Bibliothek ändern")
     }
 
+    /// SW-87: Auf dem iPad liegen Bedienzeile und Übersicht unter der Stiftleiste, quer und hoch, ohne etwas zu verdecken; auf dem iPhone bleiben sie unten.
+    func testBoardBarsOnTop() throws {
+        let canvas = openNewBoard("Leisten")
+        let home = app.buttons["board.home"], minimap = element("board.minimapView"), window = app.windows.firstMatch
+        XCTAssertTrue(minimap.waitForExistence(timeout: 8))
+        guard !isPhone else {
+            XCTAssertGreaterThan(home.frame.minY, window.frame.height * 0.8, "Auf dem iPhone bleibt die Bedienzeile unten")
+            XCTAssertGreaterThan(minimap.frame.minY, window.frame.height * 0.6)
+            return
+        }
+        /// Prüft die Lage der Leisten in der gezeigten Ausrichtung.
+        ///
+        /// - Parameter name: Ausrichtung, für die Meldung.
+        func check(_ name: String) {
+            let tools = app.buttons["tool.eraser"].frame
+            XCTAssertGreaterThanOrEqual(home.frame.minY, tools.maxY, "\(name): Die Bedienzeile liegt unter der Stiftleiste")
+            XCTAssertGreaterThanOrEqual(minimap.frame.minY, tools.maxY, "\(name): Die Übersicht liegt unter der Stiftleiste")
+            XCTAssertLessThan(minimap.frame.maxY, window.frame.height * 0.35, "\(name): Beides liegt oben, fern der Hand")
+            XCTAssertFalse(minimap.frame.intersects(app.buttons["board.minimap"].frame), "\(name): Bedienzeile und Übersicht liegen nebeneinander")
+            // Der Hinweis beim Einfügen steht daneben oder darunter.
+            pickInRing("ring.shape.ellipse") { tap(app.buttons["tool.ring"]) }
+            let hint = app.staticTexts["symbol.hint"], cancel = app.buttons["symbol.cancel"]
+            XCTAssertTrue(hint.waitForExistence(timeout: 8))
+            for frame in [hint.frame, cancel.frame] {
+                XCTAssertFalse(frame.intersects(minimap.frame) || frame.intersects(home.frame), "\(name): Der Hinweis überdeckt etwas: \(frame)")
+            }
+            tap(cancel)
+            XCTAssertTrue(hint.waitForNonExistence(timeout: 8))
+        }
+        check("quer")
+        shot("162-Whiteboard-Leisten-oben")
+        // Die Übersicht bleibt bedienbar: Ziehen versetzt den Ausschnitt.
+        draw(on: canvas, (CGVector(dx: 0.35, dy: 0.50), CGVector(dx: 0.55, dy: 0.54)))
+        XCTAssertTrue(waitUntil { (minimap.value as? String) == "Ausschnitt im belegten Bereich" })
+        minimap.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.1, thenDragTo: minimap.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.05))
+        )
+        XCTAssertTrue(waitUntil { (minimap.value as? String) == "Ausschnitt neben dem belegten Bereich" }, "Ziehen in der Übersicht versetzt den Ausschnitt")
+        XCUIDevice.shared.orientation = .portrait
+        addTeardownBlock {
+            XCUIDevice.shared.orientation = .landscapeLeft
+        }
+        XCTAssertTrue(waitUntil { window.frame.height > window.frame.width })
+        Thread.sleep(forTimeInterval: 1.5)
+        check("hoch")
+        shot("163-Whiteboard-Leisten-hoch")
+        XCUIDevice.shared.orientation = .landscapeLeft
+    }
+
     /// Dialoge des Whiteboards: Menüs, Hintergrund, Bild- und Dateiauswahl, Teilen-Blatt und die runde Stiftpalette.
     func testDialogBoard() throws {
         let canvas = openNewBoard("Dialoge", background: "Blanko")
