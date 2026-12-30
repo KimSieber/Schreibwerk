@@ -12,7 +12,7 @@ Stand: 31.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.m
 | 3 | Bedienzeile und Übersicht von Whiteboard und Mindmap nach oben | fertig |
 | 4 | Ablage: Zugriffe über den Dienst, Prüfung nur beim Öffnen | fertig |
 | 5 | Notizbuch: mehrere Seiten auswählen, weicher Übergang beim Blättern | fertig |
-| 6 | Auftragsliste: eine Zeile je Auftrag, Spalten je Wochentag | offen |
+| 6 | Auftragsliste: eine Zeile je Auftrag, Spalten je Wochentag | fertig |
 | 7 | Beschreibung des Dateiformats, Abschluss | offen |
 
 ## Schritt 0 – Vorab
@@ -257,3 +257,26 @@ Die Vorläufe – alle Einzeltests, 26 betroffene Oberflächentests auf dem 13-Z
 - Kern: `PageRemovalTests` (Entfernen, Zurücknehmen, Reihenfolge, noch nicht geladen, nicht lesbar, fehlender Anhang), `PageTransferTests` (mehrere Seiten).
 - App: `PageSelectionTests` (Auswahl, Übergang samt Bildbreite), `PageTurnTransition` in den Tests der Zeichenfläche.
 - Oberfläche: `testSelectPages`; der Helfer für das Kontextmenü einer Seite ist einer statt vier (`M2-0bd12661`). Zusätzlich auf dem 11-Zoll-iPad quer und hoch, je ohne Fehlschlag: `testSelectPages`, `testPageTurnWithFinger`, `testZoomAndPageTurnInTurns`, `testExtractPage`, `testAppendNoteToNotebook`, `testDialogPageOverview`, `testOverviewActsOnChosenPage`, `testPageOverviewOrientation`, `testEditorPagesAndText` (die beiden letzten im Hochformat nach der Anpassung).
+
+## Schritt 6 – Auftragsliste des Notizbuchs
+
+- **Eine Zeile je Auftrag (SW-67):** Zeichen und Text, bei Delegationen Empfänger und Text; zu langer Text wird am Ende gekürzt. Datum, Seite und Erledigungsvermerk stehen nicht mehr in der Zeile. Ein Tipp öffnet das Fenster des Auftrags; daraus führt „Zur Stelle in den Notizen“ auf die Seite.
+- **Spalten Mo bis So (SW-55):** Aufträge haben rechts sieben Spalten unter der Überschrift „Erledigen geplant (Prio)“. Ein Tipp in eine Zelle öffnet ein kleines Menü mit 1, 2, 3 und „Leer“. Mehrere Tage sind möglich, erledigte Aufträge behalten ihre Einträge. Delegationen haben keine Spalten.
+- Läuft ein Abschnitt über mehrere Listenseiten, steht seine Überschrift mit den Wochentagen auf jeder.
+- Blatt, Miniatur und PDF zeichnet weiter derselbe Zeichner; im PDF stehen die Prioritäten mit.
+- **Dateiformat:** Der Auftrag bekommt das zusätzliche Feld `weekPlan`; die Formatversion bleibt 1. Eine ältere Version erhält das Feld beim Schreiben. Das belegt die Gegenprobe mit allen Marken ab `v0.2`.
+- Das Erhalten unbekannter Felder stand in fünf Typen je einmal; es ist jetzt ein Helfer (`M2-38aa7e14`).
+
+### Beim Prüfen gefunden
+
+Die Vorläufe – alle Einzeltests, elf betroffene Oberflächentests auf dem 13-Zoll-iPad und dem iPhone, drei davon auf dem 11-Zoll-iPad quer und hoch – zeigten einen roten Test und eine Warnung des Compilers.
+
+- **`testListPage` fand die Einträge des Menüs einer Zelle nicht, auf allen Simulatoren.** Das Menü öffnete sich und zeigte „1“, „2“, „3“ und „Leer“; die Einträge trugen aber keine Kennung. Eine Sonde mit zusätzlichen Einträgen belegte den Grund: Einträge unter der Überschrift eines Menüs – hier der Wochentag – gibt das System ohne Kennung weiter, Einträge außerhalb des Abschnitts behalten sie. Die Überschrift bleibt, weil sie beim Tippen zeigt, für welchen Tag eingetragen wird; der Test spricht die Einträge über ihre Beschriftung an, innerhalb des Menüs. Die wirkungslose Kennung ist entfernt. Danach lief der Test auf allen vier Anordnungen ohne Fehlschlag.
+- **Warnung in `ListPageTests`:** Ein Verweis auf eine Funktion des Hauptthreads stand in einer Prüfung außerhalb davon; er ist durch einen Aufruf ersetzt. Der Bau ist ohne Warnung.
+
+### Tests
+
+- Kern: `WeekPlanTests`, `AssignmentBookTests`, `BoardCompatTests`.
+- App: `ListPageTests`.
+- Oberfläche: `testListPage` (Spalten, Menü mit 1, 2, 3 und „Leer“, Schließen ohne Auswahl, Fenster des Auftrags mit Sprung zur Seite). Zusätzlich auf dem 11-Zoll-iPad quer und hoch, je ohne Fehlschlag: `testListPage`, `testAssignments`, `testDialogAssignmentWindow`.
+- Gegenprobe zum Dateiformat (`altversion_pruefen.sh`) im Prüflauf: Ältere Versionen erhalten das Feld `weekPlan`.

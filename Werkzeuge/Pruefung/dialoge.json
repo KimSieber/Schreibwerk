@@ -1095,8 +1095,14 @@
       "id": "editor.fenster.auftrag",
       "art": "Popover",
       "datei": "Schreibwerk/Editor/NoteEditorView.swift",
-      "ausloeser": "Tipp auf das Zeichen eines Auftrags oder Anlegen über die Stiftpalette",
+      "ausloeser": "Tipp auf das Zeichen eines Auftrags, Tipp auf eine Zeile der Auftragsliste im Notizbuch oder Anlegen über die Stiftpalette",
       "bedienelemente": [
+        {
+          "name": "Zur Stelle in den Notizen (nur aus der Auftragsliste)",
+          "wirkung": "schließt das Fenster, zeigt die Seite des Auftrags und hebt sein Zeichen hervor",
+          "test": "SchreibwerkUITests.testListPage",
+          "kennung": "assignment.show"
+        },
         {
           "name": "Datum",
           "wirkung": "gibt dem Auftrag ein Datum oder nimmt es weg",
@@ -1383,6 +1389,32 @@
           "name": "Schließen ohne Auswahl",
           "wirkung": "die Seiten bleiben, die Auswahl auch",
           "test": "SchreibwerkUITests.testSelectPages",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "auftragsliste.menue.prioritaet",
+      "art": "Menü",
+      "datei": "Schreibwerk/Editor/AssignmentBookView.swift",
+      "ausloeser": "Tipp in eine Zelle der Spalten Mo bis So der Auftragsliste im Notizbuch",
+      "bedienelemente": [
+        {
+          "name": "1, 2, 3",
+          "wirkung": "trägt für den Wochentag die Priorität ein",
+          "test": "SchreibwerkUITests.testListPage",
+          "kennung": "choosePriority"
+        },
+        {
+          "name": "Leer",
+          "wirkung": "nimmt den Eintrag weg",
+          "test": "SchreibwerkUITests.testListPage",
+          "kennung": "Leer"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "der Eintrag bleibt",
+          "test": "SchreibwerkUITests.testListPage",
           "kennung": "dismissWithoutChoice"
         }
       ]

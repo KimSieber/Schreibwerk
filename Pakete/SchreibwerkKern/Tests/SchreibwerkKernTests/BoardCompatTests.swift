@@ -56,6 +56,8 @@ struct BoardCompatTests {
             id: UUID(uuidString: "99999999-9999-4999-8999-999999999999")!, frame: PageFrame(x: 40, y: 50, width: 160, height: 160),
             color: .green, createdAt: T.at(3)
         )
+        /// Auftrag mit geplanten Wochentagen (seit 0.7).
+        static let assignment = UUID(uuidString: "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA")!
         /// PDF-Dokument (seit 0.5.7).
         static let pdf = UUID(uuidString: "77777777-7777-4777-8777-777777777777")!
         /// Erkennung, von der die Texte der Gegenprobe stammen.
@@ -128,6 +130,11 @@ struct BoardCompatTests {
         try store.saveSlip(Fixture.slip, noteID: note.id, pageID: page.id)
         try store.saveSlipInk(Data("zettel".utf8), replacing: nil, merge: { $0 }, id: Fixture.slip.id, noteID: note.id, pageID: page.id)
         try store.saveRecognition(Fixture.outcome("Merker", drawing: "zettel"), for: .slip(note: note.id, page: page.id, slip: Fixture.slip.id))
+        // Auftrag mit geplanten Wochentagen (seit 0.7): zusätzliches Feld, das eine ältere Version nicht kennt.
+        var task = Assignment(id: Fixture.assignment, kind: .own, y: 120, createdAt: T.at(3), note: "Angebot")
+        task.weekPlan[.monday] = .first
+        task.weekPlan[.thursday] = .third
+        try store.saveAssignment(task, noteID: note.id, pageID: page.id)
         // Einbandbild (seit 0.3.5): zusätzliche Datei im Ordner der Notiz.
         try store.saveCoverImage(Data("einband".utf8), noteID: note.id)
 
@@ -216,6 +223,10 @@ struct BoardCompatTests {
             #expect(try store.recognitionEngine(of: unit) == Fixture.engine)
             #expect(store.loadReadings(unit)?.readings.first?.others == ["Lesart"])
         }
+        // Geplante Wochentage (seit 0.7): Die ältere Version hat den Auftrag geändert und das Feld erhalten.
+        let task = try #require(try store.loadAssignments(noteID: Fixture.note, pageID: page).first)
+        #expect(task.id == Fixture.assignment && task.note == (olderTag == nil ? "Angebot" : "Angebot, geändert"))
+        #expect(task.weekPlan[.monday] == .first && task.weekPlan[.thursday] == .third && task.weekPlan[.sunday] == nil)
         // Abgleichprotokoll: Tagesdatei, Probe und Konfliktkopie liegen unverändert da; die Bibliothek zeigt davon nichts.
         let logs = root.appendingPathComponent(SyncLog.directoryName, isDirectory: true)
         let logged = snapshot(of: logs)

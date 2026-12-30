@@ -128,8 +128,33 @@ extension SchreibwerkUITests {
         }
     }
 
+    /// Eintrag im offenen Menü einer Zelle der Auftragsliste.
+    ///
+    /// Das Menü trägt den Wochentag als Überschrift. Einträge unter einer solchen Überschrift gibt das System ohne
+    /// Kennung weiter (Sonde in 0.7: Einträge außerhalb des Abschnitts behielten sie); angesprochen werden sie
+    /// deshalb über ihre Beschriftung, und nur innerhalb des Menüs.
+    ///
+    /// - Parameter title: „1“, „2“, „3“ oder „Leer“.
+    /// - Returns: Eintrag des Menüs.
+    private func priorityEntry(_ title: String) -> XCUIElement {
+        app.collectionViews.buttons[title]
+    }
+
+    /// Wählt im Menü einer Zelle der Auftragsliste eine Priorität.
+    ///
+    /// - Parameters:
+    ///   - priority: „1“, „2“, „3“ oder „Leer“.
+    ///   - cell: Zelle.
+    private func choosePriority(_ priority: String, in cell: XCUIElement) {
+        tap(cell)
+        let entry = priorityEntry(priority)
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "Das Menü mit den Prioritäten fehlt")
+        entry.tap()
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
+    }
+
     /// Auftragsliste als erste Seite (Auftrag 3.5): Blättern mit den Knöpfen „Zur Auftragsliste“ und „Letzte Seite“,
-    /// ohne Aufträge keine Liste, Einträge mit Sprung zur Seite und Fenster des Auftrags, Miniatur in der Übersicht,
+    /// ohne Aufträge keine Liste, Wochentage mit Priorität, Fenster des Auftrags mit Sprung zur Seite, Miniatur in der Übersicht,
     /// gesperrte Werkzeuge, neue Seite von der Liste aus, Export mit und ohne Liste, lose Notiz ohne Liste.
     func testListPage() throws {
         let canvas = openNewNotebook("Planung")
@@ -195,25 +220,48 @@ extension SchreibwerkUITests {
         let own = app.buttons["list.entry.1"], delegated = app.buttons["list.entry.2"]
         XCTAssertTrue(own.waitForExistence(timeout: 8), "Eintrag des Auftrags fehlt")
         XCTAssertTrue(delegated.waitForExistence(timeout: 8), "Eintrag der Delegation fehlt")
-        XCTAssertTrue(own.label.contains("Angebot einholen") && own.label.contains("Seite 1"), own.label)
-        XCTAssertTrue(delegated.label.contains("Unterlagen") && delegated.label.contains("Seite 2"), delegated.label)
+        XCTAssertTrue(own.label == "Auftrag, Angebot einholen", own.label)
+        XCTAssertTrue(delegated.label.hasPrefix("Delegation, ") && delegated.label.contains("Unterlagen"), delegated.label)
         XCTAssertFalse(element("list.empty").exists)
         shot("61-Auftragsliste")
 
-        // Tipp auf das Zeichen: Fenster des Auftrags; erledigen.
-        tap(app.buttons["list.sign.1"])
+        // Wochentage mit Priorität (SW-55): nur bei eigenen Aufträgen, mehrere Tage, ändern, leeren.
+        let monday = app.buttons["list.plan.1.monday"], friday = app.buttons["list.plan.1.friday"]
+        XCTAssertFalse(app.buttons["list.plan.2.monday"].exists, "Delegationen haben keine Spalten")
+        XCTAssertEqual(monday.label, "Angebot einholen, Montag")
+        XCTAssertEqual(monday.value as? String, "Leer")
+        choosePriority("1", in: monday)
+        XCTAssertTrue(waitUntil { monday.value as? String == "Priorität 1" })
+        choosePriority("3", in: friday)
+        XCTAssertTrue(waitUntil { friday.value as? String == "Priorität 3" && monday.value as? String == "Priorität 1" }, "Mehrere Tage sind möglich")
+        choosePriority("2", in: monday)
+        XCTAssertTrue(waitUntil { monday.value as? String == "Priorität 2" })
+        shot("61b-Auftragsliste-Wochentage")
+        tap(friday)
+        dismissWithoutChoice(priorityEntry("1"))
+        XCTAssertEqual(friday.value as? String, "Priorität 3", "Ohne Auswahl bleibt der Eintrag")
+        choosePriority("Leer", in: friday)
+        XCTAssertTrue(waitUntil { friday.value as? String == "Leer" })
+
+        // Tipp auf die Zeile: Fenster des Auftrags mit der Seite; erledigen (SW-67).
+        tap(own)
         let done = app.switches["assignment.done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 8), "Das Zeichen öffnet das Fenster des Auftrags")
+        XCTAssertTrue(done.waitForExistence(timeout: 8), "Die Zeile öffnet das Fenster des Auftrags")
+        XCTAssertTrue(app.buttons["assignment.show"].exists)
         done.switches.firstMatch.tap()
-        type("per Mail", into: "assignment.completionNote")
         finishAssignment()
-        XCTAssertTrue(waitUntil(timeout: 8) { own.label.contains("per Mail") }, "Der erledigte Auftrag steht mit Vermerk in der Liste: \(own.label)")
+        XCTAssertTrue(waitUntil(timeout: 8) { own.label.hasSuffix("Erledigt") }, "Der erledigte Auftrag ist in der Liste erledigt: \(own.label)")
+        XCTAssertEqual(monday.value as? String, "Priorität 2", "Erledigte Aufträge behalten ihre Einträge")
+        XCTAssertTrue(waitForValue("Aufträge", of: indicator), "Die Zeile selbst springt nicht")
         shot("62-Auftragsliste-erledigt")
 
-        // Tipp auf den Text: Seite des Auftrags.
+        // Vom Fenster zur Stelle in den Notizen.
         tap(delegated)
-        XCTAssertTrue(waitForValue("2 / 2", of: indicator), "Der Eintrag blättert zur Seite des Auftrags")
+        XCTAssertTrue(app.buttons["assignment.show"].waitForExistence(timeout: 8))
+        tap(app.buttons["assignment.show"])
+        XCTAssertTrue(waitForValue("2 / 2", of: indicator), "Der Knopf springt zur Seite des Auftrags")
         XCTAssertTrue(list.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["assignment.finish"].waitForNonExistence(timeout: 8), "Das Fenster ist geschlossen")
         XCTAssertTrue(element("assignment.sign.1").waitForExistence(timeout: 8))
 
         // Übersicht: Die Liste ist die erste Miniatur, ohne Kontextmenü.

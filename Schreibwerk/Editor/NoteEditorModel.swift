@@ -1021,7 +1021,7 @@ final class NoteEditorModel {
             return
         }
         hasEntries = !entries.isEmpty
-        let pages = AssignmentBook.pages(entries, rowsPerPage: listLayout.rowsPerPage)
+        let pages = AssignmentBook.pages(entries, linesPerPage: listLayout.linesPerPage)
         if pages != listPages {
             listPages = pages
             listVersion += 1

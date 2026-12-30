@@ -44,7 +44,7 @@ struct ListPageTests {
         return (fixture, [open, delegation, done], [first, second])
     }
 
-    /// `true` für rötliche Pixel (Zeichen eines Auftrags, überfälliges Datum) – auch an geglätteten Kanten.
+    /// `true` für rötliche Pixel (Zeichen eines Auftrags) – auch an geglätteten Kanten.
     private static let isReddish: (CGFloat, CGFloat, CGFloat, CGFloat) -> Bool = { red, green, blue, alpha in
         alpha > 0.8 && red > green + 0.25 && red > blue + 0.25
     }
@@ -84,92 +84,105 @@ struct ListPageTests {
         }
     }
 
-    @Test("Texte eines Eintrags: Notiz bzw. Empfänger, Datum, Seite, Vermerk, überfällig")
-    func texts() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/Berlin") ?? .current
-        let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15)))
-        let page = UUID()
-        let open = Assignment(kind: .own, y: 1, createdAt: today, dueDay: CalendarDay(year: 2026, month: 12, day: 1), note: " Angebot ")
-        let text = AssignmentBookPainter.text(for: AssignmentEntry(assignment: open, pageID: page, pageNumber: 3), today: today, calendar: calendar)
-        #expect(text.title == "Angebot")
-        #expect(text.page == "S. 3")
-        #expect(text.date == AssignmentListView.dateText(open.dueDay, calendar: calendar))
-        #expect(text.remark.isEmpty)
-        #expect(text.isOverdue)
+    @Test("Texte: Notiz bzw. Empfänger in einer Zeile, gesprochen mit Art und Erledigt; Wochentage")
+    func texts() {
+        let open = Assignment(kind: .own, y: 1, createdAt: AssignmentSupport.at(0), note: " Angebot\neinholen ")
+        #expect(AssignmentBookPainter.title(of: open) == "Angebot einholen")
+        #expect(AssignmentBookPainter.spokenText(for: open) == "Auftrag, Angebot einholen")
+        let delegation = Assignment(kind: .delegation, y: 1, createdAt: AssignmentSupport.at(0), note: "Zaun", recipient: "Bert")
+        #expect(AssignmentBookPainter.title(of: delegation) == "Bert – Zaun")
+        #expect(AssignmentBookPainter.title(of: Assignment(kind: .delegation, y: 1, createdAt: AssignmentSupport.at(0), recipient: "Bert")) == "Bert")
+        var done = delegation
+        done.complete(note: "per Mail", now: AssignmentSupport.at(1))
+        #expect(AssignmentBookPainter.spokenText(for: done) == "Delegation, Bert – Zaun, Erledigt")
 
-        let delegation = Assignment(kind: .delegation, y: 1, createdAt: today, note: "Zaun", recipient: "Bert")
-        let delegated = AssignmentBookPainter.text(for: AssignmentEntry(assignment: delegation, pageID: page, pageNumber: 1), today: today, calendar: calendar)
-        #expect(delegated.title == "Bert – Zaun")
-        #expect(delegated.date == "Ohne Datum")
-        #expect(!delegated.isOverdue)
-        let bare = Assignment(kind: .delegation, y: 1, createdAt: today, recipient: "Bert")
-        #expect(AssignmentBookPainter.text(for: AssignmentEntry(assignment: bare, pageID: page, pageNumber: 1)).title == "Bert")
-
-        var done = open
-        done.complete(note: " per Mail ", now: today)
-        let finished = AssignmentBookPainter.text(for: AssignmentEntry(assignment: done, pageID: page, pageNumber: 2), today: today, calendar: calendar)
-        #expect(finished.remark == "Erledigt: per Mail")
-        #expect(!finished.isOverdue, "Erledigtes ist nicht überfällig")
-        done.completionNote = ""
-        #expect(AssignmentBookPainter.remark(of: done) == "Erledigt")
-        #expect(AssignmentBookPainter.spokenText(for: AssignmentEntry(assignment: done, pageID: page, pageNumber: 2)).contains("Seite 2, Erledigt"))
-        #expect(!AssignmentBookPainter.spokenText(for: AssignmentEntry(assignment: open, pageID: page, pageNumber: 3)).hasSuffix(", "))
-
-        #expect(AssignmentBookPainter.heading(for: .own) == "Aufträge")
-        #expect(AssignmentBookPainter.heading(for: .delegation) == "Delegationen")
-        #expect(AssignmentBookPainter.font(size: 15).pointSize == 15)
-        #expect(AssignmentBookPainter.font(size: 16, isBold: true).pointSize == 16)
+        #expect(AssignmentBookPainter.heading(for: .own) == "Aufträge" && AssignmentBookPainter.heading(for: .delegation) == "Delegationen")
+        let shortNames = PlanWeekday.allCases.map { AssignmentBookPainter.shortName(of: $0) }
+        #expect(shortNames == ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"])
+        let german = Locale(identifier: "de_DE")
+        #expect(AssignmentBookPainter.name(of: .monday, locale: german) == "Montag" && AssignmentBookPainter.name(of: .sunday, locale: german) == "Sonntag")
+        #expect(AssignmentBookPainter.font(size: 15).pointSize == 15 && AssignmentBookPainter.font(size: 16, isBold: true).pointSize == 16)
     }
 
-    @Test("Zeichnung: Papier, Zeichen an ihrer Stelle, überfälliges Datum rot, Erledigtes blasser, Seitenzähler")
+    @Test("Zeichnung: Papier, Zeichen, Prioritäten in ihrer Spalte, Erledigtes blasser, Überschriften, Seitenzähler")
     func drawing() throws {
         let size = PaperFormat.a4Portrait.size
         let layout = AssignmentBookLayout(style: .lined, pageSize: size)
         let page = UUID()
-        let overdue = Assignment(kind: .own, y: 1, createdAt: AssignmentSupport.at(0), dueDay: CalendarDay(year: 2020, month: 1, day: 1), note: "Angebot")
-        var done = Assignment(kind: .own, y: 1, createdAt: AssignmentSupport.at(1), note: "Rechnung")
+        var open = Assignment(kind: .own, y: 1, createdAt: AssignmentSupport.at(0), note: "Angebot")
+        open.weekPlan[.tuesday] = .first
+        var done = open.with(id: UUID())
         done.complete(note: "", now: AssignmentSupport.at(2))
-        let rows: [AssignmentBookRow] = [
-            .heading(.own),
-            .entry(AssignmentEntry(assignment: overdue, pageID: page, pageNumber: 1)),
-            .entry(AssignmentEntry(assignment: done, pageID: page, pageNumber: 2)),
-        ]
+        let delegation = Assignment(kind: .delegation, y: 1, createdAt: AssignmentSupport.at(0), note: "Zaun", recipient: "Bert")
+        let rows: [AssignmentBookRow] = [.heading(.own)] + [open, done].map { .entry(AssignmentEntry(assignment: $0, pageID: page, pageNumber: 1)) }
+            + [.heading(.delegation), .entry(AssignmentEntry(assignment: delegation, pageID: page, pageNumber: 1))]
         let image = AssignmentSupport.image(size: size) {
             let context = UIGraphicsGetCurrentContext()
-            context.map { AssignmentBookPainter.draw(rows, layout: layout, style: .lined, pageNumber: 2, pageCount: 3, in: $0) }
+            context.map { AssignmentBookPainter.draw(rows, layout: layout, style: .blank, pageNumber: 2, pageCount: 3, in: $0) }
         }
         // Papier: unter der Liste ist das Blatt weiß und deckend.
         let paper = AssignmentSupport.pixel(image, x: Int(size.width / 2), y: Int(size.height) - 6)
         #expect(paper.alpha == 1 && paper.red > 0.95 && paper.green > 0.95 && paper.blue > 0.95)
-        // Zeichen des offenen Auftrags: rot, im Feld des Zeichens der zweiten Zeile.
-        let sign = layout.signFrame(row: 1)
-        #expect(count(image, sign, Self.isReddish) > 20)
-        // Überfälliges Datum: rote Schrift auf der unteren Schreibzeile, rechts vom Zeichen.
-        let dateBand = CGRect(x: layout.textMinX, y: layout.baseline(row: 1, line: 1) - 16, width: 120, height: 18)
-        #expect(count(image, dateBand, Self.isReddish) > 5)
-        // Erledigter Auftrag: grüner Haken über dem blassen Zeichen; rechts davon steht nichts in Rot.
-        let doneRow = layout.rowFrame(2)
-        let doneText = CGRect(x: layout.textMinX, y: doneRow.minY, width: layout.textMaxX - layout.textMinX, height: doneRow.height)
-        #expect(count(image, layout.signFrame(row: 2), Self.isGreenish) > 5)
-        #expect(count(image, doneText, Self.isReddish) == 0)
+        // Schreibzeilen: Überschrift 0 und 1, offen 2, erledigt 3, Überschrift 4 und 5, Delegation 6.
+        #expect(count(image, layout.signFrame(2), Self.isReddish) > 20)
+        #expect(count(image, layout.signFrame(3), Self.isGreenish) > 5)
+        // Dunkle Schrift nur in der Zelle mit Eintrag; der Rand der Zelle mit der Trennlinie bleibt außen vor.
+        let inner = { (weekday: PlanWeekday, line: Int) in layout.cell(weekday, line: line).insetBy(dx: 3, dy: 2) }
+        #expect(count(image, inner(.tuesday, 2), Self.isInk) > 5)
+        #expect(count(image, inner(.monday, 2), Self.isInk) == 0 && count(image, inner(.wednesday, 2), Self.isInk) == 0)
+        #expect(count(image, inner(.tuesday, 3), Self.isInk) < count(image, inner(.tuesday, 2), Self.isInk), "Erledigtes zeigt seinen Eintrag blasser")
+        #expect(count(image, inner(.tuesday, 6), Self.isInk) == 0, "Delegationen haben keine Spalten")
+        #expect(count(image, inner(.monday, 1), Self.isInk) > 3 && count(image, inner(.monday, 5), Self.isInk) == 0, "Wochentage stehen nur über den Aufträgen")
         // Seitenzähler „2 / 3“ rechts oben, Titel links.
-        let counter = CGRect(x: layout.textMaxX - 40, y: layout.titleBaseline - 16, width: 40, height: 16)
-        #expect(count(image, counter, Self.isInk) > 3)
-        let title = CGRect(x: layout.margin, y: layout.titleBaseline - 22, width: 150, height: 22)
-        #expect(count(image, title, Self.isInk) > 40)
+        let right = layout.textMaxX(hasColumns: false)
+        #expect(count(image, CGRect(x: right - 40, y: layout.titleBaseline - 16, width: 40, height: 16), Self.isInk) > 3)
+        #expect(count(image, CGRect(x: layout.margin, y: layout.titleBaseline - 22, width: 150, height: 22), Self.isInk) > 40)
 
         // Leere Liste: Hinweis in mehreren Schreibzeilen, kein Zeichen.
         let empty = AssignmentSupport.image(size: size) {
             let context = UIGraphicsGetCurrentContext()
             context.map { AssignmentBookPainter.draw([.hint], layout: layout, style: .squared, pageNumber: 1, pageCount: 1, in: $0) }
         }
-        let hint = CGRect(x: layout.margin, y: layout.rowFrame(0).minY, width: size.width - 2 * layout.margin, height: layout.rowHeight * 2)
+        let hint = CGRect(x: layout.margin, y: layout.lineFrame(0).minY, width: size.width - 2 * layout.margin, height: layout.pitch * 4)
         #expect(count(empty, hint, Self.isInk) > 40)
         #expect(count(empty, CGRect(origin: .zero, size: size), Self.isReddish) == 0)
         // Zu schmaler Platz: Es wird nichts gezeichnet, der rechte Rand bleibt der linke.
         #expect(AssignmentBookPainter.drawLine("Text", font: AssignmentBookPainter.font(size: 12), color: .black, x: 50, baseline: 20, maxX: 50) == 50)
         #expect(AssignmentBookPainter.drawLine("", font: AssignmentBookPainter.font(size: 12), color: .black, x: 50, baseline: 20, maxX: 90) == 50)
+    }
+
+    @Test("Wochentage eintragen: zwei schnelle Einträge hintereinander bleiben beide; „Leer“ nimmt weg; das Fenster lässt sie stehen (SW-55)")
+    func plan() async throws {
+        let (fixture, items, pages) = try sample()
+        let model = fixture.model
+        await model.open()
+        await model.showList()
+        // Die Liste zeigt noch den Stand vor dem ersten Eintrag.
+        let shown = try #require(entries(model.listPages[0]).first { $0.assignment.id == items[0].id }).assignment
+        model.assignments.plan(.first, on: .monday, for: shown, pageID: pages[0])
+        model.assignments.plan(.third, on: .thursday, for: shown, pageID: pages[0])
+        await model.assignments.waitForWrites()
+        /// Abgelegter Stand des Auftrags.
+        ///
+        /// - Returns: Auftrag der ersten Seite.
+        func stored() throws -> Assignment? {
+            try fixture.store.loadAssignments(noteID: fixture.note.id, pageID: pages[0]).first
+        }
+        #expect(try stored()?.weekPlan[.monday] == .first && stored()?.weekPlan[.thursday] == .third)
+        model.assignments.plan(nil, on: .monday, for: shown, pageID: pages[0])
+        let version = model.assignments.listVersion
+        model.assignments.plan(nil, on: .monday, for: shown, pageID: pages[0])
+        #expect(model.assignments.listVersion == version, "ohne Änderung wird nichts geschrieben")
+        await model.assignments.waitForWrites()
+        #expect(try stored()?.weekPlan[.monday] == nil && stored()?.weekPlan[.thursday] == .third)
+        await model.reloadList()
+        #expect(entries(model.listPages[0]).first?.assignment.weekPlan[.thursday] == .third)
+        // Ein jüngerer Stand von einem anderen Gerät geht dem eigenen vor.
+        var newer = try #require(try stored())
+        newer.note = "Von woanders"
+        newer.modifiedAt = Date().addingTimeInterval(3600)
+        #expect(model.assignments.latest(newer).note == "Von woanders")
+        await model.close()
     }
 
     @Test("Notizbuch: Liste vor der ersten Seite, Blättern, erste und letzte Seite")
@@ -220,8 +233,8 @@ struct ListPageTests {
         #expect(model.listPages == [[.hint]] && !model.hasList, "ohne Aufträge gibt es keine Liste")
         await model.showList()
         #expect(!model.isListShown && !model.canGoBack)
-        let capacity = model.listLayout.rowsPerPage
-        for index in 0..<(capacity + 2) {
+        let capacity = model.listLayout.linesPerPage
+        for index in 0..<capacity {
             try fixture.store.saveAssignment(
                 Assignment(kind: .own, y: Double(40 + index * 30), createdAt: AssignmentSupport.at(Double(index)), note: "Auftrag \(index)"),
                 noteID: fixture.note.id, pageID: pageID

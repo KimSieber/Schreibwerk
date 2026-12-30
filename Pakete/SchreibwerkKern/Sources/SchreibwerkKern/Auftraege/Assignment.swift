@@ -10,14 +10,13 @@
 //
 //      Seiten/<Kennung>/Auftraege/<Kennung>.json
 //
-//  Felder, die diese Version nicht kennt (etwa ein später ergänzter
-//  „geplanter Tag“), bleiben beim Lesen erhalten und werden unverändert
+//  Felder, die diese Version nicht kennt, bleiben beim Lesen erhalten und werden unverändert
 //  zurückgeschrieben.
 //
 //  Abgrenzung: Das Datum ist ein Kalendertag ohne Uhrzeit und Zeitzone
 //  (`CalendarDay`), damit es auf jedem Gerät derselbe Tag bleibt.
 //
-//  Abhängigkeiten: Foundation, JSONValue, StorageFormat.
+//  Abhängigkeiten: Foundation, JSONValue, StorageFormat, WeekPlan.
 //
 
 import Foundation
@@ -129,7 +128,7 @@ public struct CalendarDay: Codable, Comparable, Hashable, Sendable {
 public struct Assignment: Codable, Equatable, Identifiable, Sendable {
     /// Namen der Felder, die diese Version kennt.
     enum Field: String, CaseIterable {
-        case formatVersion, id, kind, y, createdAt, dueDay, note, recipient, completedAt, completionNote, modifiedAt
+        case formatVersion, id, kind, y, createdAt, dueDay, note, recipient, completedAt, completionNote, modifiedAt, weekPlan
 
         /// Schlüssel des Felds.
         var key: AnyCodingKey {
@@ -165,6 +164,8 @@ public struct Assignment: Codable, Equatable, Identifiable, Sendable {
     public var modifiedAt: Date {
         didSet { modifiedAt = modifiedAt.wholeSeconds }
     }
+    /// Geplante Wochentage mit Priorität (seit 0.7); gezeigt nur bei eigenen Aufträgen.
+    public var weekPlan = WeekPlan()
     /// Felder der Datei, die diese Version nicht kennt.
     public var unknownFields: [String: JSONValue]
 
@@ -213,12 +214,8 @@ public struct Assignment: Codable, Equatable, Identifiable, Sendable {
         completedAt = try container.decodeIfPresent(Date.self, forKey: Field.completedAt.key)
         completionNote = try container.decodeIfPresent(String.self, forKey: Field.completionNote.key) ?? ""
         modifiedAt = try container.decodeIfPresent(Date.self, forKey: Field.modifiedAt.key) ?? createdAt
-        let known = Set(Field.allCases.map(\.rawValue))
-        var unknown: [String: JSONValue] = [:]
-        for key in container.allKeys where !known.contains(key.stringValue) {
-            unknown[key.stringValue] = try container.decode(JSONValue.self, forKey: key)
-        }
-        unknownFields = unknown
+        weekPlan = try container.decodeIfPresent(WeekPlan.self, forKey: Field.weekPlan.key) ?? WeekPlan()
+        unknownFields = try container.unknownFields(besides: Field.allCases.map(\.rawValue))
     }
 
     /// Schreibt den Auftrag samt der aufbewahrten unbekannten Felder.
@@ -227,10 +224,7 @@ public struct Assignment: Codable, Equatable, Identifiable, Sendable {
     /// - Throws: Fehler des Kodierers.
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: AnyCodingKey.self)
-        let known = Set(Field.allCases.map(\.rawValue))
-        for (name, value) in unknownFields where !known.contains(name) {
-            try container.encode(value, forKey: AnyCodingKey(name))
-        }
+        try container.encode(unknown: unknownFields, besides: Field.allCases.map(\.rawValue))
         try container.encode(formatVersion, forKey: Field.formatVersion.key)
         try container.encode(id, forKey: Field.id.key)
         try container.encode(kind, forKey: Field.kind.key)
@@ -242,6 +236,9 @@ public struct Assignment: Codable, Equatable, Identifiable, Sendable {
         try container.encodeIfPresent(completedAt, forKey: Field.completedAt.key)
         try container.encode(completionNote, forKey: Field.completionNote.key)
         try container.encode(modifiedAt, forKey: Field.modifiedAt.key)
+        if !weekPlan.isEmpty {
+            try container.encode(weekPlan, forKey: Field.weekPlan.key)
+        }
     }
 
     /// `true`, wenn der Auftrag erledigt ist.
@@ -274,6 +271,7 @@ public struct Assignment: Codable, Equatable, Identifiable, Sendable {
         copy.completedAt = completedAt
         copy.completionNote = completionNote
         copy.modifiedAt = now ?? modifiedAt
+        copy.weekPlan = weekPlan
         copy.unknownFields = unknownFields
         return copy
     }

@@ -10,9 +10,9 @@
 //  - `AssignmentBook`: Reihenfolge der Zeilen (Abschnitte „Aufträge“ und
 //    „Delegationen“; Offene nach Datum, ohne Datum in Seitenfolge;
 //    Erledigte darunter) und Umbruch auf mehrere Listenseiten.
-//  - `AssignmentBookLayout`: Lage der Zeilen auf dem Papier des
-//    Notizbuchs – jede Schreibzeile sitzt auf der Lineatur – und die
-//    Tippflächen für Zeichen und Text einer Zeile.
+//  - `AssignmentBookLayout`: Lage auf dem Papier des Notizbuchs – je
+//    Auftrag eine Schreibzeile auf der Lineatur (SW-67), rechts sieben
+//    Spalten für die Wochentage (SW-55) – und die Tippflächen.
 //
 //  Abgrenzung: Die Listen mit Filter und Gruppierung (Fenster der
 //  Aufträge) → AssignmentList. Das Zeichnen der Seite → App
@@ -33,6 +33,23 @@ public enum AssignmentBookRow: Equatable, Sendable {
     case entry(AssignmentEntry)
     /// Hinweis, wie man einen Auftrag erfasst; steht allein auf der leeren Liste.
     case hint
+
+    /// Schreibzeilen, die die Zeile einnimmt: eine je Auftrag; die Überschrift trägt darüber die der Spalten.
+    public var lineCount: Int {
+        switch self {
+        case .heading: return 2
+        case .entry: return 1
+        case .hint: return 5
+        }
+    }
+
+    /// `true` für einen eigenen Auftrag: Nur er hat Spalten für die Wochentage.
+    public var hasColumns: Bool {
+        if case .entry(let entry) = self {
+            return entry.assignment.kind == .own
+        }
+        return self == .heading(.own)
+    }
 }
 
 /// Inhalt der Auftragsliste im Notizbuch.
@@ -77,31 +94,50 @@ public enum AssignmentBook {
 
     /// Verteilt die Zeilen auf Listenseiten.
     ///
-    /// Verarbeitung: Jede Seite fasst `rowsPerPage` Zeilen, mindestens
-    /// zwei. Eine Überschrift steht nie als letzte Zeile einer Seite; sie
-    /// rückt mit ihrem ersten Eintrag auf die nächste.
+    /// Eine Überschrift steht nie als letzte Zeile einer Seite; sie rückt mit ihrem ersten Eintrag auf die nächste.
+    /// Geht ein Abschnitt über das Seitenende, beginnt die nächste Seite wieder mit seiner Überschrift – sonst fehlten
+    /// dort die Wochentage über den Spalten.
     ///
     /// - Parameters:
     ///   - entries: alle Aufträge der Notiz.
-    ///   - rowsPerPage: Zeilen je Seite.
+    ///   - linesPerPage: Schreibzeilen je Seite; gerechnet wird mit mindestens drei (Überschrift und ein Eintrag).
     /// - Returns: Zeilen je Listenseite; immer mindestens eine Seite.
-    public static func pages(_ entries: [AssignmentEntry], rowsPerPage: Int) -> [[AssignmentBookRow]] {
-        let capacity = max(rowsPerPage, 2)
+    public static func pages(_ entries: [AssignmentEntry], linesPerPage: Int) -> [[AssignmentBookRow]] {
+        let capacity = max(linesPerPage, 3)
         var pages: [[AssignmentBookRow]] = []
         var current: [AssignmentBookRow] = []
+        var used = 0
         for row in rows(entries) {
-            var isFull = current.count >= capacity
-            if case .heading = row, current.count == capacity - 1 {
-                isFull = true
+            var needed = row.lineCount
+            if case .heading = row {
+                needed += 1
             }
-            if isFull {
+            if used + needed > capacity, !current.isEmpty {
                 pages.append(current)
                 current = []
+                used = 0
+                if case .entry(let entry) = row {
+                    current = [.heading(entry.assignment.kind)]
+                    used = current[0].lineCount
+                }
             }
             current.append(row)
+            used += row.lineCount
         }
         pages.append(current)
         return pages
+    }
+
+    /// Erste Schreibzeile jeder Zeile einer Listenseite.
+    ///
+    /// - Parameter rows: Zeilen der Listenseite.
+    /// - Returns: je Zeile ihre Position auf der Seite in Schreibzeilen, ab 0.
+    public static func firstLines(of rows: [AssignmentBookRow]) -> [Int] {
+        var next = 0
+        return rows.map { row in
+            defer { next += row.lineCount }
+            return next
+        }
     }
 }
 
@@ -111,6 +147,12 @@ public struct AssignmentBookLayout: Equatable, Sendable {
     public static let margin: CGFloat = 28
     /// Abstand zwischen Zeichen und Text in Punkt.
     public static let signGap: CGFloat = 12
+    /// Rand rechts von den Spalten der Wochentage in Punkt.
+    public static let columnEdge: CGFloat = 12
+    /// Abstand zwischen Text und Spalten in Punkt.
+    public static let columnGap: CGFloat = 6
+    /// Größte Breite einer Spalte in Punkt.
+    public static let maximumColumnWidth: CGFloat = 30
 
     /// Größe der Seite in Punkt.
     public let pageSize: CGSize
@@ -141,47 +183,40 @@ public struct AssignmentBookLayout: Equatable, Sendable {
         Self.margin
     }
 
-    /// Höhe einer Zeile: zwei Schreibzeilen.
-    public var rowHeight: CGFloat {
-        2 * pitch
-    }
-
     /// Grundlinie des Seitentitels.
     public var titleBaseline: CGFloat {
         origin + pitch
     }
 
-    /// Zeilen, die auf die Seite passen; mindestens zwei (Überschrift und ein Eintrag).
-    public var rowsPerPage: Int {
-        let available = pageSize.height - PaperRuling.bottomMargin - (origin + 2 * pitch)
-        return max(Int((available / rowHeight).rounded(.down)), 2)
+    /// Schreibzeilen, die auf die Seite passen; mindestens drei (Überschrift und ein Eintrag).
+    public var linesPerPage: Int {
+        let available = pageSize.height - PaperRuling.bottomMargin - lineFrame(0).minY
+        return max(Int((available / pitch).rounded(.down)), 3)
     }
 
-    /// Rahmen einer Zeile über die ganze Breite der Seite.
+    /// Rahmen einer Schreibzeile über die ganze Breite der Seite; ihr unterer Rand ist die Grundlinie.
     ///
-    /// - Parameter row: Position der Zeile auf der Seite, ab 0.
+    /// - Parameter line: Position auf der Seite, ab 0.
     /// - Returns: Rahmen in Seitenkoordinaten.
-    public func rowFrame(_ row: Int) -> CGRect {
-        CGRect(x: 0, y: origin + 2 * pitch + CGFloat(row) * rowHeight, width: pageSize.width, height: rowHeight)
+    public func lineFrame(_ line: Int) -> CGRect {
+        CGRect(x: 0, y: origin + 2 * pitch + CGFloat(line) * pitch, width: pageSize.width, height: pitch)
     }
 
-    /// Grundlinie einer Schreibzeile innerhalb einer Zeile.
+    /// Grundlinie einer Schreibzeile; sie liegt auf einer Linie des Papiers.
     ///
-    /// - Parameters:
-    ///   - row: Position der Zeile auf der Seite, ab 0.
-    ///   - line: `0` = obere Schreibzeile (Notiz bzw. Empfänger), `1` = untere (Datum, Seite, Vermerk).
-    /// - Returns: Höhe der Grundlinie; sie liegt auf einer Linie des Papiers.
-    public func baseline(row: Int, line: Int) -> CGFloat {
-        rowFrame(row).minY + CGFloat(line + 1) * pitch
+    /// - Parameter line: Position auf der Seite, ab 0.
+    /// - Returns: Höhe in Seitenkoordinaten.
+    public func baseline(_ line: Int) -> CGFloat {
+        lineFrame(line).maxY
     }
 
-    /// Rahmen des Zeichens einer Zeile.
+    /// Rahmen des Zeichens eines Eintrags.
     ///
-    /// - Parameter row: Position der Zeile auf der Seite, ab 0.
+    /// - Parameter line: Schreibzeile des Eintrags.
     /// - Returns: Quadrat in der Größe der Zeichen auf den Seiten, senkrecht in der Mitte der Zeile.
-    public func signFrame(row: Int) -> CGRect {
+    public func signFrame(_ line: Int) -> CGRect {
         let size = CGFloat(AssignmentLayout.signSize)
-        return CGRect(x: margin, y: rowFrame(row).midY - size / 2, width: size, height: size)
+        return CGRect(x: margin, y: lineFrame(line).midY - size / 2, width: size, height: size)
     }
 
     /// Linker Rand des Texts.
@@ -189,26 +224,44 @@ public struct AssignmentBookLayout: Equatable, Sendable {
         margin + CGFloat(AssignmentLayout.signSize) + Self.signGap
     }
 
+    /// Breite einer Spalte: so breit wie möglich, solange für den Text die halbe Seite bleibt.
+    public var columnWidth: CGFloat {
+        let free = pageSize.width / 2 - textMinX - Self.columnGap - Self.columnEdge
+        return min(max(free / CGFloat(PlanWeekday.allCases.count), 0), Self.maximumColumnWidth)
+    }
+
+    /// Linker Rand der ersten Spalte.
+    public var columnsMinX: CGFloat {
+        pageSize.width - Self.columnEdge - CGFloat(PlanWeekday.allCases.count) * columnWidth
+    }
+
     /// Rechter Rand des Texts.
-    public var textMaxX: CGFloat {
-        pageSize.width - margin
+    ///
+    /// - Parameter hasColumns: `true` für Zeilen mit den Spalten der Wochentage.
+    /// - Returns: Lage in Seitenkoordinaten.
+    public func textMaxX(hasColumns: Bool) -> CGFloat {
+        hasColumns ? columnsMinX - Self.columnGap : pageSize.width - margin
     }
 
-    /// Tippfläche des Zeichens einer Zeile: vom Blattrand bis zum Text, über die ganze Höhe der Zeile.
+    /// Zelle eines Wochentags; zugleich ihre Tippfläche.
     ///
-    /// - Parameter row: Position der Zeile auf der Seite, ab 0.
+    /// - Parameters:
+    ///   - weekday: Wochentag.
+    ///   - line: Schreibzeile.
+    /// - Returns: Rahmen in Seitenkoordinaten.
+    public func cell(_ weekday: PlanWeekday, line: Int) -> CGRect {
+        let frame = lineFrame(line)
+        return CGRect(x: columnsMinX + CGFloat(weekday.column) * columnWidth, y: frame.minY, width: columnWidth, height: frame.height)
+    }
+
+    /// Tippfläche eines Eintrags: vom linken Blattrand bis zu den Spalten, ohne Spalten bis zum rechten Blattrand.
+    ///
+    /// - Parameters:
+    ///   - line: Schreibzeile des Eintrags.
+    ///   - hasColumns: `true` für Zeilen mit den Spalten der Wochentage.
     /// - Returns: Rahmen in Seitenkoordinaten; ein Tipp öffnet das Fenster des Auftrags.
-    public func signZone(row: Int) -> CGRect {
-        let frame = rowFrame(row)
-        return CGRect(x: 0, y: frame.minY, width: textMinX, height: frame.height)
-    }
-
-    /// Tippfläche des Texts einer Zeile: vom Text bis zum rechten Blattrand.
-    ///
-    /// - Parameter row: Position der Zeile auf der Seite, ab 0.
-    /// - Returns: Rahmen in Seitenkoordinaten; ein Tipp öffnet die Seite des Auftrags.
-    public func textZone(row: Int) -> CGRect {
-        let frame = rowFrame(row)
-        return CGRect(x: textMinX, y: frame.minY, width: pageSize.width - textMinX, height: frame.height)
+    public func entryZone(line: Int, hasColumns: Bool) -> CGRect {
+        let frame = lineFrame(line)
+        return CGRect(x: 0, y: frame.minY, width: hasColumns ? columnsMinX : pageSize.width, height: frame.height)
     }
 }

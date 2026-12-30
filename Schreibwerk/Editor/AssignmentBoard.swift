@@ -58,6 +58,8 @@ final class AssignmentBoard {
     @ObservationIgnored private var writeTask: Task<Void, Never>?
     /// Zählt eigene Änderungen, damit ein währenddessen gelesener Stand der Ablage verworfen wird.
     @ObservationIgnored private var changeCount = 0
+    /// Zuletzt selbst gespeicherter Stand je Auftrag (siehe `latest`).
+    @ObservationIgnored private var saved: [UUID: Assignment] = [:]
 
     /// Wartezeit vor einem erneuten Schreiben.
     @ObservationIgnored private let retryInterval: Duration
@@ -132,6 +134,37 @@ final class AssignmentBoard {
 
     // MARK: - Ändern
 
+    /// Jüngster bekannter Stand eines Auftrags.
+    ///
+    /// Eine Liste zeigt den Stand ihres letzten Lesens. Zwei schnelle Änderungen hintereinander – etwa zwei Wochentage –
+    /// bauten sonst beide darauf auf, und die zweite nähme die erste zurück.
+    ///
+    /// - Parameter assignment: Auftrag, wie ihn die Oberfläche zeigt.
+    /// - Returns: eigener zuletzt gespeicherter Stand, wenn er nicht älter ist; sonst der der gezeigten Seite oder der übergebene.
+    func latest(_ assignment: Assignment) -> Assignment {
+        let shown = item(assignment.id) ?? assignment
+        guard let own = saved[assignment.id], own.modifiedAt >= shown.modifiedAt else {
+            return shown
+        }
+        return own
+    }
+
+    /// Trägt für einen Wochentag eine Priorität ein oder nimmt sie weg (SW-55).
+    ///
+    /// - Parameters:
+    ///   - priority: Priorität oder `nil`.
+    ///   - weekday: Wochentag.
+    ///   - assignment: Auftrag.
+    ///   - pageID: Kennung seiner Seite.
+    func plan(_ priority: PlanPriority?, on weekday: PlanWeekday, for assignment: Assignment, pageID: UUID) {
+        var changed = latest(assignment)
+        guard changed.weekPlan[weekday] != priority else {
+            return
+        }
+        changed.weekPlan[weekday] = priority
+        save(changed, pageID: pageID)
+    }
+
     /// Legt auf der gezeigten Seite einen Auftrag an.
     ///
     /// - Parameters:
@@ -198,6 +231,7 @@ final class AssignmentBoard {
     ///   - id: Kennung des Auftrags.
     ///   - pageID: Kennung seiner Seite.
     func remove(_ id: UUID, pageID: UUID) {
+        saved[id] = nil
         if pageID == self.pageID {
             items.removeAll { $0.id == id }
             version += 1
@@ -229,6 +263,7 @@ final class AssignmentBoard {
     ///   - assignment: Auftrag, wie er gelten soll.
     ///   - pageID: Kennung seiner Seite.
     private func store(_ assignment: Assignment, pageID: UUID) {
+        saved[assignment.id] = assignment
         if pageID == self.pageID {
             items = AssignmentLayout.ordered(items.filter { $0.id != assignment.id } + [assignment])
             version += 1

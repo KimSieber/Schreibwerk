@@ -154,12 +154,7 @@ public struct MindNode: Codable, Equatable, Identifiable, Sendable {
         isCollapsed = try container.decodeIfPresent(Bool.self, forKey: Field.isCollapsed.key) ?? false
         inkSize = try container.decodeIfPresent(MindVector.self, forKey: Field.inkSize.key).flatMap { $0.isFinite ? $0 : nil }
         modifiedAt = try container.decode(Date.self, forKey: Field.modifiedAt.key)
-        let known = Set(Field.allCases.map(\.rawValue))
-        var unknown: [String: JSONValue] = [:]
-        for key in container.allKeys where !known.contains(key.stringValue) {
-            unknown[key.stringValue] = try container.decode(JSONValue.self, forKey: key)
-        }
-        unknownFields = unknown
+        unknownFields = try container.unknownFields(besides: Field.allCases.map(\.rawValue))
     }
 
     /// Schreibt den Knoten samt der aufbewahrten unbekannten Felder.
@@ -168,10 +163,7 @@ public struct MindNode: Codable, Equatable, Identifiable, Sendable {
     /// - Throws: Fehler des Kodierers.
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: AnyCodingKey.self)
-        let known = Set(Field.allCases.map(\.rawValue))
-        for (name, value) in unknownFields where !known.contains(name) {
-            try container.encode(value, forKey: AnyCodingKey(name))
-        }
+        try container.encode(unknown: unknownFields, besides: Field.allCases.map(\.rawValue))
         try container.encode(formatVersion, forKey: Field.formatVersion.key)
         try container.encode(id, forKey: Field.id.key)
         try container.encodeIfPresent(parentID, forKey: Field.parentID.key)

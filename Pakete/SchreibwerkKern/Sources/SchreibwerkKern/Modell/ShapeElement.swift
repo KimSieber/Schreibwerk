@@ -287,10 +287,7 @@ struct ShapeFile: Codable, Equatable {
             id: try container.decode(UUID.self, forKey: Field.id.key), frame: try container.decode(PageFrame.self, forKey: Field.frame.key), style: style
         )
         modifiedAt = try container.decodeIfPresent(Date.self, forKey: Field.modifiedAt.key) ?? createdAt
-        let known = Set(Field.allCases.map(\.rawValue))
-        for key in container.allKeys where !known.contains(key.stringValue) {
-            unknownFields[key.stringValue] = try container.decode(JSONValue.self, forKey: key)
-        }
+        unknownFields = try container.unknownFields(besides: Field.allCases.map(\.rawValue))
     }
 
     /// Schreibt die Form samt der aufbewahrten unbekannten Felder.
@@ -299,9 +296,7 @@ struct ShapeFile: Codable, Equatable {
     /// - Throws: Fehler des Kodierers.
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: AnyCodingKey.self)
-        for (name, value) in unknownFields {
-            try container.encode(value, forKey: AnyCodingKey(name))
-        }
+        try container.encode(unknown: unknownFields, besides: Field.allCases.map(\.rawValue))
         guard let style = element.shape else {
             throw StorageError.invalid("shape")
         }

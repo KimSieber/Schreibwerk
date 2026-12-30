@@ -91,7 +91,7 @@ struct AltablageTests {
         #expect(snapshot(of: logs) == logged, "die Konfliktkopie im Protokoll bleibt liegen")
 
         // Alles, was die ältere Version mit der Bibliothek tun kann.
-        let note = try #require(library.notes.first)
+        let note = try #require(library.notes.first { $0.title == "Heft" })
         let folder = try #require(library.folders.first)
         let added = try store.createNote(kind: .looseNote, title: "Zettel", coverColorHex: "#378ADD", folderID: folder.id, now: now)
         let page = try store.addPage(to: added.id, now: now).page
@@ -100,6 +100,11 @@ struct AltablageTests {
         _ = try store.setTrashed(copy.id, trashed: true, now: now)
         try store.deleteNote(copy.id)
         _ = try store.updateNote(note.id, now: now) { $0.title = "Heft, umbenannt" }
+        // Auftrag mit einem Feld, das diese Version nicht kennt (geplante Wochentage, seit 0.7): ändern und schreiben.
+        let taskPage = try #require(note.pageIDs.first { (try? store.loadAssignments(noteID: note.id, pageID: $0))?.isEmpty == false })
+        var task = try #require(try store.loadAssignments(noteID: note.id, pageID: taskPage).first)
+        task.note += ", geändert"
+        try store.saveAssignment(task, noteID: note.id, pageID: taskPage)
         _ = try store.reconcilePages(noteID: note.id, now: now)
         _ = try store.removeUnusedAttachments(noteID: note.id)
         // Der Ordner, in dem auch das Whiteboard liegt, wird gelöscht.

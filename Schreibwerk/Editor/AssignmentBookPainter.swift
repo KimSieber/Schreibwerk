@@ -4,6 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 15.12.2026 (v0.2.3)
 //  Geändert: 18.12.2026 (v0.3.5: Zeichen mit der Kennung des Auftrags, SW-36)
+//  Geändert: 29.12.2026 (v0.7: eine Zeile je Auftrag, Wochentage, SW-67, SW-55)
 //
 //  Zweck: Zeichnet eine Seite der Auftragsliste, die im Notizbuch vor der
 //  ersten Seite steht – auf dem Papier des Notizbuchs, die Schrift auf
@@ -17,7 +18,7 @@
 //  (AssignmentBook, AssignmentBookLayout). Die Bedienung → AssignmentBookView.
 //
 //  Abhängigkeiten: UIKit, SchreibwerkKern, AssignmentPainter, PaperPainter,
-//  AssignmentListView (Texte für Datum und Überfälligkeit).
+//  AssignmentListView (Titel eines Auftrags).
 //
 
 import SchreibwerkKern
@@ -27,28 +28,14 @@ import UIKit
 enum AssignmentBookPainter {
     /// Schriftfarbe: dunkles Tintenblau.
     static let inkColor = UIColor(red: 0.11, green: 0.15, blue: 0.27, alpha: 1)
-    /// Farbe der Nebenangaben (Seitennummer, Seitenzähler).
+    /// Farbe der Nebenangaben (Seitenzähler, Überschriften der Spalten).
     static let fadedColor = UIColor(red: 0.36, green: 0.40, blue: 0.50, alpha: 1)
-    /// Farbe eines überfälligen Datums.
-    static let overdueColor = UIColor(red: 0.83, green: 0.16, blue: 0.14, alpha: 1)
+    /// Farbe der Linien zwischen den Spalten.
+    static let gridColor = UIColor(red: 0.36, green: 0.40, blue: 0.50, alpha: 0.35)
     /// Deckkraft erledigter Einträge.
     static let doneAlpha: CGFloat = 0.5
     /// Abstand der Schrift über der Linie in Punkt.
     static let lift: CGFloat = 3
-
-    /// Texte eines Eintrags.
-    struct EntryText: Equatable {
-        /// Obere Schreibzeile: Notiz, bei Delegationen Empfänger und Notiz.
-        let title: String
-        /// Datum.
-        let date: String
-        /// Seitennummer.
-        let page: String
-        /// Erledigungsvermerk; leer bei offenen Einträgen.
-        let remark: String
-        /// `true`, wenn der Eintrag offen und sein Datum überschritten ist.
-        let isOverdue: Bool
-    }
 
     /// Schrift mit handschriftlichem Charakter.
     ///
@@ -69,47 +56,59 @@ enum AssignmentBookPainter {
         kind == .own ? String(localized: "Aufträge") : String(localized: "Delegationen")
     }
 
-    /// Texte eines Eintrags.
+    /// Text eines Eintrags: die Notiz, bei Delegationen Empfänger und Notiz, in einer Zeile.
     ///
-    /// - Parameters:
-    ///   - entry: Eintrag.
-    ///   - today: heutiger Tag.
-    ///   - calendar: Kalender des Nutzers.
-    /// - Returns: Titel, Datum, Seite, Vermerk und ob der Eintrag überfällig ist.
-    static func text(for entry: AssignmentEntry, today: Date = Date(), calendar: Calendar = .current) -> EntryText {
-        let assignment = entry.assignment
+    /// - Parameter assignment: Auftrag.
+    /// - Returns: Text ohne Zeilenumbrüche.
+    static func title(of assignment: Assignment) -> String {
         let note = assignment.note.trimmingCharacters(in: .whitespacesAndNewlines)
         var title = AssignmentListView.title(of: assignment)
         if assignment.kind == .delegation, !note.isEmpty {
             title += " – " + note
         }
-        return EntryText(
-            title: title,
-            date: AssignmentListView.dateText(assignment.dueDay, calendar: calendar),
-            page: String(localized: "S. \(String(entry.pageNumber))"),
-            remark: assignment.isDone ? remark(of: assignment) : "",
-            isOverdue: AssignmentListView.isOverdue(assignment, today: today, calendar: calendar)
-        )
-    }
-
-    /// Vermerk eines erledigten Eintrags.
-    ///
-    /// - Parameter assignment: erledigter Auftrag.
-    /// - Returns: „Erledigt“, mit dem Erledigungsvermerk dahinter, wenn einer eingetragen ist.
-    static func remark(of assignment: Assignment) -> String {
-        let note = assignment.shownCompletionNote
-        return note.isEmpty ? String(localized: "Erledigt") : String(localized: "Erledigt: \(note)")
+        return title.split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 
     /// Text, den Bedienungshilfen zu einem Eintrag vorlesen.
     ///
-    /// - Parameter entry: Eintrag.
-    /// - Returns: Titel, Datum, Seite und Vermerk in einem Satz.
-    static func spokenText(for entry: AssignmentEntry) -> String {
-        let text = text(for: entry)
-        return [text.title, text.date, String(localized: "Seite \(String(entry.pageNumber))"), text.remark]
-            .filter { !$0.isEmpty }
-            .joined(separator: ", ")
+    /// - Parameter assignment: Auftrag.
+    /// - Returns: Art, Text und ob er erledigt ist.
+    static func spokenText(for assignment: Assignment) -> String {
+        [
+            assignment.kind == .own ? String(localized: "Auftrag") : String(localized: "Delegation"), title(of: assignment),
+            assignment.isDone ? String(localized: "Erledigt") : "",
+        ]
+        .filter { !$0.isEmpty }
+        .joined(separator: ", ")
+    }
+
+    /// Überschrift einer Spalte.
+    ///
+    /// - Parameter weekday: Wochentag.
+    /// - Returns: „Mo“ bis „So“.
+    static func shortName(of weekday: PlanWeekday) -> String {
+        switch weekday {
+        case .monday: return String(localized: "Mo")
+        case .tuesday: return String(localized: "Di")
+        case .wednesday: return String(localized: "Mi")
+        case .thursday: return String(localized: "Do")
+        case .friday: return String(localized: "Fr")
+        case .saturday: return String(localized: "Sa")
+        case .sunday: return String(localized: "So")
+        }
+    }
+
+    /// Ausgeschriebener Name eines Wochentags, für Bedienungshilfen und das Menü der Zelle.
+    ///
+    /// - Parameters:
+    ///   - weekday: Wochentag.
+    ///   - locale: Sprache.
+    /// - Returns: „Montag“ bis „Sonntag“.
+    static func name(of weekday: PlanWeekday, locale: Locale = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        // Die Namen des Kalenders beginnen mit Sonntag.
+        return calendar.standaloneWeekdaySymbols[(weekday.column + 1) % 7]
     }
 
     /// Zeichnet eine Listenseite samt Papier in den aktuellen Kontext, in Seitenkoordinaten.
@@ -126,17 +125,23 @@ enum AssignmentBookPainter {
     ) {
         PaperPainter.draw(in: context, style: style, pageSize: layout.pageSize, scale: 1)
         drawTitle(layout: layout, pageNumber: pageNumber, pageCount: pageCount)
-        for (index, row) in rows.enumerated() {
+        for (row, line) in zip(rows, AssignmentBook.firstLines(of: rows)) {
             switch row {
             case .heading(let kind):
-                drawHeading(heading(for: kind), row: index, layout: layout)
+                drawHeading(heading(for: kind), line: line + 1, layout: layout)
+                if row.hasColumns {
+                    drawColumnHeadings(line: line, layout: layout)
+                }
             case .entry(let entry):
+                if row.hasColumns {
+                    drawGrid(line: line, layout: layout)
+                }
                 context.saveGState()
                 context.setAlpha(entry.assignment.isDone ? doneAlpha : 1)
-                drawEntry(entry, row: index, layout: layout)
+                drawEntry(entry.assignment, line: line, layout: layout)
                 context.restoreGState()
             case .hint:
-                drawHint(row: index, layout: layout)
+                drawHint(line: line, layout: layout)
             }
         }
     }
@@ -172,7 +177,7 @@ enum AssignmentBookPainter {
     ///   - pageNumber: Nummer der Listenseite ab 1.
     ///   - pageCount: Anzahl der Listenseiten.
     private static func drawTitle(layout: AssignmentBookLayout, pageNumber: Int, pageCount: Int) {
-        var right = layout.textMaxX
+        var right = layout.textMaxX(hasColumns: false)
         if pageCount > 1 {
             let counter = "\(pageNumber) / \(pageCount)"
             let font = font(size: 12)
@@ -187,11 +192,11 @@ enum AssignmentBookPainter {
     ///
     /// - Parameters:
     ///   - text: Überschrift.
-    ///   - row: Position der Zeile auf der Seite.
+    ///   - line: Schreibzeile der Überschrift.
     ///   - layout: Lage der Zeilen.
-    private static func drawHeading(_ text: String, row: Int, layout: AssignmentBookLayout) {
-        let baseline = layout.baseline(row: row, line: 1)
-        let end = drawLine(text, font: font(size: 16, isBold: true), color: inkColor, x: layout.margin, baseline: baseline, maxX: layout.textMaxX)
+    private static func drawHeading(_ text: String, line: Int, layout: AssignmentBookLayout) {
+        let baseline = layout.baseline(line)
+        let end = drawLine(text, font: font(size: 16, isBold: true), color: inkColor, x: layout.margin, baseline: baseline, maxX: layout.textMaxX(hasColumns: true))
         let underline = UIBezierPath()
         underline.move(to: CGPoint(x: layout.margin, y: baseline + 1.5))
         underline.addQuadCurve(to: CGPoint(x: end + 6, y: baseline + 1), controlPoint: CGPoint(x: (layout.margin + end) / 2, y: baseline + 3))
@@ -201,29 +206,77 @@ enum AssignmentBookPainter {
         underline.stroke()
     }
 
-    /// Zeichnet einen Eintrag: Zeichen, darüber die Notiz, darunter Datum, Seite und Vermerk.
+    /// Zeichnet „Erledigen geplant (Prio)“ und darunter die Wochentage.
     ///
     /// - Parameters:
-    ///   - entry: Eintrag.
-    ///   - row: Position der Zeile auf der Seite.
+    ///   - line: obere der beiden Schreibzeilen.
     ///   - layout: Lage der Zeilen.
-    private static func drawEntry(_ entry: AssignmentEntry, row: Int, layout: AssignmentBookLayout) {
-        let text = text(for: entry)
-        AssignmentPainter.drawSign(kind: entry.assignment.kind, isDone: entry.assignment.isDone, in: layout.signFrame(row: row), id: entry.assignment.id)
-        drawLine(text.title, font: font(size: 15), color: inkColor, x: layout.textMinX, baseline: layout.baseline(row: row, line: 0), maxX: layout.textMaxX)
-        let detail = font(size: 11.5)
-        let baseline = layout.baseline(row: row, line: 1)
-        var x = drawLine(text.date, font: detail, color: text.isOverdue ? overdueColor : fadedColor, x: layout.textMinX, baseline: baseline, maxX: layout.textMaxX)
-        x = drawLine(text.page, font: detail, color: fadedColor, x: x + 14, baseline: baseline, maxX: layout.textMaxX)
-        drawLine(text.remark, font: detail, color: AssignmentPainter.doneColor, x: x + 14, baseline: baseline, maxX: layout.textMaxX)
+    private static func drawColumnHeadings(line: Int, layout: AssignmentBookLayout) {
+        let first = layout.cell(.monday, line: line), last = layout.cell(.sunday, line: line)
+        drawCentered(String(localized: "Erledigen geplant (Prio)"), font: font(size: 10), color: fadedColor, in: first.union(last))
+        for weekday in PlanWeekday.allCases {
+            drawCentered(shortName(of: weekday), font: font(size: 11.5, isBold: true), color: fadedColor, in: layout.cell(weekday, line: line + 1))
+        }
+    }
+
+    /// Zeichnet einen Text einzeilig in der Mitte eines Rahmens; seine Grundlinie ist der untere Rand.
+    ///
+    /// - Parameters:
+    ///   - text: Text.
+    ///   - font: Schrift.
+    ///   - color: Farbe.
+    ///   - rect: Rahmen.
+    private static func drawCentered(_ text: String, font: UIFont, color: UIColor, in rect: CGRect) {
+        let width = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        drawLine(text, font: font, color: color, x: max(rect.midX - width / 2, rect.minX), baseline: rect.maxY, maxX: rect.maxX)
+    }
+
+    /// Zeichnet die senkrechten Linien zwischen den Spalten einer Zeile.
+    ///
+    /// - Parameters:
+    ///   - line: Schreibzeile.
+    ///   - layout: Lage der Zeilen.
+    private static func drawGrid(line: Int, layout: AssignmentBookLayout) {
+        let grid = UIBezierPath()
+        for weekday in PlanWeekday.allCases {
+            let cell = layout.cell(weekday, line: line)
+            grid.move(to: CGPoint(x: cell.minX, y: cell.minY))
+            grid.addLine(to: CGPoint(x: cell.minX, y: cell.maxY))
+        }
+        grid.lineWidth = 0.6
+        gridColor.setStroke()
+        grid.stroke()
+    }
+
+    /// Zeichnet einen Eintrag in eine Schreibzeile: Zeichen, Text und bei eigenen Aufträgen die Prioritäten.
+    ///
+    /// - Parameters:
+    ///   - assignment: Auftrag.
+    ///   - line: Schreibzeile.
+    ///   - layout: Lage der Zeilen.
+    private static func drawEntry(_ assignment: Assignment, line: Int, layout: AssignmentBookLayout) {
+        let isOwn = assignment.kind == .own
+        AssignmentPainter.drawSign(kind: assignment.kind, isDone: assignment.isDone, in: layout.signFrame(line), id: assignment.id)
+        drawLine(
+            title(of: assignment), font: font(size: 15), color: inkColor, x: layout.textMinX, baseline: layout.baseline(line),
+            maxX: layout.textMaxX(hasColumns: isOwn)
+        )
+        guard isOwn else {
+            return
+        }
+        for weekday in PlanWeekday.allCases {
+            if let priority = assignment.weekPlan[weekday] {
+                drawCentered(String(priority.rawValue), font: font(size: 15, isBold: true), color: inkColor, in: layout.cell(weekday, line: line))
+            }
+        }
     }
 
     /// Zeichnet den Hinweis der leeren Liste über mehrere Schreibzeilen.
     ///
     /// - Parameters:
-    ///   - row: Position der Zeile auf der Seite.
+    ///   - line: erste Schreibzeile.
     ///   - layout: Lage der Zeilen.
-    private static func drawHint(row: Int, layout: AssignmentBookLayout) {
+    private static func drawHint(line: Int, layout: AssignmentBookLayout) {
         let font = font(size: 15)
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = layout.pitch
@@ -232,8 +285,8 @@ enum AssignmentBookPainter {
         let text = String(localized: "Noch keine Aufträge.") + " "
             + String(localized: "Aufträge entstehen in der Notiz: lange auf die Seite drücken und „Auftrag“ oder „Delegation“ wählen.")
         // Bei fester Zeilenhöhe sitzt die Grundlinie am unteren Rand der Zeile, abzüglich der Unterlänge.
-        let top = layout.baseline(row: row, line: 0) - layout.pitch + font.descender - lift
-        let rect = CGRect(x: layout.margin, y: top, width: layout.textMaxX - layout.margin, height: layout.pitch * 5)
+        let top = layout.lineFrame(line).minY + font.descender - lift
+        let rect = CGRect(x: layout.margin, y: top, width: layout.textMaxX(hasColumns: false) - layout.margin, height: layout.pitch * 5)
         (text as NSString).draw(
             with: rect, options: [.usesLineFragmentOrigin],
             attributes: [.font: font, .foregroundColor: fadedColor, .paragraphStyle: paragraph], context: nil

@@ -9,8 +9,9 @@
 //    Breite (Editor, Miniatur der Seitenübersicht).
 //  - `AssignmentBookView`: die Listenseite im Editor – eingepasst in die
 //    Breite, verschiebbar, mit zwei Fingern vergrößerbar. Ein Tipp auf
-//    die Zeile öffnet die Seite des Auftrags und hebt sein Zeichen
-//    hervor; ein Tipp auf das Zeichen öffnet das Fenster des Auftrags.
+//    die Zeile öffnet das Fenster des Auftrags (SW-67); von dort geht es
+//    zur Stelle in den Notizen. Ein Tipp in eine der Spalten Mo bis So
+//    öffnet das Menü für die Priorität (SW-55).
 //
 //  Die Seite wird erzeugt, nicht gespeichert, und lässt sich nicht
 //  beschreiben.
@@ -184,9 +185,10 @@ struct AssignmentBookView: View {
     ///   - number: Nummer der Listenseite ab 1.
     ///   - count: Anzahl der Listenseiten.
     ///   - width: Breite des Blatts in Punkt.
-    /// - Returns: Blatt mit Schatten; über jedem Eintrag liegen die Tippflächen für Zeichen und Text.
+    /// - Returns: Blatt mit Schatten; über jedem Eintrag liegen seine Tippflächen.
     private func sheet(rows: [AssignmentBookRow], layout: AssignmentBookLayout, number: Int, count: Int, width: CGFloat) -> some View {
         let scale = width / max(layout.pageSize.width, 1)
+        let lines = AssignmentBook.firstLines(of: rows)
         return AssignmentBookSheet(rows: rows, layout: layout, style: model.listPaper.style, pageNumber: number, pageCount: count)
             .frame(width: width)
             .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
@@ -194,61 +196,119 @@ struct AssignmentBookView: View {
                 ZStack(alignment: .topLeading) {
                     if rows == [.hint] {
                         Color.clear
-                            .frame(width: width, height: layout.rowHeight * 3 * scale)
-                            .offset(y: layout.rowFrame(0).minY * scale)
+                            .frame(width: width, height: layout.pitch * CGFloat(AssignmentBookRow.hint.lineCount) * scale)
+                            .offset(y: layout.lineFrame(0).minY * scale)
                             .accessibilityElement()
                             .accessibilityLabel(Text("Noch keine Aufträge."))
                             .accessibilityIdentifier("list.empty")
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                         if case .entry(let entry) = row {
-                            zones(for: entry, row: index, number: Self.entryNumber(at: index, in: rows), layout: layout, scale: scale)
+                            let number = Self.entryNumber(at: index, in: rows)
+                            entryButton(for: entry, number: number, zone: layout.entryZone(line: lines[index], hasColumns: row.hasColumns), scale: scale)
+                            if row.hasColumns {
+                                ForEach(PlanWeekday.allCases, id: \.self) { weekday in
+                                    planCell(for: entry, weekday: weekday, number: number, zone: layout.cell(weekday, line: lines[index]), scale: scale)
+                                }
+                            }
                         }
                     }
                 }
             }
     }
 
-    /// Tippflächen eines Eintrags: links das Zeichen, rechts der Text.
+    /// Tippfläche einer Zeile; sie öffnet das Fenster des Auftrags.
     ///
     /// - Parameters:
     ///   - entry: Eintrag.
-    ///   - row: Position der Zeile auf der Listenseite.
     ///   - number: Nummer des Eintrags auf der Listenseite, ab 1.
-    ///   - layout: Lage der Zeilen.
+    ///   - zone: Tippfläche in Seitenpunkten.
     ///   - scale: Faktor von Seitenpunkten auf die Ansicht.
-    /// - Returns: zwei unsichtbare Knöpfe an der Stelle des Eintrags.
-    @ViewBuilder
-    private func zones(for entry: AssignmentEntry, row: Int, number: Int, layout: AssignmentBookLayout, scale: CGFloat) -> some View {
-        let sign = layout.signZone(row: row), text = layout.textZone(row: row)
+    /// - Returns: unsichtbarer Knopf an der Stelle des Eintrags.
+    private func entryButton(for entry: AssignmentEntry, number: Int, zone: CGRect, scale: CGFloat) -> some View {
         Button {
             openedID = entry.assignment.id
         } label: {
-            Color.clear
-                .frame(width: sign.width * scale, height: sign.height * scale)
-                .contentShape(Rectangle())
+            area(zone, scale: scale)
         }
         .buttonStyle(.plain)
-        .offset(x: sign.minX * scale, y: sign.minY * scale)
-        .accessibilityLabel(Text(entry.assignment.kind == .own ? "Auftrag" : "Delegation"))
+        .accessibilityLabel(Text(verbatim: AssignmentBookPainter.spokenText(for: entry.assignment)))
         .accessibilityHint(Text("Öffnet das Fenster des Auftrags"))
-        .accessibilityIdentifier("list.sign.\(number)")
+        .accessibilityIdentifier("list.entry.\(number)")
         // Dialog: editor.fenster.auftrag
         .popover(isPresented: openedBinding(entry.assignment.id)) {
-            AssignmentWindow(board: model.assignments, pageID: entry.pageID, assignment: entry.assignment, isNew: false)
+            AssignmentWindow(
+                board: model.assignments, pageID: entry.pageID, assignment: entry.assignment, isNew: false,
+                place: AssignmentPlace(pageNumber: entry.pageNumber) {
+                    Task { await model.showAssignment(entry) }
+                }
+            )
         }
-        Button {
-            Task { await model.showAssignment(entry) }
+        .offset(x: zone.minX * scale, y: zone.minY * scale)
+    }
+
+    /// Zelle eines Wochentags; sie öffnet das Menü mit den Prioritäten.
+    ///
+    /// - Parameters:
+    ///   - entry: Eintrag.
+    ///   - weekday: Wochentag.
+    ///   - number: Nummer des Eintrags auf der Listenseite, ab 1.
+    ///   - zone: Tippfläche in Seitenpunkten.
+    ///   - scale: Faktor von Seitenpunkten auf die Ansicht.
+    /// - Returns: unsichtbarer Menüknopf an der Stelle der Zelle.
+    private func planCell(for entry: AssignmentEntry, weekday: PlanWeekday, number: Int, zone: CGRect, scale: CGFloat) -> some View {
+        let current = entry.assignment.weekPlan[weekday]
+        // Dialog: auftragsliste.menue.prioritaet
+        return Menu {
+            Section(AssignmentBookPainter.name(of: weekday)) {
+                ForEach(PlanPriority.allCases, id: \.self) { priority in
+                    planButton(priority, title: String(priority.rawValue), isChosen: priority == current, for: entry, weekday: weekday)
+                }
+                planButton(nil, title: String(localized: "Leer"), isChosen: current == nil, for: entry, weekday: weekday)
+            }
         } label: {
-            Color.clear
-                .frame(width: text.width * scale, height: text.height * scale)
-                .contentShape(Rectangle())
+            area(zone, scale: scale)
         }
-        .buttonStyle(.plain)
-        .offset(x: text.minX * scale, y: text.minY * scale)
-        .accessibilityLabel(Text(verbatim: AssignmentBookPainter.spokenText(for: entry)))
-        .accessibilityHint(Text("Öffnet die Seite des Auftrags"))
-        .accessibilityIdentifier("list.entry.\(number)")
+        .menuOrder(.fixed)
+        .accessibilityLabel(Text(verbatim: AssignmentBookPainter.title(of: entry.assignment) + ", " + AssignmentBookPainter.name(of: weekday)))
+        .accessibilityValue(Text(verbatim: current.map { String(localized: "Priorität \(String($0.rawValue))") } ?? String(localized: "Leer")))
+        .accessibilityIdentifier("list.plan.\(number).\(weekday.rawValue)")
+        .offset(x: zone.minX * scale, y: zone.minY * scale)
+    }
+
+    /// Eintrag im Menü einer Zelle.
+    ///
+    /// - Parameters:
+    ///   - priority: Priorität oder `nil` für „Leer“.
+    ///   - title: Beschriftung.
+    ///   - isChosen: `true` für den geltenden Stand; er trägt einen Haken.
+    ///   - entry: Eintrag.
+    ///   - weekday: Wochentag.
+    /// - Returns: Knopf.
+    private func planButton(_ priority: PlanPriority?, title: String, isChosen: Bool, for entry: AssignmentEntry, weekday: PlanWeekday) -> some View {
+        Button {
+            model.assignments.plan(priority, on: weekday, for: entry.assignment, pageID: entry.pageID)
+        } label: {
+            if isChosen {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(verbatim: title)
+            }
+        }
+        // Ohne Kennung: Einträge unter der Überschrift eines Menüs gibt das System ohne sie weiter.
+        // Oberflächentests sprechen sie über die Beschriftung an.
+    }
+
+    /// Unsichtbare Fläche in der Größe einer Tippfläche.
+    ///
+    /// - Parameters:
+    ///   - zone: Tippfläche in Seitenpunkten.
+    ///   - scale: Faktor von Seitenpunkten auf die Ansicht.
+    /// - Returns: Fläche, die Tipps annimmt.
+    private func area(_ zone: CGRect, scale: CGFloat) -> some View {
+        Color.clear
+            .frame(width: zone.width * scale, height: zone.height * scale)
+            .contentShape(Rectangle())
     }
 
     /// Bindung für das Fenster eines Auftrags.

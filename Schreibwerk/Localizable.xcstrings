@@ -1061,6 +1061,16 @@
         }
       }
     },
+    "Di": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu"
+          }
+        }
+      }
+    },
     "Dick": {
       "localizations": {
         "en": {
@@ -1351,6 +1361,16 @@
         }
       }
     },
+    "Do": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Th"
+          }
+        }
+      }
+    },
     "Doppeltippen": {
       "localizations": {
         "en": {
@@ -1591,22 +1611,22 @@
         }
       }
     },
+    "Erledigen geplant (Prio)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planned for (priority)"
+          }
+        }
+      }
+    },
     "Erledigt": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Completed"
-          }
-        }
-      }
-    },
-    "Erledigt: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Completed: %@"
           }
         }
       }
@@ -1797,6 +1817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Photo"
+          }
+        }
+      }
+    },
+    "Fr": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fr"
           }
         }
       }
@@ -2541,6 +2571,16 @@
         }
       }
     },
+    "Mi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We"
+          }
+        }
+      }
+    },
     "Mindmap": {
       "localizations": {
         "en": {
@@ -2587,6 +2627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Medium"
+          }
+        }
+      }
+    },
+    "Mo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mo"
           }
         }
       }
@@ -3311,6 +3361,16 @@
         }
       }
     },
+    "Priorität %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Priority %@"
+          }
+        }
+      }
+    },
     "Probe %@ geschrieben": {
       "localizations": {
         "en": {
@@ -3471,22 +3531,22 @@
         }
       }
     },
-    "S. %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "p. %@"
-          }
-        }
-      }
-    },
     "S. %@: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "p. %@: %@"
+          }
+        }
+      }
+    },
+    "Sa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sa"
           }
         }
       }
@@ -3737,6 +3797,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Looks again in %@ seconds"
+          }
+        }
+      }
+    },
+    "So": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su"
           }
         }
       }
@@ -4421,6 +4491,16 @@
         }
       }
     },
+    "Zur Stelle in den Notizen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to the Place in the Notes"
+          }
+        }
+      }
+    },
     "Zwischen Stift und Radierer wechseln": {
       "localizations": {
         "en": {
@@ -4517,16 +4597,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens the task window"
-          }
-        }
-      }
-    },
-    "Öffnet die Seite des Auftrags": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens the page of the task"
           }
         }
       }

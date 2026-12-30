@@ -86,12 +86,7 @@ public struct SketchPractice: Codable, Equatable, Sendable {
         let cleared = try container.decodeIfPresent(Date.self, forKey: Field.clearedAt.key)?.wholeSeconds
         clearedAt = cleared
         sessions = Self.ordered(try container.decodeIfPresent([Date].self, forKey: Field.sessions.key) ?? [], after: cleared)
-        let known = Set(Field.allCases.map(\.rawValue))
-        var unknown: [String: JSONValue] = [:]
-        for key in container.allKeys where !known.contains(key.stringValue) {
-            unknown[key.stringValue] = try container.decode(JSONValue.self, forKey: key)
-        }
-        unknownFields = unknown
+        unknownFields = try container.unknownFields(besides: Field.allCases.map(\.rawValue))
     }
 
     /// Schreibt den Übungsstand samt der aufbewahrten unbekannten Felder.
@@ -100,10 +95,7 @@ public struct SketchPractice: Codable, Equatable, Sendable {
     /// - Throws: Fehler des Kodierers.
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: AnyCodingKey.self)
-        let known = Set(Field.allCases.map(\.rawValue))
-        for (name, value) in unknownFields where !known.contains(name) {
-            try container.encode(value, forKey: AnyCodingKey(name))
-        }
+        try container.encode(unknown: unknownFields, besides: Field.allCases.map(\.rawValue))
         try container.encode(formatVersion, forKey: Field.formatVersion.key)
         try container.encode(templateID, forKey: Field.templateID.key)
         try container.encode(sessions, forKey: Field.sessions.key)

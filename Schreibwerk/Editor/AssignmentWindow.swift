@@ -22,6 +22,14 @@ import SchreibwerkKern
 import SwiftUI
 import WerkDesign
 
+/// Stelle eines Auftrags in den Notizen, wenn sein Fenster aus der Auftragsliste geöffnet wurde (SW-67).
+struct AssignmentPlace {
+    /// Seitenzahl ab 1.
+    let pageNumber: Int
+    /// Springt zur Stelle.
+    let show: () -> Void
+}
+
 /// Fenster eines Auftrags.
 struct AssignmentWindow: View {
     /// Aufträge der Notiz.
@@ -32,6 +40,8 @@ struct AssignmentWindow: View {
     let assignment: Assignment
     /// `true`, wenn der Auftrag gerade angelegt wurde.
     let isNew: Bool
+    /// Stelle in den Notizen; `nil`, wenn das Fenster schon dort steht.
+    let place: AssignmentPlace?
 
     /// Eingaben.
     @State private var draft: AssignmentDraft
@@ -49,7 +59,9 @@ struct AssignmentWindow: View {
     ///   - pageID: Kennung der Seite des Auftrags.
     ///   - assignment: Auftrag.
     ///   - isNew: `true`, wenn der Auftrag gerade angelegt wurde.
-    init(board: AssignmentBoard, pageID: UUID, assignment: Assignment, isNew: Bool) {
+    ///   - place: Stelle in den Notizen; `nil`, wenn das Fenster schon dort steht.
+    init(board: AssignmentBoard, pageID: UUID, assignment: Assignment, isNew: Bool, place: AssignmentPlace? = nil) {
+        self.place = place
         self.board = board
         self.pageID = pageID
         self.assignment = assignment
@@ -73,6 +85,20 @@ struct AssignmentWindow: View {
             header
             Divider()
             Form {
+                if let place {
+                    Section {
+                        LabeledContent("Seite") {
+                            Text(verbatim: String(place.pageNumber))
+                        }
+                        .accessibilityIdentifier("assignment.page")
+                        Button("Zur Stelle in den Notizen") {
+                            commit()
+                            dismiss()
+                            place.show()
+                        }
+                        .accessibilityIdentifier("assignment.show")
+                    }
+                }
                 Section {
                     Toggle("Datum", isOn: $draft.hasDueDay.animation(WerkAnimation.quick))
                         .accessibilityIdentifier("assignment.hasDate")
@@ -201,7 +227,7 @@ struct AssignmentWindow: View {
         guard draft.applied(to: assignment) != nil else {
             return
         }
-        let latest = board.item(assignment.id) ?? assignment
+        let latest = board.latest(assignment)
         if let changed = draft.applied(to: latest) {
             board.save(changed, pageID: pageID)
         }

@@ -100,3 +100,36 @@ struct AnyCodingKey: CodingKey, Hashable {
         self.stringValue = name
     }
 }
+
+// MARK: - Unbekannte Felder (M2-38aa7e14)
+
+extension KeyedDecodingContainer where Key == AnyCodingKey {
+    /// Felder der Datei, die diese Version nicht kennt.
+    ///
+    /// - Parameter known: Namen der bekannten Felder.
+    /// - Returns: Name → Wert aller übrigen Felder.
+    /// - Throws: `DecodingError`, wenn ein Wert kein JSON ist.
+    func unknownFields(besides known: some Sequence<String>) throws -> [String: JSONValue] {
+        let known = Set(known)
+        var unknown: [String: JSONValue] = [:]
+        for key in allKeys where !known.contains(key.stringValue) {
+            unknown[key.stringValue] = try decode(JSONValue.self, forKey: key)
+        }
+        return unknown
+    }
+}
+
+extension KeyedEncodingContainer where Key == AnyCodingKey {
+    /// Schreibt die aufbewahrten unbekannten Felder zurück; ein inzwischen bekannter Name wird übergangen.
+    ///
+    /// - Parameters:
+    ///   - unknown: aufbewahrte Felder.
+    ///   - known: Namen der bekannten Felder.
+    /// - Throws: Fehler des Kodierers.
+    mutating func encode(unknown: [String: JSONValue], besides known: some Sequence<String>) throws {
+        let known = Set(known)
+        for (name, value) in unknown where !known.contains(name) {
+            try encode(value, forKey: AnyCodingKey(name))
+        }
+    }
+}

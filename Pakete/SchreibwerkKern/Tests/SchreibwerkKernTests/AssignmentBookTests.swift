@@ -61,68 +61,62 @@ struct AssignmentBookTests {
         let own = (1...5).map { entry(.own, page: $0, day: $0) }
         let delegated = (1...2).map { entry(.delegation, page: $0, day: $0) }
         let all = own + delegated
-        // 9 Zeilen: Ü, 5 Aufträge, Ü, 2 Delegationen.
-        #expect(AssignmentBook.pages(all, rowsPerPage: 20).count == 1)
-        let split = AssignmentBook.pages(all, rowsPerPage: 7)
-        #expect(split.count == 2)
-        #expect(split[0] == [.heading(.own)] + own.map { .entry($0) }, "die Überschrift der Delegationen rückt auf die nächste Seite")
-        #expect(split[1] == [.heading(.delegation)] + delegated.map { .entry($0) })
-        let narrow = AssignmentBook.pages(all, rowsPerPage: 4)
-        #expect(narrow.map(\.count) == [4, 4, 1], "hinter der Überschrift passt noch ein Eintrag")
-        #expect(narrow.flatMap { $0 } == AssignmentBook.rows(all), "nichts geht verloren, nichts steht doppelt")
-        #expect(AssignmentBook.pages([], rowsPerPage: 10) == [[.hint]], "auch die leere Liste hat eine Seite")
-        #expect(AssignmentBook.pages(all, rowsPerPage: 0).flatMap { $0 } == AssignmentBook.rows(all), "eine unbrauchbare Seitengröße verliert nichts")
-        #expect(AssignmentBook.pages(all, rowsPerPage: 1).allSatisfy { $0.count <= 2 })
+        // Schreibzeilen: Überschrift 2, 5 Aufträge, Überschrift 2, 2 Delegationen – zusammen 11.
+        #expect(AssignmentBook.pages(all, linesPerPage: 11).count == 1)
+        let split = AssignmentBook.pages(all, linesPerPage: 9)
+        #expect(split == [
+            [.heading(.own)] + own.map { .entry($0) }, [.heading(.delegation)] + delegated.map { .entry($0) },
+        ], "die Überschrift der Delegationen rückt auf die nächste Seite")
+        // Ein Abschnitt über das Seitenende hinaus beginnt dort wieder mit seiner Überschrift.
+        let narrow = AssignmentBook.pages(all, linesPerPage: 5)
+        #expect(narrow == [
+            [.heading(.own)] + own.prefix(3).map { .entry($0) }, [.heading(.own)] + own.suffix(2).map { .entry($0) },
+            [.heading(.delegation)] + delegated.map { .entry($0) },
+        ])
+        #expect(narrow.allSatisfy { $0.map(\.lineCount).reduce(0, +) <= 5 })
+        #expect(AssignmentBook.pages([], linesPerPage: 10) == [[.hint]], "auch die leere Liste hat eine Seite")
+        let entries = AssignmentBook.pages(all, linesPerPage: 0).flatMap { $0 }.filter { $0.lineCount == 1 }
+        #expect(entries == all.map { .entry($0) }, "eine unbrauchbare Seitengröße verliert nichts")
+        #expect(AssignmentBook.firstLines(of: split[0]) == [0, 2, 3, 4, 5, 6])
+        #expect(split[0].allSatisfy(\.hasColumns) && !split[1].contains(where: \.hasColumns) && !AssignmentBookRow.hint.hasColumns)
     }
 
-    @Test("Lage: Zeilen sitzen auf der Lineatur und bleiben auf der Seite")
+    @Test("Lage: eine Schreibzeile je Auftrag, auf der Lineatur, innerhalb der Seite")
     func layout() {
         let a4 = CGSize(width: 595, height: 842)
         let lined = AssignmentBookLayout(style: .lined, pageSize: a4)
-        #expect(lined.pitch == PaperRuling.lineSpacing)
-        #expect(lined.rowHeight == 2 * PaperRuling.lineSpacing)
-        #expect(lined.rowsPerPage == 15)
-        // Jede Schreibzeile einer Zeile liegt auf einer Linie des Papiers.
+        #expect(lined.pitch == PaperRuling.lineSpacing && lined.linesPerPage == 30)
         let lines = Set(PaperRuling.pattern(style: .lined, size: a4).segments.map { $0.start.y })
-        for row in 0..<lined.rowsPerPage {
-            #expect(lines.contains(lined.baseline(row: row, line: 0)))
-            #expect(lines.contains(lined.baseline(row: row, line: 1)))
-        }
-        #expect(lines.contains(lined.titleBaseline))
-        #expect(lined.rowFrame(lined.rowsPerPage - 1).maxY <= a4.height - PaperRuling.bottomMargin)
-        #expect(lined.rowFrame(0).minY >= lined.titleBaseline)
-        #expect(lined.rowFrame(1).minY == lined.rowFrame(0).maxY)
+        #expect((0..<lined.linesPerPage).allSatisfy { lines.contains(lined.baseline($0)) } && lines.contains(lined.titleBaseline))
+        #expect(lined.lineFrame(lined.linesPerPage - 1).maxY <= a4.height - PaperRuling.bottomMargin)
+        #expect(lined.lineFrame(0).minY >= lined.titleBaseline && lined.lineFrame(1).minY == lined.lineFrame(0).maxY)
 
         let squared = AssignmentBookLayout(style: .squared, pageSize: a4)
         #expect(abs(squared.pitch - 2 * PaperRuling.gridSpacing) < 0.001)
-        #expect(squared.rowsPerPage == 12)
-        let step = PaperRuling.gridSpacing
-        for row in 0..<squared.rowsPerPage {
-            let onGrid = squared.baseline(row: row, line: 1) / step
+        for line in 0..<squared.linesPerPage {
+            let onGrid = squared.baseline(line) / PaperRuling.gridSpacing
             #expect(abs(onGrid - onGrid.rounded()) < 0.001, "auf Karos und Punkten sitzt die Schrift auf dem Raster")
         }
-        #expect(squared.rowFrame(squared.rowsPerPage - 1).maxY <= a4.height)
+        #expect(squared.lineFrame(squared.linesPerPage - 1).maxY <= a4.height)
         #expect(AssignmentBookLayout(style: .dotted, pageSize: a4) == squared)
-        #expect(AssignmentBookLayout(style: .blank, pageSize: a4).rowsPerPage == lined.rowsPerPage)
-
-        let small = AssignmentBookLayout(style: .lined, pageSize: CGSize(width: 420, height: 595))
-        #expect(small.rowsPerPage == 9)
-        #expect(AssignmentBookLayout(style: .lined, pageSize: CGSize(width: 100, height: 60)).rowsPerPage == 2, "mindestens Überschrift und ein Eintrag")
-        #expect(lined.signFrame(row: 2).maxX <= lined.textMinX)
-        #expect(lined.signFrame(row: 2).midY == lined.rowFrame(2).midY)
-        #expect(lined.textMaxX <= a4.width - lined.margin)
+        #expect(AssignmentBookLayout(style: .blank, pageSize: a4).linesPerPage == lined.linesPerPage)
+        #expect(AssignmentBookLayout(style: .lined, pageSize: CGSize(width: 100, height: 60)).linesPerPage == 3, "mindestens Überschrift und ein Eintrag")
+        #expect(lined.signFrame(2).maxX <= lined.textMinX && lined.signFrame(2).midY == lined.lineFrame(2).midY)
+        #expect(lined.lineFrame(2).contains(lined.signFrame(2)))
     }
 
-    @Test("Tippflächen: Zeichen und Text teilen die Zeile ohne Lücke und ohne Überschneidung")
-    func zones() {
-        let layout = AssignmentBookLayout(style: .lined, pageSize: CGSize(width: 595, height: 842))
-        let sign = layout.signZone(row: 1), text = layout.textZone(row: 1)
-        #expect(sign.minX == 0, "die Tippfläche des Zeichens reicht bis zum Blattrand")
-        #expect(sign.maxX == text.minX)
-        #expect(text.maxX == 595)
-        #expect(sign.union(text) == layout.rowFrame(1))
-        #expect(sign.contains(layout.signFrame(row: 1)))
-        #expect(sign.width >= 44 && sign.height >= 44, "groß genug für einen Finger")
-        #expect(layout.signZone(row: 2).minY == sign.maxY)
+    @Test("Spalten Mo bis So: auf jedem Papier bleibt für den Text die halbe Breite; Tippflächen ohne Lücke und Überschneidung", arguments: PaperFormat.allCases)
+    func columns(format: PaperFormat) {
+        let layout = AssignmentBookLayout(style: .lined, pageSize: format.size)
+        #expect(layout.textMaxX(hasColumns: true) - layout.textMinX >= format.size.width / 2 - 0.001)
+        #expect(layout.columnWidth >= 18 && layout.columnWidth <= AssignmentBookLayout.maximumColumnWidth)
+        let cells = PlanWeekday.allCases.map { layout.cell($0, line: 3) }
+        #expect(cells.count == 7 && zip(cells, cells.dropFirst()).allSatisfy { abs($0.maxX - $1.minX) < 0.001 })
+        let zone = layout.entryZone(line: 3, hasColumns: true)
+        #expect(zone.minX == 0 && abs(zone.maxX - cells[0].minX) < 0.001 && zone.contains(layout.signFrame(3)))
+        #expect(cells[6].maxX <= format.size.width)
+        #expect(layout.entryZone(line: 3, hasColumns: false) == layout.lineFrame(3), "Delegationen haben keine Spalten")
+        #expect(layout.textMaxX(hasColumns: false) == format.size.width - layout.margin)
+        #expect(layout.entryZone(line: 4, hasColumns: true).minY == zone.maxY)
     }
 }

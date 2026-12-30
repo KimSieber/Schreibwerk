@@ -125,10 +125,7 @@ public struct StickyNote: Codable, Equatable, Identifiable, Sendable {
         colorName = try container.decodeIfPresent(String.self, forKey: Field.color.key) ?? StickyColor.yellow.rawValue
         createdAt = try container.decode(Date.self, forKey: Field.createdAt.key)
         modifiedAt = try container.decodeIfPresent(Date.self, forKey: Field.modifiedAt.key) ?? createdAt
-        let known = Set(Field.allCases.map(\.rawValue))
-        for key in container.allKeys where !known.contains(key.stringValue) {
-            unknownFields[key.stringValue] = try container.decode(JSONValue.self, forKey: key)
-        }
+        unknownFields = try container.unknownFields(besides: Field.allCases.map(\.rawValue))
     }
 
     /// Schreibt den Zettel samt der aufbewahrten unbekannten Felder.
@@ -137,9 +134,7 @@ public struct StickyNote: Codable, Equatable, Identifiable, Sendable {
     /// - Throws: Fehler des Kodierers.
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: AnyCodingKey.self)
-        for (name, value) in unknownFields {
-            try container.encode(value, forKey: AnyCodingKey(name))
-        }
+        try container.encode(unknown: unknownFields, besides: Field.allCases.map(\.rawValue))
         try container.encode(StorageFormat.current, forKey: Field.formatVersion.key)
         try container.encode(id, forKey: Field.id.key)
         try container.encode(frame, forKey: Field.frame.key)
