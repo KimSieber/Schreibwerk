@@ -1,0 +1,22 @@
+{
+  "coverColorHex" : "#1D9E75",
+  "createdAt" : "2026-12-28T23:28:00Z",
+  "defaultPaper" : {
+    "format" : "a4Portrait",
+    "style" : "dotted"
+  },
+  "formatVersion" : 1,
+  "id" : "33333333-3333-4333-8333-333333333333",
+  "kind" : "whiteboard",
+  "modifiedAt" : "2026-12-28T23:28:00Z",
+  "occupied" : {
+    "height" : 50,
+    "width" : 1200,
+    "x" : -900,
+    "y" : 98
+  },
+  "pageIDs" : [
+
+  ],
+  "title" : "Tafel"
+}

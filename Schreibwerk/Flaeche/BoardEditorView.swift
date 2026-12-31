@@ -320,38 +320,39 @@ struct BoardEditorView: View {
         }
         .task {
             if saver == nil {
-                proxy.hand.record(in: library.service.store.files.log)
+                proxy.hand.record(in: library.service.log)
                 model.isResumed = isResumed
                 saver = library.keeper.register { [model] in
                     await model.flush()
                 }
             }
             await model.open()
-            model.startWatching()
         }
         .onChange(of: model.isResumeMissing) { _, isMissing in
             if isMissing {
                 dismiss()
             }
         }
-        .onChange(of: model.isLoaded) { _, _ in
-            model.startWatching()
+        .onChange(of: model.isLoaded, initial: true) { _, _ in
+            model.checkStorage()
         }
         .onDisappear {
             proxy.commitTyping()
             library.keeper.unregister(saver)
-            library.keeper.finish { [model] in await model.close() }
+            library.keeper.finish { [model, library] in
+                await model.close()
+                library.documentClosed()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 // Gesichert wird über die Anmeldung beim Wächter der Bibliothek, in einer Hintergrundaufgabe des Systems.
-                model.stopWatching()
+                model.stopChecking()
             } else if phase != .active {
-                model.stopWatching()
+                model.stopChecking()
                 library.keeper.finish { [model] in await model.flush() }
             } else {
-                model.startWatching()
-                Task { await model.syncFromStorage() }
+                model.checkStorage()
             }
         }
         // Dialog: mindmap.blatt.handschrift

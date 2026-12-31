@@ -1,10 +1,10 @@
 //
-//  PollPlanTests.swift
+//  SaveDelayTests.swift
 //  SchreibwerkKernTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 22.12.2026 (v0.5.5, SW-65)
 //
-//  Zweck: Tests zu den Abständen der Prüfungen, zur Höchstzeit bis zum
+//  Zweck: Tests zur Höchstzeit bis zum
 //  Speichern und zum Erkennen eigener Änderungen an den Ständen der
 //  Dateien – auch hinter einem Dateianbieter.
 //
@@ -15,24 +15,9 @@ import Foundation
 import Testing
 @testable import SchreibwerkKern
 
-/// Tests zum selteneren Abfragen.
-@Suite("Seltener abfragen, spätestens speichern")
-struct PollPlanTests {
-    @Test("Abstände: rasch nach einer fremden Änderung, sonst seltener, im Stromsparmodus immer am seltensten")
-    func intervals() {
-        #expect(PollPlan.interval(for: .document, sinceForeignChange: nil, isLowPower: false) == 15)
-        #expect(PollPlan.interval(for: .document, sinceForeignChange: 0, isLowPower: false) == 3)
-        #expect(PollPlan.interval(for: .document, sinceForeignChange: 119.9, isLowPower: false) == 3)
-        #expect(PollPlan.interval(for: .document, sinceForeignChange: 120, isLowPower: false) == 15)
-        #expect(PollPlan.interval(for: .document, sinceForeignChange: 1, isLowPower: true) == 30)
-        #expect(PollPlan.interval(for: .library, sinceForeignChange: nil, isLowPower: false) == 30)
-        #expect(PollPlan.interval(for: .library, sinceForeignChange: 5, isLowPower: false) == 10)
-        #expect(PollPlan.interval(for: .library, sinceForeignChange: 5, isLowPower: true) == 60)
-        #expect(PollPlan.interval(for: .library, sinceForeignChange: nil, isLowPower: true) == 60)
-        #expect(PollPlan.restAge(sinceForeignChange: nil, isLowPower: false) == 90 && PollPlan.restAge(sinceForeignChange: 5, isLowPower: false) == 30)
-        #expect(PollPlan.restAge(sinceForeignChange: 5, isLowPower: true) == 120)
-    }
-
+/// Tests zum Speichern und zum Erkennen eigener Änderungen.
+@Suite("Spätestens speichern, Eigenes erkennen")
+struct SaveDelayTests {
     @Test("Speichern: 0,9 s nach der letzten Änderung, spätestens 15 s nach der ersten ungespeicherten")
     func saving() {
         var delay = SaveDelay()

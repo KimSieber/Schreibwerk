@@ -194,7 +194,7 @@ extension SchreibwerkUITests {
         addPDF("Schreibwerk-Defekt")
         saveForm()
         XCTAssertTrue(app.alerts["Hinweis"].staticTexts["Diese PDF-Datei ist beschädigt und lässt sich nicht öffnen."].waitForExistence(timeout: 20), "Meldung fehlt")
-        tap(app.alerts["Hinweis"].buttons["OK"])
+        tapInAlert(app.alerts["Hinweis"].buttons["OK"])
         XCTAssertTrue(app.staticTexts["Noch keine Notizen"].waitForExistence(timeout: 8), "Von einer beschädigten Datei bleibt nichts")
 
         addPDF("Schreibwerk-Karte", title: "Karte")
@@ -226,6 +226,7 @@ extension SchreibwerkUITests {
             "formatVersion": 1, "id": id, "kind": "pdf", "title": "Fern", "coverColorHex": "#378ADD", "createdAt": stamp, "modifiedAt": stamp,
             "pageIDs": [String](), "defaultPaper": ["style": "lined", "format": "a4Portrait"],
         ] as [String: Any]).write(to: folder.appendingPathComponent("dokument.json"))
+        leaveAndReturn()
         let far = app.buttons["note.Fern"]
         XCTAssertTrue(far.waitForExistence(timeout: 45), "Das Dokument des anderen Geräts erscheint")
         far.tap()
@@ -238,8 +239,9 @@ extension SchreibwerkUITests {
 
         // Auf dem anderen Gerät gelöscht: Die Ansicht schließt sich mit einer Meldung.
         try FileManager.default.removeItem(at: folder)
+        leaveAndReturn()
         XCTAssertTrue(app.alerts["Hinweis"].waitForExistence(timeout: 45), "Die Meldung zum gelöschten PDF fehlt")
-        tap(app.alerts["Hinweis"].buttons["OK"])
+        tapInAlert(app.alerts["Hinweis"].buttons["OK"])
         XCTAssertTrue(card.waitForExistence(timeout: 8), "Danach erscheint die Bibliothek")
     }
 }

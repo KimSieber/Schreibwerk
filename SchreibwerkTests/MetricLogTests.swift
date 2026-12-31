@@ -83,7 +83,9 @@ struct MetricLogTests {
         let root = Support.emptyDirectory(), defaults = Support.defaults()
         let device = SyncDevice(id: "iPad-TEST0003", model: "iPad", system: "27.2", version: "0.5.5", build: "14")
         let log = SyncLog(root: root, device: device, isEnabled: false)
-        let probe = SyncProbeModel(files: FileAccess(log: log), log: log, isProviderInvolved: false, defaults: defaults)
+        let probe = SyncProbeModel(
+            service: LibraryService(store: LibraryStore(root: root, files: FileAccess(log: log))), log: log, isProviderInvolved: false, defaults: defaults
+        )
         var enabled = 0
         probe.onLogEnabled = { enabled += 1 }
         probe.setLogEnabled(true)

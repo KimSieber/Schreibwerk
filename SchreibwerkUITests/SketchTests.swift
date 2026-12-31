@@ -360,7 +360,7 @@ extension SchreibwerkUITests {
         let alert = app.alerts["Hinweis"]
         XCTAssertTrue(alert.waitForExistence(timeout: 8), "Der Fehler wird gemeldet")
         shot("96-Hinweis-Zeichnen-lernen")
-        alert.buttons["OK"].tap()
+        tapInAlert(alert.buttons["OK"])
         XCTAssertTrue(alert.waitForNonExistence(timeout: 8), "„OK“ schließt den Hinweis")
         XCTAssertEqual(sketchText("sketch.status"), "Noch nicht geübt")
     }

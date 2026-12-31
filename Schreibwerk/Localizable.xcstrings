@@ -1081,16 +1081,6 @@
         }
       }
     },
-    "Die angezeigte Seite wurde auf einem anderen Gerät gelöscht.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The page you were viewing was deleted on another device."
-          }
-        }
-      }
-    },
     "Diese Aktion ist hier nicht möglich.": {
       "localizations": {
         "en": {
@@ -1191,16 +1181,6 @@
         }
       }
     },
-    "Diese Seite wurde auf einem anderen Gerät gelöscht. Weil du sie gerade geändert hast, bleibt sie erhalten.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This page was deleted on another device. Because you have just changed it, it is kept."
-          }
-        }
-      }
-    },
     "Diesen Eintrag entfernen?": {
       "localizations": {
         "en": {
@@ -1237,16 +1217,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This document was deleted on another device."
-          }
-        }
-      }
-    },
-    "Dieses Dokument wurde auf einem anderen Gerät gelöscht. Weil du es gerade geändert hast, bleibt es erhalten.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This document was deleted on another device. Because you have just changed it, it is kept."
           }
         }
       }

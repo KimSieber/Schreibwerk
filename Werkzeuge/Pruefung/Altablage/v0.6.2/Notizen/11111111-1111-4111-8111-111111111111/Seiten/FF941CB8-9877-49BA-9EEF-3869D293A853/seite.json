@@ -1,0 +1,17 @@
+{
+  "createdAt" : "2026-12-28T23:27:00Z",
+  "elements" : [
+
+  ],
+  "formatVersion" : 1,
+  "id" : "FF941CB8-9877-49BA-9EEF-3869D293A853",
+  "modifiedAt" : "2026-12-28T23:27:00Z",
+  "paper" : {
+    "format" : "a4Portrait",
+    "style" : "lined"
+  },
+  "size" : {
+    "height" : 842,
+    "width" : 595
+  }
+}

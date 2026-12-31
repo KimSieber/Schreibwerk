@@ -15,6 +15,7 @@
 
 import PDFKit
 import SchreibwerkKern
+import SchreibwerkKernTestSupport
 import SwiftUI
 import Testing
 import UIKit
@@ -209,7 +210,7 @@ struct PDFReaderTests {
         gate.close()
         let tries = Counter()
         let waiting = Task {
-            try await model.pdfs.files.transfer { _ -> Int in
+            try await model.service.transfer { _ -> Int in
                 tries.add()
                 if tries.value == 1 {
                     // Die App geht mitten in der Übertragung in den Hintergrund.
@@ -228,7 +229,7 @@ struct PDFReaderTests {
         try await Task.sleep(for: .milliseconds(50))
         gate.open()
         #expect(try await waiting.value == 7 && tries.value == 2)
-        await #expect(throws: StorageError.notLoaded("x")) { try await model.pdfs.files.transfer { _ in throw StorageError.notLoaded("x") } }
+        await #expect(throws: StorageError.notLoaded("x")) { try await model.service.transfer { _ in throw StorageError.notLoaded("x") } }
         try await Support.remove(store.paths.root)
     }
 
@@ -301,10 +302,14 @@ struct PDFReaderTests {
         try store.updateNote(note.id, now: Date()) { $0.title = "Neu" }
         await reader.syncFromStorage()
         #expect(reader.note?.title == "Neu" && !reader.isGone)
-        reader.startWatching()
-        reader.startWatching()
         try store.setTrashed(note.id, trashed: true, now: Date())
-        await reader.syncFromStorage()
+        reader.checkStorage()
+        reader.stopChecking()
+        #expect(!reader.isGone, "eine beendete Prüfung ändert nichts mehr")
+        reader.checkStorage()
+        #expect(await SyncSupport.wait { reader.isGone }, "geprüft wird beim Öffnen und bei der Rückkehr")
+        reader.stopChecking()
+        await reader.waitForCheck()
         #expect(reader.isGone)
         try store.deleteNote(note.id)
         await next.syncFromStorage()

@@ -65,7 +65,7 @@ final class PDFAttachments {
             if local == nil {
                 let part = try files.cache.partial()
                 do {
-                    try await files.transfer { try $0.files.fetch($0.paths.attachment(checked, noteID), to: part) }
+                    try await service.transfer { try $0.files.fetch($0.paths.attachment(checked, noteID), to: part) }
                     local = try files.cache.adopt(part, as: id)
                 } catch StorageError.notFound {
                     return nil

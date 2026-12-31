@@ -7,14 +7,15 @@
 //
 //  Zweck: Prüft, was die App aus dem neuen Leseweg macht: „Wird geladen …“
 //  statt leerer Inhalte, kein Schreiben auf unvollständigem Stand, erneute
-//  Versuche, das Auffrischen der Bibliothek, den laufenden Abgleich von
-//  Whiteboard und Mindmap sowie Abgleichprotokoll und Abgleichprüfung.
+//  Versuche, die Prüfung der Bibliothek bei der Rückkehr sowie
+//  Abgleichprotokoll und Abgleichprüfung.
 //  Den Dateianbieter stellt die Nachbildung aus dem Kern (`ProviderDouble`).
 //
 
 import Foundation
 import PencilKit
 import SchreibwerkKern
+import SchreibwerkKernTestSupport
 import SwiftUI
 import Testing
 import UIKit
@@ -189,45 +190,65 @@ struct LibrarySyncTests {
         try await Support.remove(fixture.root)
     }
 
-    @Test("Die sichtbare Bibliothek bemerkt in Abständen und auf einen Hinweis des Systems, was ein anderes Gerät angelegt hat")
-    func watching() async throws {
+    @Test("Geprüft wird bei der Rückkehr und zweimal danach; der Anbieter darf verzögert liefern, danach ruht die Ablage (SW-83)")
+    func returning() async throws {
         let fixture = try ProviderFixture()
-        let model = LibraryModel(service: fixture.service, now: fixture.clock.next, defaults: fixture.defaults)
+        let model = LibraryModel(
+            service: fixture.service, now: fixture.clock.next, defaults: fixture.defaults,
+            timing: Support.timing(followUps: [.milliseconds(200), .milliseconds(200)])
+        )
         await model.reload()
-        model.poll.fixedInterval = .milliseconds(60)
-        model.startWatching()
-        model.startWatching()
+        await model.waitForCheck()
 
-        // Das andere Gerät legt eine Notiz an; beim Anbieter liegt sie, lokal noch nicht.
+        // Das andere Gerät legt eine Notiz an; beim Anbieter liegt sie, lokal noch nicht. Ohne Anlass geschieht nichts.
         let note = NoteMetadata(kind: .looseNote, title: "Vom iPhone", coverColorHex: "#378ADD", createdAt: Date(), modifiedAt: Date())
         fixture.double.remoteWrite(try StorageCoding.encode(note), at: "Notizen/\(note.id.uuidString)/notiz.json")
-        #expect(await fixture.wait { model.snapshot.note(note.id) != nil }, "die Prüfung in Abständen frischt Notizen/ auf")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.snapshot.note(note.id) == nil, "eine Bibliothek, die nur dasteht, fragt nicht nach")
+        model.checkStorage()
+        #expect(await fixture.wait { model.snapshot.note(note.id) != nil })
 
-        // Solange ein Dokument geöffnet ist, ruht die Prüfung.
-        model.isVisible = false
-        // Eine Prüfung, die gerade läuft, darf noch zu Ende gehen; erst danach kommt die zweite Notiz.
-        try await Task.sleep(for: .milliseconds(250))
+        // Was der Anbieter erst nach der ersten Prüfung liefert, findet die Nachschau.
+        let late = NoteMetadata(kind: .looseNote, title: "Später", coverColorHex: "#378ADD", createdAt: Date(), modifiedAt: Date())
+        model.checkStorage()
+        try await Task.sleep(for: .milliseconds(100))
         await fixture.service.settle()
+        fixture.double.remoteWrite(try StorageCoding.encode(late), at: "Notizen/\(late.id.uuidString)/notiz.json")
+        #expect(await fixture.wait { model.snapshot.note(late.id) != nil })
+        await model.waitForCheck()
+
+        // Solange ein Dokument geöffnet ist, ruht die Nachschau. Geprüft wird, sobald das Dokument geschlossen und sein
+        // letztes Sichern beendet ist – nicht schon, wenn die Bibliothek wieder erscheint, und nicht, solange ein anderes offen ist.
+        model.isVisible = false
         let second = NoteMetadata(kind: .looseNote, title: "Zweite", coverColorHex: "#378ADD", createdAt: Date(), modifiedAt: Date())
         fixture.double.remoteWrite(try StorageCoding.encode(second), at: "Notizen/\(second.id.uuidString)/notiz.json")
-        try await Task.sleep(for: .milliseconds(250))
+        try await Task.sleep(for: .milliseconds(300))
         #expect(model.snapshot.note(second.id) == nil)
-        model.scheduleRefresh()
-        await model.waitForRefresh()
-        #expect(model.snapshot.note(second.id) == nil)
-
-        // Der Hinweis des Systems zu einem Ordner der Bibliothek stößt das Auffrischen an; andere Ordner nicht.
+        model.documentClosed()
+        await model.waitForCheck()
+        #expect(model.snapshot.note(second.id) == nil, "ein anderes Dokument ist geöffnet")
         model.isVisible = true
-        model.poll.fixedInterval = .seconds(600)
-        model.stopWatching()
-        model.startWatching()
-        FolderHints.shared.report(fixture.root.appendingPathComponent("Fremd"))
-        FolderHints.shared.report(fixture.store.paths.notes)
-        FolderHints.shared.report(fixture.store.paths.notes)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.snapshot.note(second.id) == nil, "das Erscheinen der Bibliothek allein prüft nicht")
+        model.documentClosed()
         #expect(await fixture.wait { model.snapshot.note(second.id) != nil })
-        model.stopWatching()
-        model.scheduleRefresh()
-        await model.waitForRefresh()
+        model.stopListening()
+        try await Support.remove(fixture.root)
+    }
+
+    @Test("Scheitert die Prüfung an „noch nicht geladen“, wird im Abstand der Bibliothek erneut versucht, bis es gelingt – dann nicht mehr")
+    func retries() async throws {
+        let fixture = try ProviderFixture()
+        let model = LibraryModel(
+            service: fixture.service, now: fixture.clock.next, defaults: fixture.defaults, timing: Support.timing(libraryRetry: .milliseconds(80))
+        )
+        fixture.double.refreshArrives = false
+        await model.reload()
+        #expect(model.isIncomplete)
+        fixture.double.refreshArrives = true
+        #expect(await fixture.wait { !model.isIncomplete }, "der erneute Versuch bringt den vollständigen Stand")
+        await model.waitForRetry()
+        model.stopListening()
         try await Support.remove(fixture.root)
     }
 }
@@ -244,10 +265,8 @@ struct DocumentLoadingTests {
         try fixture.store.saveDrawing(EditorFixture.sketch.dataRepresentation(), noteID: note.id, pageID: pageID)
         try fixture.makePlaceholder(drawing)
         fixture.double.downloadDelay = 5
-        NoteEditorModel.retryInterval = .milliseconds(60)
-        defer { NoteEditorModel.retryInterval = .seconds(2) }
 
-        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults)
+        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults, timing: Support.timing())
         await model.open()
         #expect(model.isLoaded && model.isWaitingForStorage && !model.isPageLoaded)
         #expect(model.errorMessage == nil)
@@ -278,10 +297,8 @@ struct DocumentLoadingTests {
         try fixture.store.saveAssignment(item, noteID: note.id, pageID: pageID)
         try fixture.makePlaceholder(fixture.store.paths.assignments(note.id, pageID).appendingPathComponent("\(item.id.uuidString).json"))
         fixture.double.downloadDelay = 60
-        NoteEditorModel.retryInterval = .milliseconds(60)
-        defer { NoteEditorModel.retryInterval = .seconds(2) }
 
-        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults)
+        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults, timing: Support.timing())
         await model.open()
         await model.reloadList()
         #expect(!model.hasEntries, "noch ist kein Auftrag angekommen")
@@ -298,7 +315,7 @@ struct DocumentLoadingTests {
         let fixture = try ProviderFixture()
         let note = try fixture.store.createNote(kind: .notebook, title: "Bio", coverColorHex: "#1D9E75", now: Date(timeIntervalSince1970: 1_767_225_600))
         let pageID = note.pageIDs[0]
-        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults)
+        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults, timing: Support.timing())
         await model.open()
         try fixture.other.saveDrawing(EditorFixture.sketch.dataRepresentation(), noteID: note.id, pageID: pageID)
         await model.syncFromStorage()
@@ -350,9 +367,7 @@ struct DocumentLoadingTests {
     func practicePending() async throws {
         let fixture = try ProviderFixture()
         try fixture.other.markPracticed("stern", now: Date())
-        SketchModel.retryInterval = .milliseconds(60)
-        defer { SketchModel.retryInterval = .seconds(2) }
-        let sketches = SketchModel(service: fixture.service, now: fixture.clock.next)
+        let sketches = SketchModel(service: fixture.service, timing: Support.timing(), now: fixture.clock.next)
         fixture.double.refreshArrives = false
         await sketches.reload()
         await sketches.reload()
@@ -389,10 +404,9 @@ struct DocumentLoadingTests {
         fixture.double.downloadDelay = 5
         let pending = await PagePreview.read(noteID: note.id, pageID: pageID, service: fixture.service)
         #expect(pending.image == nil && pending.isPending)
-        PagePreview.retryInterval = .milliseconds(50)
-        defer { PagePreview.retryInterval = .seconds(3) }
         await Support.renderAndWait(
-            PagePreview(noteID: note.id, pageID: pageID, paper: .standard, stamp: Date(), service: fixture.service).frame(width: 120, height: 160),
+            PagePreview(noteID: note.id, pageID: pageID, paper: .standard, stamp: Date(), service: fixture.service, retryInterval: .milliseconds(50))
+                .frame(width: 120, height: 160),
             milliseconds: 300
         )
         fixture.double.downloadDelay = 0
@@ -444,13 +458,18 @@ struct SyncProbeTests {
     ///   - clock: Uhr.
     ///   - isProviderInvolved: `true` für einen gewählten Ordner.
     /// - Returns: Zustand der Abgleichprüfung.
-    static func model(root: URL, device: String, defaults: UserDefaults, clock: ManualClock, isProviderInvolved: Bool = true) -> SyncProbeModel {
+    static func model(
+        root: URL, device: String, defaults: UserDefaults, clock: ManualClock, isProviderInvolved: Bool = true, followUpSecond: Duration = .seconds(1)
+    ) -> SyncProbeModel {
         let log = SyncLog(
             root: root, device: SyncDevice(id: device, model: "iPad", system: "27.2", version: "0.3.2", build: "11"),
             isEnabled: SyncSetup.isLogEnabled(defaults: defaults, now: clock.date)
         )
         let files = FileAccess(settings: RefreshSettings(level: .highest), log: log).rooted(at: root)
-        return SyncProbeModel(files: files, log: log, isProviderInvolved: isProviderInvolved, defaults: defaults, now: clock.now)
+        return SyncProbeModel(
+            service: LibraryService(store: LibraryStore(root: root, files: files)), log: log, isProviderInvolved: isProviderInvolved, defaults: defaults,
+            now: clock.now, followUpSecond: followUpSecond
+        )
     }
 
     /// Wartet, bis eine Bedingung gilt.
@@ -476,7 +495,8 @@ struct SyncProbeTests {
         let defaults = Support.defaults()
         let clock = ManualClock()
         let model = Self.model(root: root, device: "iPad-AAAA0001", defaults: defaults, clock: clock)
-        #expect(!model.isLogEnabled && model.files.settings.level == .highest)
+        let level = try await model.service.perform { $0.files.settings.level }
+        #expect(!model.isLogEnabled && level == .highest)
         model.setLogEnabled(true)
         #expect(model.isLogEnabled && model.log.isEnabled && defaults.bool(forKey: SyncSetup.logKey))
         #expect(SyncSetup.isLogEnabled(defaults: defaults, now: clock.date))
@@ -495,10 +515,10 @@ struct SyncProbeTests {
         let root = Support.emptyDirectory()
         let clock = ManualClock()
         let padDefaults = Support.defaults()
-        let pad = Self.model(root: root, device: "iPad-AAAA0001", defaults: padDefaults, clock: clock)
-        let phone = Self.model(root: root, device: "iPhone-BBBB0002", defaults: Support.defaults(), clock: clock, isProviderInvolved: false)
-        SyncProbeModel.followUpSecond = .milliseconds(20)
-        defer { SyncProbeModel.followUpSecond = .seconds(1) }
+        let pad = Self.model(root: root, device: "iPad-AAAA0001", defaults: padDefaults, clock: clock, followUpSecond: .milliseconds(20))
+        let phone = Self.model(
+            root: root, device: "iPhone-BBBB0002", defaults: Support.defaults(), clock: clock, isProviderInvolved: false, followUpSecond: .milliseconds(20)
+        )
 
         // Die erste Suche sieht nichts; die Probe kommt, während die Suche auf ihre Nachschau wartet.
         let searching = Task { await pad.search() }
@@ -506,7 +526,8 @@ struct SyncProbeTests {
         Support.render(NavigationStack { SyncProbeView(sync: pad) })
         await pad.search()
         #expect(pad.isBusy, "eine zweite Suche beginnt nicht, solange die erste läuft")
-        try SyncProbe(files: phone.files, log: phone.log).write(now: clock.date)
+        let phoneLog = phone.log, written = clock.date
+        _ = try await phone.service.perform { try SyncProbe(files: $0.files, log: phoneLog).write(now: written) }
         await searching.value
         #expect(!pad.isBusy && pad.followUpIn == nil && pad.failure == nil)
         let late = try #require(pad.findings?.first)

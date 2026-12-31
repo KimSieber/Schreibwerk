@@ -157,7 +157,7 @@ extension SchreibwerkUITests {
         let notice = app.alerts.firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 8), "Der Hinweis zum leeren Whiteboard fehlt")
         XCTAssertTrue(notice.staticTexts["Dieses Whiteboard ist leer. Es gibt nichts zu exportieren."].exists)
-        notice.buttons["OK"].tap()
+        tapInAlert(notice.buttons["OK"])
         XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
 
         if !isPhone {

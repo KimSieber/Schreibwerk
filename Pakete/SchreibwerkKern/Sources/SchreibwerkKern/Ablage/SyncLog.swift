@@ -154,6 +154,8 @@ public final class SyncLog: @unchecked Sendable {
     private var pending: [(day: String, line: String)] = []
     /// Zeitpunkt des letzten Schreibens.
     private var lastFlush: Date
+    /// Reiht das Schreiben ein; ohne Angabe schreibt, wer den Vorgang aufnimmt.
+    private var schedule: (@Sendable (@escaping @Sendable () -> Void) -> Void)?
 
     /// Legt das Protokoll an.
     ///
@@ -225,10 +227,18 @@ public final class SyncLog: @unchecked Sendable {
         return path == own || path.hasPrefix(own + "/")
     }
 
+    /// Legt fest, wer das Schreiben ausführt: in der App der Dienst vor der Ablage, abseits des Hauptthreads (SW-84).
+    ///
+    /// - Parameter schedule: bekommt das Schreiben und führt es aus, sobald die Ablage zugänglich ist.
+    public func writeVia(_ schedule: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void) {
+        lock.withLock { self.schedule = schedule }
+    }
+
     /// Nimmt einen Vorgang auf. Ist das Protokoll ausgeschaltet, geschieht nichts.
     ///
-    /// Verarbeitung: Der Vorgang bekommt den aktuellen Zeitpunkt. Liegt das
-    /// letzte Schreiben länger als `flushInterval` zurück, wird geschrieben.
+    /// Verarbeitung: Der Vorgang bekommt den aktuellen Zeitpunkt und bleibt
+    /// zunächst im Speicher. Liegt das letzte Schreiben länger als
+    /// `flushInterval` zurück, wird das Schreiben eingereiht (`writeVia`).
     ///
     /// - Parameter event: Vorgang.
     public func record(_ event: SyncEvent) {
@@ -240,14 +250,24 @@ public final class SyncLog: @unchecked Sendable {
         guard let data = try? encoder.encode(stamped) else {
             return
         }
-        let isDue: Bool = lock.withLock {
+        let (isDue, schedule) = lock.withLock { () -> (Bool, (@Sendable (@escaping @Sendable () -> Void) -> Void)?) in
             guard enabled else {
-                return false
+                return (false, nil)
             }
             pending.append((Self.dayText(time), String(decoding: data, as: UTF8.self)))
-            return time.timeIntervalSince(lastFlush) >= Self.flushInterval
+            guard time.timeIntervalSince(lastFlush) >= Self.flushInterval else {
+                return (false, nil)
+            }
+            // Bis geschrieben ist, reiht kein weiterer Vorgang das Schreiben noch einmal ein.
+            lastFlush = time
+            return (true, self.schedule)
         }
-        if isDue {
+        guard isDue else {
+            return
+        }
+        if let schedule {
+            schedule { [weak self] in self?.flush() }
+        } else {
             flush()
         }
     }

@@ -147,7 +147,7 @@ struct LibraryView: View {
                 // Das gemerkte Dokument liegt im Papierkorb oder ist fort: Die Bibliothek erscheint ohne Meldung.
                 model.noteOpened(nil)
             }
-            model.startWatching()
+            model.startListening()
         }
         .onChange(of: path) { _, newPath in
             model.isVisible = newPath.isEmpty

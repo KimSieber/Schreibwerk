@@ -228,10 +228,7 @@ struct BoardMiniatureTests {
     func model() async throws {
         let fixture = try await BoardFixture()
         let id = fixture.boardID
-        let delay = BoardModel.miniatureDelay
-        BoardModel.miniatureDelay = .milliseconds(30)
-        defer { BoardModel.miniatureDelay = delay }
-        let model = BoardModel(boardID: id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next)
+        let model = BoardModel(boardID: id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next, miniatureDelay: .milliseconds(30))
         // Vor dem Öffnen gibt es nichts zu zeichnen.
         #expect(await model.refreshMiniature() == .done)
         await model.open()

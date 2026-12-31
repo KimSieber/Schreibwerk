@@ -635,7 +635,7 @@ struct DemoContent {
         let model = BoardModel(boardID: boardID, service: service, defaults: defaults)
         await model.open()
         let data = await model.renderInput().flatMap(BoardRenderer.previewData)
-        model.stopWatching()
+        model.stopChecking()
         if let data {
             try await service.perform { try $0.saveBoardPreview(data, boardID: boardID) }
         }

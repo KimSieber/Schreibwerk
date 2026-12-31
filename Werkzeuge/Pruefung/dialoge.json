@@ -1041,12 +1041,12 @@
       "id": "editor.hinweis.fehler",
       "art": "Hinweis",
       "datei": "Schreibwerk/Editor/NoteEditorView.swift",
-      "ausloeser": "ein Zugriff des Editors auf die Ablage schlägt fehl oder ein anderes Gerät hat die gezeigte Seite gelöscht",
+      "ausloeser": "ein Zugriff des Editors auf die Ablage schlägt fehl, oder Handschrift ist auf diesem Gerät nicht lesbar",
       "bedienelemente": [
         {
           "name": "OK",
           "wirkung": "schließt den Hinweis",
-          "test": "SchreibwerkUITests.testDialogEditorNotices",
+          "test": "SchreibwerkUITests.testUnreadableInk",
           "kennung": "OK"
         }
       ]

@@ -138,7 +138,7 @@ struct OwnFigure: View {
         .accessibilityHidden(true)
         .task(id: OwnThumbnailCache.key(for: template)) {
             while !(await own.loadThumbnail(template)), !Task.isCancelled {
-                try? await Task.sleep(for: OwnSketchModel.retryInterval)
+                try? await Task.sleep(for: own.timing.retry)
             }
         }
     }

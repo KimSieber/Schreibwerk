@@ -6,12 +6,14 @@
 //
 //  Zweck: Messung zum Energieverbrauch – Dateizugriffe und Prozessorzeit je
 //  Minute bei offener, unberührter Notiz, beim Schreiben und in der
-//  Bibliothek. Läuft nur auf Verlangen (Umgebungsvariable `MESSUNG`, beim
-//  Aufruf von xcodebuild als `TEST_RUNNER_MESSUNG=1`), weil sie drei Minuten
-//  dauert; die Ergebnisse stehen im Protokoll des Laufs. Die Datei kommt
-//  ohne Neues aus, damit sie auch mit einer älteren Marke misst.
+//  Bibliothek; für die unberührte Notiz und die Bibliothek je zwei Minuten,
+//  weil die Nachschau nach dem Öffnen in die erste fällt (seit 0.7). Läuft
+//  nur auf Verlangen (Umgebungsvariable `MESSUNG`, beim Aufruf von
+//  xcodebuild als `TEST_RUNNER_MESSUNG=1`), weil sie fünf Minuten dauert;
+//  die Ergebnisse stehen im Protokoll des Laufs. Die Datei kommt ohne Neues
+//  aus, damit sie auch mit einer älteren Marke misst.
 //
-//  Abgrenzung: Die Grenze für den Ruhezustand hält PollTests fest.
+//  Abgrenzung: Die Grenze für den Ruhezustand hält StorageCheckTests fest.
 //
 //  Abhängigkeiten: Testing, PencilKit, SchreibwerkKern, Schreibwerk.
 //
@@ -180,13 +182,17 @@ struct EnergyMeasureTests {
         print("MESSUNG \(name): \(total) Zugriffe, \(String(format: "%.2f", used)) s Prozessorzeit, \(counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
     }
 
-    @Test("Je eine Minute: Notiz offen und unberührt, beim Schreiben, Bibliothek")
+    @Test("Je Minute: Notiz offen und unberührt, beim Schreiben, Bibliothek")
     func measure() async throws {
         let (backend, service, noteID) = try await makeStorage()
         let model = NoteEditorModel(noteID: noteID, service: service, defaults: Support.defaults())
         await model.open()
         try await Task.sleep(for: .seconds(5))
         await minute("Notiz unberührt", backend) {
+            try? await Task.sleep(for: .seconds(60))
+        }
+        // Seit 0.7 fällt in die erste Minute noch die Nachschau nach dem Öffnen; die zweite zeigt den Ruhezustand.
+        await minute("Notiz unberührt, zweite Minute", backend) {
             try? await Task.sleep(for: .seconds(60))
         }
         await minute("Notiz beim Schreiben", backend) {
@@ -205,11 +211,15 @@ struct EnergyMeasureTests {
         let library = LibraryModel(service: service, defaults: Support.defaults())
         await library.reload()
         await library.waitForIndexing()
-        library.startWatching()
+        library.startListening()
+        library.checkStorage()
         try await Task.sleep(for: .seconds(5))
         await minute("Bibliothek", backend) {
             try? await Task.sleep(for: .seconds(60))
         }
-        library.stopWatching()
+        await minute("Bibliothek, zweite Minute", backend) {
+            try? await Task.sleep(for: .seconds(60))
+        }
+        library.stopListening()
     }
 }

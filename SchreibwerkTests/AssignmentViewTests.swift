@@ -955,9 +955,8 @@ struct AssignmentEditorTests {
 
     @Test("Eine woanders gelöschte Notiz behalten: die Aufträge der gezeigten Seite werden zurückgeschrieben")
     func keepDeleted() async throws {
-        let fixture = try EditorFixture()
+        let fixture = try EditorFixture(timing: Support.timing(grace: .zero))
         let model = fixture.model
-        model.deletionGrace = .zero
         await model.open()
         let pageID = try #require(model.currentPageID)
         let added = try #require(model.assignments.add(kind: .own, y: 100))

@@ -129,7 +129,6 @@ final class AppModel {
     /// - Parameter location: Ordner der Ablage.
     private func open(_ location: StorageLocation) async {
         let files = SyncSetup.files(for: location, defaults: defaults, now: Date())
-        files.log?.cleanUp()
         let store = LibraryStore(
             root: location.root, files: files,
             previewLedger: PreviewLedger(directory: Self.previewLedgerDirectory),
@@ -138,6 +137,7 @@ final class AppModel {
         )
         // Der Dienst hält den Zugriff auf einen gewählten Ordner fest, solange über ihn gearbeitet wird (SW-79).
         let service = LibraryService(store: store, lease: location.kind == .custom ? access.lease : nil)
+        await service.cleanUpLog()
         let model = LibraryModel(service: service, defaults: defaults)
         if let library {
             model.adoptViewState(of: library)
@@ -151,9 +151,10 @@ final class AppModel {
         }
         #endif
         await model.reload()
+        model.checkStorage()
         self.location = location
         library = model
-        sync = files.log.map { SyncProbeModel(files: files, log: $0, isProviderInvolved: location.kind == .custom, defaults: defaults) }
+        sync = files.log.map { SyncProbeModel(service: service, log: $0, isProviderInvolved: location.kind == .custom, defaults: defaults) }
         sync?.onLogEnabled = { [metrics] in
             metrics.writePast()
         }

@@ -10,7 +10,7 @@ Stand: 31.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.m
 | 1 | Fehler: Herauszoomen auf dem Whiteboard, Stiftleiste mit dem Stift, `testDialogPickers` | fertig |
 | 2 | Runde Stiftpalette | fertig |
 | 3 | Bedienzeile und Übersicht von Whiteboard und Mindmap nach oben | fertig |
-| 4 | Ablage: Zugriffe über den Dienst, Prüfung nur beim Öffnen | offen |
+| 4 | Ablage: Zugriffe über den Dienst, Prüfung nur beim Öffnen | fertig |
 | 5 | Notizbuch: mehrere Seiten auswählen, weicher Übergang beim Blättern | offen |
 | 6 | Auftragsliste: eine Zeile je Auftrag, Spalten je Wochentag | offen |
 | 7 | Beschreibung des Dateiformats, Abschluss | offen |
@@ -151,3 +151,76 @@ Zwei Tests waren im ersten Lauf rot. Beide Male lag es am Test, nicht an der App
 - App: `InkSelectionViewTests` (Ausweichen der Auswahlleiste), `BoardCanvasTests.cameraOnLargeSurface` (Anfang in der Mitte des freien Bereichs).
 - Oberfläche: `testBoardBarsOnTop` – Lage quer und hoch, der Hinweis überdeckt nichts, Ziehen in der Übersicht versetzt den Ausschnitt; auf dem iPhone bleibt beides unten.
 - Zusätzlich auf dem 11-Zoll-iPad quer und hoch alle 18 Oberflächentests, die Whiteboard oder Mindmap öffnen: `testBoard`, `testBoardBarsOnTop`, `testDialogBoard`, `testBoardZoomOut`, `testFilledShapeOnBoard`, `testMindNodeImage`, `testMindmap`, `testDialogMindmap`, `testRecognizedTextOnBoard`, `testResumeBoard`, `testSelectionOnBoard`, `testShapeOnBoard`, `testSketchSymbolOnBoard`, `testSketchSymbolInMindmap`, `testSymbolInkOnBoard`, `testToolbarOverflowOnBoard`, `testUndoOnBoard` und `testUndoInMindNode`. Quer 18 von 18 bestanden; hoch 17 bestanden, `testBoardZoomOut` wird dort übersprungen (Finger der Testgeste auf der Stiftleiste).
+
+## Schritt 4 – Ablage
+
+### Alle Zugriffe über den Dienst (SW-84; `A4-40a5e463`)
+
+- `LibraryService` gibt die Ablage nicht mehr heraus. Wer liest oder schreibt, übergibt den Zugriff an `perform` oder – für lange Übertragungen neben den übrigen Zugriffen – an `transfer`; beide warten am Tor (`StorageGate`), solange die App im Hintergrund ist. Ohne den Dienst zu durchlaufen sind nur Angaben erreichbar, die keine Datei der Ablage berühren: Pfade, das Protokoll im Speicher, zurückgehaltene Striche und der Vermerk entfernter Striche auf dem Gerät.
+- Das Abgleichprotokoll nimmt Vorgänge weiter überall auf, schreibt sie aber über den Dienst, abseits des Hauptthreads und durch das Tor.
+- `PDFLibrary` überträgt über `transfer`. **Ausnahmen, beide außerhalb der Ablage:** `OwnSketchModel` liest den Ordner für eigene Vorlagen selbst (der Übungsstand läuft über den Dienst), und `PDFFiles` liest die vom Nutzer gewählte PDF-Datei, bevor sie in die Ablage kommt.
+- `StorageGatewayTests` hält am Quelltext fest, in welchen Dateien ein Dateizugriff entstehen darf: beim Start der App, beim Einrichten des Abgleichs und an den zwei genannten Stellen. Eine weitere Stelle lässt den Test scheitern, eine Ausnahme ohne Bedarf auch.
+- Die Nachbildung eines Anbieters (`ProviderDouble`) liegt in einem eigenen Ziel für Tests (`SchreibwerkKernTestSupport`) und nicht mehr im ausgelieferten Kern (`M1-09b89f7d`).
+
+### Prüfung nur noch beim Öffnen (SW-83)
+
+**Was entfällt:** die regelmäßige Abfrage (`PollPlan`, `PollClock`), die Beobachter auf den Ordnern (`NoteWatcher`) und die Meldungen zwischen ihnen und den Modellen (`M1-19fab321`). Die drei Dateien sind entfernt; was von ihnen bleibt, steht in `SaveDelay` (Kern: wie lange ein eigener Stand ungespeichert bleibt) und `DeviceActivity` (Stromsparmodus, Schreibpausen).
+
+**Was gilt:**
+
+| Anlass | Geprüft wird |
+|---|---|
+| Start der App und Rückkehr in die App | die Bibliothek; ein dabei offenes Dokument einmal, samt Auftragsliste |
+| Öffnen eines Dokuments (Notiz, Notizbuch, Whiteboard, Mindmap, PDF-Dokument) | das Dokument |
+| Schließen eines Dokuments, Herunterziehen in der Bibliothek | die Bibliothek |
+
+- **Schließen eines Dokuments** heißt: Geprüft wird, sobald sein letztes Sichern beendet ist (`LibraryModel.documentClosed`), nicht schon, wenn die Bibliothek wieder erscheint. Die Prüfung findet so den eigenen Stand sofort; eine Nachschau bringt nur noch, was ein anderes Gerät geändert hat.
+- **Rückkehr** heißt: Die App wird wieder aktiv – nach dem Hintergrund, aber auch nach dem App-Umschalter oder der Mitteilungszentrale.
+- **Nachschau:** Ein Anbieter liefert verzögert: Das Auffrischen stößt ihn an, das Neue liegt erst Sekunden später da (Testabend vom 18.12.2026). Nach jeder dieser Prüfungen wird deshalb noch zweimal nachgesehen, nach 5 und nach weiteren 10 Sekunden, danach nicht mehr (`StorageCheck`). Ohne die Nachschau erschiene ein frisch geänderter Stand oft erst beim zweiten Öffnen.
+- **„Wird geladen …“** und der erneute Versuch bleiben; er endet, sobald geladen ist. Die vier Kopien sind ein Typ (`RetryLater`, `M2-ff609df7`).
+- **Speichern** vergleicht wie bisher mit dem Stand, den das Gerät kennt, frischt die Ablage dafür aber nicht mehr auf.
+- **Zeitwerte** stehen in einem Wert (`StorageTiming`), den die Modelle beim Anlegen bekommen und den Tests übergeben. Aus veränderlichen statischen Größen sind übergebene Werte geworden (`A4-df5defa9`): die Zeitwerte des Abgleichs in Editor, Notizzetteln, Fläche und Mindmap, PDF-Ansicht, Bibliothek und „Zeichnen lernen“, die Wartezeit der Miniatur (`BoardModel`), die Nachschau der Abgleichprüfung (`SyncProbeModel`) und der erneute Versuch der Vorschaubilder (`PagePreview`, `CoverPreview`). Nicht berührt und deshalb unverändert ist die Dauer des Hinweises zur Formenerkennung (`ToolboxStore.shapeHintDuration`).
+
+**Regeln für Konflikte**, im Kern und dort getestet:
+
+1. Je Datei gilt die letzte Änderung (`ConflictMerge`).
+2. Handschrift wird strichweise zusammengeführt; der Vermerk entfernter Striche und „nicht lesbar“ gelten unverändert.
+3. Eine Löschung gilt, außer das Gelöschte wurde danach hier geändert (`DeletionRule`): Dann bleibt das Dokument oder die Seite erhalten. Verglichen wird in ganzen Sekunden; bei Gleichstand bleibt es erhalten. Ist der Zeitpunkt der Löschung nicht bekannt, weil die Dateien fort sind, zählt nur, was hier noch nicht geschrieben ist.
+4. Konfliktkopien werden beim Lesen nach denselben Regeln aufgelöst. Eine Seite, die nur die ältere Beschreibung nennt, kommt nur zurück, wenn ihr Ordner noch da ist – `notiz.json` nennt nie eine Seite, die es nicht gibt.
+5. Einen Hinweis gibt es nur, wenn das offene Dokument woanders gelöscht und hier nicht geändert wurde; es schließt dann beim nächsten Speichern oder bei der Rückkehr. Die bisherigen Meldungen „… bleibt es erhalten“ und der Hinweis auf eine woanders gelöschte Seite sind entfallen: Das Dokument bleibt ohne Meldung, die Seite verschwindet ohne Meldung.
+
+### Zugriffe und Energiebedarf vorher und nachher (SW-65)
+
+Gemessen mit `EnergyMeasureTests` auf dem iPad-Simulator, mit dem Stand der Marke `v0.6.2` und mit diesem Schritt: Zugriffe auf das Dateisystem und Prozessorzeit je Minute, Ablage mit 12 Dokumenten, darunter ein Notizbuch mit 12 beschriebenen Seiten. Die Messung beginnt fünf Sekunden nach dem Öffnen.
+
+| Lage | 0.6.2 | 0.7 |
+|---|---|---|
+| Notiz offen und unberührt, erste Minute | 112 Zugriffe, 0,30 s | 56 Zugriffe (zwei Nachschauen zu je 28), 0,21 s |
+| Notiz offen und unberührt, zweite Minute | nicht eigens gemessen; die Abfrage lief unverändert weiter | 0 Zugriffe, 0,11 s |
+| Notiz beim Schreiben (fünf Sekunden schreiben, zwei Sekunden Pause) | 470 Zugriffe, davon 61 Auffrischen, 168 Auflisten und 9 Schreiben; 1,02 s | 65 Zugriffe: 56 Nachsehen und 9 Schreiben; 0,56 s |
+| Bibliothek, erste Minute | 50 Zugriffe, 0,20 s | 162 Zugriffe (zwei Nachschauen zu je 81), 0,22 s |
+| Bibliothek, zweite Minute | nicht eigens gemessen; die Abfrage lief unverändert weiter | 0 Zugriffe, 0,10 s |
+
+Die Prozessorzeit einer Minute ohne jeden Zugriff (0,10 s) ist der Sockel des Testprozesses.
+
+- **Offenes Dokument:** 0.6.2 fragte alle 15 Sekunden ab (im Stromsparmodus alle 30), solange das Dokument offen war. 0.7 sieht nach dem Öffnen noch zweimal nach und dann nicht mehr; ab der zweiten Minute gibt es keinen Zugriff.
+- **Beim Schreiben:** 0.6.2 frischte bei jedem Speichern die Ordner über der Seite auf und listete sie. 0.7 sieht nur nach den Dateien der Seite und schreibt.
+- **Bibliothek:** Eine Prüfung der Bibliothek frischt in 0.7 alle Dokumente auf einmal auf (81 Zugriffe bei 12 Dokumenten), 0.6.2 verteilte das reihum auf die Durchgänge (25 je Durchgang, alle 30 Sekunden). In die erste Minute fallen deshalb mehr Zugriffe als bisher, danach keine mehr.
+- Was der Simulator nicht zeigt: den Strombedarf selbst und das Verhalten eines echten Anbieters. Die Messwerte im Abgleichprotokoll (`MetricLog`) bleiben erhalten; der Test im Ganztageseinsatz (SW-73) steht aus.
+
+### Beim Prüfen gefunden
+
+- **Speichern frischte doch auf (Fehler der App).** Das Ablegen des Vorschaubilds las den Stand der Seite über einen Weg, der die Ordner darüber auffrischt – fünfmal je Speichern. `StorageCheckTests.savingDoesNotRefresh` zählt die Zugriffe und schlug an. `LibraryStore.savePreview` vergleicht jetzt mit dem Stand, den das Gerät sieht.
+- **Drei Tests der Fläche** erwarteten die Meldung „… bleibt es erhalten“, die es nach Regel 5 nicht mehr gibt. Sie prüfen jetzt, dass das Dokument offen bleibt und keine Meldung erscheint.
+- **`testUnreadableInk`** wartete darauf, dass wieder lesbare Handschrift von selbst erscheint. Auf dem iPhone bestand er zufällig, weil das Neuschreiben in die Nachschau nach dem Öffnen fiel; auf dem iPad nicht. Der Test kehrt jetzt in die App zurück, wie die übrigen Tests zu Änderungen anderer Geräte.
+- **Tipp im Kontextmenü der Bibliothek ging verloren (Fehler der App).** Im ersten ganzen Prüflauf dieses Schritts schlug `testAssignments` auf dem iPhone fehl: Der Tipp auf „Aufträge“ im Kontextmenü der Notizkarte kam nicht an, das Menü blieb offen. Ursache: Die Bibliothek prüfte, sobald sie wieder erschien – noch vor dem letzten Sichern der geschlossenen Notiz – und fand nichts. Erst die Nachschau fünf Sekunden später übernahm den eigenen Stand; ein in diesem Augenblick offenes Menü baut SwiftUI neu auf, und ein Tipp genau dann geht verloren. Eine Sonde stellte das nach (Tipp 5,3 bis 5,5 Sekunden nach dem Schließen: verloren, davor und danach nicht). Jetzt wird nach dem letzten Sichern geprüft; die Sonde verliert keinen Tipp mehr. Was bleibt, steht unter „Bekannte Grenzen“: Bringt eine Prüfung die Änderung eines anderen Geräts, während ein Menü der Bibliothek offen ist, kann ein Tipp in diesem Augenblick weiter verloren gehen.
+- **Rückruf der Mindmap ohne Test.** Mit dem Nachlesen der Knoten (`MindModel.reload`) entfiel der einzige Test, der den erneuten Versuch nach einem abgebrochenen Schreiben der Mindmap auslöste; die Abdeckungsprüfung meldete die Funktion ohne Aufruf. `BoardSyncTests.mindPending` bricht jetzt ein Schreiben ab, wie es das System beim Wechsel in den Hintergrund tut (`ProviderDouble.writeInterrupted`), und prüft, dass die Änderung stehen bleibt und nachgeholt wird.
+- **Tipp in einem Hinweis ging verloren (Verhalten des Systems, Test angepasst).** Im zweiten ganzen Prüflauf dieses Schritts schlug `testCoverImage` auf dem iPhone fehl: Der Tipp auf „OK“ im Hinweis „Diese Datei ist kein Bild …“ kam nicht an, der Hinweis blieb stehen. Die Bildschirmaufnahme zeigt den Tipp rund 0,2 Sekunden nach dem ersten Bild des Hinweises; nichts am Formular änderte sich in diesem Augenblick, und der Weg dorthin ist in diesem Schritt unverändert. Eine Sonde öffnete denselben Hinweis zwölfmal und tippte unterschiedlich früh: Tipps bis 0,5 Sekunden nach dem Erscheinen gingen verloren (2 von 2), ab 1,1 Sekunden kamen alle an (10 von 10). Ein Hinweis des Systems nimmt also keinen Tipp an, solange er einblendet; XCUITest wartet das meist von selbst ab, aber nicht immer. Alle Tipps in Hinweisen und Rückfragen laufen in den Oberflächentests jetzt über `tapInAlert`, das vorher eine Sekunde wartet (13 Tests); `testCoverImage` prüft zusätzlich, dass „OK“ den Hinweis schließt.
+- **Ablage von 0.6.2 erzeugen:** `swift test` startet die Tests in einem Prozess ohne Bundle-Kennung; PencilKit bricht dort ab, sobald eine Zeichnung mit einem Strich entsteht. `altablage_erzeugen.sh` lässt den Kern der Marke deshalb über `xcodebuild test` schreiben.
+
+### Tests
+
+- Kern: `DeletionRuleTests` (jede Regel mit einem Fall für Notiz und für Fläche; eine gelöschte Seite kommt nicht als leerer Verweis zurück), `SaveDelayTests`, `ProviderTests`.
+- App: `StorageCheckTests` – Prüfung und Nachschau enden, der erneute Versuch auch; **bei offenem Dokument gibt es danach keinen einzigen Zugriff** (gezählt für Notiz, Whiteboard und Bibliothek); Speichern frischt nicht auf. `StorageGatewayTests` (Quelltext; Übertragung und Protokoll warten am Tor), `NoteSyncModelTests`, `BoardSyncTests`, `SyncStateTests`.
+- **Ablage von 0.6.2:** `OldStorageTests` öffnet eine Ablage, die der Kern der Marke `v0.6.2` geschrieben hat (`Werkzeuge/Pruefung/Altablage/v0.6.2`, erzeugt mit `altablage_erzeugen.sh`): Bibliothek, Notizbuch, Whiteboard, Mindmap und PDF-Dokument erscheinen vollständig, Ansehen ändert keine ihrer Dateien.
+- Oberfläche: Was ein zweites Gerät ändert, stellen die Tests weiter von außen her; danach verlassen sie die App und kehren zurück (`leaveAndReturn`). `testTypedTextSurvives` prüft zusätzlich, dass ohne Anlass nichts geschieht: Eine Notiz, die woanders in den Papierkorb gelegt wird, bleibt ruhig, bis die App zurückkehrt. Angepasst sind `testDialogEditorNotices` (eine gelöschte Seite verschwindet ohne Hinweis), `testDialogLibraryError`, `testPDFCard` und `testUnreadableInk`.

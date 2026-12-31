@@ -8,6 +8,8 @@
 //  auskommen. Der Kern nutzt nur Foundation und CoreGraphics und ist
 //  damit vollständig automatisch prüfbar. Das Datenschutz-Manifest des
 //  Kerns (`PrivacyInfo.xcprivacy`) geht als Ressource mit.
+//  `SchreibwerkKernTestSupport` enthält Hilfen, die nur Tests brauchen
+//  (Nachbildung eines Dateianbieters); die App liefert es nicht mit.
 //
 
 import PackageDescription
@@ -20,6 +22,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "SchreibwerkKern", resources: [.copy("PrivacyInfo.xcprivacy")]),
-        .testTarget(name: "SchreibwerkKernTests", dependencies: ["SchreibwerkKern"]),
+        .target(name: "SchreibwerkKernTestSupport", dependencies: ["SchreibwerkKern"]),
+        .testTarget(name: "SchreibwerkKernTests", dependencies: ["SchreibwerkKern", "SchreibwerkKernTestSupport"]),
     ]
 )

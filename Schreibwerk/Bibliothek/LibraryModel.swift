@@ -63,27 +63,33 @@ final class LibraryModel {
     private(set) var pendingEntries: [PendingEntry] = []
     /// `true`, wenn sich die Bibliothek beim letzten Laden nicht vollständig auffrischen ließ; gezeigt wird dann der bisherige Stand.
     private(set) var isIncomplete = false
-    /// `true`, solange die Bibliothek zu sehen ist (kein Dokument geöffnet); nur dann wird in Abständen aufgefrischt.
-    @ObservationIgnored var isVisible = true
+    /// `true`, solange die Bibliothek zu sehen ist (kein Dokument geöffnet); sonst wird nicht nachgesehen.
+    @ObservationIgnored var isVisible = true {
+        didSet {
+            if !isVisible {
+                stopChecking()
+            }
+        }
+    }
     /// Zeitpunkt, seit dem ein Eintrag als noch nicht geladen bekannt ist.
     @ObservationIgnored private var pendingSince: [UUID: Date] = [:]
     /// Stände der Beschreibungen beim letzten Laden.
     @ObservationIgnored private var knownStamps: [String: FileStamp]?
-    /// Auffrischen in Abständen (SW-65).
-    @ObservationIgnored let poll = PollClock(.library)
+    /// Zeitwerte.
+    @ObservationIgnored private let timing: StorageTiming
+    /// Prüfung der Ablage beim Start, bei der Rückkehr und nach dem Schließen eines Dokuments (SW-83).
+    @ObservationIgnored private let check: StorageCheck
+    /// Erneuter Versuch, solange etwas noch nicht geladen ist.
+    @ObservationIgnored private let retry: RetryLater
     /// Anmeldung beim Stromsparmodus.
     @ObservationIgnored private var powerListener: UUID?
     /// `true`, wenn Texterkennung und Vorschaubilder wegen des Stromsparmodus noch ausstehen.
     @ObservationIgnored private var isIndexingDeferred = false
-    /// Geplantes Auffrischen nach einer Meldung des Systems.
-    @ObservationIgnored private var hintTask: Task<Void, Never>?
-    /// Anmeldung bei den Beobachtern der Ordner.
-    @ObservationIgnored private var hintListener: UUID?
     /// Sekunden, nach denen ein Eintrag ohne Beschreibung nicht mehr als „wird geladen“, sondern als unlesbar gilt.
     static let pendingPatience: TimeInterval = 60
     /// `true`, wenn der Text für die laufende Suche im Stromsparmodus schon erkannt wird oder wurde.
     @ObservationIgnored private var isSearchIndexing = false
-    /// `true`, wenn beim letzten Suchen der Inhalt eines Dokuments noch nicht geladen war; die nächste Abfrage sucht erneut.
+    /// `true`, wenn beim letzten Suchen der Inhalt eines Dokuments noch nicht geladen war; der erneute Versuch sucht noch einmal.
     @ObservationIgnored private(set) var isSearchIncomplete = false
     /// Treffer der Volltextsuche je Notiz; `nil`, solange kein Ergebnis zum Suchtext vorliegt.
     private(set) var searchHits: [UUID: SearchHit]?
@@ -93,8 +99,6 @@ final class LibraryModel {
     private(set) var coverRevision = 0
     /// Hinweis nach dem Hinzufügen einer Notiz zu einem Notizbuch, mit „Rückgängig“; `nil`, wenn keiner zu sehen ist.
     private(set) var appendNotice: AppendNotice?
-    /// Zeit, nach der der Hinweis von selbst verschwindet.
-    nonisolated(unsafe) static var appendNoticeDuration = testNoticeDuration(.current) ?? .seconds(8)
     /// Wartet auf das Verschwinden des Hinweises.
     @ObservationIgnored private var appendNoticeTask: Task<Void, Never>?
     /// `true`, solange „Rückgängig“ des Hinweises läuft.
@@ -125,7 +129,11 @@ final class LibraryModel {
     ///   - service: Zugriff auf die Ablage.
     ///   - now: liefert den aktuellen Zeitpunkt (für Tests austauschbar).
     ///   - defaults: Einstellungen des Geräts.
-    init(service: LibraryService, now: @escaping () -> Date = Date.init, defaults: UserDefaults = .standard) {
+    ///   - timing: Zeitwerte.
+    init(service: LibraryService, now: @escaping () -> Date = Date.init, defaults: UserDefaults = .standard, timing: StorageTiming = .standard) {
+        self.timing = timing
+        check = StorageCheck(timing: timing)
+        retry = RetryLater(after: timing.libraryRetry)
         self.service = service
         self.now = now
         self.defaults = defaults
@@ -164,21 +172,18 @@ final class LibraryModel {
 
     /// Die App geht in den Hintergrund: Sichern, Hintergrundarbeit beenden, Ablage anhalten.
     func enterBackground() {
-        stopWatching()
+        stopListening()
         indexTask?.cancel()
         rereadTask?.cancel()
         resume.save()
-        let log = service.store.files.log
-        keeper.enterBackground {
-            log?.flush()
-        }
+        keeper.enterBackground()
     }
 
     /// Die App ist wieder vorn: Zugriffe beginnen wieder, die Bibliothek wird aufgefrischt.
     func enterForeground() {
         keeper.enterForeground()
-        startWatching()
-        Task { await reload() }
+        startListening()
+        checkStorage(reloading: true)
     }
 
     /// Entfernt die Merker der zuletzt gezeigten Seite von Notizen, die es in der Ablage nicht mehr gibt.
@@ -254,12 +259,13 @@ final class LibraryModel {
                     // der bleibt, steht im Abgleichprotokoll (SW-78).
                     store.files.logFailure("Konfliktkopien nicht aufgelöst", error, at: store.paths.root)
                 }
-                // Ohne Stände vergleicht die Abfrage nichts und liest beim nächsten Mal neu – ein Lesen mehr, kein Verlust.
-                return (try store.loadLibrary(), try? store.libraryStamps())
+                // Ohne Stände vergleicht die nächste Prüfung nichts und liest neu – ein Lesen mehr, kein Verlust.
+                return (try store.loadLibrary(), try? store.librarySweep(restAge: .greatestFiniteMagnitude).stamps)
             }
         } catch where StorageError.isNotLoaded(error) {
             // Kein Fehler: Der Ordner ließ sich nur nicht auffrischen. Der bisherige Stand bleibt stehen.
             isIncomplete = true
+            scheduleRetry()
             return
         } catch {
             errorMessage = ErrorText.message(for: error)
@@ -279,6 +285,9 @@ final class LibraryModel {
         if contents.unreadable.isEmpty, contents.pending.isEmpty {
             cleanPageMemory()
         }
+        if !pendingEntries.isEmpty {
+            scheduleRetry()
+        }
         startIndexing()
     }
 
@@ -287,38 +296,112 @@ final class LibraryModel {
         section == .all && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? pendingEntries : []
     }
 
-    /// Frischt die Bibliothek auf, wenn sich in der Ablage etwas geändert hat.
+    /// Sieht nach, was andere Geräte geändert haben: beim Start, bei der Rückkehr in die App und nach dem Schließen eines Dokuments.
     ///
-    /// Verarbeitung: Verglichen werden die Stände der Beschreibungen; die Ordner der Bibliothek werden
-    /// dabei aufgefrischt. Neu geladen wird nur bei einer Änderung – oder wenn der letzte Stand
-    /// unvollständig war oder Einträge noch nicht geladen sind.
-    func refreshIfChanged() async {
+    /// Danach wird noch so oft nachgesehen, wie die Zeitwerte es nennen – der Anbieter liefert verzögert –, dann nicht
+    /// mehr. Ist gerade ein Dokument geöffnet, bleibt es bei der einen Prüfung.
+    ///
+    /// - Parameter reloading: `true` liest auch ohne erkennbare Änderung neu; das löst Konfliktkopien auf.
+    func checkStorage(reloading: Bool = false) {
+        var isFirst = true
+        check.start { [weak self] in
+            guard let self, isFirst || self.isVisible else {
+                return
+            }
+            let isForced = isFirst && reloading
+            isFirst = false
+            await self.refreshIfChanged(always: isForced)
+        }
+    }
+
+    /// Ein Dokument ist geschlossen, sein letztes Sichern ist beendet: sieht nach, was sich geändert hat.
+    ///
+    /// Geprüft wird erst jetzt und nicht schon, wenn die Bibliothek wieder erscheint: Das Dokument sichert beim Schließen
+    /// noch. Eine frühere Prüfung fände davon nichts; erst die Nachschau brächte den eigenen Stand in die Bibliothek –
+    /// Sekunden später und womöglich, während dort gerade ein Menü offen ist, das dabei neu aufgebaut wird und einen Tipp
+    /// verliert. Ist inzwischen ein anderes Dokument geöffnet, geschieht nichts.
+    func documentClosed() {
+        if isVisible {
+            checkStorage()
+        }
+    }
+
+    /// Beendet Nachschau und erneuten Versuch.
+    private func stopChecking() {
+        check.stop()
+        retry.cancel()
+    }
+
+    /// Wartet Prüfung und Nachschau ab (für Tests).
+    func waitForCheck() async {
+        await check.wait()
+    }
+
+    /// Plant einen erneuten Versuch, weil etwas noch nicht geladen ist; er endet, sobald alles da ist.
+    private func scheduleRetry() {
+        retry.schedule { [weak self] in
+            await self?.refreshIfChanged()
+        }
+    }
+
+    /// Wartet einen geplanten erneuten Versuch ab (für Tests).
+    func waitForRetry() async {
+        await retry.wait()
+    }
+
+    /// Frischt die Bibliothek auf und lädt sie neu, wenn sich in der Ablage etwas geändert hat; auch beim Herunterziehen.
+    ///
+    /// Verarbeitung: Verglichen werden die Stände der Beschreibungen. Die Ordner aller Dokumente werden dabei
+    /// aufgefrischt, in Gruppen, damit andere Zugriffe dazwischen an die Reihe kommen. Neu geladen wird bei einer
+    /// Änderung – oder wenn der letzte Stand unvollständig war oder Einträge noch nicht geladen sind.
+    ///
+    /// - Parameter always: `true` lädt in jedem Fall neu.
+    func refreshIfChanged(always: Bool = false) async {
         guard !isLoading else {
             return
         }
         if isSearchIncomplete {
-            // Beim letzten Suchen war noch nicht alles geladen: im Abstand dieser Abfrage erneut, ohne eine weitere daneben.
+            // Beim letzten Suchen war noch nicht alles geladen.
             await runSearch()
         }
-        if isIncomplete || !pendingEntries.isEmpty {
-            await reload()
+        guard let stamps = await sweptStamps() else {
+            isIncomplete = true
+            scheduleRetry()
             return
         }
-        let restAge = poll.restAge
-        guard let stamps = try? await service.perform({ try $0.libraryStamps(restAge: restAge) }) else {
-            isIncomplete = true
+        if always || isIncomplete || !pendingEntries.isEmpty {
+            await reload()
             return
         }
         guard stamps != knownStamps else {
             return
         }
-        if let known = knownStamps, let own = ownNotes(from: known, to: stamps) {
+        if let known = knownStamps, let own = await ownNotes(from: known, to: stamps) {
             // Nur eigenes Schreiben (SW-65): Es genügt, die eigenen Beschreibungen nachzulesen.
             await adoptOwn(own, stamps: stamps)
             return
         }
-        poll.noteForeignChange()
         await reload()
+    }
+
+    /// Frischt die Ordner aller Dokumente auf und liest die Stände ihrer Beschreibungen.
+    ///
+    /// - Returns: Stände; `nil`, wenn sich ein Ordner der Bibliothek nicht auffrischen ließ.
+    private func sweptStamps() async -> [String: FileStamp]? {
+        let clock = ContinuousClock(), start = clock.now
+        var stamps: [String: FileStamp]?
+        // Lässt sich ein einzelner Ordner nicht auffrischen, bleibt es bei dem, was das Gerät kennt: Die Zahl der Durchgänge ist begrenzt.
+        for _ in 0...(snapshot.notes.count / 4 + 2) {
+            let elapsed = (clock.now - start) / .seconds(1)
+            guard let sweep = try? await service.perform({ try $0.librarySweep(restAge: elapsed) }) else {
+                return nil
+            }
+            stamps = sweep.stamps
+            if sweep.isComplete {
+                break
+            }
+        }
+        return stamps
     }
 
     /// Notizen und Flächen, deren Beschreibung sich seit dem bekannten Stand geändert hat, wenn alle Änderungen vom eigenen Schreiben stammen.
@@ -327,24 +410,21 @@ final class LibraryModel {
     ///   - known: bekannte Stände.
     ///   - stamps: jetzige Stände.
     /// - Returns: Kennungen; `nil`, wenn ein anderes Gerät beteiligt war oder sich ein Ordner der Bibliothek geändert hat.
-    private func ownNotes(from known: [String: FileStamp], to stamps: [String: FileStamp]) -> [UUID]? {
-        var changed: [UUID] = []
-        let store = service.store
-        for key in Set(known.keys).union(stamps.keys) where known[key] != stamps[key] {
-            let parts = key.split(separator: "/").map(String.init)
-            guard parts.count == 2, let id = UUID(uuidString: parts[1]) else {
-                return nil
+    private func ownNotes(from known: [String: FileStamp], to stamps: [String: FileStamp]) async -> [UUID]? {
+        let found = try? await service.perform { store -> [UUID]? in
+            var changed: [UUID] = []
+            for key in Set(known.keys).union(stamps.keys) where known[key] != stamps[key] {
+                let parts = key.split(separator: "/").map(String.init)
+                guard parts.count == 2, let id = UUID(uuidString: parts[1]),
+                      let place = DocumentPlace.allCases.first(where: { $0.directoryName == parts[0] }),
+                      store.files.isOwnStamp(stamps[key], of: store.paths.descriptionFile(id, in: place)) else {
+                    return nil
+                }
+                changed.append(id)
             }
-            guard let place = DocumentPlace.allCases.first(where: { $0.directoryName == parts[0] }) else {
-                return nil
-            }
-            let url = store.paths.descriptionFile(id, in: place)
-            guard store.files.isOwnStamp(stamps[key], of: url) else {
-                return nil
-            }
-            changed.append(id)
+            return changed
         }
-        return changed
+        return found ?? nil
     }
 
     /// Liest selbst geschriebene Beschreibungen nach; selbst gelöschte Notizen verschwinden.
@@ -375,67 +455,23 @@ final class LibraryModel {
         knownStamps = stamps
     }
 
-    /// Beginnt, die Bibliothek in Abständen aufzufrischen und auf Meldungen des Systems zu den Ordnern der Bibliothek zu hören.
-    func startWatching() {
-        guard !poll.isRunning else {
+    /// Hört auf den Stromsparmodus: Ist er aus, wird Aufgeschobenes nachgeholt.
+    func startListening() {
+        guard powerListener == nil else {
             return
         }
-        poll.start { [weak self] in
-            if self?.isVisible == true {
-                await self?.refreshIfChanged()
-            }
-        }
         powerListener = PowerState.shared.addListener { [weak self] in
-            // Der Stromsparmodus ist aus: Aufgeschobenes nachholen.
             if self?.isIndexingDeferred == true, !PowerState.shared.isLowPower() {
                 self?.startIndexing()
             }
         }
-        let paths = service.store.paths
-        let watched = Set([paths.root, paths.notes, paths.folders, paths.boards, paths.directory(.documents)].map(\.standardizedFileURL.path))
-        hintListener = FolderHints.shared.addListener { [weak self] directory in
-            guard watched.contains(directory.standardizedFileURL.path) else {
-                return
-            }
-            Task { @MainActor [weak self] in
-                self?.scheduleRefresh()
-            }
-        }
     }
 
-    /// Plant das Auffrischen kurz nach einer Meldung des Systems; mehrere Meldungen werden gebündelt.
-    func scheduleRefresh() {
-        guard hintTask == nil, poll.isRunning, isVisible else {
-            return
-        }
-        hintTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            guard let model = self else {
-                return
-            }
-            model.hintTask = nil
-            if !Task.isCancelled {
-                await model.refreshIfChanged()
-            }
-        }
-    }
-
-    /// Wartet ein geplantes Auffrischen ab (für Tests).
-    func waitForRefresh() async {
-        await hintTask?.value
-    }
-
-    /// Beendet das Auffrischen in Abständen (App im Hintergrund).
-    func stopWatching() {
-        poll.stop()
+    /// Beendet Prüfung und Abmeldung beim Stromsparmodus (App im Hintergrund).
+    func stopListening() {
+        stopChecking()
         PowerState.shared.removeListener(powerListener)
         powerListener = nil
-        hintTask?.cancel()
-        hintTask = nil
-        if let hintListener {
-            FolderHints.shared.removeListener(hintListener)
-        }
-        hintListener = nil
     }
 
     // MARK: - Suche
@@ -447,7 +483,7 @@ final class LibraryModel {
     /// durchsucht. Hat sich der Suchtext inzwischen geändert, wird das
     /// Ergebnis verworfen. Ist der Inhalt eines Dokuments noch nicht geladen,
     /// zählt es vorerst nur mit seinem Titel; das Ergebnis gilt dann als
-    /// unvollständig, und die nächste Abfrage der Bibliothek sucht erneut (SW-78).
+    /// unvollständig, und ein erneuter Versuch sucht noch einmal (SW-78).
     func runSearch() async {
         let query = searchText
         let terms = NoteSearch.terms(query)
@@ -484,6 +520,9 @@ final class LibraryModel {
         if let result, query == searchText {
             searchHits = result.hits
             isSearchIncomplete = !result.isComplete
+            if isSearchIncomplete {
+                scheduleRetry()
+            }
         }
         if isIndexingDeferred, PowerState.shared.isLowPower(), !isSearchIndexing {
             // Im Stromsparmodus wird Text erst erkannt, wenn jemand sucht.
@@ -938,17 +977,6 @@ final class LibraryModel {
         }
     }
 
-    /// Liest die Dauer des Hinweises aus den Startargumenten (`-UITestNoticeSeconds <Sekunden>`).
-    ///
-    /// Ein Oberflächentest braucht im Simulator mitunter länger als die acht Sekunden, bis er „Rückgängig“ erreicht.
-    /// Wie alle Vorgaben der Oberflächentests gilt das nur im Debug-Bau (`TestArguments`).
-    ///
-    /// - Parameter arguments: Startargumente, soweit sie wirken dürfen.
-    /// - Returns: Dauer oder `nil`, wenn das Argument fehlt.
-    nonisolated static func testNoticeDuration(_ arguments: TestArguments) -> Duration? {
-        arguments.value(of: "-UITestNoticeSeconds").flatMap { Double($0) }.map { Duration.seconds($0) }
-    }
-
     /// Zeigt den Hinweis und lässt ihn nach einigen Sekunden verschwinden.
     ///
     /// - Parameter notice: Hinweis.
@@ -956,7 +984,7 @@ final class LibraryModel {
         appendNoticeTask?.cancel()
         appendNotice = notice
         appendNoticeTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.appendNoticeDuration)
+            try? await Task.sleep(for: self?.timing.notice ?? .zero)
             if !Task.isCancelled, self?.appendNotice == notice {
                 self?.appendNotice = nil
             }

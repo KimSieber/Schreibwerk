@@ -14,7 +14,7 @@
 //  Abgrenzung: Ansicht → `PDFReaderView`; Zugriff auf die Seiten → `PDFSource`.
 //
 //  Abhängigkeiten: Observation, UIKit, SchreibwerkKern, PDFFiles,
-//  PDFSource, SearchHighlight, PollClock.
+//  PDFSource, SearchHighlight, StorageCheck.
 //
 
 import Observation
@@ -41,8 +41,8 @@ final class PDFReaderModel: PagedDocument, SearchableDocument {
     @ObservationIgnored let files: PDFFiles
     /// Einstellungen des Geräts.
     @ObservationIgnored private let defaults: UserDefaults
-    /// Abstände des Abgleichs.
-    @ObservationIgnored private let poll = PollClock(.document)
+    /// Prüfung der Ablage nach dem Öffnen und bei der Rückkehr in die App (SW-83).
+    @ObservationIgnored private let check: StorageCheck
     /// Steuerung des laufenden Holens.
     @ObservationIgnored private var control: TransferControl?
     /// Laufende Zählung der Fundstellen.
@@ -77,7 +77,9 @@ final class PDFReaderModel: PagedDocument, SearchableDocument {
     ///   - documentID: Kennung des Dokuments.
     ///   - files: Zugang zu den Dateien.
     ///   - defaults: Einstellungen des Geräts.
-    init(documentID: UUID, files: PDFFiles, defaults: UserDefaults = .standard) {
+    ///   - timing: Zeitwerte.
+    init(documentID: UUID, files: PDFFiles, defaults: UserDefaults = .standard, timing: StorageTiming = .standard) {
+        check = StorageCheck(timing: timing)
         self.documentID = documentID
         self.files = files
         self.defaults = defaults
@@ -136,7 +138,7 @@ final class PDFReaderModel: PagedDocument, SearchableDocument {
     func close() {
         cancelLoading()
         searchTask?.cancel()
-        stopWatching()
+        stopChecking()
         thumbnails.removeAllObjects()
     }
 
@@ -153,19 +155,21 @@ final class PDFReaderModel: PagedDocument, SearchableDocument {
 
     // MARK: - Abgleich
 
-    /// Beginnt, die Beschreibung in Abständen mit der Ablage zu vergleichen.
-    func startWatching() {
-        guard !poll.isRunning else {
-            return
-        }
-        poll.start { [weak self] in
+    /// Sieht nach, ob ein anderes Gerät die Beschreibung geändert oder das Dokument gelöscht hat: nach dem Öffnen und bei der Rückkehr in die App.
+    func checkStorage() {
+        check.start { [weak self] in
             await self?.syncFromStorage()
         }
     }
 
-    /// Beendet den Abgleich.
-    func stopWatching() {
-        poll.stop()
+    /// Beendet die Nachschau.
+    func stopChecking() {
+        check.stop()
+    }
+
+    /// Wartet Prüfung und Nachschau ab (für Tests).
+    func waitForCheck() async {
+        await check.wait()
     }
 
     /// Liest die Beschreibung nach: Titel und Farbe können sich geändert haben, das Dokument kann fort sein.
@@ -175,10 +179,12 @@ final class PDFReaderModel: PagedDocument, SearchableDocument {
         }
         let id = documentID
         do {
-            let current = try await files.service.perform { try $0.loadNote(id) }
+            let current = try await files.service.perform { store in
+                try store.files.refresh(store.paths.folder(id, in: .documents))
+                return try store.loadNote(id)
+            }
             if current != note {
                 note = current
-                poll.noteForeignChange()
             }
             isGone = current.isTrashed
         } catch StorageError.notFound {

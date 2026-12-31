@@ -298,6 +298,9 @@ struct BoardCanvas: UIViewRepresentable {
         /// Merkt das gewählte Element für die Oberfläche.
         func boardCanvas(_ view: BoardCanvasView, didSelect element: PageElement?) {
             proxy.selectedElement = element
+            if element == nil {
+                model.adoptPending()
+            }
         }
 
         /// Ein Tipp auf die Fläche entfernt die Fundstellen der Suche; neben den Knoten einer Mindmap hebt er deren Auswahl auf.

@@ -182,8 +182,8 @@ final class BackgroundKeeper {
 
     /// Die App geht in den Hintergrund: sichert alles und hält danach die Ablage an.
     ///
-    /// - Parameter settled: wird aufgerufen, wenn kein Zugriff mehr läuft, noch vor dem Ende der Aufgabe.
-    func enterBackground(settled: (() -> Void)? = nil) {
+    /// Als Letztes, wenn kein Zugriff mehr läuft, wird das Abgleichprotokoll geschrieben – noch vor dem Ende der Aufgabe.
+    func enterBackground() {
         generation += 1
         let mine = generation
         let token = beginTask("Sichern im Hintergrund")
@@ -193,7 +193,7 @@ final class BackgroundKeeper {
                 self.service.gate.close()
                 await self.service.settle()
                 await self.waitForQuiet()
-                settled?()
+                await self.service.flushLog()
             }
             self?.endTask(token)
         }

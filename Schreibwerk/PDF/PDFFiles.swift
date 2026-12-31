@@ -49,29 +49,6 @@ struct PDFFiles {
     /// Kopien auf dem Gerät.
     var cache = LocalFileCache(directory: URL.cachesDirectory.appending(path: "PDF", directoryHint: .isDirectory))
 
-    /// Führt eine lange Übertragung neben den übrigen Zugriffen auf die Ablage aus.
-    ///
-    /// Verarbeitung: Ist die App im Hintergrund, wartet die Übertragung; wird sie dabei unterbrochen, beginnt sie
-    /// nach der Rückkehr von vorn.
-    ///
-    /// - Parameter work: Übertragung; erhält die Ablage.
-    /// - Returns: Ergebnis.
-    /// - Throws: Fehler der Übertragung.
-    func transfer<T: Sendable>(_ work: @escaping @Sendable (LibraryStore) throws -> T) async throws -> T {
-        let gate = service.gate, store = service.store
-        while true {
-            while !gate.isOpen {
-                await gate.waitUntilOpen()
-            }
-            let closings = gate.closings
-            do {
-                return try await Task.detached(priority: .userInitiated) { try work(store) }.value
-            } catch where StorageError.isNotLoaded(error) && gate.closings != closings {
-                continue
-            }
-        }
-    }
-
     /// Kopie einer PDF-Datei auf dem Gerät; fehlt sie, wird sie einmal geholt.
     ///
     /// - Parameters:
@@ -87,7 +64,7 @@ struct PDFFiles {
         }
         let part = try cache.partial()
         do {
-            try await transfer { try $0.fetchPDF(id, to: part, control: control) }
+            try await service.transfer { try $0.fetchPDF(id, to: part, control: control) }
             return try cache.adopt(part, as: id)
         } catch {
             try? FileManager.default.removeItem(at: part)
@@ -170,7 +147,8 @@ final class PDFLibrary {
             let part = try self.files.cache.partial()
             do {
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-                _ = try await self.files.transfer { store in
+                _ = try await self.files.service.transfer { store in
+                    // Die gewählte Datei liegt außerhalb der Ablage; ihr Weg führt auf das Gerät.
                     try DiskBackend().fetch(
                         url, to: part, deadline: FileAccess.deadline(store.files.settings.fileDeadline, bytes: size), control: control
                     )
@@ -239,7 +217,7 @@ final class PDFLibrary {
             }
             let local = try files.cache.adopt(part, as: id)
             defaults.set(id.uuidString, forKey: Self.unfinishedKey)
-            let note = try await files.transfer { target in
+            let note = try await files.service.transfer { target in
                 guard !control.isCancelled else {
                     throw CancellationError()
                 }

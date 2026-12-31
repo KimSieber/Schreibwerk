@@ -1,8 +1,9 @@
 //
 //  ProviderDouble.swift
-//  SchreibwerkKern
+//  SchreibwerkKernTestSupport
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 17.12.2026 (v0.3.2)
+//  Geändert: 29.12.2026 (v0.7: eigenes Ziel für Tests, nicht mehr im ausgelieferten Kern)
 //
 //  Zweck: Nachbildung eines Dateianbieters für Tests. Sie zeigt das
 //  Verhalten, das auf echten Geräten gemessen wurde und das der Simulator
@@ -21,10 +22,11 @@
 //  `remoteWrite` und `remoteRemove` vorgemerkt und beim Auffrischen des
 //  betroffenen Ordners in die lokale Kopie übernommen.
 //
-//  Abhängigkeiten: Foundation, FileBackend, DiskBackend.
+//  Abhängigkeiten: Foundation, SchreibwerkKern (FileBackend, DiskBackend).
 //
 
 import Foundation
+import SchreibwerkKern
 
 /// Nachbildung eines Dateianbieters.
 public final class ProviderDouble: FileBackend, @unchecked Sendable {
@@ -56,6 +58,8 @@ public final class ProviderDouble: FileBackend, @unchecked Sendable {
     private var storedRefreshDelay: TimeInterval = 0
     /// Dauer, die das Laden eines Platzhalters braucht.
     private var storedDownloadDelay: TimeInterval = 0
+    /// `true`, wenn jedes Schreiben abgebrochen wird.
+    private var storedWriteInterrupted = false
     /// Zahl der angeforderten Auffrischungen je Pfad relativ zur Wurzel.
     private var requests: [String: Int] = [:]
 
@@ -88,6 +92,12 @@ public final class ProviderDouble: FileBackend, @unchecked Sendable {
     public var downloadDelay: TimeInterval {
         get { lock.withLock { storedDownloadDelay } }
         set { lock.withLock { storedDownloadDelay = newValue } }
+    }
+
+    /// `true` bricht jedes Schreiben mit „noch nicht geladen“ ab – so endet ein Zugriff, den das System beim Wechsel der App in den Hintergrund abbricht.
+    public var writeInterrupted: Bool {
+        get { lock.withLock { storedWriteInterrupted } }
+        set { lock.withLock { storedWriteInterrupted = newValue } }
     }
 
     /// Pfad relativ zur Wurzel.
@@ -285,6 +295,9 @@ public final class ProviderDouble: FileBackend, @unchecked Sendable {
     ///   - url: Datei.
     /// - Throws: Fehler des Dateisystems.
     public func write(_ data: Data, to url: URL) throws {
+        guard !writeInterrupted else {
+            throw StorageError.notLoaded(url.lastPathComponent)
+        }
         lock.withLock { placeholders[relative(url)] = nil }
         try disk.write(data, to: url)
     }

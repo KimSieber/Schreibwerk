@@ -192,7 +192,7 @@ enum SearchIndexer {
             return false
         }
         guard let outcome = await tileRecognition(drawing: drawing)?.outcome else {
-            return notRecognized(service.store.paths.pageItem(StoragePaths.slipsDirectory, noteID, pageID), service: service)
+            return notRecognized(service.paths.pageItem(StoragePaths.slipsDirectory, noteID, pageID), service: service)
         }
         let saved: Bool? = try? await service.perform { store in
             guard try store.loadSlipInk(id, noteID: noteID, pageID: pageID) == drawing else {
@@ -303,7 +303,7 @@ enum SearchIndexer {
             return false
         }
         guard let outcome = await tileRecognition(drawing: drawing)?.outcome else {
-            return notRecognized(service.store.paths.tileItem(StoragePaths.drawingFile, boardID, tile), service: service)
+            return notRecognized(service.paths.tileItem(StoragePaths.drawingFile, boardID, tile), service: service)
         }
         let saved: Bool? = try? await service.perform { store in
             // Hat der Editor die Kachel inzwischen geändert, gilt der Text nicht mehr.
@@ -328,7 +328,7 @@ enum SearchIndexer {
             return false
         }
         guard var outcome = await tileRecognition(drawing: drawing)?.outcome else {
-            return notRecognized(service.store.paths.mindNode(node, StoragePaths.nodeInkSuffix, boardID), service: service)
+            return notRecognized(service.paths.mindNode(node, StoragePaths.nodeInkSuffix, boardID), service: service)
         }
         // Fundstellen markieren den ganzen Knoten; die Lage der Wörter braucht es nicht.
         outcome.layout = nil
@@ -349,7 +349,7 @@ enum SearchIndexer {
     ///   - service: Zugriff auf die Ablage.
     /// - Returns: immer `false` – es wurde nichts geschrieben.
     private static func notRecognized(_ url: URL, service: LibraryService) -> Bool {
-        service.store.files.logFailure("Handschrift nicht erkannt", RecognitionFailure(), at: url)
+        service.logFailure("Handschrift nicht erkannt", RecognitionFailure(), at: url)
         return false
     }
 
@@ -483,7 +483,7 @@ enum SearchIndexer {
         }
         if let drawing = pending.drawing, !InkHold.isReadable(drawing) {
             // Handschrift, die dieses Gerät nicht lesen kann, ist nicht „keine“: Es wird kein leerer Text abgelegt (SW-74, SW-78).
-            return notRecognized(service.store.paths.pageItem(StoragePaths.drawingFile, noteID, pageID), service: service)
+            return notRecognized(service.paths.pageItem(StoragePaths.drawingFile, noteID, pageID), service: service)
         }
         var pdf: PDFDocument?
         if let reference = pending.page.background {
@@ -494,7 +494,7 @@ enum SearchIndexer {
             pdf = document
         }
         guard let recognized = await recognition(of: pending.page, drawing: pending.drawing, pdf: pdf) else {
-            return notRecognized(service.store.paths.pageItem(StoragePaths.drawingFile, noteID, pageID), service: service)
+            return notRecognized(service.paths.pageItem(StoragePaths.drawingFile, noteID, pageID), service: service)
         }
         return await save(recognized, for: pending, noteID: noteID, service: service)
     }

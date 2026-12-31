@@ -38,9 +38,7 @@ final class SketchModel {
     /// `false`, solange der Übungsstand auf diesem Gerät noch nicht geladen ist; dann wird er nicht geändert.
     private(set) var isPracticeLoaded = true
     /// Geplanter erneuter Versuch, den Übungsstand zu lesen.
-    @ObservationIgnored private var retryTask: Task<Void, Never>?
-    /// Abstand, in dem nach „noch nicht geladen“ erneut versucht wird.
-    static var retryInterval: Duration = .seconds(2)
+    @ObservationIgnored private let retry: RetryLater
     /// Suchtext der Übersicht.
     var searchText = ""
     /// Fehlermeldung der Ablage.
@@ -51,8 +49,13 @@ final class SketchModel {
     /// - Parameters:
     ///   - service: Zugang zur Ablage.
     ///   - catalog: Vorlagen; Vorgabe sind die Vorlagen aus den Ressourcen der App.
+    ///   - timing: Zeitwerte.
     ///   - now: liefert den aktuellen Zeitpunkt.
-    init(service: LibraryService, catalog: SketchCatalog = SketchResources.catalog, now: @escaping () -> Date = Date.init) {
+    init(
+        service: LibraryService, catalog: SketchCatalog = SketchResources.catalog, timing: StorageTiming = .standard,
+        now: @escaping () -> Date = Date.init
+    ) {
+        retry = RetryLater(after: timing.retry)
         self.service = service
         self.catalog = catalog
         self.now = now
@@ -89,22 +92,14 @@ final class SketchModel {
 
     /// Plant das erneute Lesen des Übungsstands.
     private func scheduleRetry() {
-        guard retryTask == nil else {
-            return
-        }
-        retryTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.retryInterval)
-            guard !Task.isCancelled, let model = self else {
-                return
-            }
-            model.retryTask = nil
-            await model.reload()
+        retry.schedule { [weak self] in
+            await self?.reload()
         }
     }
 
     /// Wartet einen geplanten erneuten Versuch ab (für Tests).
     func waitForRetry() async {
-        await retryTask?.value
+        await retry.wait()
     }
 
     /// `true`, solange ein Suchtext eingegeben ist.

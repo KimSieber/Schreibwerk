@@ -29,8 +29,8 @@ import SchreibwerkKern
 /// Zustand von Abgleichprotokoll und Abgleichprüfung.
 @Observable
 final class SyncProbeModel {
-    /// Dateizugriff der Ablage.
-    @ObservationIgnored let files: FileAccess
+    /// Zugriff auf die Ablage.
+    @ObservationIgnored let service: LibraryService
     /// Abgleichprotokoll dieses Geräts.
     @ObservationIgnored let log: SyncLog
     /// Einstellungen des Geräts.
@@ -58,13 +58,20 @@ final class SyncProbeModel {
     /// Legt den Zustand an.
     ///
     /// - Parameters:
-    ///   - files: Dateizugriff der Ablage.
+    ///   - service: Zugriff auf die Ablage.
     ///   - log: Abgleichprotokoll dieses Geräts.
     ///   - isProviderInvolved: `true` für einen vom Nutzer gewählten Ordner.
     ///   - defaults: Einstellungen des Geräts.
     ///   - now: liefert den aktuellen Zeitpunkt.
-    init(files: FileAccess, log: SyncLog, isProviderInvolved: Bool, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
-        self.files = files
+    ///   - followUpWaits: Wartezeiten in Sekunden vor den Nachschauen von „Proben suchen“.
+    ///   - followUpSecond: Dauer einer Sekunde des Wartens; Tests übergeben eine kürzere.
+    init(
+        service: LibraryService, log: SyncLog, isProviderInvolved: Bool, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
+        followUpWaits: [Int] = [5, 10, 15], followUpSecond: Duration = .seconds(1)
+    ) {
+        self.followUpWaits = followUpWaits
+        self.followUpSecond = followUpSecond
+        self.service = service
         self.log = log
         self.isProviderInvolved = isProviderInvolved
         self.defaults = defaults
@@ -72,10 +79,10 @@ final class SyncProbeModel {
         isLogEnabled = log.isEnabled
     }
 
-    /// Wartezeiten in Sekunden vor den Nachschauen von „Proben suchen“ (zusammen 30 Sekunden); Tests kürzen sie.
-    nonisolated(unsafe) static var followUpWaits: [Int] = [5, 10, 15]
-    /// Dauer einer Sekunde des Wartens; Tests kürzen sie.
-    nonisolated(unsafe) static var followUpSecond: Duration = .seconds(1)
+    /// Wartezeiten in Sekunden vor den Nachschauen von „Proben suchen“ (zusammen 30 Sekunden).
+    @ObservationIgnored private let followUpWaits: [Int]
+    /// Dauer einer Sekunde des Wartens.
+    @ObservationIgnored private let followUpSecond: Duration
 
     /// Schaltet das Abgleichprotokoll ein oder aus.
     ///
@@ -84,7 +91,7 @@ final class SyncProbeModel {
         defaults.set(isOn, forKey: SyncSetup.logKey)
         if !isOn {
             defaults.removeObject(forKey: SyncSetup.logUntilKey)
-            log.flush()
+            Task { [service] in await service.flushLog() }
         }
         log.isEnabled = isOn
         isLogEnabled = isOn
@@ -113,10 +120,9 @@ final class SyncProbeModel {
         defer { isBusy = false }
         enableLogForProbe()
         failure = nil
-        let probe = SyncProbe(files: files, log: log)
-        let time = now()
+        let time = now(), log = log
         do {
-            writtenCounter = try await Task.detached { try probe.write(now: time) }.value
+            writtenCounter = try await service.transfer { try SyncProbe(files: $0.files, log: log).write(now: time) }
         } catch {
             failure = ErrorText.message(for: error)
         }
@@ -138,24 +144,25 @@ final class SyncProbeModel {
         }
         enableLogForProbe()
         failure = nil
-        let probe = SyncProbe(files: files, log: log)
-        var found = await Task.detached { probe.search() }.value
+        let log = log
+        // Die Suche wartet Fristen ab; sie läuft deshalb neben den übrigen Zugriffen. Selbst wirft sie nicht.
+        var found = (try? await service.transfer { SyncProbe(files: $0.files, log: log).search() }) ?? []
         findings = found
         var waited = 0
-        for wait in Self.followUpWaits {
+        for wait in followUpWaits {
             for left in stride(from: wait, to: 0, by: -1) {
                 followUpIn = left
-                try? await Task.sleep(for: Self.followUpSecond)
+                try? await Task.sleep(for: followUpSecond)
             }
             followUpIn = 0
             waited += wait
             let seconds = waited
-            let sights = await Task.detached { probe.look(waited: seconds) }.value
+            let sights = (try? await service.transfer { SyncProbe(files: $0.files, log: log).look(waited: seconds) }) ?? []
             found = ProbeFinding.merged(found, with: sights, waited: seconds)
             findings = found
         }
         let result = found
-        await Task.detached { probe.record(result) }.value
+        _ = try? await service.transfer { SyncProbe(files: $0.files, log: log).record(result) }
     }
 
     /// Text zu einem Fall der Abgleichprüfung: erste Stufe, nach der die Probe zu sehen war, oder die Wartezeit der Nachschau.

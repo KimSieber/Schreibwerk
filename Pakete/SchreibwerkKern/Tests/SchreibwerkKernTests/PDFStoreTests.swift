@@ -15,6 +15,7 @@
 import Foundation
 import Testing
 @testable import SchreibwerkKern
+import SchreibwerkKernTestSupport
 
 /// Tests zur Dokumentart „PDF“.
 @Suite("PDF-Dokumente: Ablage und Übertragung")
@@ -66,7 +67,7 @@ struct PDFStoreTests {
         #expect(LibrarySnapshot(notes: [note]).notes(in: .pdfs) == [note])
         #expect(LibrarySnapshot(notes: [note]).notes(in: .looseNotes).isEmpty)
         #expect(LibrarySection(storageText: LibrarySection.pdfs.storageText) == .pdfs)
-        #expect(try store.libraryStamps()["Dokumente/" + note.id.uuidString] != nil)
+        #expect(try store.librarySweep().stamps["Dokumente/" + note.id.uuidString] != nil)
 
         let moved = try store.updateNote(note.id, now: T.at(2)) { $0.title = "Heft 1987" }
         #expect(try store.loadNote(note.id) == moved && moved.title == "Heft 1987")

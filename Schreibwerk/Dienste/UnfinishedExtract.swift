@@ -67,8 +67,7 @@ enum UnfinishedExtract {
                 _ = try await service.perform { try $0.removeUnfinishedNote(id) }
                 forget(id, defaults: defaults)
             } catch {
-                let store = service.store
-                store.files.logFailure("Unfertige Notiz nicht entfernt", error, at: store.paths.note(id))
+                service.logFailure("Unfertige Notiz nicht entfernt", error, at: service.paths.note(id))
             }
         }
     }

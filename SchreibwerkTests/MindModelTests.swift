@@ -769,7 +769,7 @@ struct MindModelTests {
         #expect(stored.occupied.map(\.cgRect)?.contains(nodes) == true)
     }
 
-    @Test("Zurück im Vordergrund: Je Knoten gilt der jüngere Stand der Ablage; beim Tippen und Verschieben bleibt der eigene")
+    @Test("Prüfung der Ablage: Je Knoten gilt der jüngere Stand; beim Tippen und Verschieben bleibt der eigene")
     func reload() async throws {
         let fixture = try await MindFixture()
         let (board, mind) = try await fixture.open()
@@ -792,16 +792,17 @@ struct MindModelTests {
         }
 
         mind.beginEditing(id)
-        await mind.reload()
+        await board.syncFromStorage()
         #expect(mind.tree.node(foreign) == nil, "beim Tippen bleibt der eigene Stand")
         mind.endEditing()
         mind.select(first)
-        await mind.reload()
+        await board.syncFromStorage()
+        #expect(await SyncSupport.wait { mind.tree.node(foreign) != nil }, "nach dem Tippen kommt der Stand der Ablage")
         #expect(mind.tree.node(foreign)?.text == "vom iPhone" && mind.inks[foreign] != nil && mind.inkTexts[foreign] == "Hafen")
         #expect(mind.tree.node(first) == nil && mind.selectedID == nil, "der dort gelöschte Knoten ist weg")
         #expect(mind.frame(of: foreign) != nil)
         let version = mind.version
-        await mind.reload()
+        await board.syncFromStorage()
         #expect(mind.version == version, "ohne Änderung in der Ablage bleibt alles stehen")
     }
 

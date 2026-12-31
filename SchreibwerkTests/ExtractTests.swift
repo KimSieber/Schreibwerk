@@ -24,11 +24,12 @@ import Testing
 struct ExtractTests {
     /// Notizbuch mit drei Seiten, geöffnet im Editor, samt Bibliothek.
     ///
+    /// - Parameter notice: Dauer des Hinweises.
     /// - Returns: Bibliothek und Editor.
-    private func opened() async throws -> (library: LibraryModel, model: NoteEditorModel) {
+    private func opened(notice: Duration = .seconds(8)) async throws -> (library: LibraryModel, model: NoteEditorModel) {
         let library = Support.library().model
         let note = try #require(await library.createNote(kind: .notebook, title: "Heft", coverColorHex: "#378ADD", paper: .standard, folderID: nil))
-        let model = NoteEditorModel(noteID: note.id, service: library.service, defaults: Support.defaults(), onNoteChange: { library.adopt($0) })
+        let model = NoteEditorModel(noteID: note.id, service: library.service, defaults: Support.defaults(), timing: Support.timing(notice: notice), onNoteChange: { library.adopt($0) })
         model.onNoteRemoved = { library.forget($0) }
         await model.open()
         model.drawingChanged(EditorFixture.sketch)
@@ -83,10 +84,7 @@ struct ExtractTests {
 
     @Test("Der Hinweis verschwindet von selbst; ein Fehler der Ablage wird gemeldet und ändert nichts")
     func noticeAndFailure() async throws {
-        let (_, model) = try await opened()
-        let usual = LibraryModel.appendNoticeDuration
-        LibraryModel.appendNoticeDuration = .milliseconds(150)
-        defer { LibraryModel.appendNoticeDuration = usual }
+        let (_, model) = try await opened(notice: .milliseconds(150))
         await model.extractPage(model.pageIDs[0], isMove: false)
         #expect(model.extractNotice != nil)
         try await Task.sleep(for: .milliseconds(500))
@@ -105,7 +103,7 @@ struct ExtractTests {
         // Die Beschreibung einer Seite lässt sich nicht lesen: gemeldet, und nichts ist geändert.
         let pages = model.pageIDs
         let gone = pages[0], book = model.noteID
-        let file = await model.service.store.paths.pageItem(StoragePaths.pageFile, book, gone)
+        let file = model.service.paths.pageItem(StoragePaths.pageFile, book, gone)
         let good = try Data(contentsOf: file)
         try Data("kaputt".utf8).write(to: file)
         await model.extractPage(gone, isMove: true)
@@ -128,8 +126,7 @@ struct ExtractTests {
         await model.extractPage(pages[0], isMove: true)
         let record = try #require(model.extractNotice)
         // Die Beschreibung des Notizbuchs lässt sich gerade nicht lesen.
-        let store = await model.service.store
-        let file = store.paths.noteFile(model.noteID)
+        let file = model.service.paths.noteFile(model.noteID)
         let good = try Data(contentsOf: file)
         try Data("kaputt".utf8).write(to: file)
         await model.undoExtract()
@@ -159,7 +156,7 @@ struct ExtractTests {
         let (library, model) = try await opened()
         await model.flush()
         let pages = model.pageIDs
-        let root = await library.service.store.paths.root
+        let root = library.service.paths.root
         let ledger = PreviewLedger(directory: Support.emptyDirectory()), removals = RemovalLedger(directory: Support.emptyDirectory())
         let other = NoteEditorModel(
             noteID: model.noteID, service: LibraryService(store: LibraryStore(root: root, previewLedger: ledger, removalLedger: removals)),

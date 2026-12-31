@@ -18,6 +18,7 @@
 import Foundation
 import Testing
 @testable import SchreibwerkKern
+import SchreibwerkKernTestSupport
 
 /// Ein Gerät hinter der Nachbildung eines Dateianbieters und ein zweites Gerät, das „woanders“ schreibt.
 final class ProviderStorage {
@@ -97,13 +98,13 @@ struct ProviderTests {
         let note = try both.other.createNote(kind: .notebook, title: "Vom iPhone", coverColorHex: "#378ADD", now: T.at(1))
         both.sync()
         #expect(try both.store(.plain).loadLibrary().notes.isEmpty, "der alte Leseweg zeigt die Notiz nicht – der gemessene Fehler")
-        let before = try both.store(.plain).libraryStamps()
+        let before = try both.store(.plain).librarySweep().stamps
         #expect(before.isEmpty)
-        #expect(try both.store(.coordinated).libraryStamps().keys.sorted() == ["Notizen/" + note.id.uuidString], "die Prüfung in Abständen bemerkt die neue Notiz")
+        #expect(try both.store(.coordinated).librarySweep().stamps.keys.sorted() == ["Notizen/" + note.id.uuidString], "die Prüfung bemerkt die neue Notiz")
         #expect(try both.store(.coordinated).loadLibrary().notes == [note])
         try both.store().saveFolder(LibraryFolder(name: "Ordner", colorHex: "#378ADD", createdAt: T.at(2), modifiedAt: T.at(2)))
         try both.store().files.createDirectory(both.store().paths.note(UUID()))
-        let stamps = try both.store().libraryStamps()
+        let stamps = try both.store().librarySweep().stamps
         #expect(stamps.count == 3 && stamps.values.contains(FileStamp(modified: .distantPast, size: 0)), "ein Ordner ohne Beschreibung zählt mit")
     }
 
@@ -499,12 +500,10 @@ struct ReadPathTests {
         #expect(throws: (any Error).self) { try backend.copy(from: directory, to: temp.root.appendingPathComponent("kopie")) }
     }
 
-    @Test("Beobachter der Ordner: Höchstzahl, Meldungen, Hintergrund und Vordergrund")
+    @Test("Beobachter der Ordner: Höchstzahl, Hintergrund und Vordergrund")
     func folderHints() throws {
         let temp = TempStorage()
         let hints = FolderHints(limit: 2)
-        let reported = Counter()
-        let listener = hints.addListener { _ in reported.add() }
         let first = temp.root.appendingPathComponent("eins", isDirectory: true)
         let second = temp.root.appendingPathComponent("zwei", isDirectory: true)
         let third = temp.root.appendingPathComponent("drei", isDirectory: true)
@@ -516,13 +515,6 @@ struct ReadPathTests {
         #expect(hints.present(second) != nil)
         #expect(hints.present(third) != nil)
         #expect(hints.count == 2, "der am längsten nicht gebrauchte Beobachter geht")
-        presenter.presentedItemDidChange()
-        presenter.presentedSubitemDidChange(at: first.appendingPathComponent("x"))
-        presenter.presentedSubitemDidAppear(at: first.appendingPathComponent("x"))
-        #expect(reported.value == 3)
-        hints.removeListener(listener)
-        presenter.presentedItemDidChange()
-        #expect(reported.value == 3)
         hints.suspend()
         #expect(hints.present(first) == nil, "im Hintergrund wird kein Beobachter angemeldet")
         hints.resume()
@@ -864,7 +856,7 @@ struct RefreshPolicyTests {
         #expect(made.settings.restAge == 10 && made.settings.rotation == 1)
     }
 
-    @Test("Bibliothek: Die Ordner der Dokumente werden reihum aufgefrischt, nicht bei jeder Prüfung alle")
+    @Test("Bibliothek: Die Ordner der Dokumente werden in Gruppen aufgefrischt; ein Durchlauf ist fertig, wenn alle an der Reihe waren")
     func libraryRotation() throws {
         let both = ProviderStorage()
         both.settings.maxAge = 2
@@ -879,12 +871,19 @@ struct RefreshPolicyTests {
             notes.reduce(0) { $0 + both.double.refreshCount("Notizen/" + $1.id.uuidString) } + both.double.refreshCount("Flaechen/" + board.id.uuidString)
         }
         let start = total()
-        let first = try store.libraryStamps()
-        #expect(first.count == 6)
+        let first = try store.librarySweep(restAge: 60)
+        #expect(first.stamps.count == 6 && !first.isComplete)
         #expect(total() - start == 2)
-        let second = try store.libraryStamps()
-        #expect(second == first)
+        let second = try store.librarySweep(restAge: 60)
+        #expect(second.stamps == first.stamps && !second.isComplete)
         #expect(total() - start == 4)
+        var last = try store.librarySweep(restAge: 60)
+        #expect(total() - start == 6)
+        if !last.isComplete {
+            // Die letzte Gruppe war genau voll; ob noch etwas fehlt, zeigt erst der nächste Aufruf.
+            last = try store.librarySweep(restAge: 60)
+        }
+        #expect(last.isComplete && total() - start == 6, "jeder Ordner genau einmal")
     }
 
     @Test("Seiten und Kacheln: Vorauswahl am Gerät, genaue Prüfung am aufgefrischten Ordner")

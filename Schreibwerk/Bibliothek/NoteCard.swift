@@ -182,7 +182,7 @@ struct NotebookCover: View {
 /// Vorschaubild einer Karte aus der Ablage, mit erneutem Versuch, solange es noch nicht geladen ist (SW-78).
 ///
 /// „Noch nicht geladen“ ist nicht „kein Bild“: Die Karte zeigt dann „Wird geladen …“ und liest in den Abständen der
-/// Seitenvorschau erneut (`PagePreview.retryInterval`, höchstens `PagePreview.retryLimit` Versuche je Stand).
+/// Seitenvorschau erneut (`PagePreview.standardRetryInterval`, höchstens `PagePreview.retryLimit` Versuche je Stand).
 enum CoverPreview {
     /// Liest ein Vorschaubild einmal.
     ///
@@ -202,10 +202,12 @@ enum CoverPreview {
     ///
     /// - Parameters:
     ///   - service: Zugriff auf die Ablage.
+    ///   - retryInterval: Abstand der Versuche; Tests übergeben einen kürzeren.
     ///   - work: liest die Bilddaten; `nil`, wenn es kein Bild gibt.
     ///   - adopt: übernimmt nach jedem Versuch das Bild und ob noch gewartet wird.
     static func load(
-        service: LibraryService, _ work: @escaping @Sendable (LibraryStore) throws -> Data?, adopt: (UIImage?, Bool) -> Void
+        service: LibraryService, retryInterval: Duration = PagePreview.standardRetryInterval,
+        _ work: @escaping @Sendable (LibraryStore) throws -> Data?, adopt: (UIImage?, Bool) -> Void
     ) async {
         var attempt = 0
         var isPending = false
@@ -215,7 +217,7 @@ enum CoverPreview {
             adopt(loaded.image, isPending)
             attempt += 1
             if isPending {
-                try? await Task.sleep(for: PagePreview.retryInterval)
+                try? await Task.sleep(for: retryInterval)
             }
         } while isPending && !Task.isCancelled && attempt < PagePreview.retryLimit
     }
@@ -377,6 +379,8 @@ struct PagePreview: View {
     let stamp: Date
     /// Zugriff auf die Ablage.
     let service: LibraryService
+    /// Abstand, in dem ein noch nicht geladenes Vorschaubild erneut versucht wird; Tests übergeben einen kürzeren.
+    var retryInterval: Duration = PagePreview.standardRetryInterval
 
     /// Geladenes Vorschaubild.
     @State private var image: UIImage?
@@ -410,14 +414,14 @@ struct PagePreview: View {
                     sheet = await PagePreview.loadSheet(noteID: noteID, pageID: pageID, service: service)
                     attempt += 1
                     if isPending {
-                        try? await Task.sleep(for: PagePreview.retryInterval)
+                        try? await Task.sleep(for: retryInterval)
                     }
                 } while isPending && !Task.isCancelled && attempt < PagePreview.retryLimit
             }
     }
 
-    /// Abstand, in dem ein noch nicht geladenes Vorschaubild erneut versucht wird.
-    static var retryInterval: Duration = .seconds(3)
+    /// Üblicher Abstand, in dem ein noch nicht geladenes Vorschaubild erneut versucht wird.
+    nonisolated static let standardRetryInterval: Duration = .seconds(3)
     /// Höchstzahl der Versuche je Stand der Notiz.
     static let retryLimit = 20
 
@@ -461,8 +465,8 @@ struct PagePreview: View {
         guard let pageID else {
             return (nil, false)
         }
-        let url = service.store.paths.pageItem(StoragePaths.previewFile, noteID, pageID)
-        let log = service.store.files.log
+        let url = service.paths.pageItem(StoragePaths.previewFile, noteID, pageID)
+        let log = service.log
         do {
             let data = try await service.perform { try $0.loadPreview(noteID: noteID, pageID: pageID) }
             let image = data.flatMap { UIImage(data: $0) }

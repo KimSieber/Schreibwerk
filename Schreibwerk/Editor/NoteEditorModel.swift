@@ -23,15 +23,16 @@
 //  Hintergrund geht sofort – dann entsteht auch das Vorschaubild. Die
 //  zuletzt gezeigte Seite je Notiz merkt sich das Gerät.
 //
-//  Abgleich: Solange die Notiz offen ist, werden ihre Dateien beobachtet
-//  (`NoteWatcher`) und zusätzlich in kurzen Abständen geprüft. Hat ein
-//  anderes Gerät geschrieben, werden Titel, Papier und Seitenfolge sofort
-//  übernommen; Handschrift und Elemente der gezeigten Seite werden mit dem
+//  Abgleich: Nach dem Öffnen und bei der Rückkehr in die App wird
+//  nachgesehen, was andere Geräte geändert haben (`checkStorage`), nicht
+//  laufend (seit 0.7, SW-83). Titel, Papier und Seitenfolge gelten dann
+//  sofort; Handschrift und Elemente der gezeigten Seite werden mit dem
 //  eigenen Stand zusammengeführt (gemeinsamer Ausgangsstand, eigener
 //  Stand, fremder Stand). Geschrieben wird nur über den Stand, den das
 //  Modell kennt – liegt inzwischen ein anderer in der Ablage, wird erst
 //  zusammengeführt. Wird die Notiz woanders in den Papierkorb gelegt oder
-//  gelöscht, steht das in `externalNotice`.
+//  gelöscht, gilt das – außer sie wurde danach hier geändert
+//  (`DeletionRule`); sonst steht es in `externalNotice`.
 //
 //  Fundstellen: Wird die Notiz aus der Suche geöffnet, bestimmt das Modell
 //  die Fundstellen der gezeigten Seite (`search`, `refreshSearchMarks`).
@@ -41,7 +42,7 @@
 //  hält Vorschaubild, Export und Fundstellen auf ihrem Stand.
 //
 //  Abhängigkeiten: Foundation, Observation, PencilKit, UIKit,
-//  SchreibwerkKern, LibraryService, NoteWatcher, DrawingMerger,
+//  SchreibwerkKern, LibraryService, StorageCheck, DrawingMerger,
 //  PageRenderer, SearchHighlight, AssignmentBoard, TextRecognizer
 //  (SearchIndexer), ErrorText.
 //
@@ -117,11 +118,11 @@ final class NoteEditorModel {
     /// `true`, wenn der letzte Zugriff mit „noch nicht geladen“ endete.
     @ObservationIgnored private var lastFailureWasNotLoaded = false
     /// Geplanter neuer Versuch nach „noch nicht geladen“.
-    @ObservationIgnored private var retryTask: Task<Void, Never>?
+    @ObservationIgnored private let retry: RetryLater
     /// `true`, sobald die Notiz geschlossen wurde.
     @ObservationIgnored private var isClosed = false
-    /// Abstand, in dem nach „noch nicht geladen“ erneut versucht wird.
-    @ObservationIgnored static var retryInterval: Duration = .seconds(2)
+    /// Zeitwerte.
+    @ObservationIgnored private let timing: StorageTiming
     /// Meldung der zuletzt fehlgeschlagenen Aktion.
     var errorMessage: String?
     /// Änderung der ganzen Notiz durch ein anderes Gerät, die der Nutzer noch nicht beantwortet hat.
@@ -155,7 +156,7 @@ final class NoteEditorModel {
     /// Wartet auf das Verschwinden des Hinweises.
     @ObservationIgnored private var extractTask: Task<Void, Never>?
     /// Wartet auf das erneute Zählen der Fundstellen, wenn dafür noch nicht alles geladen war.
-    @ObservationIgnored private var searchRetryTask: Task<Void, Never>?
+    @ObservationIgnored private let searchRetry: RetryLater
     /// Seite, deren neu verlangte Bilder noch nicht geladen sind; der neue Versuch holt sie nach.
     @ObservationIgnored private var imagesPendingFor: UUID?
     /// `true`, solange „Rückgängig“ des Hinweises läuft.
@@ -177,9 +178,17 @@ final class NoteEditorModel {
     /// Die gezeigte Seite wurde seit der letzten Vorschau geändert.
     private var isPageDirty = false
     /// Seit dem Öffnen wurde etwas geändert.
-    private var hasChanges = false
+    private var hasChanges = false {
+        didSet {
+            if hasChanges {
+                changedAt = now()
+            }
+        }
+    }
+    /// Zeitpunkt der letzten Änderung auf diesem Gerät seit dem Öffnen; er entscheidet, ob eine Löschung woanders gilt.
+    @ObservationIgnored private var changedAt: Date?
     /// Geplanter neuer Versuch, die Aufträge für die Liste zu lesen.
-    @ObservationIgnored private var listRetryTask: Task<Void, Never>?
+    @ObservationIgnored private let listRetry: RetryLater
     /// Laufender Neuaufbau der Auftragsliste nach einer Änderung an Aufträgen.
     private var listTask: Task<Void, Never>?
     /// Laufende verzögerte Speicherung.
@@ -211,7 +220,11 @@ final class NoteEditorModel {
     private var writeGeneration = 0
     /// Zeit, die eine Datei fehlen muss, bevor Notiz oder Seite als woanders gelöscht gelten.
     /// Cloud-Anbieter tauschen Dateien mitunter aus, indem sie sie kurz entfernen.
-    @ObservationIgnored var deletionGrace: Duration = .seconds(4)
+    @ObservationIgnored private var deletionGrace: Duration
+    /// Sieht nach dieser Zeit noch einmal nach, ob wirklich etwas fehlt.
+    @ObservationIgnored private let graceCheck: RetryLater
+    /// `true`, wenn Aufträge oder Zettel der gezeigten Seite beim letzten Durchgang noch nicht geladen waren.
+    @ObservationIgnored private var isSyncIncomplete = false
     /// Zeitpunkt, seit dem die Beschreibung der Notiz in der Ablage fehlt.
     private var noteMissingSince: ContinuousClock.Instant?
     /// Zeitpunkt, seit dem die gezeigte Seite vorhanden ist, aber nicht mehr in der Notiz steht.
@@ -235,10 +248,8 @@ final class NoteEditorModel {
     private var isSearchPrepared = false
     /// Laufendes Neuzeichnen des Vorschaubilds einer nicht gezeigten Seite, deren Aufträge geändert wurden.
     private var previewTask: Task<Void, Never>?
-    /// Beobachter der Dateien der Notiz.
-    private var watcher: NoteWatcher?
-    /// Prüfung der Dateien der Notiz in Abständen, zusätzlich zum Beobachter (SW-65).
-    @ObservationIgnored let poll = PollClock(.document)
+    /// Prüfung der Ablage nach dem Öffnen und bei der Rückkehr in die App (SW-83).
+    @ObservationIgnored private let check: StorageCheck
     /// Wartezeit bis zum Speichern: kurz nach der letzten Änderung, spätestens nach 15 Sekunden.
     @ObservationIgnored private var saveDelay = SaveDelay()
 
@@ -252,6 +263,7 @@ final class NoteEditorModel {
     ///   - initialAssignmentID: Auftrag, dessen Zeichen nach dem Öffnen hervorgehoben wird, oder `nil`.
     ///   - searchQuery: Suchtext, dessen Fundstellen hervorgehoben werden, oder `nil`.
     ///   - now: liefert den aktuellen Zeitpunkt.
+    ///   - timing: Zeitwerte.
     ///   - onNoteChange: wird mit der geänderten Notiz aufgerufen.
     init(
         noteID: UUID,
@@ -261,16 +273,24 @@ final class NoteEditorModel {
         initialAssignmentID: UUID? = nil,
         searchQuery: String? = nil,
         now: @escaping () -> Date = Date.init,
+        timing: StorageTiming = .standard,
         onNoteChange: @escaping (NoteMetadata) -> Void = { _ in }
     ) {
+        self.timing = timing
+        deletionGrace = timing.deletionGrace
+        graceCheck = RetryLater(after: timing.deletionGrace)
+        retry = RetryLater(after: timing.retry)
+        listRetry = RetryLater(after: timing.retry)
+        searchRetry = RetryLater(after: timing.retry)
+        check = StorageCheck(timing: timing)
         self.noteID = noteID
         self.service = service
         self.defaults = defaults
         self.initialPageID = initialPageID
         self.initialAssignmentID = initialAssignmentID
         search = SearchHighlight(query: searchQuery)
-        assignments = AssignmentBoard(noteID: noteID, service: service, writer: writer, now: now)
-        slips = SlipBoard(noteID: noteID, service: service, writer: writer, now: now)
+        assignments = AssignmentBoard(noteID: noteID, service: service, writer: writer, retryInterval: timing.retry, now: now)
+        slips = SlipBoard(noteID: noteID, service: service, writer: writer, timing: timing, now: now)
         self.now = now
         self.onNoteChange = onNoteChange
         assignments.onError = { [weak self] message in
@@ -353,16 +373,11 @@ final class NoteEditorModel {
 
     /// Plant einen neuen Versuch, nachdem ein Zugriff mit „noch nicht geladen“ endete.
     private func scheduleRetry() {
-        guard retryTask == nil, !isClosed else {
+        guard !isClosed else {
             return
         }
-        retryTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.retryInterval)
-            guard !Task.isCancelled, let model = self else {
-                return
-            }
-            model.retryTask = nil
-            await model.retryPending()
+        retry.schedule { [weak self] in
+            await self?.retryPending()
         }
     }
 
@@ -385,12 +400,15 @@ final class NoteEditorModel {
             if let shown = page, shown.id == imagesPendingFor {
                 await loadMissingImages(for: shown)
             }
+            if isSyncIncomplete {
+                await syncFromStorage()
+            }
         }
     }
 
     /// Wartet einen geplanten neuen Versuch ab (für Tests).
     func waitForRetry() async {
-        await retryTask?.value
+        await retry.wait()
     }
 
     /// Hält einen Vorgang des Abgleichs im Abgleichprotokoll fest.
@@ -400,10 +418,10 @@ final class NoteEditorModel {
     ///   - file: Datei der gezeigten Seite, z. B. `zeichnung.data`; `nil` = die Beschreibung der Notiz.
     ///   - detail: weitere Angabe.
     private func logDecision(_ result: String, file: String?, detail: String? = nil) {
-        guard let log = service.store.files.log, log.isEnabled else {
+        guard let log = service.log, log.isEnabled else {
             return
         }
-        let paths = service.store.paths
+        let paths = service.paths
         let url = file.flatMap { name in currentPageID.map { paths.pageItem(name, noteID, $0) } } ?? paths.noteFile(noteID)
         log.decision(result, at: url, detail: detail)
     }
@@ -435,6 +453,9 @@ final class NoteEditorModel {
         let id = noteID
         let time = now()
         let loaded = await run { store -> NoteState in
+            // Die Ordner der Notiz zuerst auffrischen: Gezeigt wird, was dort jetzt liegt. Gelingt es nicht, gilt, was das
+            // Gerät kennt; die Prüfung nach dem Öffnen versucht es noch einmal.
+            _ = try? store.noteStamps(id)
             var note = try store.reconcilePages(noteID: id, now: time)
             // Eine Notiz, die Seiten nennt, von denen keine da ist, ist noch nicht geladen – sie bekommt keine neue Seite.
             var existing = try store.loadedPageIDs(of: note)
@@ -467,10 +488,9 @@ final class NoteEditorModel {
             pageIndex = index
         }
         await loadCurrentPage()
-        let shown = currentPageID
-        // Lassen sich die Stände gerade nicht lesen, bleiben sie leer: Ohne bekannte Stände liest der erste Durchgang
-        // des Abgleichs alles (siehe `syncFromStorage`) – es geht nichts verloren, nur ein Lesen mehr.
-        knownStamps = (try? await service.perform { try $0.noteStamps(id, focus: shown) }) ?? [:]
+        // Ohne bekannte Stände vergleicht die Prüfung nach dem Öffnen den ganzen Inhalt: Was der Anbieter zwischen
+        // dem Lesen und jetzt geliefert hat, geht so nicht unter.
+        knownStamps = [:]
         isLoaded = true
         isWaitingForStorage = !isPageLoaded
         if let initialAssignmentID {
@@ -481,7 +501,7 @@ final class NoteEditorModel {
             await countMatches()
             prepareSearch()
         }
-        startWatching()
+        checkStorage()
     }
 
     /// Notiz und ihre vorhandenen Seiten als Ergebnis eines Zugriffs.
@@ -575,7 +595,7 @@ final class NoteEditorModel {
         page = content.page
         // Drei Zustände der Handschrift: keine Datei (leer), lesbar, nicht lesbar. Nicht Lesbares gilt nie als leer (SW-74).
         let stored = content.drawing.map { InkHold.drawing($0) }
-        let held = InkHold.strokes(service.store, document: noteID, unit: RemovalLedger.unit(page: pageID))
+        let held = InkHold.strokes(service.heldInk, document: noteID, unit: RemovalLedger.unit(page: pageID))
         if case .some(.none) = stored {
             isDrawingUnreadable = true
             drawing = PKDrawing(strokes: held)
@@ -667,7 +687,7 @@ final class NoteEditorModel {
         contentVersion += 1
     }
 
-    /// Speichert alles Offene, beendet die Beobachtung und vermerkt die Änderung an der Notiz.
+    /// Speichert alles Offene, beendet die Nachschau und vermerkt die Änderung an der Notiz.
     ///
     /// Fehlt die Beschreibung der Notiz gerade in der Ablage, ohne dass der
     /// Nutzer schon gefragt wurde, wird noch einmal nachgesehen: Ist sie
@@ -676,17 +696,20 @@ final class NoteEditorModel {
     /// nichts stillschweigend verloren geht.
     func close() async {
         isClosed = true
-        retryTask?.cancel()
-        retryTask = nil
-        listRetryTask?.cancel()
-        listRetryTask = nil
-        stopWatching()
+        retry.cancel()
+        listRetry.cancel()
+        graceCheck.cancel()
+        stopChecking()
         layoutTask?.cancel()
         searchTask?.cancel()
         prepareTask?.cancel()
+        if hasUnsavedDrawing || needsPageSave {
+            // Woanders gelöscht? Dann wird die Notiz mit dem Ungeschriebenen zurückgeschrieben, statt es zu verlieren.
+            _ = await ensurePresent()
+        }
         if isSuspended, externalNotice == nil {
             deletionGrace = .zero
-            await syncAfterRunningPass()
+            await syncFromStorage()
             if isSuspended, hasUnsavedDrawing || needsPageSave {
                 await keepDeletedNote()
             }
@@ -699,7 +722,16 @@ final class NoteEditorModel {
         hasChanges = false
         let id = noteID
         let time = now()
-        if let note = await run({ store in try store.updateNote(id, now: time) { _ in } }) {
+        let changed = changedAt
+        let updated = await run { store in
+            try store.updateNote(id, now: time) { note in
+                // Hat ein anderes Gerät die Notiz in den Papierkorb gelegt und wurde sie danach hier geändert, bleibt sie erhalten.
+                if DeletionRule.outcome(deletedAt: note.trashedAt, changedAt: changed) == .kept {
+                    note.trashedAt = nil
+                }
+            }
+        }
+        if let note = updated {
             self.note = note
             writeGeneration += 1
             onNoteChange(note)
@@ -738,7 +770,7 @@ final class NoteEditorModel {
     ///   - old: Handschrift vor der Änderung.
     ///   - new: Handschrift nach der Änderung.
     private func noteRemovals(from old: PKDrawing, to new: PKDrawing) {
-        guard let ledger = service.store.removalLedger, let pageID = currentPageID else {
+        guard let ledger = service.removalLedger, let pageID = currentPageID else {
             return
         }
         ledger.note(before: DrawingMerger.keys(old), after: DrawingMerger.keys(new), document: noteID, unit: RemovalLedger.unit(page: pageID))
@@ -748,7 +780,7 @@ final class NoteEditorModel {
     ///
     /// - Returns: Merkmale; leer ohne Vermerk oder ohne gezeigte Seite.
     private var removedStrokeKeys: Set<String> {
-        guard let ledger = service.store.removalLedger, let pageID = currentPageID else {
+        guard let ledger = service.removalLedger, let pageID = currentPageID else {
             return []
         }
         return ledger.removed(document: noteID, unit: RemovalLedger.unit(page: pageID))
@@ -810,6 +842,9 @@ final class NoteEditorModel {
     ///
     /// - Parameter forced: `true`, wenn auch während des Schreibens zusammengeführt werden darf.
     private func writeDrawing(forced: Bool) async {
+        guard await ensurePresent() else {
+            return
+        }
         for _ in 0..<Self.maximumSaveAttempts {
             guard hasUnsavedDrawing, !isDrawingUnreadable, !isSuspended, let pageID = currentPageID else {
                 return
@@ -846,7 +881,7 @@ final class NoteEditorModel {
             case .changedElsewhere(let foreign):
                 hasUnsavedDrawing = true
                 guard let foreign else {
-                    await syncAfterRunningPass()
+                    await syncFromStorage()
                     guard currentPageID == pageID, hasUnsavedDrawing, !isSuspended else {
                         return
                     }
@@ -996,22 +1031,17 @@ final class NoteEditorModel {
 
     /// Plant, die Aufträge erneut zu lesen, weil sie auf diesem Gerät noch nicht alle angekommen sind.
     private func scheduleListRetry() {
-        guard listRetryTask == nil, !isClosed else {
+        guard !isClosed else {
             return
         }
-        listRetryTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.retryInterval)
-            guard !Task.isCancelled, let model = self else {
-                return
-            }
-            model.listRetryTask = nil
-            await model.reloadList()
+        listRetry.schedule { [weak self] in
+            await self?.reloadList()
         }
     }
 
     /// Wartet den geplanten neuen Versuch für die Auftragsliste ab (für Tests).
     func waitForListRetry() async {
-        await listRetryTask?.value
+        await listRetry.wait()
     }
 
     /// Wartet, bis die Auftragsliste nach einer Änderung neu gebaut ist.
@@ -1308,7 +1338,7 @@ final class NoteEditorModel {
         extractTask?.cancel()
         extractNotice = record
         extractTask = Task { [weak self] in
-            try? await Task.sleep(for: LibraryModel.appendNoticeDuration)
+            try? await Task.sleep(for: self?.timing.notice ?? .zero)
             if !Task.isCancelled {
                 self?.extractNotice = nil
             }
@@ -1443,8 +1473,7 @@ final class NoteEditorModel {
     /// Beendet die Suche; die Markierungen sind fort.
     func closeSearch() {
         searchTask?.cancel()
-        searchRetryTask?.cancel()
-        searchRetryTask = nil
+        searchRetry.cancel()
         prepareTask?.cancel()
         isSearchPrepared = false
         search.clear()
@@ -1511,22 +1540,17 @@ final class NoteEditorModel {
 
     /// Plant, die Fundstellen erneut zu zählen, weil dafür noch nicht alles geladen war.
     private func scheduleSearchRetry() {
-        guard searchRetryTask == nil, !isClosed else {
+        guard !isClosed else {
             return
         }
-        searchRetryTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.retryInterval)
-            guard !Task.isCancelled, let model = self else {
-                return
-            }
-            model.searchRetryTask = nil
-            await model.countMatches()
+        searchRetry.schedule { [weak self] in
+            await self?.countMatches()
         }
     }
 
     /// Wartet den geplanten neuen Versuch des Zählens ab (für Tests).
     func waitForSearchRetry() async {
-        await searchRetryTask?.value
+        await searchRetry.wait()
     }
 
     /// Erkennt im Hintergrund den Text der Seiten, denen er oder die Lage der Wörter fehlt, und zählt danach neu.
@@ -1718,6 +1742,10 @@ final class NoteEditorModel {
     /// Ablage. Liegt dort inzwischen ein anderer, wird er mit dem eigenen
     /// zusammengeführt und das Ergebnis geschrieben.
     private func persistPage() async {
+        guard await ensurePresent() else {
+            pageSaveTask = nil
+            return
+        }
         var attempts = 0
         while needsPageSave, !isSuspended, attempts < Self.maximumSaveAttempts, let snapshot = page {
             attempts += 1
@@ -1752,32 +1780,53 @@ final class NoteEditorModel {
 
     // MARK: - Abgleich mit anderen Geräten
 
-    /// Beginnt, die Dateien der Notiz zu beobachten und zusätzlich regelmäßig zu prüfen.
+    /// Sieht nach, was andere Geräte an der Notiz geändert haben: nach dem Öffnen und bei der Rückkehr in die App (SW-83).
     ///
-    /// Die regelmäßige Prüfung fängt Anbieter auf, die Änderungen nicht über
-    /// die Dateikoordination melden; sie vergleicht nur Änderungszeit und
-    /// Größe der Dateien und liest erst, wenn sich etwas geändert hat.
-    func startWatching() {
-        guard isLoaded, watcher == nil else {
+    /// Danach wird noch so oft nachgesehen, wie die Zeitwerte es nennen – der Anbieter liefert verzögert –, dann nicht
+    /// mehr. Solange die Notiz offen ist, wird sonst nur gelesen, was Speichern und Blättern brauchen.
+    ///
+    /// - Parameter isReturning: `true` bei der Rückkehr in die App; die Auftragsliste wird dann mitgelesen.
+    func checkStorage(isReturning: Bool = false) {
+        guard isLoaded, !isClosed else {
             return
         }
-        let created = NoteWatcher(directory: service.store.paths.note(noteID)) { [weak self] in
-            Task { await self?.syncFromStorage() }
-        }
-        created.start()
-        watcher = created
-        poll.start { [weak self] in
-            !(self?.isCanvasIdle?() ?? true)
-        } check: { [weak self] in
+        var readsList = isReturning
+        check.start { [weak self] in
             await self?.syncFromStorage()
+            if readsList {
+                readsList = false
+                await self?.reloadList()
+            }
         }
     }
 
-    /// Beendet Beobachtung und regelmäßige Prüfung (beim Schließen und im Hintergrund).
-    func stopWatching() {
-        watcher?.stop()
-        watcher = nil
-        poll.stop()
+    /// Beendet die Nachschau (beim Schließen und im Hintergrund).
+    func stopChecking() {
+        check.stop()
+    }
+
+    /// Wartet Prüfung und Nachschau ab (für Tests).
+    func waitForCheck() async {
+        await check.wait()
+    }
+
+    /// Stellt vor dem Schreiben sicher, dass es die Notiz in der Ablage noch gibt – sonst legte das Schreiben eine woanders gelöschte Notiz in Teilen wieder an.
+    ///
+    /// Nachgesehen wird am Gerät; aufgefrischt wird nur, wenn die Beschreibung fehlt.
+    ///
+    /// - Returns: `true`, wenn geschrieben werden darf.
+    private func ensurePresent() async -> Bool {
+        guard !isSuspended else {
+            return false
+        }
+        let id = noteID
+        guard let isPresent = await run({ try $0.files.isPresent($0.paths.noteFile(id)) }) else {
+            return false
+        }
+        if !isPresent {
+            noteWentMissing()
+        }
+        return isPresent
     }
 
     /// Stände der Vorschaubilder aus den Ständen aller Dateien.
@@ -1836,7 +1885,12 @@ final class NoteEditorModel {
     ///    Aufträge und Handschrift der gezeigten Seite mit dem eigenen Stand
     ///    zusammengeführt (Aufträge: der Stand der Ablage gilt, solange nicht
     ///    gerade selbst geändert wird).
+    ///
+    /// Läuft gerade ein Abgleich, wird er abgewartet und danach erneut abgeglichen: Er kann vor der Änderung gelesen haben.
     func syncFromStorage() async {
+        while isSyncing {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
         for _ in 0..<3 {
             readWasDiscarded = false
             await syncPass()
@@ -1859,13 +1913,12 @@ final class NoteEditorModel {
         let pageID = currentPageID
         let known = knownStamps
         let writer = writer
-        let restAge = poll.restAge
         let generation = writeGeneration
         let version = contentVersion
         let read: NoteDiskState?
         do {
             read = try await service.perform { store -> NoteDiskState? in
-                let current = try store.noteStamps(id, focus: pageID, restAge: restAge)
+                let current = try store.noteStamps(id, focus: pageID)
                 guard known.isEmpty || current != known else {
                     return nil
                 }
@@ -1883,10 +1936,10 @@ final class NoteEditorModel {
                 return try store.diskState(noteID: id, pageID: pageID)
             }
         } catch {
-            // Ein Durchgang im Hintergrund: keine Meldung, die beim Schreiben stört. Der nächste Durchgang liest erneut;
+            // Ein Durchgang im Hintergrund: keine Meldung, die beim Schreiben stört. Die nächste Prüfung liest erneut;
             // ein Fehler, der bleibt, steht im Abgleichprotokoll. „Noch nicht geladen“ ist kein Fehler.
             if !StorageError.isNotLoaded(error) {
-                service.store.files.logFailure("Abgleich nicht gelesen", error, at: service.store.paths.noteFile(id))
+                service.logFailure("Abgleich nicht gelesen", error, at: service.paths.noteFile(id))
             }
             return
         }
@@ -1899,7 +1952,6 @@ final class NoteEditorModel {
             }
             return
         }
-        poll.noteForeignChange()
         guard generation == writeGeneration, version == contentVersion, pageID == currentPageID else {
             logDecision("verworfen", file: nil, detail: "gelesener Stand verworfen: inzwischen selbst geschrieben oder geblättert")
             readWasDiscarded = true
@@ -1930,6 +1982,7 @@ final class NoteEditorModel {
                 return
             }
         }
+        isSyncIncomplete = false
         if assignmentsDiffer, let pageID {
             if await !assignments.reload() {
                 // Noch nicht geladen: Der nächste Durchgang liest die Aufträge dieser Seite erneut (SW-78).
@@ -1958,29 +2011,23 @@ final class NoteEditorModel {
 
     /// Vergisst die bekannten Stände einiger Dateien, damit der nächste Durchgang des Abgleichs sie als geändert sieht.
     ///
-    /// So wird erneut gelesen, was beim ersten Mal noch nicht geladen war – im Abstand der vorhandenen Abfrage, ohne
-    /// eine weitere daneben.
+    /// So wird erneut gelesen, was beim ersten Mal noch nicht geladen war; der Versuch endet, sobald es da ist.
     ///
     /// - Parameter part: Stände, die vergessen werden.
     private func forgetStamps(_ part: [String: FileStamp]) {
         for key in part.keys {
             knownStamps[key] = nil
         }
-    }
-
-    /// Wartet einen gerade laufenden Abgleich ab und gleicht dann erneut ab.
-    private func syncAfterRunningPass() async {
-        while isSyncing {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        await syncFromStorage()
+        isSyncIncomplete = true
+        scheduleRetry()
     }
 
     /// Reagiert darauf, dass die Beschreibung der Notiz in der Ablage fehlt.
     ///
     /// Verarbeitung: Ab sofort wird nichts mehr geschrieben – Schreiben
     /// würde eine woanders gelöschte Notiz in Teilen wieder anlegen. Fehlt
-    /// die Beschreibung länger als `deletionGrace`, wird der Nutzer gefragt.
+    /// die Beschreibung nach `deletionGrace` immer noch, gilt sie als
+    /// gelöscht (`noteIsGone`).
     private func noteWentMissing() {
         let clock = ContinuousClock()
         let since = noteMissingSince ?? clock.now
@@ -1989,8 +2036,26 @@ final class NoteEditorModel {
         isSuspended = true
         saveTask?.cancel()
         saveTask = nil
-        if clock.now - since >= deletionGrace {
+        guard clock.now - since >= deletionGrace else {
+            confirmLater()
+            return
+        }
+        // Eine Löschung gilt, außer hier steht noch Ungeschriebenes: Dann bleibt die Notiz ohne Rückfrage erhalten.
+        let unwritten = hasUnsavedDrawing || needsPageSave ? changedAt ?? now() : nil
+        if DeletionRule.outcome(deletedAt: nil, changedAt: unwritten) == .kept {
+            Task { await keepDeletedNote() }
+        } else {
             externalNotice = .deleted
+        }
+    }
+
+    /// Sieht nach `deletionGrace` noch einmal nach, ob Notiz oder Seite wirklich fehlt.
+    private func confirmLater() {
+        guard !isClosed else {
+            return
+        }
+        graceCheck.schedule { [weak self] in
+            await self?.syncFromStorage()
         }
     }
 
@@ -2036,7 +2101,13 @@ final class NoteEditorModel {
             note = diskNote
             onNoteChange(diskNote)
             if diskNote.isTrashed, !wasTrashed {
-                externalNotice = .trashed
+                if DeletionRule.outcome(deletedAt: diskNote.trashedAt, changedAt: changedAt) == .kept {
+                    // Hier danach geändert: Die Notiz bleibt erhalten, ohne Rückfrage.
+                    logDecision("eigener Stand geschrieben", file: nil, detail: "woanders in den Papierkorb gelegt, hier danach geändert")
+                    await restoreFromTrash()
+                } else {
+                    externalNotice = .trashed
+                }
             } else if !diskNote.isTrashed, externalNotice == .trashed {
                 externalNotice = nil
             }
@@ -2050,9 +2121,10 @@ final class NoteEditorModel {
                 let since = pageUnlistedSince ?? clock.now
                 pageUnlistedSince = since
                 guard clock.now - since < deletionGrace else {
-                    await restoreShownPage(shownPage, announcing: false)
+                    await restoreShownPage(shownPage)
                     return false
                 }
+                confirmLater()
                 pages.insert(shownPage, at: min(pageIndex, pages.count))
                 knownStamps = [:]
             } else {
@@ -2077,7 +2149,7 @@ final class NoteEditorModel {
     /// geschriebene Änderungen an der Seite, oder wäre die Notiz sonst leer,
     /// wird die Seite mit dem eigenen Stand zurückgeschrieben und bleibt an
     /// ihrer Stelle – eigene Änderungen gehen nie verloren. Sonst erscheint
-    /// die Nachbarseite. Der Nutzer erfährt, was geschehen ist.
+    /// die Nachbarseite. Einen Hinweis gibt es nicht (SW-83).
     ///
     /// - Parameters:
     ///   - pageID: Kennung der gelöschten Seite.
@@ -2086,22 +2158,19 @@ final class NoteEditorModel {
         let hasLocalChanges = hasUnsavedDrawing || needsPageSave || wroteWhilePageMissing
             || pageSaveTask != nil || drawingSaveTask != nil || pendingRemoteDrawing != nil
         if hasLocalChanges || existing.isEmpty {
-            await restoreShownPage(pageID, announcing: hasLocalChanges)
+            await restoreShownPage(pageID)
         } else {
             logDecision("übernommen", file: StoragePaths.pageFile, detail: "Seite woanders gelöscht")
             pageIDs = existing
             pageIndex = min(pageIndex, existing.count - 1)
             await loadCurrentPage()
-            errorMessage = String(localized: "Die angezeigte Seite wurde auf einem anderen Gerät gelöscht.")
         }
     }
 
     /// Schreibt die gezeigte Seite mit dem eigenen Stand zurück und nimmt sie wieder in die Notiz auf.
     ///
-    /// - Parameters:
-    ///   - pageID: Kennung der gezeigten Seite.
-    ///   - announcing: `true`, wenn der Nutzer erfahren soll, dass die Seite woanders gelöscht wurde und bleibt.
-    private func restoreShownPage(_ pageID: UUID, announcing: Bool) async {
+    /// - Parameter pageID: Kennung der gezeigten Seite.
+    private func restoreShownPage(_ pageID: UUID) async {
         guard let snapshot = page, snapshot.id == pageID else {
             return
         }
@@ -2123,9 +2192,6 @@ final class NoteEditorModel {
         settle(drawing: kept, data: data, page: snapshot)
         assignments.rewriteItems()
         slips.rewriteItems()
-        if announcing {
-            errorMessage = String(localized: "Diese Seite wurde auf einem anderen Gerät gelöscht. Weil du sie gerade geändert hast, bleibt sie erhalten.")
-        }
     }
 
     /// Vermerkt, dass Handschrift und Beschreibung der gezeigten Seite gerade vollständig geschrieben wurden.
@@ -2293,7 +2359,7 @@ final class NoteEditorModel {
         guard let pageID = currentPageID else {
             return
         }
-        let isKept = InkHold.keep(strokes, service.store, document: noteID, unit: RemovalLedger.unit(page: pageID))
+        let isKept = InkHold.keep(strokes, service.heldInk, document: noteID, unit: RemovalLedger.unit(page: pageID))
         hasHeldInk = !strokes.isEmpty
         if !isKept {
             logDecision("nicht zurückgehalten", file: StoragePaths.drawingFile, detail: "eigene Striche nur im Speicher: \(strokes.count)")
@@ -2304,7 +2370,7 @@ final class NoteEditorModel {
     ///
     /// - Parameter pageID: Kennung der Seite.
     private func releaseHeldInk(_ pageID: UUID) {
-        InkHold.release(service.store, document: noteID, unit: RemovalLedger.unit(page: pageID))
+        InkHold.release(service.heldInk, document: noteID, unit: RemovalLedger.unit(page: pageID))
         hasHeldInk = false
     }
 

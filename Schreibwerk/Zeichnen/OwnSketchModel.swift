@@ -80,9 +80,9 @@ final class OwnSketchModel {
     /// Dateizugriff auf den Ordner; er merkt sich, was schon aufgefrischt ist.
     @ObservationIgnored private var files: FileAccess?
     /// Geplanter erneuter Versuch, den Ordner zu lesen.
-    @ObservationIgnored private var retryTask: Task<Void, Never>?
-    /// Abstand, in dem nach „noch nicht geladen“ erneut versucht wird.
-    static var retryInterval: Duration = .seconds(2)
+    @ObservationIgnored private let retry: RetryLater
+    /// Zeitwerte.
+    @ObservationIgnored let timing: StorageTiming
 
     /// Legt den Zustand an.
     ///
@@ -90,7 +90,15 @@ final class OwnSketchModel {
     ///   - defaults: Einstellungen des Geräts.
     ///   - cache: Zwischenspeicher der Vorschaubilder.
     ///   - makeFiles: baut den Dateizugriff für einen Ordner; Vorgabe ist der Leseweg der Ablage ohne Protokoll.
-    init(defaults: UserDefaults = .standard, cache: OwnThumbnailCache = .standard, makeFiles: ((URL) -> FileAccess)? = nil) {
+    ///     Ausnahme von der Regel, dass nur `LibraryService` auf Dateien zugreift: Der Ordner für eigene Vorlagen liegt
+    ///     außerhalb der Ablage und wird nur gelesen (SW-84).
+    ///   - timing: Zeitwerte.
+    init(
+        defaults: UserDefaults = .standard, cache: OwnThumbnailCache = .standard, makeFiles: ((URL) -> FileAccess)? = nil,
+        timing: StorageTiming = .standard
+    ) {
+        self.timing = timing
+        retry = RetryLater(after: timing.retry)
         self.defaults = defaults
         self.cache = cache
         self.makeFiles = makeFiles ?? { _ in
@@ -111,8 +119,7 @@ final class OwnSketchModel {
     /// geladen …“, und es wird selbsttätig erneut versucht. Ist er nicht
     /// erreichbar, wird das gemeldet; die eingebauten Vorlagen berührt das nicht.
     func reload() async {
-        retryTask?.cancel()
-        retryTask = nil
+        retry.cancel()
         switch OwnTemplateFolder.resolve(defaults: defaults) {
         case .none:
             forget()
@@ -190,19 +197,14 @@ final class OwnSketchModel {
 
     /// Plant das erneute Lesen des Ordners.
     private func scheduleRetry() {
-        retryTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.retryInterval)
-            guard !Task.isCancelled, let model = self else {
-                return
-            }
-            model.retryTask = nil
-            await model.reload()
+        retry.schedule { [weak self] in
+            await self?.reload()
         }
     }
 
     /// Wartet einen geplanten erneuten Versuch ab (für Tests).
     func waitForRetry() async {
-        await retryTask?.value
+        await retry.wait()
     }
 
     /// Merkt einen gewählten Ordner und liest ihn.
@@ -220,8 +222,7 @@ final class OwnSketchModel {
 
     /// Vergisst den Ordner. Der Ordner und seine Bilder bleiben unberührt; der Übungsstand bleibt in der Ablage.
     func remove() {
-        retryTask?.cancel()
-        retryTask = nil
+        retry.cancel()
         OwnTemplateFolder.clear(defaults: defaults)
         forget()
         folderName = nil
@@ -381,8 +382,6 @@ final class OwnSketchSession: PracticeSession {
     private(set) var image: UIImage?
     /// `true`, wenn das Bild fehlt oder sich nicht lesen lässt.
     private(set) var isImageMissing = false
-    /// Abstand, in dem nach „noch nicht geladen“ erneut versucht wird.
-    static var retryInterval: Duration = .seconds(2)
 
     /// Legt den Ablauf an.
     ///
@@ -402,7 +401,7 @@ final class OwnSketchSession: PracticeSession {
             case .failed:
                 isImageMissing = true
             case .pending:
-                try? await Task.sleep(for: Self.retryInterval)
+                try? await Task.sleep(for: own.timing.retry)
             }
         }
     }

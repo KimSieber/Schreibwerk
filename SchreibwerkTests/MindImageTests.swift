@@ -220,16 +220,16 @@ struct MindImageTests {
             try store.saveMindImage(Data("kaputt".utf8), nodeID: id, boardID: id)
         }
         let version = mind.version
-        await mind.reload()
+        await board.syncFromStorage()
         #expect(mind.images[first] != nil && mind.imageData[first] == foreign && mind.version > version)
         #expect(mind.images.count == 1 && mind.imageData.count == 1)
         #expect(try #require(mind.frame(of: first)).height > 160)
         let again = mind.version
-        await mind.reload()
+        await board.syncFromStorage()
         #expect(mind.version == again, "ohne Änderung in der Ablage bleibt alles stehen")
         // Das andere Gerät entfernt das Bild wieder.
         try await fixture.service.perform { try $0.saveMindImage(nil, nodeID: first, boardID: id) }
-        await mind.reload()
+        await board.syncFromStorage()
         #expect(mind.images[first] == nil)
         try await fixture.service.perform { try $0.saveMindImage(foreign, nodeID: first, boardID: id) }
         await board.close()

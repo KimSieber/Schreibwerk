@@ -1,15 +1,16 @@
 //
-//  PollTests.swift
+//  StorageCheckTests.swift
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 22.12.2026 (v0.5.5, SW-65)
+//  Geändert: 29.12.2026 (v0.7: keine regelmäßige Abfrage mehr, SW-83)
 //
-//  Zweck: Tests zum sparsamen Abgleich: Uhr der Prüfungen mit ihren
-//  Abständen und den Wechseln dazwischen, keine Prüfung während des
-//  Schreibens, eigenes Schreiben löst keinen vollen Durchgang aus,
-//  Speichern spätestens nach 15 Sekunden, Hintergrundarbeit nur in Pausen
-//  und im Stromsparmodus nur, was gebraucht wird – und die Obergrenze der
-//  Zugriffe im Ruhezustand.
+//  Zweck: Tests zum sparsamen Abgleich: Geprüft wird auf Anlass mit
+//  begrenzter Nachschau, danach gibt es keinen Zugriff mehr (SW-83);
+//  Speichern frischt nichts auf und geschieht spätestens nach 15
+//  Sekunden; eigenes Schreiben löst keinen vollen Durchgang aus;
+//  Hintergrundarbeit läuft nur in Pausen und im Stromsparmodus nur, was
+//  gebraucht wird.
 //
 //  Abhängigkeiten: Testing, PencilKit, SchreibwerkKern, Schreibwerk,
 //  EnergyMeasureTests (CountingBackend).
@@ -23,7 +24,7 @@ import Testing
 
 /// Tests zum sparsamen Abgleich.
 @Suite("Sparsam prüfen und arbeiten", .serialized)
-struct PollTests {
+struct StorageCheckTests {
     /// Notizbuch in einer Ablage, die ihre Zugriffe zählt.
     ///
     /// - Returns: Zähler, Dienst, Kennung des Notizbuchs.
@@ -41,29 +42,6 @@ struct PollTests {
         return (backend, LibraryService(store: store), note, root)
     }
 
-    @Test("Abstände: 15 s, nach einer fremden Änderung 3 s, nach zwei Minuten wieder 15 s, im Stromsparmodus immer 30 s")
-    func intervals() {
-        var time = ContinuousClock.now
-        var isLow = false
-        let clock = PollClock(.document, power: PowerState(isLowPower: { isLow }), now: { time })
-        #expect(clock.interval == .seconds(15))
-        clock.noteForeignChange()
-        #expect(clock.interval == .seconds(3))
-        isLow = true
-        #expect(clock.interval == .seconds(30), "auch nach einer fremden Änderung")
-        isLow = false
-        time += .seconds(121)
-        #expect(clock.interval == .seconds(15))
-        let library = PollClock(.library, power: PowerState(isLowPower: { isLow }), now: { time })
-        #expect(library.interval == .seconds(30))
-        library.noteForeignChange()
-        #expect(library.interval == .seconds(10))
-        isLow = true
-        #expect(library.interval == .seconds(60))
-        #expect(!library.isRunning)
-        library.stop()
-    }
-
     @Test("Den Wechsel des Stromsparmodus meldet das System; angemeldete Empfänger erfahren davon")
     func powerChange() {
         let power = PowerState(isLowPower: { true })
@@ -76,129 +54,133 @@ struct PollTests {
         #expect(changes == 1)
     }
 
-    @Test("Die Uhr prüft im Takt, wartet beim Schreiben auf die Pause und reagiert sofort auf einen Wechsel des Abstands")
-    func clock() async throws {
-        let power = PowerState(isLowPower: { false })
-        let clock = PollClock(.document, power: power)
-        clock.fixedInterval = .milliseconds(80)
-        var checks = 0, isBusy = false
-        clock.start(isBusy: { isBusy }, check: { checks += 1 })
-        clock.start(check: { checks += 100 })
-        #expect(clock.isRunning)
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(checks >= 3 && checks < 100)
-        isBusy = true
+    @Test("Eine Prüfung: sofort, dann je Wartezeit einmal, danach nichts mehr; eine neue löst die laufende ab, „stop“ beendet sie")
+    func check() async throws {
+        let check = StorageCheck(timing: Support.timing(followUps: [.milliseconds(60), .milliseconds(60)]))
+        var checks = 0
+        check.start { checks += 1 }
+        #expect(check.isRunning)
+        await check.wait()
+        #expect(checks == 3 && !check.isRunning)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(checks == 3, "danach fragt niemand mehr nach")
+        check.start { checks += 100 }
+        check.start { checks += 1 }
+        await check.wait()
+        #expect(checks < 210 && checks % 100 == 6, "von der abgelösten bleibt höchstens die schon laufende Prüfung")
+        check.start { checks = 0 }
+        check.stop()
+        await check.wait()
+        #expect(!check.isRunning)
+        let timing = StorageTiming()
+        #expect(timing.followUps == [.seconds(5), .seconds(10)] && timing.retry == .seconds(2) && timing.libraryRetry == .seconds(10))
+        #expect(timing.deletionGrace == .seconds(4) && timing.notice == .seconds(8))
+    }
+
+    @Test("Ein erneuter Versuch: höchstens einer zugleich; er kann den nächsten planen; „cancel“ verwirft ihn")
+    func retryLater() async throws {
+        let retry = RetryLater(after: .milliseconds(60))
+        var attempts = 0
+        /// Ein Versuch, der bis zum dritten den nächsten plant.
+        func attempt() {
+            attempts += 1
+            if attempts < 3 {
+                retry.schedule { attempt() }
+            }
+        }
+        retry.schedule { attempt() }
+        retry.schedule { attempts += 100 }
+        #expect(retry.isScheduled)
+        #expect(await SyncSupport.wait { attempts == 3 })
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(attempts == 3 && !retry.isScheduled)
+        retry.schedule { attempts += 100 }
+        retry.cancel()
+        await retry.wait()
         try await Task.sleep(for: .milliseconds(150))
-        let before = checks
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(checks == before, "während geschrieben wird, wird nicht geprüft")
-        isBusy = false
-        try await Task.sleep(for: .milliseconds(700))
-        #expect(checks > before, "die Schreibpause holt es nach")
-        clock.stop()
-        let stopped = checks
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(checks == stopped && !clock.isRunning)
-
-        // Eine fremde Änderung und ein Wechsel des Stromsparmodus wecken die wartende Uhr.
-        clock.fixedInterval = .seconds(600)
-        clock.start(check: { checks += 1 })
-        try await Task.sleep(for: .milliseconds(100))
-        clock.fixedInterval = .milliseconds(50)
-        clock.noteForeignChange()
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(checks > stopped)
-        clock.fixedInterval = .seconds(600)
-        try await Task.sleep(for: .milliseconds(100))
-        let waiting = checks
-        clock.fixedInterval = .milliseconds(50)
-        power.changed()
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(checks > waiting)
-        clock.stop()
+        #expect(attempts == 3)
     }
 
-    /// Uhr des Dateizugriffs, die ein Test vorstellt.
-    private nonisolated final class SteppedClock: @unchecked Sendable {
-        /// Sperre für den Zeitpunkt.
-        private let lock = NSLock()
-        /// Zeitpunkt.
-        private var date = Date(timeIntervalSince1970: 1_790_000_000)
-
-        /// Jetziger Zeitpunkt.
-        var now: Date {
-            lock.withLock { date }
-        }
-
-        /// Stellt die Uhr vor.
-        ///
-        /// - Parameter seconds: Sekunden.
-        func advance(_ seconds: TimeInterval) {
-            lock.withLock { date += seconds }
-        }
-    }
-
-    @Test("Offene, unberührte Notiz mit zwölf Seiten: höchstens ein Viertel der Zugriffe von 0.5.1")
-    func idleAccesses() async throws {
-        let backend = CountingBackend(), clock = SteppedClock()
-        let root = Support.emptyDirectory()
-        let store = LibraryStore(root: root, files: FileAccess(backend: backend, settings: RefreshSettings(level: .highest), now: { clock.now }))
-        try store.prepare(now: clock.now)
-        var note = try store.createNote(kind: .notebook, title: "Heft", coverColorHex: "#378ADD", now: clock.now)
+    /// Ablage hinter der Nachbildung eines Anbieters, die ihre Zugriffe zählt, mit einem Notizbuch mit zwölf beschriebenen Seiten.
+    ///
+    /// - Returns: Zähler, Ablage und Notizbuch.
+    private func twelvePages() throws -> (backend: CountingBackend, store: LibraryStore, note: NoteMetadata) {
+        let backend = CountingBackend()
+        let store = LibraryStore(root: Support.emptyDirectory(), files: FileAccess(backend: backend, settings: RefreshSettings(level: .highest)))
+        try store.prepare(now: Date())
+        var note = try store.createNote(kind: .notebook, title: "Heft", coverColorHex: "#378ADD", now: Date())
         for _ in 1..<12 {
-            note = try store.addPage(to: note.id, now: clock.now).note
+            note = try store.addPage(to: note.id, now: Date()).note
         }
         for page in note.pageIDs {
             try store.saveDrawing(EditorFixture.sketch.dataRepresentation(), noteID: note.id, pageID: page)
         }
-        let id = note.id, shown = note.pageIDs[0]
-        /// Zählt die Zugriffe von fünf gestellten Minuten.
-        ///
-        /// - Parameters:
-        ///   - interval: Abstand der Prüfungen.
-        ///   - restAge: Höchstalter der übrigen Seiten.
-        /// - Returns: Zugriffe je Minute.
-        func perMinute(every interval: TimeInterval, restAge: TimeInterval) throws -> Int {
-            clock.advance(600)
-            _ = try store.noteStamps(id, focus: shown, restAge: restAge)
-            _ = backend.take()
-            for _ in 0..<Int(300 / interval) {
-                clock.advance(interval)
-                _ = try store.noteStamps(id, focus: shown, restAge: restAge)
-            }
-            return backend.take().values.reduce(0, +) / 5
-        }
-        // 0.5.1: alle 3 Sekunden, übrige Seiten höchstens 30 Sekunden alt.
-        let before = try perMinute(every: 3, restAge: 30)
-        let after = try perMinute(
-            every: PollPlan.interval(for: .document, sinceForeignChange: nil, isLowPower: false),
-            restAge: PollPlan.restAge(sinceForeignChange: nil, isLowPower: false)
-        )
-        let lowPower = try perMinute(
-            every: PollPlan.interval(for: .document, sinceForeignChange: nil, isLowPower: true),
-            restAge: PollPlan.restAge(sinceForeignChange: nil, isLowPower: true)
-        )
-        print("Zugriffe je Minute im Ruhezustand: 0.5.1 \(before), jetzt \(after), Stromsparmodus \(lowPower)")
-        #expect(after * 4 <= before, "je Minute \(after), vorher \(before)")
-        #expect(lowPower < after)
-
-        // Im Takt der Uhr: Ohne Anlass geschieht zwischen zwei Prüfungen nichts.
-        let model = NoteEditorModel(noteID: id, service: LibraryService(store: store), defaults: Support.defaults())
-        await model.open()
-        try await Task.sleep(for: .seconds(1))
-        _ = backend.take()
-        try await Task.sleep(for: .seconds(4))
-        #expect(backend.take().values.reduce(0, +) == 0, "in den ersten Sekunden wird nicht gefragt")
-        await model.close()
-        try await Support.remove(root)
+        return (backend, store, note)
     }
 
-    @Test("Eigenes Schreiben löst keinen vollen Durchgang aus; fremdes schon und lässt rasch weiterfragen")
+    @Test("Offene, unberührte Notiz: nach der Nachschau kein einziger Zugriff mehr; ebenso Whiteboard und Bibliothek (SW-83)")
+    func idleAccesses() async throws {
+        let (backend, store, note) = try twelvePages()
+        let service = LibraryService(store: store)
+        let timing = Support.timing(followUps: [.milliseconds(200), .milliseconds(200)])
+        let model = NoteEditorModel(noteID: note.id, service: service, defaults: Support.defaults(), timing: timing)
+        await model.open()
+        await model.waitForCheck()
+        try await Task.sleep(for: .seconds(1))
+        _ = backend.take()
+        try await Task.sleep(for: .seconds(5))
+        #expect(backend.take() == [:], "Notiz")
+        await model.close()
+
+        let board = try store.createBoard(kind: .whiteboard, title: "Tafel", coverColorHex: "#378ADD", background: .blank, folderID: nil, now: Date())
+        let surface = BoardModel(boardID: board.id, service: service, defaults: Support.defaults(), timing: timing)
+        await surface.open()
+        surface.checkStorage()
+        await surface.waitForCheck()
+        try await Task.sleep(for: .seconds(1))
+        _ = backend.take()
+        try await Task.sleep(for: .seconds(3))
+        #expect(backend.take() == [:], "Whiteboard")
+        await surface.close()
+
+        let library = LibraryModel(service: service, defaults: Support.defaults(), timing: timing)
+        library.startListening()
+        await library.reload()
+        library.checkStorage()
+        await library.waitForCheck()
+        await library.waitForIndexing()
+        try await Task.sleep(for: .seconds(1))
+        _ = backend.take()
+        try await Task.sleep(for: .seconds(3))
+        #expect(backend.take() == [:], "Bibliothek")
+        library.stopListening()
+        try await Support.remove(store.paths.root)
+    }
+
+    @Test("Speichern in der geöffneten Notiz frischt nichts auf: Gelesen und geschrieben werden nur die Dateien der Seite")
+    func savingDoesNotRefresh() async throws {
+        let (backend, store, note) = try twelvePages()
+        let model = NoteEditorModel(noteID: note.id, service: LibraryService(store: store), defaults: Support.defaults(), timing: Support.timing())
+        await model.open()
+        await model.waitForCheck()
+        store.files.invalidate()
+        _ = backend.take()
+        model.drawingChanged(PKDrawing(strokes: model.drawing.strokes + [Support.stroke([CGPoint(x: 10, y: 300), CGPoint(x: 90, y: 330)])]))
+        await model.flush()
+        let counts = backend.take()
+        print("Zugriffe beim Speichern: \(counts)")
+        #expect(counts["auffrischen"] == nil, "\(counts)")
+        #expect((counts["schreiben"] ?? 0) >= 1)
+        await model.close()
+        try await Support.remove(store.paths.root)
+    }
+
+    @Test("Eigenes Schreiben löst keinen vollen Durchgang aus; fremdes schon")
     func ownWriting() async throws {
         let (backend, service, note, root) = try counted()
-        let model = NoteEditorModel(noteID: note.id, service: service, defaults: Support.defaults())
+        let model = NoteEditorModel(noteID: note.id, service: service, defaults: Support.defaults(), timing: Support.timing())
         await model.open()
-        model.stopWatching()
+        await model.waitForCheck()
         var drawing = model.drawing
         drawing.strokes.append(Support.stroke([CGPoint(x: 10, y: 300), CGPoint(x: 90, y: 330)]))
         model.drawingChanged(drawing)
@@ -206,18 +188,16 @@ struct PollTests {
         _ = backend.take()
         await model.syncFromStorage()
         #expect(backend.take()["lesen"] == nil, "der eigene Stand wird nicht zurückgelesen")
-        #expect(model.poll.interval == .seconds(PollPlan.interval(for: .document, sinceForeignChange: nil, isLowPower: PowerState.shared.isLowPower())))
 
         let other = LibraryStore(root: root)
         let foreign = PKDrawing(strokes: drawing.strokes + [Support.stroke([CGPoint(x: 10, y: 500), CGPoint(x: 90, y: 530)])])
         try other.saveDrawing(foreign.dataRepresentation(), noteID: note.id, pageID: note.pageIDs[0])
         await model.syncFromStorage()
         #expect(model.drawing.strokes.count == 3)
-        #expect(model.poll.interval <= .seconds(30) && (PowerState.shared.isLowPower() || model.poll.interval == .seconds(3)))
         await model.close()
 
         // Bibliothek: Eigenes wird nur nachgelesen, Fremdes lädt neu.
-        let library = LibraryModel(service: service, defaults: Support.defaults())
+        let library = LibraryModel(service: service, defaults: Support.defaults(), timing: Support.timing())
         await library.reload()
         await library.waitForIndexing()
         let id = note.id
@@ -227,14 +207,12 @@ struct PollTests {
         }
         await library.refreshIfChanged()
         #expect(library.snapshot.note(id)?.title == "Umbenannt" && library.snapshot.notes.count == 2)
-        #expect(library.poll.interval != .seconds(10))
         try await service.perform { try $0.deleteNote(id) }
         await library.refreshIfChanged()
         #expect(library.snapshot.notes.map(\.title) == ["Tafel"])
         _ = try other.createNote(kind: .looseNote, title: "Fremd", coverColorHex: "#378ADD", now: Date())
         await library.refreshIfChanged()
         #expect(library.snapshot.notes.count == 2)
-        #expect(PowerState.shared.isLowPower() || library.poll.interval == .seconds(10))
         try await service.perform { store in try store.saveFolder(LibraryFolder(name: "Neu", colorHex: "#378ADD", createdAt: Date(), modifiedAt: Date())) }
         await library.refreshIfChanged()
         #expect(library.snapshot.folders.count == 1)
@@ -288,7 +266,7 @@ struct PollTests {
         try await library.service.perform { store in
             try store.removeRecognizedText(noteID: id, pageID: page)
         }
-        library.startWatching()
+        library.startListening()
         library.startIndexing()
         await library.waitForIndexing()
         #expect(await !hasText())
@@ -296,7 +274,7 @@ struct PollTests {
         PowerState.shared.changed()
         await library.waitForIndexing()
         #expect(await hasText())
-        library.stopWatching()
+        library.stopListening()
         PowerState.shared.removeListener(nil)
     }
 

@@ -125,7 +125,7 @@ final class BoardFixture {
     /// - Returns: Modell und Stellvertreter.
     func model(query: String? = nil) -> (model: BoardModel, surface: BoardSurfaceFake) {
         let model = BoardModel(
-            boardID: boardID, service: service, defaults: defaults, searchQuery: query, now: clock.next,
+            boardID: boardID, service: service, defaults: defaults, searchQuery: query, now: clock.next, timing: Support.timing(),
             onBoardChange: { [weak self] in self?.reported.append($0) }
         )
         let surface = BoardSurfaceFake()
@@ -573,9 +573,8 @@ struct BoardModelTests {
         try FileManager.default.removeItem(at: fixture.paths.board(id))
         model.updateElements([])
         await model.flush()
-        // Der Ordner der Fläche ist fort (woanders gelöscht), hier wurde gerade geändert: Die Fläche bleibt erhalten.
-        #expect(model.errorMessage?.contains("bleibt") == true)
-        model.errorMessage = nil
+        // Der Ordner der Fläche ist fort (woanders gelöscht), hier wurde gerade geändert: Die Fläche bleibt erhalten, ohne Hinweis.
+        #expect(model.errorMessage == nil && !model.isGone)
         await model.setBackground(.squared)
         #expect(model.errorMessage == nil && model.background == .squared)
         try await Support.remove(fixture.root)

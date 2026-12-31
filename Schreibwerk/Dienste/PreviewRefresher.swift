@@ -164,8 +164,8 @@ enum PreviewRefresher {
                 input = try await renderInputs(for: [pageID], noteID: noteID, service: service, strict: true).first
             } catch StorageError.unreadable {
                 // Nicht lesbare Handschrift fehlt nicht stillschweigend: Das vorhandene Vorschaubild bleibt, das Protokoll nennt den Grund (SW-74).
-                if let log = service.store.files.log, log.isEnabled {
-                    let url = service.store.paths.pageItem(StoragePaths.previewFile, noteID, pageID)
+                if let log = service.log, log.isEnabled {
+                    let url = service.paths.pageItem(StoragePaths.previewFile, noteID, pageID)
                     log.preview("nicht gezeichnet", at: url, detail: "Handschrift auf diesem Gerät nicht lesbar")
                 }
                 continue
@@ -181,8 +181,8 @@ enum PreviewRefresher {
             }
             if saved == true {
                 written += 1
-                if let log = service.store.files.log, log.isEnabled {
-                    let url = service.store.paths.pageItem(StoragePaths.previewFile, noteID, pageID)
+                if let log = service.log, log.isEnabled {
+                    let url = service.paths.pageItem(StoragePaths.previewFile, noteID, pageID)
                     log.preview("neu gezeichnet", at: url, detail: PagePreview.describe(UIImage(data: data), bytes: data.count))
                 }
             }

@@ -1,0 +1,16 @@
+{
+  "coverColorHex" : "#378ADD",
+  "createdAt" : "2026-12-28T23:32:00Z",
+  "defaultPaper" : {
+    "format" : "a4Portrait",
+    "style" : "lined"
+  },
+  "formatVersion" : 1,
+  "id" : "77777777-7777-4777-8777-777777777777",
+  "kind" : "pdf",
+  "modifiedAt" : "2026-12-28T23:32:00Z",
+  "pageIDs" : [
+
+  ],
+  "title" : "Skript"
+}

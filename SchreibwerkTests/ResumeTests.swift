@@ -238,11 +238,11 @@ struct ResumeTests {
             steps.append("geschlossen")
         }
         #expect(tasks.open.count == 1, "auch das Sichern beim Schließen läuft in einer Hintergrundaufgabe")
-        keeper.enterBackground { steps.append("ruht") }
+        keeper.enterBackground()
         #expect(tasks.open.count == 2 && fixture.service.gate.isOpen, "die Aufgabe beginnt sofort, das Tor schließt erst nach dem Sichern")
         await keeper.waitUntilSettled()
         await closing.value
-        #expect(steps.last == "ruht" && Set(steps) == ["gesichert", "geschlossen", "ruht"])
+        #expect(Set(steps) == ["gesichert", "geschlossen"], "beides ist gesichert, bevor die Ablage ruht")
         #expect(tasks.open.isEmpty && !fixture.service.gate.isOpen)
 
         let late = Task { try await fixture.service.perform { _ in 7 } }

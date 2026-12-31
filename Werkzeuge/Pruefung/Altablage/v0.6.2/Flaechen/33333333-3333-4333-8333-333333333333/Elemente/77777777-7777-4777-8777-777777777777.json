@@ -1,0 +1,14 @@
+{
+  "colorHex" : "#1C2438",
+  "fontSize" : 16,
+  "frame" : {
+    "height" : 40,
+    "width" : 200,
+    "x" : 0,
+    "y" : 200
+  },
+  "id" : "77777777-7777-4777-8777-777777777777",
+  "kind" : "text",
+  "modifiedAt" : "2026-12-28T23:29:00Z",
+  "text" : "Stichwort"
+}

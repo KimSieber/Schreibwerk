@@ -138,6 +138,8 @@ final class SlipBoard {
     @ObservationIgnored private var writeTask: Task<Void, Never>?
     /// Wartet auf das Verschwinden des Hinweises.
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    /// Zeitwerte.
+    @ObservationIgnored private let timing: StorageTiming
 
     /// Legt den Zustand an.
     ///
@@ -145,8 +147,12 @@ final class SlipBoard {
     ///   - noteID: Kennung der Notiz.
     ///   - service: Zugriff auf die Ablage.
     ///   - writer: Kennung des Notizmodells.
+    ///   - timing: Zeitwerte.
     ///   - now: liefert den aktuellen Zeitpunkt.
-    init(noteID: UUID, service: LibraryService, writer: UUID = UUID(), now: @escaping () -> Date = Date.init) {
+    init(
+        noteID: UUID, service: LibraryService, writer: UUID = UUID(), timing: StorageTiming = .standard, now: @escaping () -> Date = Date.init
+    ) {
+        self.timing = timing
         self.noteID = noteID
         self.service = service
         self.writer = writer
@@ -190,7 +196,7 @@ final class SlipBoard {
     /// werden dann geschrieben.
     private func slip(from stored: StoredSlip) -> Slip {
         let id = stored.note.id
-        let held = InkHold.strokes(service.store, document: noteID, unit: RemovalLedger.unit(slip: id))
+        let held = InkHold.strokes(service.heldInk, document: noteID, unit: RemovalLedger.unit(slip: id))
         if held.isEmpty {
             heldInk.remove(id)
         } else {
@@ -219,8 +225,8 @@ final class SlipBoard {
     ///   - id: Kennung des Zettels.
     ///   - held: Anzahl der eigenen Striche, die das Gerät zurückhält.
     private func noteUnreadable(_ id: UUID, held: Int) {
-        if let pageID, let log = service.store.files.log, log.isEnabled {
-            let url = service.store.paths.pageItem(StoragePaths.slipsDirectory, noteID, pageID)
+        if let pageID, let log = service.log, log.isEnabled {
+            let url = service.paths.pageItem(StoragePaths.slipsDirectory, noteID, pageID)
                 .appendingPathComponent(id.uuidString + StoragePaths.nodeInkSuffix)
             log.decision("nicht lesbar", at: url, detail: "zurückgehaltene eigene Striche: \(held)")
         }
@@ -231,7 +237,7 @@ final class SlipBoard {
     ///
     /// - Parameter id: Kennung des Zettels.
     private func releaseHeld(_ id: UUID) {
-        InkHold.release(service.store, document: noteID, unit: RemovalLedger.unit(slip: id))
+        InkHold.release(service.heldInk, document: noteID, unit: RemovalLedger.unit(slip: id))
         heldInk.remove(id)
     }
 
@@ -244,7 +250,7 @@ final class SlipBoard {
     private func locked(_ slip: Slip, base: PKDrawing) -> Slip {
         var result = slip
         let own = slip.isInkUnreadable ? slip.drawing.strokes : DrawingMerger.own(of: slip.drawing.strokes, beyond: base.strokes)
-        InkHold.keep(own, service.store, document: noteID, unit: RemovalLedger.unit(slip: slip.id))
+        InkHold.keep(own, service.heldInk, document: noteID, unit: RemovalLedger.unit(slip: slip.id))
         if own.isEmpty {
             heldInk.remove(slip.id)
         } else {
@@ -302,8 +308,7 @@ final class SlipBoard {
             } catch where StorageError.isNotLoaded(error) {
                 return false
             } catch {
-                let store = service.store
-                store.files.logFailure("Zettel nicht gelesen", error, at: store.paths.page(id, pageID))
+                service.logFailure("Zettel nicht gelesen", error, at: service.paths.page(id, pageID))
                 return true
             }
             if pageID != self.pageID {
@@ -386,7 +391,7 @@ final class SlipBoard {
     /// - Parameter id: Kennung des Zettels.
     /// - Returns: Merkmale.
     private func removedKeys(_ id: UUID) -> Set<String> {
-        service.store.removalLedger?.removed(document: noteID, unit: RemovalLedger.unit(slip: id)) ?? []
+        service.removalLedger?.removed(document: noteID, unit: RemovalLedger.unit(slip: id)) ?? []
     }
 
     // MARK: - Ändern
@@ -556,7 +561,7 @@ final class SlipBoard {
             enqueueNote(slip.note)
         }
         if isNew ? !slip.drawing.strokes.isEmpty : !DrawingMerger.isSame(before?.drawing ?? PKDrawing(), slip.drawing) {
-            service.store.removalLedger?.note(
+            service.removalLedger?.note(
                 before: before.map { DrawingMerger.keys($0.drawing) } ?? [], after: DrawingMerger.keys(slip.drawing), document: noteID,
                 unit: RemovalLedger.unit(slip: id)
             )
@@ -591,7 +596,7 @@ final class SlipBoard {
         guard canWrite() else {
             return
         }
-        let previous = writeTask, service = service, writer = writer
+        let previous = writeTask, service = service, writer = writer, retryInterval = timing.retry
         writeTask = Task { [weak self] in
             await previous?.value
             for attempt in 1...AssignmentBoard.maximumAttempts {
@@ -599,7 +604,7 @@ final class SlipBoard {
                     try await service.perform(as: writer, work)
                     return
                 } catch where StorageError.isNotLoaded(error) && attempt < AssignmentBoard.maximumAttempts {
-                    try? await Task.sleep(for: NoteEditorModel.retryInterval)
+                    try? await Task.sleep(for: retryInterval)
                 } catch {
                     self?.onError(ErrorText.message(for: error))
                     return
@@ -797,7 +802,7 @@ final class SlipBoard {
         moveNotice = move
         noticeTask?.cancel()
         noticeTask = Task { [weak self] in
-            try? await Task.sleep(for: LibraryModel.appendNoticeDuration)
+            try? await Task.sleep(for: self?.timing.notice ?? .zero)
             if !Task.isCancelled {
                 self?.moveNotice = nil
             }

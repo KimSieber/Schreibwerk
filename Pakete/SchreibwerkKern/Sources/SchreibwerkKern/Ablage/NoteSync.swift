@@ -143,7 +143,8 @@ public extension LibraryStore {
     /// Verarbeitung: Stimmt der Stand der Datei mit dem bekannten überein,
     /// wird ohne weiteres Lesen geschrieben. Sonst wird der Inhalt gelesen
     /// und verglichen; weicht er ab, wird nichts geschrieben und der fremde
-    /// Inhalt zurückgegeben.
+    /// Inhalt zurückgegeben. Der Ordner wird dafür nicht eigens aufgefrischt
+    /// (seit 0.7): Verglichen wird mit dem, was das Gerät kennt.
     ///
     /// - Parameters:
     ///   - data: neue Zeichnungsdaten.
@@ -157,7 +158,7 @@ public extension LibraryStore {
         _ data: Data, replacing known: Data?, knownStamp: FileStamp? = nil, noteID: UUID, pageID: UUID
     ) throws -> DrawingSaveResult {
         let url = paths.pageItem(StoragePaths.drawingFile, noteID, pageID)
-        let currentStamp = try files.freshStamp(url, maxAge: 0)
+        let currentStamp = try files.freshStamp(url)
         if knownStamp == nil || currentStamp != knownStamp {
             let current = try files.readIfPresent(url)
             if current != known {
@@ -178,7 +179,7 @@ public extension LibraryStore {
     /// - Throws: `StorageError`, wenn sich die vorhandene Datei nicht lesen lässt; Fehler des Dateisystems.
     func savePage(_ page: PageMetadata, replacing known: PageMetadata?, noteID: UUID) throws -> PageSaveResult {
         let url = paths.pageItem(StoragePaths.pageFile, noteID, page.id)
-        let current = try files.isPresent(url, maxAge: 0) ? try loadPage(noteID: noteID, pageID: page.id) : nil
+        let current = try files.isPresent(url) ? try loadPage(noteID: noteID, pageID: page.id) : nil
         guard current == known else {
             return .changedElsewhere(current)
         }

@@ -249,12 +249,12 @@ extension SchreibwerkUITests {
         let question = app.alerts["Punkt mit Unterpunkten löschen?"]
         XCTAssertTrue(question.waitForExistence(timeout: 8), "Die Rückfrage vor dem Löschen fehlt")
         XCTAssertTrue(question.staticTexts["Unterpunkte, die mit gelöscht werden: 1"].exists)
-        question.buttons["Abbrechen"].tap()
+        tapInAlert(question.buttons["Abbrechen"])
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertTrue(mindNode("Strand").exists && mindNode("Gipfel").exists, "„Abbrechen“ löscht nichts")
         tap(app.buttons["mind.delete"])
         XCTAssertTrue(question.waitForExistence(timeout: 8))
-        question.buttons["Löschen"].tap()
+        tapInAlert(question.buttons["Löschen"])
         XCTAssertTrue(mindNode("Strand").waitForNonExistence(timeout: 5), "„Löschen“ entfernt den Knoten")
         XCTAssertFalse(mindNode("Gipfel").exists, "… samt seinen Unterpunkten")
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindTexts(in: folder) == ["Seebad", "Urlaub"] }, "Die Dateien der gelöschten Knoten sind entfernt")
@@ -285,7 +285,7 @@ extension SchreibwerkUITests {
         let notice = app.alerts.firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 8), "Der Hinweis zur Zwischenablage fehlt")
         XCTAssertTrue(notice.staticTexts["Die Mindmap liegt als gegliederter Text in der Zwischenablage."].exists)
-        notice.buttons["OK"].tap()
+        tapInAlert(notice.buttons["OK"])
         XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
 
         // Export: Teilen-Blatt.
@@ -361,7 +361,7 @@ extension SchreibwerkUITests {
         tap(app.buttons["mind.delete"])
         let question = app.alerts["Punkt mit Unterpunkten löschen?"]
         XCTAssertTrue(question.waitForExistence(timeout: 8))
-        question.buttons["Abbrechen"].tap()
+        tapInAlert(question.buttons["Abbrechen"])
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertEqual(mindNodes(in: folder).count, 3, "„Abbrechen“ löscht nichts")
 
@@ -408,7 +408,7 @@ extension SchreibwerkUITests {
         selectMindNode("Farbe")
         tap(app.buttons["mind.delete"])
         XCTAssertTrue(question.waitForExistence(timeout: 8))
-        question.buttons["Löschen"].tap()
+        tapInAlert(question.buttons["Löschen"])
         XCTAssertTrue(waitUntil(timeout: 10) { self.mindNodes(in: folder).count == 1 }, "„Löschen“ entfernt den Knoten samt Unterpunkten")
     }
 }

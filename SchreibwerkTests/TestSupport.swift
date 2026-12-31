@@ -61,17 +61,40 @@ enum Support {
         return defaults
     }
 
+    /// Zeitwerte für Tests: ohne Nachschau, mit kurzem Abstand der erneuten Versuche.
+    ///
+    /// - Parameters:
+    ///   - retry: Abstand nach „noch nicht geladen“.
+    ///   - followUps: Wartezeiten vor den Nachschauen.
+    ///   - grace: Wartezeit, bis Fehlendes als gelöscht gilt.
+    ///   - libraryRetry: Abstand der erneuten Versuche der Bibliothek.
+    ///   - notice: Dauer der Hinweise mit „Rückgängig“.
+    /// - Returns: Zeitwerte.
+    static func timing(
+        retry: Duration = .milliseconds(60), followUps: [Duration] = [], grace: Duration = .seconds(4), libraryRetry: Duration = .seconds(10),
+        notice: Duration = .seconds(8)
+    ) -> StorageTiming {
+        var timing = StorageTiming()
+        timing.retry = retry
+        timing.followUps = followUps
+        timing.deletionGrace = grace
+        timing.libraryRetry = libraryRetry
+        timing.notice = notice
+        return timing
+    }
+
     /// Bibliotheksmodell auf einem leeren Ordner mit einer Uhr, die je Aufruf eine Sekunde weitergeht.
     ///
+    /// - Parameter timing: Zeitwerte.
     /// - Returns: Modell und Wurzelordner seiner Ablage.
-    static func library() -> (model: LibraryModel, root: URL) {
+    static func library(timing: StorageTiming = Support.timing()) -> (model: LibraryModel, root: URL) {
         let root = emptyDirectory()
         let clock = Clock()
         let model = LibraryModel(
             service: LibraryService(store: LibraryStore(
                 root: root, previewLedger: PreviewLedger(directory: emptyDirectory()), removalLedger: RemovalLedger(directory: emptyDirectory()),
                 heldInk: HeldInk(directory: emptyDirectory())
-            )), now: clock.next
+            )), now: clock.next, timing: timing
         )
         return (model, root)
     }

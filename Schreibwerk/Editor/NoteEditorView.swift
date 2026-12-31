@@ -300,7 +300,10 @@ struct NoteEditorView: View {
             // Erst die laufende Eingabe übernehmen – die Zeichenfläche gibt es beim Schließen womöglich schon nicht mehr.
             proxy.commitTyping()
             library.keeper.unregister(saver)
-            library.keeper.finish { [model] in await model.close() }
+            library.keeper.finish { [model, library] in
+                await model.close()
+                library.documentClosed()
+            }
         }
         .onChange(of: lens.resumePoint) { _, point in
             library.resume.note(point, of: model.noteID)
@@ -313,11 +316,10 @@ struct NoteEditorView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                model.startWatching()
-                Task { await model.syncFromStorage() }
+                model.checkStorage(isReturning: true)
             case .background:
                 // Gesichert wird über die Anmeldung beim Wächter der Bibliothek, in einer Hintergrundaufgabe des Systems.
-                model.stopWatching()
+                model.stopChecking()
             default:
                 library.keeper.finish { [model] in await model.flush() }
             }
@@ -662,7 +664,7 @@ struct NoteEditorView: View {
         let resume = library.resume
         let id = model.noteID
         model.isResumed = isResumed
-        proxy.hand.record(in: library.service.store.files.log)
+        proxy.hand.record(in: library.service.log)
         model.onNoteRemoved = { [weak library] id in
             library?.forget(id)
         }

@@ -59,14 +59,22 @@ final class AssignmentBoard {
     /// Zählt eigene Änderungen, damit ein währenddessen gelesener Stand der Ablage verworfen wird.
     @ObservationIgnored private var changeCount = 0
 
+    /// Wartezeit vor einem erneuten Schreiben.
+    @ObservationIgnored private let retryInterval: Duration
+
     /// Legt den Zustand an.
     ///
     /// - Parameters:
     ///   - noteID: Kennung der Notiz.
     ///   - service: Zugriff auf die Ablage.
     ///   - writer: Kennung des Notizmodells, in dessen Namen geschrieben wird.
+    ///   - retryInterval: Wartezeit, bevor ein Schreiben an „noch nicht geladen“ erneut versucht wird.
     ///   - now: liefert den aktuellen Zeitpunkt.
-    init(noteID: UUID, service: LibraryService, writer: UUID = UUID(), now: @escaping () -> Date = Date.init) {
+    init(
+        noteID: UUID, service: LibraryService, writer: UUID = UUID(), retryInterval: Duration = StorageTiming.standard.retry,
+        now: @escaping () -> Date = Date.init
+    ) {
+        self.retryInterval = retryInterval
         self.noteID = noteID
         self.service = service
         self.writer = writer
@@ -259,6 +267,7 @@ final class AssignmentBoard {
         let previous = writeTask
         let service = service
         let writer = writer
+        let retryInterval = retryInterval
         writeTask = Task { [weak self] in
             await previous?.value
             for attempt in 1...Self.maximumAttempts {
@@ -267,7 +276,7 @@ final class AssignmentBoard {
                     return
                 } catch where StorageError.isNotLoaded(error) && attempt < Self.maximumAttempts {
                     // Der Ordner ist gerade nicht erreichbar, oder der Zugriff wurde im Hintergrund abgebrochen: erneut versuchen.
-                    try? await Task.sleep(for: NoteEditorModel.retryInterval)
+                    try? await Task.sleep(for: retryInterval)
                 } catch {
                     self?.onError(ErrorText.message(for: error))
                     return

@@ -46,9 +46,16 @@ extension SchreibwerkUITests {
         start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
+    /// Verlässt die App und kehrt zurück; dabei prüft sie das offene Dokument (SW-83).
+    func leaveAndReturn() {
+        XCTAssertTrue(sendToBackground(), "Die App ist nicht in den Hintergrund gegangen")
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+    }
+
     /// Was gerade in ein Textfeld getippt wird, geht nicht verloren: nicht beim Wechsel der App in den
     /// Hintergrund, nicht beim Blättern und nicht beim Verlassen der Notiz. Nach der Rückkehr aus dem
-    /// Hintergrund bleibt die Notiz offen und folgt wieder Änderungen anderer Geräte.
+    /// Hintergrund bleibt die Notiz offen und übernimmt bei der nächsten Rückkehr, was ein anderes Gerät geändert hat (SW-83).
     func testTypedTextSurvives() throws {
         let canvas = openNewNotebook("Eingabe")
         let folder = try XCTUnwrap(try noteFolders().first)
@@ -65,17 +72,21 @@ extension SchreibwerkUITests {
         XCTAssertTrue(canvas.waitForExistence(timeout: 10), "Die Notiz bleibt nach der Rückkehr offen")
         XCTAssertTrue(waitForValue("1 / 1", of: indicator))
 
-        // Nach der Rückkehr wird die Ablage wieder beobachtet: Ein anderes Gerät legt die Notiz in den Papierkorb.
+        // Ein anderes Gerät legt die Notiz in den Papierkorb: Solange die App vorn ist, bleibt es ruhig; die Rückkehr zeigt es.
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8), "Tastatur bleibt stehen")
+        // Die Nachschau der ersten Rückkehr ist nach 15 Sekunden vorbei.
+        Thread.sleep(forTimeInterval: 17)
         let stamp = storageTimestamp()
         try rewriteNote(in: folder) { fields in
             fields["trashedAt"] = stamp
             fields["modifiedAt"] = stamp
         }
         let trashed = app.alerts["Notiz im Papierkorb"]
-        XCTAssertTrue(trashed.waitForExistence(timeout: 30), "Nach der Rückkehr aus dem Hintergrund wird die Ablage wieder beobachtet")
-        trashed.buttons["Wiederherstellen"].tap()
+        XCTAssertFalse(trashed.waitForExistence(timeout: 6), "Ohne Anlass fragt die App die Ablage nicht ab")
+        leaveAndReturn()
+        XCTAssertTrue(trashed.waitForExistence(timeout: 30), "Bei der Rückkehr in die App wird geprüft")
+        tapInAlert(trashed.buttons["Wiederherstellen"])
         XCTAssertTrue(trashed.waitForNonExistence(timeout: 8))
 
         // Blättern während der Eingabe: Der Text bleibt auf seiner Seite, die neue Seite bleibt leer.

@@ -11,8 +11,7 @@
 //  Handschrift, Elemente –, dass eigene ungespeicherte Änderungen dabei
 //  erhalten bleiben und dass Löschen und Papierkorb gemeldet werden. Das
 //  andere Gerät ist in den Tests ein zweiter Zugriff auf denselben Ordner.
-//  Außerdem: Zusammenführen dreier Zeichnungsstände, Beobachter der
-//  Notizdateien, Übernahme auf der Zeichenfläche.
+//  Außerdem: Zusammenführen dreier Zeichnungsstände, Übernahme auf der Zeichenfläche.
 //
 //  Abhängigkeiten: Testing, Foundation, PencilKit, UIKit, SchreibwerkKern,
 //  Schreibwerk.
@@ -144,54 +143,6 @@ struct DrawingThreeWayTests {
     }
 }
 
-@Suite("Beobachter der Notizdateien")
-struct NoteWatcherTests {
-    /// Zählt Meldungen des Beobachters.
-    final class Counter {
-        /// Anzahl der Meldungen.
-        var count = 0
-    }
-
-    @Test("Mehrere Meldungen werden gebündelt; nach dem Abmelden kommt nichts mehr")
-    func bundling() async throws {
-        let directory = Support.emptyDirectory()
-        let counter = Counter()
-        let watcher = NoteWatcher(directory: directory) { counter.count += 1 }
-        watcher.signal()
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(counter.count == 0)
-        watcher.start()
-        watcher.start()
-        watcher.presentedItemDidChange()
-        watcher.presentedSubitemDidChange(at: directory)
-        watcher.presentedSubitemDidAppear(at: directory)
-        watcher.presentedSubitem(at: directory, didMoveTo: directory)
-        watcher.presentedItemDidMove(to: directory)
-        watcher.accommodatePresentedItemDeletion { _ in }
-        watcher.accommodatePresentedSubitemDeletion(at: directory) { _ in }
-        #expect(await SyncSupport.wait { counter.count == 1 })
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(counter.count == 1)
-        watcher.signal()
-        watcher.stop()
-        watcher.stop()
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(counter.count == 1)
-    }
-
-    @Test("Eine geschriebene Datei im Ordner wird gemeldet")
-    func fileChange() async throws {
-        let directory = Support.emptyDirectory()
-        let counter = Counter()
-        let watcher = NoteWatcher(directory: directory) { counter.count += 1 }
-        watcher.start()
-        try await Task.sleep(for: .milliseconds(300))
-        try FileAccess().write(Data("neu".utf8), to: directory.appendingPathComponent("notiz.json"))
-        #expect(await SyncSupport.wait { counter.count >= 1 })
-        watcher.stop()
-    }
-}
-
 @Suite("Geöffnete Notiz übernimmt Änderungen anderer Geräte")
 struct NoteSyncModelTests {
     @Test("Titel, Papier und neue Seiten erscheinen sofort; ohne Änderung geschieht nichts")
@@ -230,20 +181,24 @@ struct NoteSyncModelTests {
         #expect(model.pageIndex == 1)
     }
 
-    @Test("Beobachter und regelmäßige Prüfung übernehmen Änderungen ohne Zutun")
-    func automatic() async throws {
-        let fixture = try EditorFixture()
-        await fixture.model.open()
-        fixture.model.startWatching()
+    @Test("Geprüft wird beim Öffnen und bei der Rückkehr; eine offene Notiz fragt sonst nicht nach (SW-83)")
+    func onOccasion() async throws {
+        let fixture = try EditorFixture(timing: Support.timing(followUps: [.milliseconds(300)]))
+        let model = fixture.model
+        await model.open()
+        // Was gleich nach dem Öffnen ankommt, findet die Nachschau.
         _ = try fixture.store.updateNote(fixture.note.id, now: Date()) { $0.title = "Von nebenan" }
-        #expect(await SyncSupport.wait { fixture.model.note?.title == "Von nebenan" })
-        fixture.model.stopWatching()
-        _ = try fixture.store.updateNote(fixture.note.id, now: Date()) { $0.title = "Unbeobachtet" }
+        await model.waitForCheck()
+        #expect(model.note?.title == "Von nebenan")
+        _ = try fixture.store.updateNote(fixture.note.id, now: Date()) { $0.title = "Unbemerkt" }
         try await Task.sleep(for: .milliseconds(800))
-        #expect(fixture.model.note?.title == "Von nebenan")
-        fixture.model.startWatching()
-        #expect(await SyncSupport.wait { fixture.model.note?.title == "Unbeobachtet" })
-        await fixture.model.close()
+        #expect(model.note?.title == "Von nebenan")
+        model.checkStorage(isReturning: true)
+        #expect(await SyncSupport.wait { model.note?.title == "Unbemerkt" })
+        model.stopChecking()
+        await model.waitForCheck()
+        await model.close()
+        model.checkStorage()
     }
 
     @Test("Fremde Striche kommen zur gezeigten Seite hinzu; eigene ungespeicherte bleiben")
@@ -435,14 +390,14 @@ struct NoteSyncModelTests {
 
     @Test("Woanders gelöschte Notiz: nichts wird geschrieben, bis der Nutzer sie behält")
     func deletedElsewhere() async throws {
-        let fixture = try EditorFixture()
+        let fixture = try EditorFixture(timing: Support.timing(grace: .zero))
         let model = fixture.model
-        model.deletionGrace = .zero
         await model.open()
         let pageID = try #require(model.currentPageID)
         let noteID = fixture.note.id
         await model.keepDeletedNote()
         model.drawingChanged(PKDrawing(strokes: [SyncSupport.stroke(100)]))
+        await model.flush()
         try fixture.store.deleteNote(noteID)
         await model.syncFromStorage()
         #expect(model.externalNotice == .deleted)
@@ -468,9 +423,8 @@ struct NoteSyncModelTests {
 
     @Test("Fehlt die Notiz nur kurz, geht es ohne Rückfrage weiter; Schließen sichert Ungespeichertes")
     func brieflyMissing() async throws {
-        let fixture = try EditorFixture()
+        let fixture = try EditorFixture(timing: Support.timing(grace: .seconds(60)))
         let model = fixture.model
-        model.deletionGrace = .seconds(60)
         await model.open()
         let pageID = try #require(model.currentPageID)
         let noteID = fixture.note.id
@@ -500,8 +454,7 @@ struct NoteSyncModelTests {
         #expect(try fixture.store.loadNote(noteID).pageIDs == [pageID])
         #expect(try SyncSupport.drawing(in: fixture.store, noteID, pageID).strokes.count == 2)
 
-        let untouched = try EditorFixture()
-        untouched.model.deletionGrace = .seconds(60)
+        let untouched = try EditorFixture(timing: Support.timing(grace: .seconds(60)))
         await untouched.model.open()
         try untouched.store.deleteNote(untouched.note.id)
         await untouched.model.syncFromStorage()
@@ -512,9 +465,8 @@ struct NoteSyncModelTests {
 
     @Test("Gezeigte Seite woanders gelöscht: ohne eigene Änderung erscheint die Nachbarseite")
     func pageDeletedElsewhere() async throws {
-        let fixture = try EditorFixture()
+        let fixture = try EditorFixture(timing: Support.timing(grace: .zero))
         let model = fixture.model
-        model.deletionGrace = .zero
         await model.open()
         await model.addPage()
         let first = fixture.note.pageIDs[0]
@@ -524,14 +476,13 @@ struct NoteSyncModelTests {
         await model.syncFromStorage()
         #expect(model.currentPageID == first)
         #expect(model.pageCount == 1)
-        #expect(model.errorMessage != nil)
+        #expect(model.errorMessage == nil, "eine Regel, keine Meldung (SW-83)")
     }
 
     @Test("Gezeigte Seite woanders gelöscht: mit eigener Änderung bleibt sie erhalten")
     func pageDeletedWhileEditing() async throws {
-        let fixture = try EditorFixture()
+        let fixture = try EditorFixture(timing: Support.timing(grace: .zero))
         let model = fixture.model
-        model.deletionGrace = .zero
         await model.open()
         await model.addPage()
         let noteID = fixture.note.id
@@ -542,16 +493,14 @@ struct NoteSyncModelTests {
         #expect(model.currentPageID == second)
         #expect(model.pageCount == 2)
         #expect(model.pageIndex == 1)
-        #expect(model.errorMessage != nil)
+        #expect(model.errorMessage == nil)
         #expect(try fixture.store.loadNote(noteID).pageIDs.last == second)
         #expect(try SyncSupport.drawing(in: fixture.store, noteID, second).strokes.count == 1)
-        model.errorMessage = nil
         await model.flush()
         await model.syncFromStorage()
         #expect(model.errorMessage == nil)
 
-        let single = try EditorFixture()
-        single.model.deletionGrace = .zero
+        let single = try EditorFixture(timing: Support.timing(grace: .zero))
         await single.model.open()
         let only = try #require(single.model.currentPageID)
         try single.store.files.remove(single.store.paths.page(single.note.id, only))
@@ -564,9 +513,9 @@ struct NoteSyncModelTests {
 
     @Test("Seite fehlt in der Notiz, ist aber vorhanden: Sie bleibt und kommt nach der Wartezeit zurück in die Notiz")
     func pageUnlisted() async throws {
-        let fixture = try EditorFixture()
+        // Die Wartezeit ist ein übergebener Wert; nach ihr sieht das Modell von selbst noch einmal nach.
+        let fixture = try EditorFixture(timing: Support.timing(grace: .seconds(1)))
         let model = fixture.model
-        model.deletionGrace = .seconds(60)
         await model.open()
         await model.addPage()
         let noteID = fixture.note.id
@@ -577,8 +526,7 @@ struct NoteSyncModelTests {
         #expect(model.currentPageID == second)
         #expect(model.pageCount == 2)
         #expect(try fixture.store.loadNote(noteID).pageIDs == [first])
-        model.deletionGrace = .zero
-        await model.syncFromStorage()
+        #expect(await SyncSupport.wait { (try? fixture.store.loadNote(noteID).pageIDs) == [first, second] }, "nach der Wartezeit steht die Seite wieder in der Notiz")
         #expect(model.currentPageID == second)
         #expect(try fixture.store.loadNote(noteID).pageIDs == [first, second])
         #expect(model.errorMessage == nil)
@@ -586,9 +534,8 @@ struct NoteSyncModelTests {
 
     @Test("Seite steht noch in der Notiz, ihre Datei fehlt: Sie bleibt; die Handschrift wird neu geschrieben")
     func pageFileMissing() async throws {
-        let fixture = try EditorFixture()
+        let fixture = try EditorFixture(timing: Support.timing(grace: .zero))
         let model = fixture.model
-        model.deletionGrace = .zero
         await model.open()
         await model.addPage()
         let noteID = fixture.note.id

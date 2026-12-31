@@ -1,0 +1,29 @@
+{
+  "createdAt" : "2026-12-28T23:23:00Z",
+  "elements" : [
+    {
+      "colorHex" : "#1C2438",
+      "fontSize" : 16,
+      "frame" : {
+        "height" : 40,
+        "width" : 200,
+        "x" : 80,
+        "y" : 500
+      },
+      "id" : "44444444-4444-4444-8444-444444444444",
+      "kind" : "text",
+      "text" : "Getippt in 0.6.2"
+    }
+  ],
+  "formatVersion" : 1,
+  "id" : "5265DA28-1839-488A-8C75-2098220D80FA",
+  "modifiedAt" : "2026-12-28T23:23:00Z",
+  "paper" : {
+    "format" : "a4Portrait",
+    "style" : "lined"
+  },
+  "size" : {
+    "height" : 842,
+    "width" : 595
+  }
+}

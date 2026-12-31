@@ -81,7 +81,7 @@ extension SchreibwerkUITests {
         tapLocalFile("Schreibwerk-Knotenkaputt")
         let hint = app.staticTexts["Diese Datei ist kein Bild, das Schreibwerk lesen kann."]
         XCTAssertTrue(hint.waitForExistence(timeout: 20), "Eine Datei, die kein Bild ist, führt zu einem Hinweis")
-        tap(app.alerts.buttons["OK"])
+        tapInAlert(app.alerts.buttons["OK"])
         XCTAssertTrue(mindImageFiles(in: folder).isEmpty)
         let before = try Data(contentsOf: description)
         chooseMindImage("mind.image.file")

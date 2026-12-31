@@ -333,7 +333,8 @@ extension SchreibwerkUITests {
         XCTAssertTrue(waitForValue("3 / 3", of: indicator))
     }
 
-    /// Hinweise des Editors, wenn ein anderes Gerät die geöffnete Notiz ändert: Seite gelöscht, Notiz im Papierkorb, Notiz gelöscht.
+    /// Hinweise des Editors, wenn ein anderes Gerät die geöffnete Notiz ändert: Notiz im Papierkorb, Notiz gelöscht. Eine
+    /// gelöschte Seite verschwindet ohne Hinweis. Geprüft wird bei der Rückkehr in die App (SW-83).
     func testDialogEditorNotices() throws {
         _ = openNewNotebook("Fern")
         let indicator = element("page.indicator")
@@ -352,12 +353,9 @@ extension SchreibwerkUITests {
             fields["pageIDs"] = pages
         }
         try files.removeItem(at: folder.appendingPathComponent("Seiten/" + removed))
-        let hint = app.alerts["Hinweis"]
-        XCTAssertTrue(hint.waitForExistence(timeout: 30), "Die gelöschte Seite wird gemeldet")
-        shot("46-Hinweis-Seite-geloescht")
-        hint.buttons["OK"].tap()
-        XCTAssertTrue(hint.waitForNonExistence(timeout: 8), "„OK“ schließt den Hinweis")
-        XCTAssertTrue(waitForValue("1 / 1", of: indicator))
+        leaveAndReturn()
+        XCTAssertTrue(waitForValue("1 / 1", of: indicator), "Die Nachbarseite erscheint")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Eine gelöschte Seite wird nicht gemeldet")
 
         // Die Notiz wird woanders in den Papierkorb gelegt: „Wiederherstellen“.
         let stamp = storageTimestamp()
@@ -365,10 +363,11 @@ extension SchreibwerkUITests {
             fields["trashedAt"] = stamp
             fields["modifiedAt"] = stamp
         }
+        leaveAndReturn()
         let trashed = app.alerts["Notiz im Papierkorb"]
         XCTAssertTrue(trashed.waitForExistence(timeout: 30), "Der Papierkorb wird gemeldet")
         shot("47-Hinweis-Papierkorb")
-        trashed.buttons["Wiederherstellen"].tap()
+        tapInAlert(trashed.buttons["Wiederherstellen"])
         XCTAssertTrue(trashed.waitForNonExistence(timeout: 8))
         XCTAssertTrue(waitUntil(timeout: 8) {
             guard let data = try? Data(contentsOf: folder.appendingPathComponent("notiz.json")),
@@ -386,8 +385,9 @@ extension SchreibwerkUITests {
             fields["trashedAt"] = second
             fields["modifiedAt"] = second
         }
+        leaveAndReturn()
         XCTAssertTrue(trashed.waitForExistence(timeout: 30))
-        trashed.buttons["Notiz schließen"].tap()
+        tapInAlert(trashed.buttons["Notiz schließen"])
         XCTAssertTrue(element("editor.canvas").waitForNonExistence(timeout: 8), "„Notiz schließen“ verlässt die Notiz")
 
         // Zurückholen, öffnen und von außen löschen: „Behalten“.
@@ -399,10 +399,11 @@ extension SchreibwerkUITests {
         XCTAssertTrue(element("editor.canvas").waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 1.5)
         try files.removeItem(at: folder)
+        leaveAndReturn()
         let deleted = app.alerts["Notiz gelöscht"]
         XCTAssertTrue(deleted.waitForExistence(timeout: 40), "Das Löschen wird gemeldet")
         shot("48-Hinweis-Notiz-geloescht")
-        deleted.buttons["Behalten"].tap()
+        tapInAlert(deleted.buttons["Behalten"])
         XCTAssertTrue(deleted.waitForNonExistence(timeout: 8))
         XCTAssertTrue(waitUntil(timeout: 8) { files.fileExists(atPath: folder.appendingPathComponent("notiz.json").path) }, "„Behalten“ schreibt die Notiz zurück")
         XCTAssertTrue(element("editor.canvas").exists, "Die Notiz bleibt offen")
@@ -410,8 +411,9 @@ extension SchreibwerkUITests {
         // Erneut löschen: „Notiz schließen“.
         Thread.sleep(forTimeInterval: 1.5)
         try files.removeItem(at: folder)
+        leaveAndReturn()
         XCTAssertTrue(deleted.waitForExistence(timeout: 40))
-        deleted.buttons["Notiz schließen"].tap()
+        tapInAlert(deleted.buttons["Notiz schließen"])
         XCTAssertTrue(element("editor.canvas").waitForNonExistence(timeout: 8), "„Notiz schließen“ verlässt die Notiz")
         XCTAssertTrue(app.buttons["note.Fern"].waitForNonExistence(timeout: 8), "Die gelöschte Notiz steht nicht mehr in der Bibliothek")
     }

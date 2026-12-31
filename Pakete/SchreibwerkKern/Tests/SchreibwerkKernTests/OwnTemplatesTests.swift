@@ -13,6 +13,7 @@
 
 import Foundation
 @testable import SchreibwerkKern
+import SchreibwerkKernTestSupport
 import Testing
 
 @Suite("Zeichnen lernen: eigene Vorlagen aus einem Ordner")

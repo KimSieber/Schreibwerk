@@ -16,6 +16,7 @@
 
 import PencilKit
 import SchreibwerkKern
+import SchreibwerkKernTestSupport
 import SwiftUI
 import Testing
 @testable import Schreibwerk
@@ -79,7 +80,7 @@ final class OwnFolderFixture {
     /// - Parameter makeFiles: Dateizugriff; Vorgabe ist der der App.
     /// - Returns: neuer Zustand mit eigenem Zwischenspeicher.
     func model(makeFiles: ((URL) -> FileAccess)? = nil) -> OwnSketchModel {
-        OwnSketchModel(defaults: defaults, cache: cache, makeFiles: makeFiles)
+        OwnSketchModel(defaults: defaults, cache: cache, makeFiles: makeFiles, timing: Support.timing(retry: .milliseconds(50)))
     }
 
     /// Entfernt alles, was der Test angelegt hat.
@@ -261,9 +262,6 @@ struct OwnSketchTests {
         let double = ProviderDouble(root: fixture.base)
         let settings = RefreshSettings(level: .coordinated, directoryDeadline: 0.2, fileDeadline: 0.2, maxAge: 0)
         let own = fixture.model { _ in FileAccess(backend: double, settings: settings) }
-        let interval = OwnSketchModel.retryInterval
-        OwnSketchModel.retryInterval = .milliseconds(50)
-        defer { OwnSketchModel.retryInterval = interval }
 
         // Der Anbieter antwortet nicht: nichts wird als leer gezeigt.
         double.refreshArrives = false
@@ -295,9 +293,6 @@ struct OwnSketchTests {
         #expect(pending == .pending)
 
         // Der Ablauf der Übung versucht es selbst erneut, bis das Bild da ist.
-        let pause = OwnSketchSession.retryInterval
-        OwnSketchSession.retryInterval = .milliseconds(50)
-        defer { OwnSketchSession.retryInterval = pause }
         let session = OwnSketchSession(template: hedgehog)
         let waiting = Task { await session.loadImage(from: own) }
         try await Task.sleep(for: .milliseconds(200))

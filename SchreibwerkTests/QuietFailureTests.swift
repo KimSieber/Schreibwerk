@@ -128,11 +128,9 @@ struct QuietFailureTests {
         #expect(waiting.image == nil && waiting.isPending, "noch nicht geladen ist nicht „kein Bild“")
 
         // Die Karte liest erneut, bis das Bild da ist.
-        PagePreview.retryInterval = .milliseconds(40)
-        defer { PagePreview.retryInterval = .seconds(3) }
         var attempts: [(hasImage: Bool, isPending: Bool)] = []
         let double = fixture.double, id = board.id
-        await CoverPreview.load(service: fixture.service, { try $0.loadBoardPreview(id) }, adopt: { image, isPending in
+        await CoverPreview.load(service: fixture.service, retryInterval: .milliseconds(40), { try $0.loadBoardPreview(id) }, adopt: { image, isPending in
             attempts.append((image != nil, isPending))
             if attempts.count == 2 {
                 double.downloadDelay = 0
@@ -257,9 +255,7 @@ struct QuietFailureTests {
         let pageID = note.pageIDs[0]
         try store.saveAssignment(Assignment(kind: .own, y: 200, createdAt: Self.start, note: "Milch holen"), noteID: note.id, pageID: pageID)
         try store.saveRecognition(text: "Milch und Brot", layout: RecognizedLayout(drawing: nil, lines: []), noteID: note.id, pageID: pageID)
-        NoteEditorModel.retryInterval = .milliseconds(60)
-        defer { NoteEditorModel.retryInterval = .seconds(2) }
-        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults)
+        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults, timing: Support.timing())
         await model.open()
         try fixture.makePlaceholder(store.paths.pageItem(StoragePaths.textFile, note.id, pageID))
         fixture.double.downloadDelay = 60
@@ -286,9 +282,7 @@ struct QuietFailureTests {
         let pageID = note.pageIDs[0]
         let kept = Assignment(kind: .own, y: 100, createdAt: Self.start, note: "bleibt")
         try store.saveAssignment(kept, noteID: note.id, pageID: pageID)
-        NoteEditorModel.retryInterval = .milliseconds(60)
-        defer { NoteEditorModel.retryInterval = .seconds(2) }
-        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults)
+        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults, timing: Support.timing())
         await model.open()
         #expect(model.assignments.items == [kept])
 
@@ -322,9 +316,7 @@ struct QuietFailureTests {
         let store = fixture.store
         let note = try store.createNote(kind: .notebook, title: "Heft", coverColorHex: "#1D9E75", now: Self.start)
         let pageFile = store.paths.pageItem(StoragePaths.pageFile, note.id, note.pageIDs[0])
-        NoteEditorModel.retryInterval = .milliseconds(60)
-        defer { NoteEditorModel.retryInterval = .seconds(2) }
-        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults)
+        let model = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults, timing: Support.timing())
         await model.open()
         let good = try Data(contentsOf: pageFile)
 
@@ -353,9 +345,9 @@ struct QuietFailureTests {
         let store = fixture.store
         let note = try store.createNote(kind: .notebook, title: "Heft", coverColorHex: "#1D9E75", now: Self.start)
         let board = try store.createBoard(kind: .whiteboard, title: "Tafel", coverColorHex: "#378ADD", now: Self.start)
-        let editor = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults)
+        let editor = NoteEditorModel(noteID: note.id, service: fixture.service, defaults: fixture.defaults, timing: Support.timing())
         await editor.open()
-        let surface = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next)
+        let surface = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next, timing: Support.timing())
         await surface.open()
         #expect(editor.isLoaded && surface.isLoaded)
 
@@ -378,8 +370,6 @@ struct QuietFailureTests {
     func boardWaits() async throws {
         let fixture = try ProviderFixture()
         let store = fixture.store
-        BoardModel.retryInterval = .milliseconds(60)
-        defer { BoardModel.retryInterval = .seconds(2) }
 
         // Whiteboard, aus der Suche geöffnet: Der Text der Kachel ist noch ein Platzhalter.
         let board = try store.createBoard(kind: .whiteboard, title: "Tafel", coverColorHex: "#378ADD", now: Self.start)
@@ -390,7 +380,7 @@ struct QuietFailureTests {
         try store.saveTileText("Gebirge", layout: RecognizedLayout(drawing: ink, lines: [RecognizedLine(source: .handwriting, words: [word])]), boardID: board.id, tile: tile)
         try fixture.makePlaceholder(store.paths.tileItem(StoragePaths.textFile, board.id, tile))
         fixture.double.downloadDelay = 60
-        let surface = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, searchQuery: "gebirge", now: fixture.clock.next)
+        let surface = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, searchQuery: "gebirge", now: fixture.clock.next, timing: Support.timing())
         await surface.open()
         #expect(!surface.isLoaded && surface.isWaitingForStorage && surface.errorMessage == nil, "ohne den Text gäbe es „keine Fundstelle“")
         fixture.double.downloadDelay = 0
@@ -406,7 +396,7 @@ struct QuietFailureTests {
         try store.saveMindInkText("Strand", nodeID: node.id, boardID: map.id)
         try fixture.makePlaceholder(store.paths.mindNode(node.id, StoragePaths.nodeTextSuffix, map.id))
         fixture.double.downloadDelay = 60
-        let mind = BoardModel(boardID: map.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next)
+        let mind = BoardModel(boardID: map.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next, timing: Support.timing())
         await mind.open()
         #expect(!mind.isLoaded && mind.isWaitingForStorage && mind.errorMessage == nil)
         fixture.double.downloadDelay = 0

@@ -1,0 +1,16 @@
+{
+  "coverColorHex" : "#7F77DD",
+  "createdAt" : "2026-12-28T23:30:00Z",
+  "defaultPaper" : {
+    "format" : "a4Portrait",
+    "style" : "blank"
+  },
+  "formatVersion" : 1,
+  "id" : "55555555-5555-4555-8555-555555555555",
+  "kind" : "mindmap",
+  "modifiedAt" : "2026-12-28T23:30:00Z",
+  "pageIDs" : [
+
+  ],
+  "title" : "Plan"
+}

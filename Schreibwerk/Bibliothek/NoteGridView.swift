@@ -107,7 +107,7 @@ struct NoteGridView: View {
             }
         }
         .refreshable {
-            await model.reload()
+            await model.refreshIfChanged(always: true)
         }
         .toolbar {
             toolbarContent

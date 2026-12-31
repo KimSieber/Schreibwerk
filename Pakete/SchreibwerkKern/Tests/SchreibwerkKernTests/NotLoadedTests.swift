@@ -16,6 +16,7 @@
 import Foundation
 import Testing
 @testable import SchreibwerkKern
+import SchreibwerkKernTestSupport
 
 @Suite("Noch nicht geladen ist nie leer; Scheitern im Hintergrund steht im Protokoll (SW-78)")
 struct NotLoadedTests {

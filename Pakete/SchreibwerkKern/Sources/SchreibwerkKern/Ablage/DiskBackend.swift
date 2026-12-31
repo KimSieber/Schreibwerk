@@ -597,7 +597,8 @@ public struct DiskBackend: FileBackend {
 /// Stand auffrischen. Gehalten werden höchstens `limit` Beobachter; der am
 /// längsten nicht gebrauchte geht zuerst. Im Hintergrund werden alle
 /// abgemeldet (Vorgabe des Systems), im Vordergrund wieder angemeldet –
-/// das wiederholt den Hinweis an den Anbieter.
+/// das wiederholt den Hinweis an den Anbieter. Auf Meldungen über Änderungen
+/// hört seit 0.7 niemand mehr: Geprüft wird nur beim Öffnen (SW-83).
 public final class FolderHints: @unchecked Sendable {
     /// Gemeinsame Beobachter der App.
     public static let shared = FolderHints()
@@ -606,39 +607,15 @@ public final class FolderHints: @unchecked Sendable {
     final class Presenter: NSObject, NSFilePresenter, @unchecked Sendable {
         let presentedItemURL: URL?
         let presentedItemOperationQueue: OperationQueue
-        /// Meldet eine Änderung im Ordner.
-        private let onChange: @Sendable (URL) -> Void
-
         /// Legt den Beobachter an.
         ///
         /// - Parameters:
         ///   - directory: beobachteter Ordner.
         ///   - queue: Warteschlange für die Meldungen des Systems.
-        ///   - onChange: wird bei einer Änderung im Ordner aufgerufen.
-        init(directory: URL, queue: OperationQueue, onChange: @escaping @Sendable (URL) -> Void) {
+        init(directory: URL, queue: OperationQueue) {
             presentedItemURL = directory
             presentedItemOperationQueue = queue
-            self.onChange = onChange
             super.init()
-        }
-
-        /// Der Ordner selbst hat sich geändert.
-        func presentedItemDidChange() {
-            presentedItemURL.map(onChange)
-        }
-
-        /// Ein Eintrag des Ordners hat sich geändert.
-        ///
-        /// - Parameter url: geänderter Eintrag.
-        func presentedSubitemDidChange(at url: URL) {
-            presentedItemURL.map(onChange)
-        }
-
-        /// Ein Eintrag ist im Ordner erschienen.
-        ///
-        /// - Parameter url: neuer Eintrag.
-        func presentedSubitemDidAppear(at url: URL) {
-            presentedItemURL.map(onChange)
         }
     }
 
@@ -652,8 +629,6 @@ public final class FolderHints: @unchecked Sendable {
     private var order: [String] = []
     /// `true`, solange die Beobachter abgemeldet sind (App im Hintergrund).
     private var isSuspended = false
-    /// Empfänger der Meldungen über Änderungen.
-    private var listeners: [UUID: @Sendable (URL) -> Void] = [:]
     /// Warteschlange für die Meldungen des Systems.
     private let queue: OperationQueue
 
@@ -676,32 +651,6 @@ public final class FolderHints: @unchecked Sendable {
         lock.withLock { presenters.count }
     }
 
-    /// Meldet einen Empfänger für Änderungen an.
-    ///
-    /// - Parameter listener: wird mit dem Ordner aufgerufen, in dem sich etwas geändert hat.
-    /// - Returns: Kennung zum Abmelden.
-    @discardableResult
-    public func addListener(_ listener: @escaping @Sendable (URL) -> Void) -> UUID {
-        let id = UUID()
-        lock.withLock { listeners[id] = listener }
-        return id
-    }
-
-    /// Meldet einen Empfänger ab.
-    ///
-    /// - Parameter id: Kennung aus `addListener`.
-    public func removeListener(_ id: UUID) {
-        lock.withLock { listeners[id] = nil }
-    }
-
-    /// Gibt eine Änderung an alle Empfänger weiter.
-    ///
-    /// - Parameter directory: Ordner, in dem sich etwas geändert hat.
-    public func report(_ directory: URL) {
-        let current = lock.withLock { Array(listeners.values) }
-        current.forEach { $0(directory) }
-    }
-
     /// Meldet einen Beobachter für den Ordner an oder nennt den vorhandenen.
     ///
     /// - Parameter directory: Ordner.
@@ -719,7 +668,7 @@ public final class FolderHints: @unchecked Sendable {
             if let known = presenters[path] {
                 return known
             }
-            let created = Presenter(directory: directory, queue: queue) { [weak self] in self?.report($0) }
+            let created = Presenter(directory: directory, queue: queue)
             presenters[path] = created
             added = created
             if order.count > limit {

@@ -147,10 +147,11 @@ struct PDFReaderView: View {
         }
         .task {
             await model.open()
-            model.startWatching()
+            model.checkStorage()
         }
         .onDisappear {
             model.close()
+            library.documentClosed()
         }
         .onChange(of: model.isResumeMissing) { _, isMissing in
             if isMissing {
@@ -165,10 +166,9 @@ struct PDFReaderView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                model.startWatching()
-                Task { await model.syncFromStorage() }
+                model.checkStorage()
             } else {
-                model.stopWatching()
+                model.stopChecking()
             }
         }
         // Dialog: pdf.blatt.teilen

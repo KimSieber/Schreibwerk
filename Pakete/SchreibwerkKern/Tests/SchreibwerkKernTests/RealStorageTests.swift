@@ -80,7 +80,7 @@ struct RealStorageTests {
         #expect(first.value.notes.count + first.value.pending.count + first.value.unreadable.count == documents.count)
         #expect(first.value.unreadable.isEmpty, "nicht lesbar: \(first.value.unreadable)")
         #expect(first.value.pending.isEmpty, "auf dem Mac liegt alles lokal vor")
-        let stamps = try timed { try store.libraryStamps() }
+        let stamps = try timed { try store.librarySweep(restAge: 0).stamps }
         var report = ["Dokumente: \(documents.count), Dateien: \(before.count)", "Bibliothek lesen: \(first.milliseconds) ms, Stände vergleichen: \(stamps.milliseconds) ms"]
 
         // 2. Eine neue Notiz, die außerhalb dieses Dateizugriffs entsteht, wird am Vergleich der Stände erkannt und gelesen.
@@ -88,7 +88,7 @@ struct RealStorageTests {
         let probe = try outside.createNote(kind: .looseNote, title: title, coverColorHex: "#378ADD", now: Date())
         defer { try? FileManager.default.removeItem(at: store.paths.note(probe.id)) }
         let pageID = probe.pageIDs[0]
-        let seen = try timed { try store.libraryStamps() }
+        let seen = try timed { try store.librarySweep(restAge: 0).stamps }
         #expect(seen.value != stamps.value, "der neue Ordner fällt beim Vergleich auf")
         #expect(try store.loadLibrary().notes.contains { $0.id == probe.id && $0.title == title })
         report.append("Neue Notiz erkannt nach: \(seen.milliseconds) ms")
@@ -109,7 +109,7 @@ struct RealStorageTests {
         #expect(try !store.files.isPresent(store.paths.noteFile(probe.id), maxAge: 0))
         let last = try store.loadLibrary()
         #expect(!last.notes.contains { $0.id == probe.id } && last.pending.isEmpty && last.unreadable.isEmpty)
-        #expect(try store.libraryStamps() == stamps.value, "nach dem Löschen der Probe ist der Stand der alte")
+        #expect(try store.librarySweep(restAge: 0).stamps == stamps.value, "nach dem Löschen der Probe ist der Stand der alte")
 
         // 5. Nichts Vorhandenes wurde geändert; die Probe ist fort.
         #expect(snapshot(of: root) == before, "jede Datei der Ablage ist unverändert")

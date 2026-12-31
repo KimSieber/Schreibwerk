@@ -104,6 +104,26 @@ final class SchreibwerkUITests: XCTestCase {
         first.tap()
     }
 
+    /// Wartezeit, nach der ein Hinweis oder eine Rückfrage des Systems einen Tipp sicher annimmt (Sekunden).
+    static let alertSettleTime: TimeInterval = 1.0
+
+    /// Wartet auf einen Knopf in einem Hinweis oder einer Rückfrage des Systems und tippt ihn an.
+    ///
+    /// Solange ein Hinweis einblendet, nimmt das System keinen Tipp an: In einer Sonde (0.7, iPhone-Simulator) gingen
+    /// Tipps bis 0,5 s nach dem Erscheinen verloren, ab 1,1 s kamen alle an. XCUITest wartet das meist von selbst ab,
+    /// aber nicht immer; deshalb wird hier vor dem Tipp gewartet.
+    ///
+    /// - Parameters:
+    ///   - button: Knopf des Hinweises.
+    ///   - file: Datei des Aufrufers (für Fehlermeldungen).
+    ///   - line: Zeile des Aufrufers.
+    func tapInAlert(_ button: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let first = button.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 8), "Knopf des Hinweises fehlt: \(button)", file: file, line: line)
+        Thread.sleep(forTimeInterval: Self.alertSettleTime)
+        first.tap()
+    }
+
     /// Öffnet das Kontextmenü einer Miniatur der Seitenübersicht und wählt einen Eintrag.
     ///
     /// Solange das Menü einer ziehbaren Miniatur offen ist, wartet XCUITest vergeblich auf
@@ -345,7 +365,7 @@ final class SchreibwerkUITests: XCTestCase {
         XCTAssertTrue(introduction.waitForExistence(timeout: 8))
         XCTAssertTrue(introduction.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Speicherorte'")).firstMatch.exists)
         shot("08a-Erste-Ordnerwahl")
-        introduction.buttons["Abbrechen"].tap()
+        tapInAlert(introduction.buttons["Abbrechen"])
         revealInSettings("about.open")
         tap(element("about.open"))
         let version = app.staticTexts["about.version"]

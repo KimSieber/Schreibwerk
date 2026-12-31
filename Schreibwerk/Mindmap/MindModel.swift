@@ -244,18 +244,17 @@ final class MindModel {
         inks = [:]
         inkImages = [:]
         unreadableInks = []
-        let store = service.store
-        heldInks = Set((store.heldInk?.units(document: boardID) ?? []).compactMap(RemovalLedger.node(ofUnit:)).filter { tree.node($0) != nil })
+        heldInks = Set((service.heldInk?.units(document: boardID) ?? []).compactMap(RemovalLedger.node(ofUnit:)).filter { tree.node($0) != nil })
         var rewritten: [UUID: PKDrawing] = [:]
         for id in Set(data.keys.filter { tree.node($0)?.hasInk == true }).union(heldInks) {
-            let held = heldInks.contains(id) ? InkHold.strokes(store, document: boardID, unit: RemovalLedger.unit(node: id)) : []
+            let held = heldInks.contains(id) ? InkHold.strokes(service.heldInk, document: boardID, unit: RemovalLedger.unit(node: id)) : []
             let stored = (tree.node(id)?.hasInk == true ? data[id] : nil).map { InkHold.drawing($0) }
             var drawing: PKDrawing?
             if case .some(.none) = stored {
                 unreadableInks.insert(id)
-                if let log = store.files.log, log.isEnabled {
+                if let log = service.log, log.isEnabled {
                     log.decision(
-                        "nicht lesbar", at: store.paths.mindNode(id, StoragePaths.nodeInkSuffix, boardID),
+                        "nicht lesbar", at: service.paths.mindNode(id, StoragePaths.nodeInkSuffix, boardID),
                         detail: "zurückgehaltene eigene Striche: \(held.count)"
                     )
                 }
@@ -265,7 +264,7 @@ final class MindModel {
                 let merged = InkHold.merged(held, into: read, removed: [])
                 if !held.isEmpty {
                     if DrawingMerger.isSame(merged, read) {
-                        InkHold.release(store, document: boardID, unit: RemovalLedger.unit(node: id))
+                        InkHold.release(service.heldInk, document: boardID, unit: RemovalLedger.unit(node: id))
                         heldInks.remove(id)
                     } else {
                         rewritten[id] = merged
@@ -587,7 +586,7 @@ final class MindModel {
                     // Die eigene Handschrift durfte nicht in die Ablage: Das Gerät hält sie zurück.
                     hold(inks[nodeID] ?? nil, of: nodeID)
                 } else if heldInks.contains(nodeID) {
-                    InkHold.release(service.store, document: id, unit: RemovalLedger.unit(node: nodeID))
+                    InkHold.release(service.heldInk, document: id, unit: RemovalLedger.unit(node: nodeID))
                     heldInks.remove(nodeID)
                 }
             }
@@ -605,7 +604,7 @@ final class MindModel {
     ///   - id: Kennung des Knotens.
     private func hold(_ data: Data?, of id: UUID) {
         let strokes = data.flatMap { try? PKDrawing(data: $0) }?.strokes ?? []
-        InkHold.keep(strokes, service.store, document: boardID, unit: RemovalLedger.unit(node: id))
+        InkHold.keep(strokes, service.heldInk, document: boardID, unit: RemovalLedger.unit(node: id))
         if strokes.isEmpty {
             heldInks.remove(id)
         } else {
@@ -619,19 +618,9 @@ final class MindModel {
         await save()
     }
 
-    /// Übernimmt den Stand der Ablage, wenn die App wieder nach vorn kommt: je Knoten gilt der jüngere Stand.
-    ///
-    /// Solange getippt oder verschoben wird, bleibt der eigene Stand unberührt.
-    func reload() async {
-        guard editingID == nil, drag == nil else {
-            return
-        }
-        await save()
-        let id = boardID
-        guard pending.isEmpty, let loaded = await run({ store in try Self.read(store, boardID: id) }) else {
-            return
-        }
-        adopt(loaded)
+    /// `true`, solange kein fremder Stand übernommen werden kann: Es wird getippt oder verschoben, oder Eigenes ist noch nicht geschrieben.
+    var isBusy: Bool {
+        !pending.isEmpty || editingID != nil || drag != nil
     }
 
     /// Übernimmt einen aus der Ablage gelesenen Stand: je Knoten gilt der jüngere; woanders gelöschte Knoten verschwinden.
@@ -642,7 +631,7 @@ final class MindModel {
     /// - Returns: `true`, wenn sich der Baum geändert hat.
     @discardableResult
     func adopt(_ loaded: Loaded) -> Bool {
-        guard pending.isEmpty, editingID == nil, drag == nil else {
+        guard !isBusy else {
             return false
         }
         let title = tree.root.text
@@ -689,7 +678,7 @@ final class MindModel {
     private func setInkLocally(_ drawing: PKDrawing?, of id: UUID) {
         // Vermerk je Gerät, welche Striche der Nutzer aus dem Knoten entfernt oder zurückgeholt hat (SW-47):
         // Eine Konfliktkopie der Handschrift bringt Entferntes dann nicht zurück.
-        service.store.removalLedger?.note(
+        service.removalLedger?.note(
             before: inks[id].map(DrawingMerger.keys) ?? [], after: drawing.map(DrawingMerger.keys) ?? [],
             document: boardID, unit: RemovalLedger.unit(node: id)
         )

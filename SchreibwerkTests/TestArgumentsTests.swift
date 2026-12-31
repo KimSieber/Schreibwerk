@@ -138,8 +138,8 @@ struct TestArgumentsTests {
         #expect(ScriptedAuthenticator.fromArguments(release) == nil)
 
         // Die übrigen Schalter.
-        #expect(LibraryModel.testNoticeDuration(release) == nil)
-        #expect(LibraryModel.testNoticeDuration(TestArguments(Self.switches)) == .seconds(25))
+        #expect(StorageTiming(arguments: release) == StorageTiming())
+        #expect(StorageTiming(arguments: TestArguments(Self.switches)).notice == .seconds(25))
         #expect(PenToolbar.testWidthLimit(release) == nil)
         #expect(PenToolbar.testWidthLimit(TestArguments(Self.switches)) == 330)
         #expect(!DemoContent.isRequested(TestArguments(["-UITestStorage", "demo"], isDebugBuild: false)))

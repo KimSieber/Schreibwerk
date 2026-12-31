@@ -27,9 +27,10 @@ import Testing
 struct AppendTests {
     /// Bibliothek mit einem Notizbuch und einer losen Notiz.
     ///
+    /// - Parameter notice: Dauer des Hinweises.
     /// - Returns: Modell, Ordner der Ablage, Notizbuch und lose Notiz.
-    private func library() async throws -> (model: LibraryModel, root: URL, notebook: NoteMetadata, loose: NoteMetadata) {
-        let made = Support.library()
+    private func library(notice: Duration = .seconds(8)) async throws -> (model: LibraryModel, root: URL, notebook: NoteMetadata, loose: NoteMetadata) {
+        let made = Support.library(timing: Support.timing(notice: notice))
         await made.model.reload()
         let notebook = try #require(await made.model.createNote(
             kind: .notebook, title: "Heft", coverColorHex: "#1D9E75", paper: .standard, folderID: nil
@@ -80,7 +81,7 @@ struct AppendTests {
 
     @Test("„Rückgängig“ scheitert: Der Hinweis bleibt, der erneute Versuch gelingt; ein zweiter Tipp während des Versuchs löst nichts aus (SW-77)")
     func undoFailure() async throws {
-        let made = try await library()
+        let made = try await library(notice: .milliseconds(600))
         let model = made.model
         await model.append(made.loose.id, to: made.notebook.id)
         let notice = try #require(model.appendNotice)
@@ -95,19 +96,16 @@ struct AppendTests {
         try good.write(to: file)
 
         // Nach dem Fehlschlag verschwindet der Hinweis wieder von selbst – aber nicht, solange ein Versuch läuft.
-        let usual = LibraryModel.appendNoticeDuration
-        defer { LibraryModel.appendNoticeDuration = usual }
-        LibraryModel.appendNoticeDuration = .milliseconds(200)
         try Data("kaputt".utf8).write(to: file)
         await model.undoAppend()
         #expect(model.appendNotice == notice)
         try good.write(to: file)
         model.errorMessage = nil
         let service = model.service
-        let blocker = Task { try await service.perform { _ in Thread.sleep(forTimeInterval: 0.6) } }
+        let blocker = Task { try await service.perform { _ in Thread.sleep(forTimeInterval: 1.5) } }
         try await Task.sleep(for: .milliseconds(60))
         let first = Task { await model.undoAppend() }
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(900))
         #expect(model.appendNotice == notice, "der laufende Versuch hält den Hinweis über seine Zeit hinaus")
         await model.undoAppend()
         #expect(model.appendNotice == notice, "der zweite Tipp wartet nicht und nimmt nichts zurück")
@@ -121,14 +119,11 @@ struct AppendTests {
 
     @Test("Der Hinweis verschwindet von selbst; ein neuer ersetzt den alten; Ausblenden beendet das Angebot")
     func notice() async throws {
-        let made = try await library()
+        let made = try await library(notice: .milliseconds(400))
         let model = made.model
         let second = try #require(await model.createNote(kind: .looseNote, title: "Zweiter", coverColorHex: "#378ADD", paper: .standard, folderID: nil))
-        let usual = LibraryModel.appendNoticeDuration
-        defer { LibraryModel.appendNoticeDuration = usual }
-        #expect(usual == .seconds(8))
+        #expect(StorageTiming().notice == .seconds(8))
 
-        LibraryModel.appendNoticeDuration = .milliseconds(400)
         await model.append(made.loose.id, to: made.notebook.id)
         let first = try #require(model.appendNotice)
         try await Task.sleep(for: .milliseconds(250))
@@ -143,7 +138,6 @@ struct AppendTests {
 
         // Ausblenden (ein Dokument wird geöffnet): „Rückgängig“ steht nicht mehr bereit.
         await model.setTrashed(second.id, trashed: false)
-        LibraryModel.appendNoticeDuration = .seconds(30)
         await model.append(second.id, to: made.notebook.id)
         #expect(model.appendNotice != nil)
         model.dismissAppendNotice()
@@ -152,10 +146,10 @@ struct AppendTests {
         #expect(model.snapshot.note(made.notebook.id)?.pageIDs.count == 4)
 
         // Startargument der Oberflächentests.
-        #expect(LibraryModel.testNoticeDuration(["-UITestNoticeSeconds", "25"]) == .seconds(25))
-        #expect(LibraryModel.testNoticeDuration(["-UITestNoticeSeconds"]) == nil)
-        #expect(LibraryModel.testNoticeDuration(["-UITestNoticeSeconds", "lang"]) == nil)
-        #expect(LibraryModel.testNoticeDuration([]) == nil)
+        #expect(StorageTiming(arguments: ["-UITestNoticeSeconds", "25"]).notice == .seconds(25))
+        #expect(StorageTiming(arguments: ["-UITestNoticeSeconds"]).notice == .seconds(8))
+        #expect(StorageTiming(arguments: ["-UITestNoticeSeconds", "lang"]).notice == .seconds(8))
+        #expect(StorageTiming(arguments: []) == StorageTiming())
         try await Support.remove(made.root)
     }
 

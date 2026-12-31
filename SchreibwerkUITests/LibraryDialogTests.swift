@@ -399,13 +399,14 @@ extension SchreibwerkUITests {
         let alert = app.alerts["Hinweis"]
         XCTAssertTrue(alert.waitForExistence(timeout: 8), "Der Fehler wird gemeldet")
         shot("41-Hinweis-Bibliothek")
-        alert.buttons["OK"].tap()
+        tapInAlert(alert.buttons["OK"])
         XCTAssertTrue(alert.waitForNonExistence(timeout: 8), "„OK“ schließt den Hinweis")
         XCTAssertFalse(app.buttons["note.Fort Kopie"].exists)
         try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: notes.path)
 
-        // Von außen gelöscht: Die Bibliothek bemerkt es ohne Zutun, die Karte verschwindet.
+        // Von außen gelöscht: Bei der Rückkehr in die App bemerkt es die Bibliothek, die Karte verschwindet (SW-83).
         try files.removeItem(at: folders[0])
+        leaveAndReturn()
         XCTAssertTrue(card.waitForNonExistence(timeout: 30), "Die gelöschte Notiz verschwindet aus der Bibliothek")
     }
 
@@ -446,19 +447,19 @@ extension SchreibwerkUITests {
 
         // Erste Ordnerwahl: „Weiter“ öffnet die Ordnerwahl; abbrechen lässt den Ort stehen.
         tap(choose)
-        tap(app.buttons["storage.introduction.continue"])
+        tapInAlert(app.buttons["storage.introduction.continue"])
         cancelFilePicker()
         XCTAssertTrue(locationShows("Testordner"), "Abbrechen lässt den Ablageort stehen")
 
         // Ordner wählen: Die Notizen ziehen um, der Hinweis „Ablage“ meldet es.
         tap(choose)
-        tap(app.buttons["storage.introduction.continue"])
+        tapInAlert(app.buttons["storage.introduction.continue"])
         openLocalFolder("Schreibwerk-Testablage")
         let notice = app.alerts["Ablage"]
         XCTAssertTrue(notice.waitForExistence(timeout: 30), "Der Ordnerwechsel wird gemeldet")
         XCTAssertTrue(notice.staticTexts.containing(NSPredicate(format: "label CONTAINS 'kopiert'")).firstMatch.exists, "Die Notizen wurden kopiert")
         shot("51-Hinweis-Ablage")
-        notice.buttons["OK"].tap()
+        tapInAlert(notice.buttons["OK"])
         XCTAssertTrue(notice.waitForNonExistence(timeout: 8), "„OK“ schließt den Hinweis")
         XCTAssertTrue(locationShows("Schreibwerk-Testablage"), "Der gewählte Ordner ist der Ablageort")
         XCTAssertTrue(files.fileExists(atPath: target.appendingPathComponent("schreibwerk.json").path), "Die Ablage liegt im gewählten Ordner")
@@ -479,7 +480,7 @@ extension SchreibwerkUITests {
         tap(choose)
         openLocalFolder("Schreibwerk-Testablage")
         XCTAssertTrue(notice.waitForExistence(timeout: 30), "Der zweite Ordnerwechsel wird gemeldet")
-        notice.buttons["OK"].tap()
+        tapInAlert(notice.buttons["OK"])
         XCTAssertTrue(locationShows("Schreibwerk-Testablage"))
         app.terminate()
         try files.removeItem(at: target)

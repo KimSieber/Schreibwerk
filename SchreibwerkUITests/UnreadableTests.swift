@@ -9,11 +9,13 @@
 //  meldet die Notiz das einmal, zeigt einen Hinweis auf dem Blatt, schreibt
 //  dort nicht und lässt die Datei Byte für Byte unverändert. Der Export als
 //  PDF meldet, dass Handschrift fehlt, und zeigt danach das Teilen-Blatt.
-//  Wird die Datei wieder lesbar, erscheint sie ohne weiteres Zutun.
+//  Wird die Datei wieder lesbar, erscheint sie bei der Rückkehr in die App
+//  (seit 0.7, SW-83: Die offene Notiz fragt die Ablage nicht laufend ab).
 //
 //  Abhängigkeiten: XCTest, PencilKit (eine lesbare Zeichnung ablegen),
 //  SchreibwerkUITests (Grundhilfen), DialogSupport, ResumeTests (Neustart
-//  mit derselben Ablage), UndoTests (Striche zählen).
+//  mit derselben Ablage), SystemEventTests (verlassen und zurückkehren),
+//  UndoTests (Striche zählen).
 //
 
 import PencilKit
@@ -36,7 +38,7 @@ extension SchreibwerkUITests {
         XCTAssertTrue(hint.waitForExistence(timeout: 40), "Die Notiz meldet die nicht lesbare Handschrift nicht")
         let unreadable = NSPredicate(format: "label CONTAINS 'kann auf diesem Gerät nicht gelesen werden'")
         XCTAssertTrue(hint.staticTexts.matching(unreadable).firstMatch.exists, "Die Meldung nennt den Grund nicht")
-        hint.buttons["OK"].tap()
+        tapInAlert(hint.buttons["OK"])
         let mark = element("unreadable.hint")
         XCTAssertTrue(mark.waitForExistence(timeout: 10), "Der Hinweis auf dem Blatt fehlt")
 
@@ -58,11 +60,11 @@ extension SchreibwerkUITests {
         )
         let closeShare = app.buttons[SystemNames.shareClose]
         XCTAssertFalse(closeShare.exists, "Das Teilen-Blatt wartet auf die Meldung")
-        hint.buttons["OK"].tap()
+        tapInAlert(hint.buttons["OK"])
         closeShareSheet("Nach der Meldung erscheint das Teilen-Blatt nicht")
         XCTAssertEqual(try Data(contentsOf: file), broken, "Die Datei ist nach dem Export nicht mehr unverändert")
 
-        // Ein anderes Gerät schreibt die Handschrift neu: Sie erscheint ohne weiteres Zutun, die Seite lässt sich wieder beschreiben.
+        // Ein anderes Gerät schreibt die Handschrift neu: Bei der Rückkehr in die App erscheint sie, die Seite lässt sich wieder beschreiben.
         let points = (0..<12).map { index in
             PKStrokePoint(
                 location: CGPoint(x: 100 + CGFloat(index) * 12, y: 200), timeOffset: Double(index) * 0.02,
@@ -71,7 +73,8 @@ extension SchreibwerkUITests {
         }
         let stroke = PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: Date()))
         try PKDrawing(strokes: [stroke]).dataRepresentation().write(to: file, options: .atomic)
-        XCTAssertTrue(mark.waitForNonExistence(timeout: 90), "Die wieder lesbare Handschrift erscheint nicht von selbst")
+        leaveAndReturn()
+        XCTAssertTrue(mark.waitForNonExistence(timeout: 40), "Die wieder lesbare Handschrift erscheint bei der Rückkehr nicht")
         XCTAssertFalse(hint.exists)
         if !isPhone {
             draw(on: canvas, (CGVector(dx: 0.3, dy: 0.6), CGVector(dx: 0.6, dy: 0.7)))

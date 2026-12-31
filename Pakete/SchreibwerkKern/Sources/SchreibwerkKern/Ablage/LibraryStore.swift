@@ -183,14 +183,18 @@ public struct LibraryStore: Sendable {
         return contents
     }
 
-    /// Stände der Beschreibungen aller Ordner, Notizen und Flächen – eine billige Abfrage, an der die
-    /// App erkennt, ob sich in der Bibliothek etwas geändert hat.
+    /// Stände der Beschreibungen aller Ordner, Notizen und Flächen, an denen die App erkennt, ob sich in der Bibliothek
+    /// etwas geändert hat.
+    ///
+    /// Verarbeitung: Die Ordner der Bibliothek werden bei jedem Aufruf aufgefrischt, die der einzelnen Dokumente in
+    /// Gruppen (`RefreshSettings.rotation`), damit andere Zugriffe dazwischen an die Reihe kommen. Der Aufrufer
+    /// wiederholt, bis alle an der Reihe waren; als aufgefrischt gilt, was höchstens `restAge` Sekunden zurückliegt.
     ///
     /// - Parameter restAge: Höchstalter der Ordner der einzelnen Dokumente in Sekunden; `nil` = laut Einstellungen.
-    /// - Returns: Stand je Beschreibung, benannt mit dem Pfad relativ zur Ablage; ein Eintrag ohne
-    ///   Beschreibung steht mit leerem Stand darin.
+    /// - Returns: Stand je Beschreibung, benannt mit dem Pfad relativ zur Ablage (ein Eintrag ohne Beschreibung steht
+    ///   mit leerem Stand darin), und ob alle Ordner aufgefrischt sind.
     /// - Throws: `StorageError.notLoaded`, wenn sich ein Ordner der Bibliothek nicht auffrischen lässt.
-    public func libraryStamps(restAge: TimeInterval? = nil) throws -> [String: FileStamp] {
+    public func librarySweep(restAge: TimeInterval? = nil) throws -> (stamps: [String: FileStamp], isComplete: Bool) {
         var result: [String: FileStamp] = [:]
         for (name, stamp) in try files.stamps(under: paths.folders) {
             result[StoragePaths.foldersDirectory + "/" + name] = stamp
@@ -199,13 +203,13 @@ public struct LibraryStore: Sendable {
         for place in DocumentPlace.allCases {
             let directory = paths.directory(place), prefix = place.directoryName, file = place.fileName
             for name in try files.entryNames(in: directory) where UUID(uuidString: name) != nil {
-                // Die Ordner der einzelnen Dokumente kommen reihum an die Reihe; fehlt die Beschreibung am Gerät, sofort.
+                // Fehlt die Beschreibung am Gerät, wird ihr Ordner sofort aufgefrischt.
                 files.rotate(directory.appendingPathComponent(name, isDirectory: true), left: &left, restAge: restAge)
                 let stamp = try files.freshStamp(directory.appendingPathComponent(name).appendingPathComponent(file))
                 result[prefix + "/" + name] = stamp ?? FileStamp(modified: .distantPast, size: 0)
             }
         }
-        return result
+        return (result, left > 0)
     }
 
     /// `true`, wenn der Ordner bereits eine Schreibwerk-Ablage enthält (soweit das Gerät ihn kennt).
@@ -740,6 +744,8 @@ public struct LibraryStore: Sendable {
     /// Geräts), bekommt das Vorschaubild denselben Zeitpunkt – sonst gälte
     /// es sofort wieder als veraltet (siehe `PreviewState`).
     /// Das Gerät vermerkt außerdem, aus welchem Stand es gezeichnet hat.
+    /// Verglichen wird mit dem Stand, den das Gerät sieht: Das Speichern
+    /// frischt die Ablage nicht eigens auf (seit 0.7, SW-83).
     ///
     /// - Parameters:
     ///   - data: JPEG-Daten.
@@ -750,7 +756,7 @@ public struct LibraryStore: Sendable {
     public func savePreview(_ data: Data, noteID: UUID, pageID: UUID, sources: [String: FileStamp]? = nil) throws {
         let url = paths.pageItem(StoragePaths.previewFile, noteID, pageID)
         try files.write(data, to: url)
-        let stamps = try files.stamps(under: paths.page(noteID, pageID))
+        let stamps = files.localStamps(under: paths.page(noteID, pageID))
         if let newest = PreviewState.newestSource(stamps), let written = stamps[StoragePaths.previewFile], written.modified < newest {
             // Eine Tausendstelsekunde Abstand: Das Dateisystem darf den Zeitpunkt beim Setzen runden.
             try files.setModificationDate(newest.addingTimeInterval(0.001), of: url)

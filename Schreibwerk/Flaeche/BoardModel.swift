@@ -147,22 +147,22 @@ final class BoardModel {
     @ObservationIgnored private var incoming: [TileID: (strokes: [PKStroke], stamp: FileStamp?)] = [:]
     /// Stände der Dateien der Fläche beim letzten Abgleich.
     @ObservationIgnored private var knownStamps: [String: FileStamp]?
-    /// Beobachter des Ordners der Fläche.
-    @ObservationIgnored private var watcher: NoteWatcher?
-    /// Prüfung in Abständen (SW-65).
-    @ObservationIgnored let poll = PollClock(.document)
+    /// Prüfung der Ablage nach dem Öffnen und bei der Rückkehr in die App (SW-83).
+    @ObservationIgnored private let check: StorageCheck
+    /// `true`, wenn der gelesene Stand noch nicht übernommen werden konnte, weil gerade ein Element oder Knoten bearbeitet wird.
+    @ObservationIgnored private var isAdoptionPending = false
+    /// Zeitpunkt der letzten Änderung auf diesem Gerät seit dem Öffnen; er entscheidet, ob eine Löschung woanders gilt.
+    @ObservationIgnored private var changedAt: Date?
     /// Wartezeit bis zum Speichern: kurz nach der letzten Änderung, spätestens nach 15 Sekunden.
     @ObservationIgnored private var saveDelay = SaveDelay()
     /// Geplanter erneuter Versuch nach „noch nicht geladen“.
-    @ObservationIgnored private var retryTask: Task<Void, Never>?
+    @ObservationIgnored private let retry: RetryLater
     /// `true`, solange ein Abgleich läuft.
     @ObservationIgnored private var isSyncing = false
     /// `true`, nachdem die Fläche geschlossen wurde.
     @ObservationIgnored private var isClosed = false
     /// Meldet, ob gerade ein Textfeld oder Bild gewählt ist; dann warten fremde Änderungen an den Elementen.
     @ObservationIgnored var isElementSelected: () -> Bool = { false }
-    /// Abstand, in dem nach „noch nicht geladen“ erneut versucht wird.
-    static var retryInterval: Duration = .seconds(2)
     /// Wartendes Speichern.
     @ObservationIgnored private var saveTimer: Task<Void, Never>?
     /// Verkleinertes Bild des belegten Bereichs für die kleine Übersicht.
@@ -172,7 +172,7 @@ final class BoardModel {
     /// Wartendes oder laufendes Zeichnen der Miniatur.
     @ObservationIgnored private var miniatureTask: Task<Void, Never>?
     /// Wartezeit nach einer Änderung, bevor die Miniatur neu gezeichnet wird; auch der Abstand der Versuche, solange geschrieben wird.
-    static var miniatureDelay: Duration = .milliseconds(900)
+    @ObservationIgnored private let miniatureDelay: Duration
     /// Laufendes Speichern; das nächste reiht sich dahinter ein.
     @ObservationIgnored private var saving: Task<Void, Never>?
 
@@ -199,6 +199,8 @@ final class BoardModel {
     ///   - defaults: Einstellungen des Geräts.
     ///   - searchQuery: Suchtext, dessen Fundstellen gezeigt werden, oder `nil`.
     ///   - now: liefert den aktuellen Zeitpunkt.
+    ///   - timing: Zeitwerte.
+    ///   - miniatureDelay: Wartezeit, bevor die Miniatur neu gezeichnet wird; Tests übergeben eine kürzere.
     ///   - onBoardChange: wird mit der geänderten Beschreibung aufgerufen.
     init(
         boardID: UUID,
@@ -206,8 +208,13 @@ final class BoardModel {
         defaults: UserDefaults = .standard,
         searchQuery: String? = nil,
         now: @escaping () -> Date = Date.init,
+        timing: StorageTiming = .standard,
+        miniatureDelay: Duration = .milliseconds(900),
         onBoardChange: @escaping (NoteMetadata) -> Void = { _ in }
     ) {
+        self.miniatureDelay = miniatureDelay
+        check = StorageCheck(timing: timing)
+        retry = RetryLater(after: timing.retry)
         self.boardID = boardID
         self.service = service
         self.defaults = defaults
@@ -265,16 +272,11 @@ final class BoardModel {
 
     /// Plant einen erneuten Versuch, nachdem ein Zugriff am noch nicht geladenen Stand der Ablage scheiterte.
     private func scheduleRetry() {
-        guard retryTask == nil, !isClosed else {
+        guard !isClosed else {
             return
         }
-        retryTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.retryInterval)
-            guard !Task.isCancelled, let model = self else {
-                return
-            }
-            model.retryTask = nil
-            await model.retryPending()
+        retry.schedule { [weak self] in
+            await self?.retryPending()
         }
     }
 
@@ -300,7 +302,7 @@ final class BoardModel {
 
     /// Wartet einen geplanten erneuten Versuch ab (für Tests).
     func waitForRetry() async {
-        await retryTask?.value
+        await retry.wait()
     }
 
     /// Setzt die Anzeige „Wird geladen …“ nach dem, was noch fehlt.
@@ -318,10 +320,10 @@ final class BoardModel {
     ///   - file: Pfad der Datei relativ zum Ordner der Fläche.
     ///   - detail: weitere Angabe.
     private func logDecision(_ result: String, file: String, detail: String? = nil) {
-        guard let log = service.store.files.log, log.isEnabled else {
+        guard let log = service.log, log.isEnabled else {
             return
         }
-        log.decision(result, at: service.store.paths.board(boardID).appendingPathComponent(file), detail: detail)
+        log.decision(result, at: service.paths.board(boardID).appendingPathComponent(file), detail: detail)
     }
 
     /// Liest ein Bild der Fläche und unterscheidet „noch nicht geladen“ von „nicht lesbar“.
@@ -360,8 +362,6 @@ final class BoardModel {
         let mind: MindModel.Loaded?
         /// `true`, wenn sicher kein Vorschaubild abgelegt ist (nicht nur keines geladen).
         let isPreviewMissing: Bool
-        /// Stände der Dateien der Fläche.
-        let stamps: [String: FileStamp]?
     }
 
     /// Liest Beschreibung, Verzeichnis der Kacheln, Elemente und Fundstellen. Die Zeichnungen der Kacheln folgen mit dem Ausschnitt.
@@ -376,6 +376,8 @@ final class BoardModel {
             guard board.kind.isBoard else {
                 throw StorageError.invalid(StoragePaths.boardFile)
             }
+            // Zuerst die Ordner der Fläche auffrischen: Gezeigt wird, was dort jetzt liegt.
+            _ = try? store.boardStamps(id)
             let elements = try store.loadBoardElements(id)
             var images: [String: Data] = [:]
             for name in elements.compactMap(\.element.attachment) {
@@ -385,8 +387,7 @@ final class BoardModel {
                 board: board, index: try store.loadBoardIndex(id), elements: elements, images: images,
                 marks: try store.boardMarks(for: terms, boardID: id),
                 mind: board.kind == .mindmap ? try MindModel.read(store, boardID: id, terms: terms) : nil,
-                isPreviewMissing: store.isBoardPreviewMissing(id),
-                stamps: try? store.boardStamps(id)
+                isPreviewMissing: store.isBoardPreviewMissing(id)
             )
         }
         if isResumed, opened == nil ? !isWaitingForStorage : opened?.board.isTrashed == true {
@@ -397,16 +398,17 @@ final class BoardModel {
         guard let opened, !isLoaded else {
             return
         }
-        knownStamps = opened.stamps
+        // Ohne bekannte Stände vergleicht die Prüfung nach dem Öffnen den ganzen Inhalt.
+        knownStamps = nil
         board = opened.board
         index = opened.index
         // Hält das Gerät eigene Striche für eine Kachel zurück, die es in der Ablage nicht mehr gibt, wird die Kachel
         // geführt: Beim Laden kommen die Striche auf die Fläche und in die Ablage (SW-74).
-        for unit in service.store.heldInk?.units(document: boardID) ?? [] {
+        for unit in service.heldInk?.units(document: boardID) ?? [] {
             guard let tile = RemovalLedger.tile(ofUnit: unit), index.tiles[tile] == nil else {
                 continue
             }
-            if let summary = BoardInk.summary(of: InkHold.strokes(service.store, document: boardID, unit: unit)) {
+            if let summary = BoardInk.summary(of: InkHold.strokes(service.heldInk, document: boardID, unit: unit)) {
                 index.set(tile, summary)
             }
         }
@@ -438,9 +440,8 @@ final class BoardModel {
         isClosed = true
         miniatureTask?.cancel()
         miniatureTask = nil
-        stopWatching()
-        retryTask?.cancel()
-        retryTask = nil
+        stopChecking()
+        retry.cancel()
         guard isLoaded else {
             return
         }
@@ -522,6 +523,7 @@ final class BoardModel {
     /// Plant das Speichern nach kurzer Verzögerung.
     private func scheduleSave() {
         hasChanges = true
+        changedAt = now()
         isDescriptionDirty = true
         saveTimer?.cancel()
         let delay = saveDelay.noteChange(at: ProcessInfo.processInfo.systemUptime)
@@ -564,6 +566,7 @@ final class BoardModel {
             await saveDescription()
         }
         scheduleMiniature()
+        adoptPending()
     }
 
     // MARK: - Miniatur der Übersicht
@@ -576,8 +579,8 @@ final class BoardModel {
             return
         }
         miniatureTask?.cancel()
-        miniatureTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.miniatureDelay)
+        miniatureTask = Task { [weak self, miniatureDelay] in
+            try? await Task.sleep(for: miniatureDelay)
             guard !Task.isCancelled, let self else {
                 return
             }
@@ -712,7 +715,7 @@ final class BoardModel {
     ///
     /// - Parameter changed: Kacheln, deren Inhalt der Nutzer geändert hat.
     func noteRemovals(in changed: Set<TileID>) {
-        guard let ledger = service.store.removalLedger else {
+        guard let ledger = service.removalLedger else {
             return
         }
         for tile in changed {
@@ -730,7 +733,7 @@ final class BoardModel {
     /// - Parameter tile: Kachel.
     /// - Returns: Merkmale; leer ohne Vermerk.
     func removedStrokeKeys(in tile: TileID) -> Set<String> {
-        service.store.removalLedger?.removed(document: boardID, unit: RemovalLedger.unit(tile: tile)) ?? []
+        service.removalLedger?.removed(document: boardID, unit: RemovalLedger.unit(tile: tile)) ?? []
     }
 
     /// Aus der Ablage gelesene Kachel.
@@ -964,7 +967,7 @@ final class BoardModel {
     ///   - strokes: eigene Striche, die noch nicht in der Ablage stehen.
     ///   - tile: Kachel.
     private func holdOwn(_ strokes: [PKStroke], in tile: TileID) {
-        InkHold.keep(strokes, service.store, document: boardID, unit: RemovalLedger.unit(tile: tile))
+        InkHold.keep(strokes, service.heldInk, document: boardID, unit: RemovalLedger.unit(tile: tile))
         if strokes.isEmpty {
             heldTiles.remove(tile)
         } else {
@@ -1001,9 +1004,9 @@ final class BoardModel {
     ///   - written: Striche, wie sie jetzt in der Datei stehen.
     private func releaseHeld(in tile: TileID, written: [PKStroke]) {
         let unit = RemovalLedger.unit(tile: tile)
-        let held = DrawingMerger.dropping(removedStrokeKeys(in: tile), from: InkHold.strokes(service.store, document: boardID, unit: unit))
+        let held = DrawingMerger.dropping(removedStrokeKeys(in: tile), from: InkHold.strokes(service.heldInk, document: boardID, unit: unit))
         if DrawingMerger.keys(held).isSubset(of: DrawingMerger.keys(written)) {
-            InkHold.release(service.store, document: boardID, unit: unit)
+            InkHold.release(service.heldInk, document: boardID, unit: unit)
             heldTiles.remove(tile)
         } else {
             // Die Fläche hatte das Zurückgehaltene noch nicht aufgenommen: Es bleibt liegen und wird beim nächsten Speichern geschrieben.
@@ -1175,7 +1178,17 @@ final class BoardModel {
         let id = boardID
         let time = now()
         let area = occupied.map(PageFrame.init)
-        if let changed = await run({ store in try store.updateNote(id, now: time) { $0.occupied = area } }) {
+        let own = changedAt
+        let written = await run { store in
+            try store.updateNote(id, now: time) { board in
+                board.occupied = area
+                // Hat ein anderes Gerät die Fläche in den Papierkorb gelegt und wurde sie danach hier geändert, bleibt sie erhalten.
+                if DeletionRule.outcome(deletedAt: board.trashedAt, changedAt: own) == .kept {
+                    board.trashedAt = nil
+                }
+            }
+        }
+        if let changed = written {
             board = changed
             onBoardChange(changed)
         } else {
@@ -1195,6 +1208,7 @@ final class BoardModel {
         if let changed = await run({ store in try store.updateNote(id, now: time) { $0.defaultPaper.style = style } }) {
             board = changed
             hasChanges = true
+            changedAt = time
             onBoardChange(changed)
         }
     }
@@ -1219,28 +1233,38 @@ final class BoardModel {
         var stamps: [String: FileStamp] = [:]
     }
 
-    /// Beginnt, den Ordner der Fläche zu beobachten und zusätzlich in Abständen zu prüfen – wie bei der Notiz.
-    func startWatching() {
-        guard isLoaded, watcher == nil, !isGone, !isClosed else {
+    /// Sieht nach, was andere Geräte an der Fläche geändert haben: nach dem Öffnen und bei der Rückkehr in die App (SW-83).
+    ///
+    /// Danach wird noch so oft nachgesehen, wie die Zeitwerte es nennen – der Anbieter liefert verzögert –, dann nicht
+    /// mehr. Solange die Fläche offen ist, wird sonst nur gelesen, was Speichern und sichtbare Kacheln brauchen.
+    func checkStorage() {
+        guard isLoaded, !isGone, !isClosed else {
             return
         }
-        let created = NoteWatcher(directory: service.store.paths.board(boardID)) { [weak self] in
-            Task { await self?.syncFromStorage() }
-        }
-        created.start()
-        watcher = created
-        poll.start { [weak self] in
-            self?.isWriting() ?? false
-        } check: { [weak self] in
+        check.start { [weak self] in
             await self?.syncFromStorage()
         }
     }
 
-    /// Beendet Beobachtung und Prüfung in Abständen (beim Schließen und im Hintergrund).
-    func stopWatching() {
-        watcher?.stop()
-        watcher = nil
-        poll.stop()
+    /// Beendet die Nachschau (beim Schließen und im Hintergrund).
+    func stopChecking() {
+        check.stop()
+    }
+
+    /// Wartet Prüfung und Nachschau ab (für Tests).
+    func waitForCheck() async {
+        await check.wait()
+    }
+
+    /// Holt die Übernahme eines fremden Stands nach, die warten musste, weil gerade ein Element oder Knoten bearbeitet wurde.
+    ///
+    /// Aufgerufen, wenn die Auswahl eines Elements endet und nach jedem Speichern.
+    func adoptPending() {
+        guard isAdoptionPending, !isClosed, !isElementSelected(), mind?.isBusy != true else {
+            return
+        }
+        isAdoptionPending = false
+        Task { await syncFromStorage() }
     }
 
     /// Übernimmt, was ein anderes Gerät an der Fläche geändert hat, ohne dass sie neu geöffnet wird.
@@ -1263,16 +1287,19 @@ final class BoardModel {
         defer { isSyncing = false }
         let id = boardID
         let focus = Array(tiles.keys)
-        let restAge = poll.restAge
-        guard let stamps = try? await service.perform({ store in try store.boardStamps(id, focus: focus, restAge: restAge) }), stamps != knownStamps else {
+        let known = knownStamps, writer = writer
+        let compared = try? await service.perform { store -> (stamps: [String: FileStamp], isOwn: Bool) in
+            let stamps = try store.boardStamps(id, focus: focus)
+            return (stamps, known.map { store.files.isOwnChange(from: $0, to: stamps, in: store.paths.board(id), by: writer) } ?? false)
+        }
+        guard let (stamps, isOwn) = compared, stamps != knownStamps else {
             return
         }
-        if let known = knownStamps, service.store.files.isOwnChange(from: known, to: stamps, in: service.store.paths.board(id), by: writer) {
+        if isOwn {
             // Nur eigenes Schreiben: Der Stand ist bekannt, gelesen wird nichts (SW-65).
             knownStamps = stamps
             return
         }
-        poll.noteForeignChange()
         await saving?.value
         let shown = tiles.filter { !dirtyTiles.contains($0.key) }.map { (tile: $0.key, stamp: $0.value.stamp) }
         let held = Set(images.keys)
@@ -1316,10 +1343,10 @@ final class BoardModel {
                 return remote
             }
         } catch {
-            // Ließ sich etwas nicht vollständig lesen, wird nichts übernommen; die nächste Prüfung versucht es erneut.
+            // Ließ sich etwas nicht vollständig lesen, wird nichts übernommen; die nächste Prüfung liest erneut.
             // Ein Durchgang im Hintergrund meldet nichts am Bildschirm; ein Fehler, der bleibt, steht im Abgleichprotokoll.
             if !StorageError.isNotLoaded(error) {
-                service.store.files.logFailure("Abgleich nicht gelesen", error, at: service.store.paths.board(id))
+                service.logFailure("Abgleich nicht gelesen", error, at: service.paths.board(id))
             }
             read = nil
         }
@@ -1348,7 +1375,13 @@ final class BoardModel {
             onBoardChange(remoteBoard)
             logDecision("übernommen", file: StoragePaths.boardFile)
             if remoteBoard.trashedAt != nil, !wasTrashed {
-                errorMessage = String(localized: "Dieses Dokument wurde auf einem anderen Gerät in den Papierkorb gelegt.")
+                if DeletionRule.outcome(deletedAt: remoteBoard.trashedAt, changedAt: changedAt) == .kept {
+                    // Hier danach geändert: Das Speichern nimmt die Fläche wieder aus dem Papierkorb.
+                    logDecision("eigener Stand geschrieben", file: StoragePaths.boardFile, detail: "woanders in den Papierkorb gelegt, hier danach geändert")
+                    scheduleSave()
+                } else {
+                    end(with: String(localized: "Dieses Dokument wurde auf einem anderen Gerät in den Papierkorb gelegt."))
+                }
             }
         }
         // Verzeichnis der Kacheln: Es gilt die Ablage, für Kacheln mit eigenen ungespeicherten Änderungen der eigene Eintrag.
@@ -1388,8 +1421,13 @@ final class BoardModel {
             logDecision("zusammengeführt", file: StoragePaths.tilesDirectory + "/" + item.tile.name + "/" + StoragePaths.drawingFile)
         }
         adoptElements(remote)
-        if let loaded = remote.mind, mind?.adopt(loaded) == true {
-            logDecision("übernommen", file: StoragePaths.nodesDirectory)
+        if let loaded = remote.mind {
+            if mind?.isBusy == true {
+                knownStamps = nil
+                isAdoptionPending = true
+            } else if mind?.adopt(loaded) == true {
+                logDecision("übernommen", file: StoragePaths.nodesDirectory)
+            }
         }
         updateTiles()
         scheduleMiniature()
@@ -1412,7 +1450,7 @@ final class BoardModel {
 
     /// Führt die Elemente der Ablage mit den gezeigten zusammen: je Element gilt der eigene ungespeicherte Stand, sonst der der Ablage.
     ///
-    /// Solange ein Element gewählt ist (es wird getippt, verschoben oder in der Größe geändert), wartet die Übernahme bis zur nächsten Prüfung.
+    /// Solange ein Element gewählt ist (es wird getippt, verschoben oder in der Größe geändert), wartet die Übernahme, bis die Auswahl endet (`adoptPending`).
     ///
     /// - Parameter remote: gelesener Stand.
     private func adoptElements(_ remote: Remote) {
@@ -1442,6 +1480,7 @@ final class BoardModel {
         }
         guard !isElementSelected() else {
             knownStamps = nil
+            isAdoptionPending = true
             return
         }
         for (name, data) in remote.images {
@@ -1485,14 +1524,11 @@ final class BoardModel {
     ///
     /// - Parameter isSaving: `true`, wenn gerade eigene Änderungen geschrieben werden sollen – dann bleibt die Fläche in jedem Fall erhalten.
     private func handleRemoved(isSaving: Bool = false) async {
-        let hasOwn = isSaving || !dirtyTiles.isEmpty || !dirtyElements.isEmpty || !removedElements.isEmpty || mind?.hasPending == true
-        guard !isGone, hasOwn, let board else {
-            isGone = true
-            stopWatching()
-            saveTimer?.cancel()
-            saveTimer = nil
+        let unwritten = isSaving || !dirtyTiles.isEmpty || !dirtyElements.isEmpty || !removedElements.isEmpty || mind?.hasPending == true
+        let outcome = DeletionRule.outcome(deletedAt: nil, changedAt: unwritten ? changedAt ?? now() : nil)
+        guard !isGone, outcome == .kept, let board else {
             logDecision("übernommen", file: StoragePaths.boardFile, detail: "woanders gelöscht")
-            errorMessage = String(localized: "Dieses Dokument wurde auf einem anderen Gerät gelöscht.")
+            end(with: String(localized: "Dieses Dokument wurde auf einem anderen Gerät gelöscht."))
             return
         }
         let restored: Bool? = await run { store in
@@ -1513,7 +1549,17 @@ final class BoardModel {
         mind?.rewriteAll()
         scheduleSave()
         logDecision("eigener Stand geschrieben", file: StoragePaths.boardFile, detail: "woanders gelöscht, hier geändert")
-        errorMessage = String(localized: "Dieses Dokument wurde auf einem anderen Gerät gelöscht. Weil du es gerade geändert hast, bleibt es erhalten.")
+    }
+
+    /// Die Löschung auf einem anderen Gerät gilt: Es wird nichts mehr geschrieben, und die Ansicht schließt mit einer Meldung.
+    ///
+    /// - Parameter message: Meldung.
+    private func end(with message: String) {
+        isGone = true
+        stopChecking()
+        saveTimer?.cancel()
+        saveTimer = nil
+        errorMessage = message
     }
 
     // MARK: - Suche

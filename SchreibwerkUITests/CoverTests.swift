@@ -75,7 +75,8 @@ extension SchreibwerkUITests {
         // Der Hinweis nennt seinen Knopf zweimal (Knopf und Fläche darum): Gemeint ist der erste Treffer.
         let errorOK = app.buttons["note.form.cover.error.ok"].firstMatch
         XCTAssertTrue(errorOK.waitForExistence(timeout: 20), "Eine Datei, die kein Bild ist, führt zu einem Hinweis")
-        errorOK.tap()
+        tapInAlert(errorOK)
+        XCTAssertTrue(errorOK.waitForNonExistence(timeout: 8), "„OK“ schließt den Hinweis")
         XCTAssertFalse(preview.exists)
         chooseCoverSource("note.form.cover.file")
         tapLocalFile("Schreibwerk-Einband")

@@ -18,6 +18,7 @@
 
 import PencilKit
 import SchreibwerkKern
+import SchreibwerkKernTestSupport
 import SwiftUI
 import Testing
 import UIKit
@@ -77,7 +78,7 @@ struct UnreadableInkTests {
     ///   - unit: Name der Einheit.
     /// - Returns: Höhen der Anfangspunkte der zurückgehaltenen Striche.
     private func held(_ store: LibraryStore, _ document: UUID, _ unit: String) -> [Int] {
-        SyncSupport.heights(PKDrawing(strokes: InkHold.strokes(store, document: document, unit: unit)))
+        SyncSupport.heights(PKDrawing(strokes: InkHold.strokes(store.heldInk, document: document, unit: unit)))
     }
 
     // MARK: - Was als lesbar gilt
@@ -219,7 +220,7 @@ struct UnreadableInkTests {
         let noteID = fixture.note.id, pageID = fixture.note.pageIDs[0]
         let unit = RemovalLedger.unit(page: pageID)
         try SyncSupport.write([SyncSupport.stroke(300)], to: fixture.store, noteID, pageID)
-        InkHold.keep([SyncSupport.stroke(100)], fixture.store, document: noteID, unit: unit)
+        InkHold.keep([SyncSupport.stroke(100)], fixture.store.heldInk, document: noteID, unit: unit)
         let model = fixture.model
         await model.open()
         #expect(SyncSupport.heights(model.drawing) == [100, 300])
@@ -228,7 +229,7 @@ struct UnreadableInkTests {
         #expect(held(fixture.store, noteID, unit).isEmpty)
 
         // Führt die Ablage den Strich schon, wird nur freigegeben.
-        InkHold.keep([try #require(try SyncSupport.drawing(in: fixture.store, noteID, pageID).strokes.first)], fixture.store, document: noteID, unit: unit)
+        InkHold.keep([try #require(try SyncSupport.drawing(in: fixture.store, noteID, pageID).strokes.first)], fixture.store.heldInk, document: noteID, unit: unit)
         let before = try Data(contentsOf: drawingFile(fixture, pageID))
         let again = await reopen(fixture)
         #expect(held(fixture.store, noteID, unit).isEmpty)
@@ -236,12 +237,11 @@ struct UnreadableInkTests {
         #expect(try Data(contentsOf: drawingFile(fixture, pageID)) == before)
 
         // Ohne Zugang zum Zurückgehaltenen bleibt das Eigene nur im Speicher; die Datei bleibt trotzdem unberührt.
-        let plain = LibraryStore(root: fixture.store.paths.root)
-        #expect(InkHold.keep([], plain, document: noteID, unit: unit))
-        #expect(!InkHold.keep([SyncSupport.stroke(1)], plain, document: noteID, unit: unit))
-        #expect(InkHold.strokes(plain, document: noteID, unit: unit).isEmpty)
+        #expect(InkHold.keep([], nil, document: noteID, unit: unit))
+        #expect(!InkHold.keep([SyncSupport.stroke(1)], nil, document: noteID, unit: unit))
+        #expect(InkHold.strokes(nil, document: noteID, unit: unit).isEmpty)
         try Self.broken.write(to: drawingFile(fixture, pageID))
-        let bare = NoteEditorModel(noteID: noteID, service: LibraryService(store: plain), defaults: fixture.defaults)
+        let bare = NoteEditorModel(noteID: noteID, service: LibraryService(store: LibraryStore(root: fixture.store.paths.root)), defaults: fixture.defaults)
         await bare.open()
         bare.drawingChanged(PKDrawing(strokes: [SyncSupport.stroke(900)]))
         await bare.close()
@@ -451,7 +451,7 @@ struct UnreadableInkTests {
         let other = LibraryStore(root: fixture.store.paths.root)
         // Lesbarer Stand und Zurückgehaltenes beim Öffnen: zusammen gezeigt und geschrieben.
         try other.files.write(PKDrawing(strokes: [SyncSupport.stroke(40)]).dataRepresentation(), to: url)
-        InkHold.keep([SyncSupport.stroke(60)], fixture.store, document: noteID, unit: unit)
+        InkHold.keep([SyncSupport.stroke(60)], fixture.store.heldInk, document: noteID, unit: unit)
         let model = await reopen(fixture)
         let board = model.slips
         #expect(SyncSupport.heights(board.item(slipID)?.drawing ?? PKDrawing()) == [40, 60])
@@ -459,7 +459,7 @@ struct UnreadableInkTests {
         #expect(SyncSupport.heights(try PKDrawing(data: Data(contentsOf: url))) == [40, 60])
         #expect(held(fixture.store, noteID, unit).isEmpty)
         // Führt die Ablage das Zurückgehaltene schon, wird nur freigegeben.
-        InkHold.keep([try #require(try PKDrawing(data: Data(contentsOf: url)).strokes.last)], fixture.store, document: noteID, unit: unit)
+        InkHold.keep([try #require(try PKDrawing(data: Data(contentsOf: url)).strokes.last)], fixture.store.heldInk, document: noteID, unit: unit)
         let known = await reopen(fixture)
         #expect(held(fixture.store, noteID, unit).isEmpty)
         await known.close()
@@ -522,7 +522,7 @@ struct UnreadableInkTests {
     @Test("Kachel: öffnen, schreiben, schließen – die Datei ist unverändert, die Kachel bleibt; wieder lesbar kommt alles zusammen")
     func tile() async throws {
         let fixture = try await BoardFixture()
-        let store = await fixture.service.store
+        let store = fixture.service.heldInk
         let id = fixture.boardID
         let tile = TileID(x: 0, y: 0)
         let unit = RemovalLedger.unit(tile: tile)
@@ -585,7 +585,7 @@ struct UnreadableInkTests {
     @Test("Kachel: Ein fremder nicht lesbarer Stand sperrt sie beim Speichern und beim Abgleich; eigene Striche bleiben auf dem Gerät")
     func tileForeign() async throws {
         let fixture = try await BoardFixture()
-        let store = await fixture.service.store
+        let store = fixture.service.heldInk
         let id = fixture.boardID
         let tile = TileID(x: 0, y: 0)
         let unit = RemovalLedger.unit(tile: tile)
@@ -630,7 +630,7 @@ struct UnreadableInkTests {
     @Test("Kachel: In eine noch nicht geladene, nicht lesbare Kachel Geschriebenes bleibt auf dem Gerät; Zurückgehaltenes ohne Kachel erscheint wieder")
     func tileUnloaded() async throws {
         let fixture = try await BoardFixture()
-        let store = await fixture.service.store
+        let store = fixture.service.heldInk
         let id = fixture.boardID
         let far = TileID(x: 4, y: 4)
         try await fixture.writeTile([BoardSupport.stroke(x: 4200, y: 4200)], tile: far)
@@ -728,7 +728,7 @@ struct UnreadableInkTests {
     @Test("Knoten: Ein fremder nicht lesbarer Stand wird nicht überschrieben und nicht entfernt; das Eigene kommt später dazu")
     func nodeForeign() async throws {
         let fixture = try await MindFixture()
-        let store = await fixture.service.store
+        let store = fixture.service.heldInk
         let id = fixture.boardID
         let (board, mind) = try await fixture.open()
         let node = try fixture.add("Strand", under: id, in: mind)
@@ -781,7 +781,6 @@ struct UnreadableInkTests {
     @Test("Mindmap: Lässt sich der Ordner der Knoten nicht lesen, öffnet sie nicht mit dem Thema allein; eine einzelne Datei fehlt nur selbst")
     func mindReading() async throws {
         let fixture = try await MindFixture()
-        let store = await fixture.service.store
         let id = fixture.boardID
         let (board, mind) = try await fixture.open()
         let node = try fixture.add("Strand", under: id, in: mind)
@@ -794,8 +793,8 @@ struct UnreadableInkTests {
         let ink = fixture.paths.mindNode(node, StoragePaths.nodeInkSuffix, id)
         try FileManager.default.removeItem(at: ink)
         try FileManager.default.createDirectory(at: ink, withIntermediateDirectories: true)
-        store.files.invalidate()
-        let loaded = try MindModel.read(store, boardID: id)
+        try await fixture.service.perform { $0.files.invalidate() }
+        let loaded = try await fixture.service.perform { try MindModel.read($0, boardID: id) }
         #expect(loaded.nodes.count == 2 && loaded.inks[node] == Data())
         let (again, reopened) = try await fixture.open()
         #expect(reopened.unreadableInks == [node])

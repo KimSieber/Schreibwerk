@@ -14,6 +14,7 @@
 import Foundation
 import Testing
 @testable import SchreibwerkKern
+import SchreibwerkKernTestSupport
 
 @Suite("Dateizugriff")
 struct FileAccessTests {

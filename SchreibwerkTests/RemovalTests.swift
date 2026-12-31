@@ -24,6 +24,7 @@
 import Foundation
 import PencilKit
 import SchreibwerkKern
+import SchreibwerkKernTestSupport
 import Testing
 import UIKit
 @testable import Schreibwerk
@@ -403,8 +404,7 @@ struct RemovalBoardTests {
         await model.open()
         let mind = try #require(model.mind)
         let node = mind.tree.rootID
-        let store = await made.model.service.store
-        let ledger = try #require(store.removalLedger)
+        let ledger = try #require(made.model.service.removalLedger)
         let first = SyncSupport.stroke(20)
         let second = SyncSupport.stroke(40)
         mind.setInk(PKDrawing(strokes: [first, second]), of: node)

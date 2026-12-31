@@ -44,8 +44,10 @@ struct EditorFixture {
 
     /// Legt Notiz und Editor an.
     ///
-    /// - Parameter kind: Art der Notiz.
-    init(kind: NoteKind = .notebook) throws {
+    /// - Parameters:
+    ///   - kind: Art der Notiz.
+    ///   - timing: Zeitwerte.
+    init(kind: NoteKind = .notebook, timing: StorageTiming = Support.timing()) throws {
         let root = Support.emptyDirectory()
         let store = LibraryStore(
             root: root, previewLedger: PreviewLedger(directory: Support.emptyDirectory()),
@@ -59,7 +61,9 @@ struct EditorFixture {
         self.note = note
         self.recorder = recorder
         self.defaults = defaults
-        model = NoteEditorModel(noteID: note.id, service: LibraryService(store: store), defaults: defaults, onNoteChange: { recorder.notes.append($0) })
+        model = NoteEditorModel(
+            noteID: note.id, service: LibraryService(store: store), defaults: defaults, timing: timing, onNoteChange: { recorder.notes.append($0) }
+        )
     }
 
     /// Zeichnung mit einem kurzen Strich.
@@ -109,8 +113,6 @@ struct EditorModelTests {
         let parked = pages.deletingLastPathComponent().appendingPathComponent("geparkt")
         try FileManager.default.moveItem(at: pages, to: parked)
         let before = try fixture.store.files.read(fixture.store.paths.noteFile(fixture.note.id))
-        NoteEditorModel.retryInterval = .milliseconds(50)
-        defer { NoteEditorModel.retryInterval = .seconds(2) }
         await fixture.model.open()
         #expect(!fixture.model.isLoaded && fixture.model.isWaitingForStorage)
         #expect(fixture.model.errorMessage == nil, "noch nicht geladen ist kein Fehler")

@@ -105,11 +105,12 @@ public final class TransferControl: @unchecked Sendable {
         }
     }
 
-    /// Prüft, ob es weitergehen darf.
+    /// Prüft, ob es weitergehen darf. Öffentlich, weil auch ein Dateizugriff außerhalb des Kerns (die Nachbildung eines
+    /// Anbieters in den Tests) beim Warten auf Abbruch und Unterbrechung achten muss.
     ///
     /// - Parameter name: Dateiname für die Meldung.
     /// - Throws: `CancellationError` nach einem Abbruch; `StorageError.notLoaded` nach einer Unterbrechung.
-    func check(_ name: String) throws {
+    public func check(_ name: String) throws {
         switch lock.withLock({ state }) {
         case .running: break
         case .cancelled: throw CancellationError()

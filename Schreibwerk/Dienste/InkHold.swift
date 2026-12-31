@@ -53,12 +53,12 @@ nonisolated enum InkHold {
     /// Liest die zurückgehaltenen Striche einer Einheit.
     ///
     /// - Parameters:
-    ///   - store: Ablage mit dem Zugang zum Zurückgehaltenen.
+    ///   - heldInk: Zurückgehaltenes des Geräts; `nil`, wenn die Ablage keines führt.
     ///   - document: Kennung der Notiz oder Fläche.
     ///   - unit: Name der Einheit (`RemovalLedger.unit`).
     /// - Returns: Striche; leer, wenn nichts zurückgehalten ist.
-    static func strokes(_ store: LibraryStore, document: UUID, unit: String) -> [PKStroke] {
-        guard let data = store.heldInk?.held(document: document, unit: unit), let drawing = try? PKDrawing(data: data) else {
+    static func strokes(_ heldInk: HeldInk?, document: UUID, unit: String) -> [PKStroke] {
+        guard let data = heldInk?.held(document: document, unit: unit), let drawing = try? PKDrawing(data: data) else {
             return []
         }
         return drawing.strokes
@@ -68,26 +68,26 @@ nonisolated enum InkHold {
     ///
     /// - Parameters:
     ///   - strokes: eigene Striche, die noch nicht in der Ablage stehen.
-    ///   - store: Ablage mit dem Zugang zum Zurückgehaltenen.
+    ///   - heldInk: Zurückgehaltenes des Geräts; `nil`, wenn die Ablage keines führt.
     ///   - document: Kennung der Notiz oder Fläche.
     ///   - unit: Name der Einheit.
     /// - Returns: `true`, wenn die Striche sicher liegen.
     @discardableResult
-    static func keep(_ strokes: [PKStroke], _ store: LibraryStore, document: UUID, unit: String) -> Bool {
-        guard let held = store.heldInk else {
+    static func keep(_ strokes: [PKStroke], _ heldInk: HeldInk?, document: UUID, unit: String) -> Bool {
+        guard let heldInk else {
             return strokes.isEmpty
         }
-        return held.hold(strokes.isEmpty ? nil : PKDrawing(strokes: strokes).dataRepresentation(), document: document, unit: unit)
+        return heldInk.hold(strokes.isEmpty ? nil : PKDrawing(strokes: strokes).dataRepresentation(), document: document, unit: unit)
     }
 
     /// Gibt eine Einheit frei: Ihre Striche stehen in der Ablage.
     ///
     /// - Parameters:
-    ///   - store: Ablage mit dem Zugang zum Zurückgehaltenen.
+    ///   - heldInk: Zurückgehaltenes des Geräts; `nil`, wenn die Ablage keines führt.
     ///   - document: Kennung der Notiz oder Fläche.
     ///   - unit: Name der Einheit.
-    static func release(_ store: LibraryStore, document: UUID, unit: String) {
-        store.heldInk?.release(document: document, unit: unit)
+    static func release(_ heldInk: HeldInk?, document: UUID, unit: String) {
+        heldInk?.release(document: document, unit: unit)
     }
 
     /// Führt zurückgehaltene eigene Striche mit einem lesbaren Stand der Ablage zusammen.

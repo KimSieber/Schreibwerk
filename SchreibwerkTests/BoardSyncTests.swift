@@ -4,7 +4,7 @@
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 17.12.2026 (v0.3.2)
 //
-//  Zweck: Prüft den laufenden Abgleich von Whiteboard und Mindmap: Was ein
+//  Zweck: Prüft den Abgleich von Whiteboard und Mindmap: Was ein
 //  anderes Gerät an Kacheln, Elementen, Knoten und Beschreibung ändert,
 //  kommt an, ohne dass das Dokument neu geöffnet wird; eigene
 //  ungespeicherte Änderungen bleiben; woanders Gelöschtes wird gemeldet.
@@ -190,13 +190,11 @@ struct BoardSyncTests {
     func removedElsewhere() async throws {
         let fixture = try await BoardFixture()
         let (model, _, _) = try await Self.opened(fixture)
-        model.poll.fixedInterval = .milliseconds(50)
-        model.startWatching()
-        model.startWatching()
         try FileManager.default.removeItem(at: fixture.paths.board(fixture.boardID))
-        #expect(await fixture.wait { model.isGone }, "die Prüfung in Abständen bemerkt es")
+        model.checkStorage()
+        #expect(await fixture.wait { model.isGone }, "die Prüfung bei der Rückkehr bemerkt es")
         #expect(model.errorMessage?.contains("gelöscht") == true)
-        model.startWatching()
+        model.checkStorage()
         await model.syncFromStorage()
         await model.flush()
         await model.close()
@@ -214,7 +212,7 @@ struct BoardSyncTests {
         try FileManager.default.removeItem(at: fixture.paths.board(fixture.boardID))
         await model.syncFromStorage()
         #expect(!model.isGone)
-        #expect(model.errorMessage?.contains("bleibt") == true)
+        #expect(model.errorMessage == nil, "ohne Hinweis")
         await model.flush()
         #expect(try await fixture.storedStrokes(Self.home).count == 2)
         let id = fixture.boardID
@@ -223,20 +221,23 @@ struct BoardSyncTests {
         try await Support.remove(fixture.root)
     }
 
-    @Test("Die Prüfung in Abständen übernimmt fremde Änderungen ohne Zutun; im Hintergrund ruht sie")
-    func polling() async throws {
+    @Test("Geprüft wird nur auf Anlass: Eine offene Fläche fragt nicht nach; die Rückkehr übernimmt Fremdes, eine beendete Prüfung nicht (SW-83)")
+    func checking() async throws {
         let fixture = try await BoardFixture()
         let (model, surface, first) = try await Self.opened(fixture)
-        model.poll.fixedInterval = .milliseconds(50)
-        model.startWatching()
+        await model.waitForCheck()
         try await fixture.writeTile([first, BoardSupport.stroke(x: 300, y: 300, created: 1)], tile: Self.home)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(surface.strokes[Self.home]?.count == 1)
+        model.checkStorage()
         #expect(await fixture.wait { surface.strokes[Self.home]?.count == 2 })
-        model.stopWatching()
+        await model.waitForCheck()
         try await fixture.writeTile([first], tile: Self.home)
-        try await Task.sleep(for: .milliseconds(250))
-        #expect(surface.strokes[Self.home]?.count == 2)
+        model.checkStorage()
+        model.stopChecking()
+        await model.waitForCheck()
         await model.close()
-        model.startWatching()
+        model.checkStorage()
         try await Support.remove(fixture.root)
     }
 
@@ -261,8 +262,8 @@ struct BoardSyncTests {
         #expect(mind.tree.node(added) != nil)
         mind.endEditing()
         await board.flush()
-        await mind.reload()
-        #expect(mind.tree.node(added) == nil, "woanders gelöscht")
+        await board.syncFromStorage()
+        #expect(await SyncSupport.wait { mind.tree.node(added) == nil }, "woanders gelöscht")
         #expect(mind.selectedID == nil)
 
         // Alle Knoten erneut schreiben (gebraucht, wenn die Mindmap woanders gelöscht, hier aber geändert wurde).
@@ -277,7 +278,7 @@ struct BoardSyncTests {
         #expect(mind.addChild(edits: false) != nil)
         await mind.retrySave()
         await board.syncFromStorage()
-        #expect(!board.isGone && board.errorMessage?.contains("bleibt") == true)
+        #expect(!board.isGone && board.errorMessage == nil, "die Mindmap bleibt, ohne Hinweis")
         await board.flush()
         #expect(try await fixture.storedTree().nodes.count == 2)
         await board.close()
@@ -311,10 +312,8 @@ struct BoardLoadingTests {
         let drawing = fixture.store.paths.tileItem(StoragePaths.drawingFile, board.id, BoardSyncTests.home)
         try fixture.makePlaceholder(drawing)
         fixture.double.downloadDelay = 5
-        BoardModel.retryInterval = .milliseconds(60)
-        defer { BoardModel.retryInterval = .seconds(2) }
 
-        let model = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next)
+        let model = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next, timing: Support.timing())
         let surface = BoardSurfaceFake()
         surface.connect(model)
         await model.open()
@@ -346,13 +345,11 @@ struct BoardLoadingTests {
     func openPending() async throws {
         let fixture = try ProviderFixture()
         let board = try Self.board(fixture, kind: .whiteboard)
-        BoardModel.retryInterval = .milliseconds(60)
-        defer { BoardModel.retryInterval = .seconds(2) }
         fixture.double.refreshArrives = false
-        let model = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next)
+        let model = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next, timing: Support.timing())
         await model.open()
         #expect(!model.isLoaded && model.isWaitingForStorage && model.errorMessage == nil)
-        model.startWatching()
+        model.checkStorage()
         await model.syncFromStorage()
         fixture.double.refreshArrives = true
         #expect(await fixture.wait { model.isLoaded })
@@ -367,7 +364,7 @@ struct BoardLoadingTests {
         try fixture.store.saveBoardElement(BoardElement(element: image, modifiedAt: Date()), boardID: board.id)
         try fixture.makePlaceholder(fixture.store.paths.boardAttachment(try AttachmentName(checking: name), board.id))
         fixture.double.downloadDelay = 5
-        let second = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next)
+        let second = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next, timing: Support.timing())
         await second.open()
         #expect(!second.isLoaded && second.isWaitingForStorage)
         fixture.double.downloadDelay = 0
@@ -397,9 +394,7 @@ struct BoardLoadingTests {
         try fixture.makePlaceholder(nodes.appendingPathComponent(child.uuidString + StoragePaths.nodeSuffix))
         try fixture.makePlaceholder(preview)
         fixture.double.downloadDelay = 5
-        BoardModel.retryInterval = .milliseconds(60)
-        defer { BoardModel.retryInterval = .seconds(2) }
-        let model = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next)
+        let model = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next, timing: Support.timing())
         await model.open()
         #expect(!model.isLoaded && model.isWaitingForStorage && model.mind == nil)
         #expect(try FileManager.default.contentsOfDirectory(atPath: nodes.path).sorted() == listed, "kein Thema wird neu angelegt")
@@ -415,7 +410,7 @@ struct BoardLoadingTests {
 
         // Scheitert das Speichern eines Knotens am noch nicht geladenen Stand, bleibt die Änderung stehen und wird nachgeholt.
         fixture.double.downloadDelay = 0
-        let again = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next)
+        let again = BoardModel(boardID: board.id, service: fixture.service, defaults: fixture.defaults, now: fixture.clock.next, timing: Support.timing())
         await again.open()
         let mind = try #require(again.mind)
         fixture.double.refreshArrives = false
@@ -427,20 +422,27 @@ struct BoardLoadingTests {
         #expect(again.errorMessage == nil)
         #expect(FileManager.default.fileExists(atPath: nodes.appendingPathComponent(late.uuidString + StoragePaths.nodeSuffix).path))
 
-        // Auch das Nachlesen der Knoten wartet am noch nicht geladenen Stand, ohne Fehlermeldung, und behält den bekannten Baum.
+        // Bricht das System das Schreiben eines Knotens ab (Wechsel in den Hintergrund), bleibt die Änderung ohne Fehlermeldung
+        // stehen, und die Fläche holt sie mit dem erneuten Versuch nach.
+        fixture.double.writeInterrupted = true
+        let interrupted = try #require(mind.addChild(edits: false))
+        await mind.retrySave()
+        #expect(mind.hasPending && again.errorMessage == nil)
+        #expect(!FileManager.default.fileExists(atPath: nodes.appendingPathComponent(interrupted.uuidString + StoragePaths.nodeSuffix).path))
+        fixture.double.writeInterrupted = false
+        await again.waitForRetry()
+        #expect(await fixture.wait { !mind.hasPending })
+        #expect(FileManager.default.fileExists(atPath: nodes.appendingPathComponent(interrupted.uuidString + StoragePaths.nodeSuffix).path))
+
+        // Auch die Prüfung der Ablage wartet am noch nicht geladenen Stand, ohne Fehlermeldung, und behält den bekannten Baum;
+        // die nächste Prüfung liest erneut.
         try fixture.makePlaceholder(nodes.appendingPathComponent(late.uuidString + StoragePaths.nodeSuffix))
         fixture.double.downloadDelay = 5
-        var retries = 0
-        let forward = mind.onRetryNeeded
-        mind.onRetryNeeded = {
-            retries += 1
-            forward()
-        }
-        await mind.reload()
-        #expect(retries == 1, "der erneute Versuch ist vorgemerkt")
+        await again.syncFromStorage()
         #expect(mind.tree.node(late) != nil && again.errorMessage == nil)
         fixture.double.downloadDelay = 0
-        await again.waitForRetry()
+        await again.syncFromStorage()
+        #expect(mind.tree.node(late) != nil && again.errorMessage == nil)
         await again.close()
         try await Support.remove(fixture.root)
     }

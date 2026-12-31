@@ -80,13 +80,15 @@ public enum ConflictMerge {
     /// - Parameters:
     ///   - primary: Stand der eigentlichen Datei.
     ///   - other: Stand der Konfliktkopie.
-    /// - Returns: jüngerer Stand, ergänzt um Seiten, die nur der ältere kennt.
-    public static func notes(_ primary: NoteMetadata, _ other: NoteMetadata) -> NoteMetadata {
+    ///   - exists: ob es eine Seite in der Ablage gibt.
+    /// - Returns: jüngerer Stand, ergänzt um Seiten, die nur der ältere kennt und die es noch gibt – eine gelöschte Seite
+    ///   käme sonst als Verweis ins Leere zurück (SW-83).
+    public static func notes(_ primary: NoteMetadata, _ other: NoteMetadata, exists: (UUID) -> Bool = { _ in true }) -> NoteMetadata {
         let otherWins = other.modifiedAt > primary.modifiedAt
         var winner = otherWins ? other : primary
         let loser = otherWins ? primary : other
         let known = Set(winner.pageIDs)
-        winner.pageIDs.append(contentsOf: loser.pageIDs.filter { !known.contains($0) })
+        winner.pageIDs.append(contentsOf: loser.pageIDs.filter { !known.contains($0) && exists($0) })
         return winner
     }
 
@@ -271,7 +273,7 @@ public struct ConflictResolver: Sendable {
     func resolveDocument(_ id: UUID, _ report: inout Report) throws {
         let directory = store.paths.folder(id, in: .documents)
         try resolveDescription(
-            NoteMetadata.self, expected: StoragePaths.documentFile, in: directory, &report, merge: ConflictMerge.notes
+            NoteMetadata.self, expected: StoragePaths.documentFile, in: directory, &report, merge: { ConflictMerge.notes($0, $1) }
         )
         let names = try store.files.entryNames(in: directory)
         for file in [StoragePaths.previewFile, StoragePaths.pdfFile] {
@@ -297,7 +299,7 @@ public struct ConflictResolver: Sendable {
         let directory = store.paths.board(boardID)
         try resolveDescription(
             NoteMetadata.self, expected: StoragePaths.boardFile, in: directory, &report,
-            merge: ConflictMerge.notes
+            merge: { ConflictMerge.notes($0, $1) }
         )
         for copyName in ConflictNaming.conflictCopies(of: StoragePaths.previewFile, in: try store.files.entryNames(in: directory)) {
             try store.files.remove(directory.appendingPathComponent(copyName))
@@ -481,11 +483,12 @@ public struct ConflictResolver: Sendable {
     ///   - report: Zähler, der fortgeschrieben wird.
     /// - Throws: Fehler des Dateisystems.
     public func resolveNote(_ noteID: UUID, now: Date, _ report: inout Report) throws {
+        let names = try store.files.entryNames(in: store.paths.pages(noteID)), existing = Set(names.compactMap { UUID(uuidString: $0) })
         try resolveDescription(
             NoteMetadata.self, expected: StoragePaths.noteFile, in: store.paths.note(noteID), &report,
-            merge: ConflictMerge.notes
+            merge: { ConflictMerge.notes($0, $1, exists: existing.contains) }
         )
-        for name in try store.files.entryNames(in: store.paths.pages(noteID)) {
+        for name in names {
             if let pageID = UUID(uuidString: name) {
                 try resolvePage(noteID: noteID, pageID: pageID, &report)
             }
@@ -510,11 +513,12 @@ public struct ConflictResolver: Sendable {
     /// - Throws: Fehler des Dateisystems.
     public func resolveCopies(of noteID: UUID) throws -> Report {
         var report = Report()
+        let names = try store.files.entryNames(in: store.paths.pages(noteID)), existing = Set(names.compactMap { UUID(uuidString: $0) })
         try resolveDescription(
             NoteMetadata.self, expected: StoragePaths.noteFile, in: store.paths.note(noteID), &report,
-            merge: ConflictMerge.notes
+            merge: { ConflictMerge.notes($0, $1, exists: existing.contains) }
         )
-        for name in try store.files.entryNames(in: store.paths.pages(noteID)) {
+        for name in names {
             if let pageID = UUID(uuidString: name) {
                 try resolvePage(noteID: noteID, pageID: pageID, &report)
             }
