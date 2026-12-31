@@ -28,19 +28,19 @@
 
 import Foundation
 
-/// Was beim Herauslösen einer Seite entstanden ist – genug, um es zurückzunehmen.
+/// Was beim Herauslösen von Seiten entstanden ist – genug, um es zurückzunehmen.
 public struct PageExtractRecord: Equatable, Sendable {
     /// Kennung des Notizbuchs.
     public let notebookID: UUID
-    /// Kennung der Seite im Notizbuch.
-    public let pageID: UUID
-    /// Position der Seite im Notizbuch vor dem Herauslösen.
-    public let position: Int
-    /// `true`, wenn die Seite aus dem Notizbuch entfernt wurde.
+    /// Kennungen der Seiten im Notizbuch, in ihrer Reihenfolge.
+    public let pageIDs: [UUID]
+    /// Positionen dieser Seiten im Notizbuch vor dem Herauslösen.
+    public let positions: [Int]
+    /// `true`, wenn die Seiten aus dem Notizbuch entfernt wurden.
     public let isMove: Bool
     /// Kennung der Seite, die das Notizbuch bekam, weil es sonst leer gewesen wäre, oder `nil`.
     public let replacementID: UUID?
-    /// Die neue lose Notiz, wie sie angelegt wurde.
+    /// Die neue Notiz oder das neue Notizbuch, wie angelegt.
     public let note: NoteMetadata
     /// Stände der Dateien der neuen Notiz unmittelbar nach dem Anlegen; daran zeigt sich, ob sie inzwischen geändert wurde.
     let stamps: [String: FileStamp]
@@ -137,9 +137,7 @@ struct PageCopier {
 }
 
 extension LibraryStore {
-    /// Löst eine Seite eines Notizbuchs als eigene lose Notiz heraus.
-    ///
-    /// Die Notiz bekommt Papier, Ordner und Farbe des Notizbuchs bzw. der Seite und den ganzen Inhalt der Seite.
+    /// Löst eine Seite eines Notizbuchs als eigene lose Notiz heraus (siehe `extractPages`).
     ///
     /// - Parameters:
     ///   - pageID: Kennung der Seite.
@@ -147,15 +145,40 @@ extension LibraryStore {
     ///   - title: Titel der neuen Notiz.
     ///   - isMove: `true` entfernt die Seite danach aus dem Notizbuch; war es die einzige, bekommt es eine leere.
     ///   - now: aktueller Zeitpunkt.
-    ///   - noteID: Kennung der neuen Notiz. Wer sie vorgibt, kann einen unterbrochenen Vorgang später wegräumen
+    ///   - noteID: Kennung der neuen Notiz.
+    ///   - checkpoint: wird nach jedem Schreibschritt gerufen (für Tests).
+    /// - Returns: Vermerk des Vorgangs für „Rückgängig“.
+    /// - Throws: wie `extractPages`.
+    public func extractPage(
+        _ pageID: UUID, from notebookID: UUID, title: String, isMove: Bool, now: Date, noteID: UUID = UUID(),
+        checkpoint: (PageExtractStage) throws -> Void = { _ in }
+    ) throws -> PageExtractRecord {
+        try extractPages(
+            [pageID], from: notebookID, as: .looseNote, title: title, isMove: isMove, now: now, noteID: noteID, checkpoint: checkpoint
+        )
+    }
+
+    /// Löst Seiten eines Notizbuchs als eigenes Dokument heraus: eine Seite als lose Notiz, mehrere als neues Notizbuch.
+    ///
+    /// Die Seiten stehen im neuen Dokument in ihrer Reihenfolge im Notizbuch. Es bekommt Ordner und Farbe des
+    /// Notizbuchs, das Papier seiner ersten Seite und den ganzen Inhalt der Seiten.
+    ///
+    /// - Parameters:
+    ///   - pageIDs: Kennungen der Seiten, in beliebiger Reihenfolge.
+    ///   - notebookID: Kennung des Notizbuchs.
+    ///   - kind: lose Notiz oder Notizbuch.
+    ///   - title: Titel des neuen Dokuments.
+    ///   - isMove: `true` entfernt die Seiten danach aus dem Notizbuch; bleibt keine übrig, bekommt es eine leere.
+    ///   - now: aktueller Zeitpunkt.
+    ///   - noteID: Kennung des neuen Dokuments. Wer sie vorgibt, kann einen unterbrochenen Vorgang später wegräumen
     ///     (siehe `removeUnfinishedNote`).
     ///   - checkpoint: wird nach jedem Schreibschritt gerufen; wirft er, bricht der Vorgang dort ab (für Tests).
     /// - Returns: Vermerk des Vorgangs für „Rückgängig“.
-    /// - Throws: `StorageError.invalid`, wenn das Dokument kein Notizbuch ist; `StorageError.notFound`, wenn es die Seite
-    ///   nicht hat; `StorageError.notLoaded`, wenn etwas nicht vollständig geladen ist (dann ist nichts geschrieben);
-    ///   sonst Fehler des Dateisystems.
-    public func extractPage(
-        _ pageID: UUID, from notebookID: UUID, title: String, isMove: Bool, now: Date, noteID: UUID = UUID(),
+    /// - Throws: `StorageError.invalid`, wenn das Dokument kein Notizbuch ist; `StorageError.notFound`, wenn es eine der
+    ///   Seiten nicht hat; `StorageError.notLoaded`, wenn etwas nicht vollständig geladen ist (dann ist nichts
+    ///   geschrieben); sonst Fehler des Dateisystems.
+    public func extractPages(
+        _ pageIDs: [UUID], from notebookID: UUID, as kind: NoteKind, title: String, isMove: Bool, now: Date, noteID: UUID = UUID(),
         checkpoint: (PageExtractStage) throws -> Void = { _ in }
     ) throws -> PageExtractRecord {
         // Erst lesen und prüfen – bis hierher wird nichts geschrieben.
@@ -163,46 +186,51 @@ extension LibraryStore {
         guard notebook.kind == .notebook, !notebook.isTrashed else {
             throw StorageError.invalid("extract")
         }
-        guard let position = notebook.pageIDs.firstIndex(of: pageID) else {
-            throw StorageError.notFound(pageID.uuidString)
-        }
+        let places = try places(of: pageIDs, in: notebook)
         _ = try loadedPageIDs(of: notebook)
-        try files.ensureLoaded(paths.page(notebookID, pageID))
-        let page = try loadPage(noteID: notebookID, pageID: pageID)
-        // Ein Name, der kein einfacher Dateiname ist, beendet den Vorgang hier – geschrieben ist noch nichts (SW-75).
-        for name in try page.attachmentNames() {
-            _ = try files.read(paths.attachment(name, notebookID))
+        var pages: [PageMetadata] = []
+        for place in places {
+            try files.ensureLoaded(paths.page(notebookID, place.id))
+            let page = try loadPage(noteID: notebookID, pageID: place.id)
+            // Ein Name, der kein einfacher Dateiname ist, beendet den Vorgang hier – geschrieben ist noch nichts (SW-75).
+            for name in try page.attachmentNames() {
+                _ = try files.read(paths.attachment(name, notebookID))
+            }
+            pages.append(page)
         }
 
-        var copied: PageMetadata?
+        var copies: [UUID] = []
         do {
             var copier = try PageCopier(store: self, from: notebookID, to: noteID)
-            try copier.copyAttachments(of: page)
-            let copy = copier.description(for: page)
-            copied = copy
-            try copier.write(copy, from: page, now: now)
+            for page in pages {
+                try copier.copyAttachments(of: page)
+                let copy = copier.description(for: page)
+                copies.append(copy.id)
+                try copier.write(copy, from: page, now: now)
+            }
             try checkpoint(.pageCopied)
             let note = NoteMetadata(
-                id: noteID, kind: .looseNote, title: title, coverColorHex: notebook.coverColorHex, folderID: notebook.folderID,
-                createdAt: now, modifiedAt: now, pageIDs: [copy.id], defaultPaper: page.background == nil ? page.paper : notebook.defaultPaper
+                id: noteID, kind: kind, title: title, coverColorHex: notebook.coverColorHex, folderID: notebook.folderID,
+                createdAt: now, modifiedAt: now, pageIDs: copies,
+                defaultPaper: pages.first.flatMap { $0.background == nil ? $0.paper : nil } ?? notebook.defaultPaper
             )
             try saveNote(note)
             try checkpoint(.noteWritten)
             var replacement: UUID?
             if isMove {
-                let changed = try removePage(noteID: notebookID, pageID: pageID, now: now)
+                let changed = try removePages(places.map(\.id), from: notebookID, now: now)
                 replacement = changed.pageIDs.first { !notebook.pageIDs.contains($0) }
                 try checkpoint(.pageRemoved)
             }
             return PageExtractRecord(
-                notebookID: notebookID, pageID: pageID, position: position, isMove: isMove, replacementID: replacement, note: note,
-                stamps: files.localStamps(under: paths.note(noteID))
+                notebookID: notebookID, pageIDs: places.map(\.id), positions: places.map(\.position), isMove: isMove, replacementID: replacement,
+                note: note, stamps: files.localStamps(under: paths.note(noteID))
             )
         } catch {
-            // Nichts halb stehen lassen. Solange die Seite noch im Notizbuch steht, verschwindet die Kopie wieder;
-            // ist sie dort schon fort, bleibt die neue Notiz – sonst wäre der Inhalt verloren.
-            let isStillThere = (try? loadNote(notebookID))?.pageIDs.contains(pageID) ?? false
-            if isStillThere || copied == nil {
+            // Nichts halb stehen lassen. Solange die Seiten noch im Notizbuch stehen, verschwinden die Kopien wieder;
+            // sind sie dort schon fort, bleibt das neue Dokument – sonst wäre der Inhalt verloren.
+            let left = Set((try? loadNote(notebookID))?.pageIDs ?? [])
+            if places.allSatisfy({ left.contains($0.id) }) || copies.isEmpty {
                 do {
                     try files.remove(paths.note(noteID))
                 } catch let cleanup {
@@ -256,25 +284,31 @@ extension LibraryStore {
         }
         let isChanged = isPresent && files.localStamps(under: paths.note(noteID)).filter { !Self.isDerived($0.key) }
             != record.stamps.filter { !Self.isDerived($0.key) }
-        if record.isMove, !notebook.pageIDs.contains(record.pageID) {
-            guard isPresent, let pageID = try loadNote(noteID).pageIDs.first else {
+        if record.isMove, !record.pageIDs.allSatisfy(notebook.pageIDs.contains) {
+            guard isPresent else {
                 throw StorageError.notFound(noteID.uuidString)
             }
-            let page = try loadPage(noteID: noteID, pageID: pageID)
+            // Das neue Dokument führt die Kopien in der Reihenfolge der Seiten; hat jemand dort eine entfernt, kommt sie nicht zurück.
+            let copies = try loadNote(noteID).pageIDs
             var copier = try PageCopier(store: self, from: noteID, to: record.notebookID)
-            try copier.copyAttachments(of: page)
-            // Die Seite bekommt ihre alte Kennung zurück: Merker und Verweise darauf gelten wieder.
-            let restored = copier.description(for: page).withID(record.pageID)
-            try files.remove(paths.page(record.notebookID, record.pageID))
-            try copier.write(restored, from: page, now: now)
-            let replacement = record.replacementID.flatMap { try? isUntouched($0, of: record.notebookID) ? $0 : nil }
-            notebook = try updateNote(record.notebookID, now: now) { note in
-                note.pageIDs.removeAll { $0 == replacement || $0 == record.pageID }
-                note.pageIDs.insert(record.pageID, at: min(record.position, note.pageIDs.count))
+            var restoredIDs: [UUID] = [], positions: [Int] = []
+            for (index, original) in record.pageIDs.enumerated() where !notebook.pageIDs.contains(original) {
+                guard record.note.pageIDs.indices.contains(index), copies.contains(record.note.pageIDs[index]) else {
+                    continue
+                }
+                let page = try loadPage(noteID: noteID, pageID: record.note.pageIDs[index])
+                try copier.copyAttachments(of: page)
+                // Die Seite bekommt ihre alte Kennung zurück: Merker und Verweise darauf gelten wieder.
+                let restored = copier.description(for: page).withID(original)
+                try files.remove(paths.page(record.notebookID, original))
+                try copier.write(restored, from: page, now: now)
+                restoredIDs.append(original)
+                positions.append(record.positions[index])
             }
-            if let replacement {
-                try files.remove(paths.page(record.notebookID, replacement))
+            guard !restoredIDs.isEmpty else {
+                throw StorageError.notFound(noteID.uuidString)
             }
+            notebook = try returnPages(restoredIDs, at: positions, to: record.notebookID, replacing: record.replacementID, now: now)
         }
         guard isPresent else {
             return (notebook, nil)
@@ -298,14 +332,14 @@ extension LibraryStore {
         return [StoragePaths.previewFile, StoragePaths.textFile, StoragePaths.layoutFile, StoragePaths.readingsFile].contains(name)
     }
 
-    /// Prüft, ob eine Seite noch leer ist, wie sie beim Herauslösen der einzigen Seite entstand.
+    /// Prüft, ob eine Seite noch leer ist, wie sie beim Herauslösen oder Löschen aller Seiten entstand.
     ///
     /// - Parameters:
     ///   - pageID: Kennung der Seite.
     ///   - noteID: Kennung des Notizbuchs.
     /// - Returns: `true` ohne Handschrift, Elemente, Aufträge und Hintergrund.
     /// - Throws: `StorageError.notLoaded`, wenn sich das nicht feststellen lässt.
-    private func isUntouched(_ pageID: UUID, of noteID: UUID) throws -> Bool {
+    func isUntouched(_ pageID: UUID, of noteID: UUID) throws -> Bool {
         let page = try loadPage(noteID: noteID, pageID: pageID)
         let names = Set(try files.entryNames(in: paths.page(noteID, pageID)))
         let derived: Set<String> = [

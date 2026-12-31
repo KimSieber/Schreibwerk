@@ -25,6 +25,8 @@ struct PageTurnTarget: Equatable {
     let direction: PageTurnDirection
     /// Bezeichnung der Zielseite, z. B. „Seite 4“ oder „Aufträge“.
     let label: String
+    /// `true`, wenn die Auftragsliste aufgeschlagen wird.
+    var isList = false
 }
 
 /// Pfeil mit der Zielseite am Rand, an dem sie erscheint.

@@ -153,6 +153,10 @@ final class NoteEditorModel {
 
     /// Hinweis nach dem Herauslösen einer Seite, mit „Rückgängig“; `nil`, wenn keiner zu sehen ist.
     private(set) var extractNotice: PageExtractRecord?
+    /// Gelöschte Seiten, solange der Hinweis mit „Rückgängig“ zu sehen ist (SW-66); sonst `nil`.
+    private(set) var removalNotice: PageRemovalRecord?
+    /// Auswahl von Seiten in der Seitenübersicht.
+    let selection = PageSelection()
     /// Wartet auf das Verschwinden des Hinweises.
     @ObservationIgnored private var extractTask: Task<Void, Never>?
     /// Wartet auf das erneute Zählen der Fundstellen, wenn dafür noch nicht alles geladen war.
@@ -434,6 +438,7 @@ final class NoteEditorModel {
     private func adopt(_ note: NoteMetadata, existing: [UUID]) {
         self.note = note
         pageIDs = existing
+        selection.keep(existing)
         hasChanges = true
         writeGeneration += 1
         onNoteChange(note)
@@ -1117,7 +1122,7 @@ final class NoteEditorModel {
             leadsToList = direction == .previous && pageIndex == 0
         }
         if leadsToList {
-            return PageTurnTarget(direction: direction, label: String(localized: "Aufträge"))
+            return PageTurnTarget(direction: direction, label: String(localized: "Aufträge"), isList: true)
         }
         let index = listPage != nil ? 0 : pageIndex + (direction == .next ? 1 : -1)
         return PageTurnTarget(direction: direction, label: String(localized: "Seite \(String(index + 1))"))
@@ -1244,29 +1249,158 @@ final class NoteEditorModel {
         guard let note, let position = pageIDs.firstIndex(of: pageID) else {
             return
         }
+        await extract([pageID], as: .looseNote, title: String(localized: "\(note.title) – Seite \(String(position + 1))"), isMove: isMove)
+    }
+
+    /// Bringt gewählte Seiten in ein neues Notizbuch (SW-66); dieses Notizbuch bleibt geöffnet, die Auswahl endet.
+    ///
+    /// Eine Seite, deren Handschrift dieses Gerät nicht lesen kann, wird nicht verschoben; eine Meldung sagt es.
+    ///
+    /// - Parameters:
+    ///   - ids: Kennungen der Seiten.
+    ///   - isMove: `true` entfernt die Seiten danach aus diesem Notizbuch, `false` lässt sie stehen.
+    func extractPages(_ ids: [UUID], isMove: Bool) async {
+        await flush()
+        guard let note, let movable = isMove ? await readablePages(of: ids) : ids, !movable.isEmpty else {
+            return
+        }
+        let count = movable.count
+        let title = count == 1 ? String(localized: "\(note.title) – 1 Seite") : String(localized: "\(note.title) – \(String(count)) Seiten")
+        await extract(movable, as: .notebook, title: title, isMove: isMove)
+    }
+
+    /// Löst Seiten als neues Dokument heraus und zeigt den Hinweis mit „Rückgängig“.
+    ///
+    /// - Parameters:
+    ///   - ids: Kennungen der Seiten.
+    ///   - kind: lose Notiz oder Notizbuch.
+    ///   - title: Titel des neuen Dokuments.
+    ///   - isMove: `true` entfernt die Seiten danach aus dem Notizbuch.
+    private func extract(_ ids: [UUID], as kind: NoteKind, title: String, isMove: Bool) async {
         let id = noteID
         let time = now()
-        let title = String(localized: "\(note.title) – Seite \(String(position + 1))")
         // Das Gerät merkt sich die entstehende Notiz: Bleibt nach einem Abbruch ein halber Ordner liegen, wird er weggeräumt (SW-78).
         let newID = UUID()
         UnfinishedExtract.begin(newID, defaults: defaults)
         let done = await run { store -> ExtractState in
-            let record = try store.extractPage(pageID, from: id, title: title, isMove: isMove, now: time, noteID: newID)
+            let record = try store.extractPages(ids, from: id, as: kind, title: title, isMove: isMove, now: time, noteID: newID)
             let notebook = try store.loadNote(id)
             return ExtractState(record: record, state: NoteState(note: notebook, existing: try store.existingPageIDs(of: notebook)))
         }
         await UnfinishedExtract.end(newID, isDone: done != nil, service: service, defaults: defaults)
         guard let done else {
-            if lastFailureWasNotLoaded {
-                errorMessage = ErrorText.message(for: StorageError.notLoaded(StoragePaths.pagesDirectory))
-            }
+            reportPagesNotLoaded()
             return
         }
+        selection.end()
         onNoteChange(done.record.note)
         if isMove {
-            await adoptPages(done.state, without: pageID)
+            await adoptPages(done.state, without: Set(ids))
         }
         show(done.record)
+    }
+
+    /// Sagt, dass eine Aktion an Seiten nicht möglich war, weil noch nicht alles geladen ist; geschrieben wurde dann nichts.
+    private func reportPagesNotLoaded() {
+        if lastFailureWasNotLoaded {
+            errorMessage = ErrorText.message(for: StorageError.notLoaded(StoragePaths.pagesDirectory))
+        }
+    }
+
+    /// Lässt Seiten aus, deren Handschrift – auch auf einem Notizzettel – dieses Gerät nicht lesen kann, und meldet es (SW-74).
+    ///
+    /// - Parameter ids: Kennungen der Seiten.
+    /// - Returns: übrige Seiten; `nil`, wenn sich das nicht feststellen ließ (mit Meldung).
+    private func readablePages(of ids: [UUID]) async -> [UUID]? {
+        let id = noteID
+        let readable = await run { store in
+            try ids.filter { pageID in
+                let inks = [try store.loadDrawing(noteID: id, pageID: pageID)] + (try store.loadSlips(noteID: id, pageID: pageID)).map(\.ink)
+                return inks.compactMap { $0 }.allSatisfy { InkHold.isReadable($0) }
+            }
+        }
+        guard let readable else {
+            reportPagesNotLoaded()
+            return nil
+        }
+        let left = ids.count - readable.count
+        if left == 1 {
+            errorMessage = String(localized: "1 Seite bleibt, wo sie ist: Ihre Handschrift kann auf diesem Gerät nicht gelesen werden.")
+        } else if left > 1 {
+            errorMessage = String(localized: "\(String(left)) Seiten bleiben, wo sie sind: Ihre Handschrift kann auf diesem Gerät nicht gelesen werden.")
+        }
+        return readable
+    }
+
+    /// Löscht gewählte Seiten in einem Zug (SW-66); danach steht der Hinweis mit „Rückgängig“ bereit, die Auswahl endet.
+    ///
+    /// - Parameter ids: Kennungen der Seiten.
+    func deletePages(_ ids: [UUID]) async {
+        await flush()
+        guard let deletable = await readablePages(of: ids), !deletable.isEmpty else {
+            return
+        }
+        let id = noteID
+        let time = now()
+        let directory = RemovedPages.newDirectory()
+        let done = await run { store -> (state: NoteState, record: PageRemovalRecord) in
+            let removed = try store.removePages(deletable, from: id, keepingIn: directory, now: time)
+            return (NoteState(note: removed.note, existing: try store.existingPageIDs(of: removed.note)), removed.record)
+        }
+        guard let done else {
+            RemovedPages.discard(directory)
+            reportPagesNotLoaded()
+            return
+        }
+        selection.end()
+        await adoptPages(done.state, without: Set(deletable))
+        show(done.record)
+    }
+
+    /// Nimmt das Löschen gewählter Seiten zurück; der Hinweis verschwindet erst, wenn es gelungen ist (SW-77).
+    func undoRemoval() async {
+        guard let record = removalNotice, !isUndoingExtract else {
+            return
+        }
+        isUndoingExtract = true
+        defer { isUndoingExtract = false }
+        extractTask?.cancel()
+        await flush()
+        let time = now()
+        let done = await run { store -> NoteState in
+            let note = try store.undoRemoval(record, now: time)
+            return NoteState(note: note, existing: try store.existingPageIDs(of: note))
+        }
+        guard let done else {
+            reportPagesNotLoaded()
+            show(record)
+            return
+        }
+        dismissExtractNotice()
+        await adoptPages(done, without: Set([record.replacementID].compactMap { $0 }))
+    }
+
+    /// Zeigt den Hinweis zum Löschen und lässt ihn nach einigen Sekunden verschwinden; danach ist der Inhalt der Seiten fort.
+    ///
+    /// - Parameter record: Vermerk für „Rückgängig“.
+    private func show(_ record: PageRemovalRecord) {
+        extractTask?.cancel()
+        extractNotice = nil
+        if let old = removalNotice, old != record {
+            RemovedPages.discard(old.directory)
+        }
+        removalNotice = record
+        hideNoticeLater()
+    }
+
+    /// Blendet den Hinweis nach der üblichen Zeit aus.
+    private func hideNoticeLater() {
+        extractTask = Task { [weak self] in
+            try? await Task.sleep(for: self?.timing.notice ?? .zero)
+            if !Task.isCancelled {
+                self?.dismissExtractNotice()
+            }
+        }
     }
 
     /// Nimmt das zuletzt gemeldete Herauslösen zurück: Die Seite steht wieder an ihrer Stelle, die neue Notiz verschwindet.
@@ -1290,9 +1424,7 @@ final class NoteEditorModel {
             return (NoteState(note: note, existing: try store.existingPageIDs(of: note)), undone.trashed)
         }
         guard let done else {
-            if lastFailureWasNotLoaded {
-                errorMessage = ErrorText.message(for: StorageError.notLoaded(StoragePaths.pagesDirectory))
-            }
+            reportPagesNotLoaded()
             if extractNotice == record {
                 show(record)
             }
@@ -1307,7 +1439,7 @@ final class NoteEditorModel {
             onNoteRemoved(record.note.id)
         }
         if record.isMove {
-            await adoptPages(done.state, without: record.replacementID)
+            await adoptPages(done.state, without: Set([record.replacementID].compactMap { $0 }))
         }
     }
 
@@ -1315,12 +1447,12 @@ final class NoteEditorModel {
     ///
     /// - Parameters:
     ///   - state: Notiz und ihre vorhandenen Seiten.
-    ///   - gone: Seite, die nicht mehr zur Notiz gehört, oder `nil`.
-    private func adoptPages(_ state: NoteState, without gone: UUID?) async {
+    ///   - gone: Seiten, die nicht mehr zur Notiz gehören.
+    private func adoptPages(_ state: NoteState, without gone: Set<UUID>) async {
         let shown = currentPageID
         let position = pageIndex
         adopt(state.note, existing: state.existing)
-        if let shown, shown != gone, let index = pageIDs.firstIndex(of: shown) {
+        if let shown, !gone.contains(shown), let index = pageIDs.firstIndex(of: shown) {
             pageIndex = index
             remember()
         } else {
@@ -1335,21 +1467,20 @@ final class NoteEditorModel {
     ///
     /// - Parameter record: Vermerk für „Rückgängig“.
     private func show(_ record: PageExtractRecord) {
-        extractTask?.cancel()
+        dismissExtractNotice()
         extractNotice = record
-        extractTask = Task { [weak self] in
-            try? await Task.sleep(for: self?.timing.notice ?? .zero)
-            if !Task.isCancelled {
-                self?.extractNotice = nil
-            }
-        }
+        hideNoticeLater()
     }
 
-    /// Blendet den Hinweis zum Herauslösen aus; „Rückgängig“ steht danach nicht mehr bereit.
+    /// Blendet den Hinweis zum Herauslösen oder Löschen aus; „Rückgängig“ steht danach nicht mehr bereit.
     func dismissExtractNotice() {
         extractTask?.cancel()
         extractTask = nil
         extractNotice = nil
+        if let removalNotice {
+            RemovedPages.discard(removalNotice.directory)
+        }
+        removalNotice = nil
     }
 
     /// Verschiebt eine Seite um eine Position nach vorn oder hinten.

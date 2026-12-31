@@ -163,10 +163,30 @@ struct ExtractNoticeBar: View {
     /// Zustand der geöffneten Notiz.
     let model: NoteEditorModel
 
+    /// Text zum letzten Vorgang.
+    private var text: String? {
+        if let removal = model.removalNotice {
+            let count = removal.pageIDs.count
+            return count == 1 ? String(localized: "1 Seite gelöscht") : String(localized: "\(String(count)) Seiten gelöscht")
+        }
+        return model.extractNotice.map { record in
+            guard record.note.kind == .notebook else {
+                return String(localized: "Als eigene Notiz gespeichert")
+            }
+            return record.isMove ? String(localized: "In ein neues Notizbuch verschoben") : String(localized: "In ein neues Notizbuch kopiert")
+        }
+    }
+
     /// Hinweis; ohne Vorgang leer.
     var body: some View {
-        UndoNotice(text: model.extractNotice.map { _ in String(localized: "Als eigene Notiz gespeichert") }, identifier: "extract") {
-            Task { await model.undoExtract() }
+        UndoNotice(text: text, identifier: "extract") {
+            Task {
+                if model.removalNotice != nil {
+                    await model.undoRemoval()
+                } else {
+                    await model.undoExtract()
+                }
+            }
         }
     }
 }

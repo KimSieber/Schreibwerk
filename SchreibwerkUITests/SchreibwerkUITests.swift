@@ -31,7 +31,7 @@ final class SchreibwerkUITests: XCTestCase {
         IdleWait.isStalled = false
         if UIDevice.current.userInterfaceIdiom == .pad {
             // Zusatzläufe im Hochformat: `TEST_RUNNER_HOCHFORMAT=1 xcodebuild test …`.
-            XCUIDevice.shared.orientation = ProcessInfo.processInfo.environment["HOCHFORMAT"] == "1" ? .portrait : .landscapeLeft
+            XCUIDevice.shared.orientation = isPortraitRun ? .portrait : .landscapeLeft
         }
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE", "-UITestStorage", "fresh"]
@@ -72,6 +72,17 @@ final class SchreibwerkUITests: XCTestCase {
     /// `true` auf dem iPhone: schmale Oberfläche ohne Stifteingabe.
     var isPhone: Bool {
         UIDevice.current.userInterfaceIdiom == .phone
+    }
+
+    /// `true` in einem Zusatzlauf im Hochformat auf dem iPad (`TEST_RUNNER_HOCHFORMAT=1`).
+    var isPortraitRun: Bool {
+        !isPhone && ProcessInfo.processInfo.environment["HOCHFORMAT"] == "1"
+    }
+
+    /// `true`, wenn die Seitenübersicht als Leiste neben dem Blatt steht: auf dem iPad im Querformat.
+    /// Sonst – iPhone, iPad im Hochformat – ist sie ein Raster, das nach der Auswahl einer Seite dem Blatt weicht.
+    var hasPageStrip: Bool {
+        !isPhone && !isPortraitRun
     }
 
     /// Hängt ein Bildschirmfoto an das Testergebnis.
@@ -124,10 +135,33 @@ final class SchreibwerkUITests: XCTestCase {
         first.tap()
     }
 
-    /// Öffnet das Kontextmenü einer Miniatur der Seitenübersicht und wählt einen Eintrag.
+    /// Öffnet das Kontextmenü einer Miniatur der Seitenübersicht und führt darin etwas aus (M2-0bd12661).
     ///
     /// Solange das Menü einer ziehbaren Miniatur offen ist, wartet XCUITest vergeblich auf
-    /// „App ruht“; für diese Schritte ist das Warten abgeschaltet (siehe `IdleWait`).
+    /// „App ruht“; bis zum Ende von `body` ist das Warten abgeschaltet (siehe `IdleWait`).
+    ///
+    /// - Parameters:
+    ///   - page: Seitenzahl der Miniatur.
+    ///   - file: Datei des Aufrufers (für Fehlermeldungen).
+    ///   - line: Zeile des Aufrufers.
+    ///   - body: Schritte im offenen Menü; bekommt den immer vorhandenen Eintrag „Seite duplizieren“.
+    func withPageMenu(page: Int, file: StaticString = #filePath, line: UInt = #line, _ body: (XCUIElement) -> Void) {
+        let cell = app.buttons["overview.page.\(page)"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 8), "Miniatur \(page) fehlt", file: file, line: line)
+        IdleWait.install()
+        IdleWait.isSkipped = true
+        defer { IdleWait.isSkipped = false }
+        cell.press(forDuration: 1.0)
+        let entry = app.buttons["Seite duplizieren"].firstMatch
+        guard entry.waitForExistence(timeout: 8) else {
+            XCTFail("Kontextmenü der Miniatur \(page) fehlt", file: file, line: line)
+            return
+        }
+        Thread.sleep(forTimeInterval: 0.6)
+        body(entry)
+    }
+
+    /// Öffnet das Kontextmenü einer Miniatur und wählt einen Eintrag.
     ///
     /// - Parameters:
     ///   - item: Beschriftung des Menüeintrags.
@@ -135,19 +169,13 @@ final class SchreibwerkUITests: XCTestCase {
     ///   - file: Datei des Aufrufers (für Fehlermeldungen).
     ///   - line: Zeile des Aufrufers.
     func choosePageMenu(_ item: String, page: Int, file: StaticString = #filePath, line: UInt = #line) {
-        let cell = app.buttons["overview.page.\(page)"]
-        XCTAssertTrue(cell.waitForExistence(timeout: 5), "Miniatur \(page) fehlt", file: file, line: line)
-        IdleWait.install()
-        IdleWait.isSkipped = true
-        cell.press(forDuration: 1.0)
-        let entry = app.buttons[item].firstMatch
-        let isShown = entry.waitForExistence(timeout: 8)
-        Thread.sleep(forTimeInterval: 0.6)
-        if isShown {
-            entry.tap()
+        withPageMenu(page: page, file: file, line: line) { _ in
+            let entry = app.buttons[item].firstMatch
+            XCTAssertTrue(entry.exists, "Menüeintrag fehlt: \(item)", file: file, line: line)
+            if entry.exists {
+                entry.tap()
+            }
         }
-        IdleWait.isSkipped = false
-        XCTAssertTrue(isShown, "Menüeintrag fehlt: \(item)", file: file, line: line)
     }
 
     /// Zieht eine Miniatur der Seitenübersicht auf eine andere.
@@ -634,7 +662,7 @@ final class SchreibwerkUITests: XCTestCase {
         tap(app.buttons["overview.page.1"])
         XCTAssertTrue(waitForValue("1 / 3", of: indicator))
         let closeOverview = app.buttons["overview.close"]
-        if isPhone {
+        if !hasPageStrip {
             XCTAssertTrue(closeOverview.waitForNonExistence(timeout: 5), "Das Raster weicht nach der Auswahl nicht dem Blatt")
             tap(indicator)
         } else {
@@ -658,13 +686,14 @@ final class SchreibwerkUITests: XCTestCase {
         }
     }
 
-    /// Suche: Text einer Seite finden, Treffer auf der Karte, kein Treffer; die Notiz öffnet sich auf der
     /// Seitenübersicht auf dem iPad: Leiste im Querformat, Raster im Hochformat.
     func testPageOverviewOrientation() throws {
         try XCTSkipIf(isPhone, "Leiste und Drehen gibt es nur auf dem iPad")
         addTeardownBlock {
             XCUIDevice.shared.orientation = .landscapeLeft
         }
+        // Der Test dreht selbst und beginnt immer quer, auch in einem Zusatzlauf im Hochformat.
+        XCUIDevice.shared.orientation = .landscapeLeft
         _ = openNewNotebook("Erdkunde")
         let indicator = element("page.indicator")
         tap(app.buttons["page.add"])

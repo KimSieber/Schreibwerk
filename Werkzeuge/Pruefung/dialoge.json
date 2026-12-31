@@ -1298,6 +1298,12 @@
       "ausloeser": "langer Druck auf eine Miniatur der Seitenübersicht",
       "bedienelemente": [
         {
+          "name": "Auswählen",
+          "wirkung": "beginnt die Auswahl mehrerer Seiten mit dieser Seite; Kopf der Übersicht und Miniaturen wechseln",
+          "test": "SchreibwerkUITests.testSelectPages",
+          "kennung": "Auswählen"
+        },
+        {
           "name": "Neue Seite dahinter",
           "wirkung": "fügt hinter der Seite eine neue ein und zeigt sie",
           "test": "SchreibwerkUITests.testEditorPagesAndText",
@@ -1357,6 +1363,26 @@
           "name": "Schließen ohne Auswahl",
           "wirkung": "die Seite bleibt",
           "test": "SchreibwerkUITests.testDialogPageOverview",
+          "kennung": "dismissWithoutChoice"
+        }
+      ]
+    },
+    {
+      "id": "uebersicht.rueckfrage.seitenLoeschen",
+      "art": "Rückfrage",
+      "datei": "Schreibwerk/Editor/PageSelection.swift",
+      "ausloeser": "Auswahl in der Seitenübersicht › „Löschen“; die Rückfrage nennt die Zahl der Seiten",
+      "bedienelemente": [
+        {
+          "name": "Löschen",
+          "wirkung": "löscht die gewählten Seiten; der Hinweis mit „Rückgängig“ erscheint",
+          "test": "SchreibwerkUITests.testSelectPages",
+          "kennung": "overview.selection.delete.confirm"
+        },
+        {
+          "name": "Schließen ohne Auswahl",
+          "wirkung": "die Seiten bleiben, die Auswahl auch",
+          "test": "SchreibwerkUITests.testSelectPages",
           "kennung": "dismissWithoutChoice"
         }
       ]
@@ -2314,11 +2340,11 @@
       "id": "editor.hinweis.alsNotiz",
       "art": "Eigener Dialog",
       "datei": "Schreibwerk/Editor/NoteEditorView.swift",
-      "ausloeser": "Eine Seite wurde als eigene Notiz herausgelöst",
+      "ausloeser": "Eine Seite wurde als eigene Notiz herausgelöst, oder gewählte Seiten wurden gelöscht, kopiert oder verschoben",
       "bedienelemente": [
         {
           "name": "Rückgängig",
-          "wirkung": "stellt nach dem Verschieben die Seite an ihrer Stelle wieder her und entfernt die neue Notiz; nach dem Kopieren nur Letzteres",
+          "wirkung": "stellt nach dem Verschieben die Seite an ihrer Stelle wieder her und entfernt die neue Notiz; nach dem Kopieren nur Letzteres; nach dem Löschen stehen die Seiten wieder an ihrer Stelle (testSelectPages)",
           "test": "SchreibwerkUITests.testExtractPage",
           "kennung": "extract.undo"
         },

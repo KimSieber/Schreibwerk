@@ -138,6 +138,7 @@ final class AppModel {
         // Der Dienst hält den Zugriff auf einen gewählten Ordner fest, solange über ihn gearbeitet wird (SW-79).
         let service = LibraryService(store: store, lease: location.kind == .custom ? access.lease : nil)
         await service.cleanUpLog()
+        RemovedPages.cleanUp()
         let model = LibraryModel(service: service, defaults: defaults)
         if let library {
             model.adoptViewState(of: library)

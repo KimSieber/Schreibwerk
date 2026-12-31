@@ -401,6 +401,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     private(set) var pageSize = PaperFormat.a4Portrait.size
     /// Formenerkennung eingeschaltet.
     private(set) var isShapeAssistOn = true
+    /// Weicher Übergang beim Blättern mit dem Finger (SW-69).
+    let turnTransition = PageTurnTransition()
     /// Verfolgt die laufende Berührung: ruhiger Stift, Form, langer Druck und Tipp (SW-89).
     let touch = StrokeTracker()
     /// Wandelt den laufenden Strich beim Ruhen des Stifts in eine Form um und führt sie am Stift (SW-44).
@@ -1532,6 +1534,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDel
     func track(_ phase: TouchObserver.Phase, at point: CGPoint, time: TimeInterval, touchCount: Int? = nil) {
         if phase == .began {
             finishRestoring()
+            // Wer jetzt schreibt, schreibt schon auf der neuen Seite.
+            turnTransition.end()
         } else if phase == .ended {
             lastActivity = uptime
         }

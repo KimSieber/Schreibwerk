@@ -236,14 +236,10 @@ extension SchreibwerkUITests {
         loose.tap()
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))
         tap(app.buttons["page.overview"])
-        let cell = app.buttons["overview.page.1"]
-        XCTAssertTrue(cell.waitForExistence(timeout: 8))
-        IdleWait.isSkipped = true
-        cell.press(forDuration: 1.0)
-        XCTAssertTrue(app.buttons["Seite duplizieren"].firstMatch.waitForExistence(timeout: 8))
-        XCTAssertFalse(app.buttons["Als eigene Notiz"].exists, "Eine lose Notiz ist schon eine eigene Notiz")
-        app.buttons["Seite duplizieren"].firstMatch.tap()
-        IdleWait.isSkipped = false
+        withPageMenu(page: 1) { entry in
+            XCTAssertFalse(app.buttons["Als eigene Notiz"].exists, "Eine lose Notiz ist schon eine eigene Notiz")
+            entry.tap()
+        }
     }
 
     /// Öffnet das Kontextmenü einer Miniatur, darin ein Untermenü, und wählt einen Eintrag.
@@ -253,23 +249,106 @@ extension SchreibwerkUITests {
     ///   - item: Beschriftung des Eintrags; Untermenüs im Kontextmenü geben Kennungen nicht weiter.
     ///   - page: Seitenzahl der Miniatur.
     private func choosePageSubmenu(_ menu: String, item: String, page: Int) {
-        let cell = app.buttons["overview.page.\(page)"]
-        XCTAssertTrue(cell.waitForExistence(timeout: 8), "Miniatur \(page) fehlt")
-        IdleWait.install()
-        IdleWait.isSkipped = true
-        cell.press(forDuration: 1.0)
-        let submenu = app.buttons[menu].firstMatch, entry = app.buttons[item].firstMatch
-        let isShown = submenu.waitForExistence(timeout: 8)
-        Thread.sleep(forTimeInterval: 0.6)
-        if isShown {
-            submenu.tap()
+        withPageMenu(page: page) { _ in
+            let submenu = app.buttons[menu].firstMatch, entry = app.buttons[item].firstMatch
+            XCTAssertTrue(submenu.exists, "Menüeintrag fehlt: \(menu)")
+            if submenu.exists {
+                submenu.tap()
+            }
+            let isOpen = entry.waitForExistence(timeout: 8)
+            Thread.sleep(forTimeInterval: 0.6)
+            if isOpen {
+                entry.tap()
+            }
+            XCTAssertTrue(isOpen, "Menüeintrag fehlt: \(menu) › \(item)")
         }
-        let isOpen = entry.waitForExistence(timeout: 8)
-        Thread.sleep(forTimeInterval: 0.6)
-        if isOpen {
-            entry.tap()
+    }
+
+    /// Zahl der Seiten, die eine abgelegte Notiz nennt.
+    ///
+    /// - Parameter title: Titel der Notiz.
+    /// - Returns: Kennungen der Seiten; ohne Notiz leer.
+    private func storedPages(_ title: String) throws -> [String] {
+        for folder in try noteFolders() {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent("notiz.json")),
+                  let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any], fields["title"] as? String == title else {
+                continue
+            }
+            return fields["pageIDs"] as? [String] ?? []
         }
-        IdleWait.isSkipped = false
-        XCTAssertTrue(isShown && isOpen, "Menüeintrag fehlt: \(menu) › \(item)")
+        return []
+    }
+
+    /// Mehrere Seiten auswählen (SW-66): „Auswählen“ im Kontextmenü, Kreise, Zahl; Löschen mit Rückfrage und „Rückgängig“,
+    /// In neues Notizbuch kopieren und verschieben, „Fertig“. Die Auftragsliste lässt sich nicht wählen.
+    func testSelectPages() throws {
+        relaunch(noticeSeconds: 25)
+        _ = openNewNotebook("Heft")
+        for page in 2...4 {
+            tap(app.buttons["page.add"])
+            XCTAssertTrue(waitForValue("\(page) / \(page)", of: element("page.indicator")))
+        }
+        let pages = try storedPages("Heft")
+        tap(app.buttons["page.overview"])
+        XCTAssertTrue(app.buttons["overview.page.4"].waitForExistence(timeout: 8))
+        let count = element("overview.selection.count"), done = app.buttons["overview.selection.done"]
+        let delete = app.buttons["overview.selection.delete"], confirm = app.buttons["overview.selection.delete.confirm"]
+        let notice = element("extract.notice"), undo = app.buttons["extract.undo"]
+
+        // Auswählen, dazuwählen, abwählen, „Fertig“.
+        choosePageMenu("Auswählen", page: 2)
+        XCTAssertTrue(count.waitForExistence(timeout: 8))
+        XCTAssertEqual(count.label, "1 gewählt")
+        XCTAssertEqual(app.buttons["overview.page.2"].value as? String, "Gewählt")
+        tap(app.buttons["overview.page.3"])
+        XCTAssertTrue(waitUntil { count.label == "2 gewählt" })
+        XCTAssertTrue(waitForValue("4 / 4", of: element("page.indicator")), "Ein Tipp wählt und blättert nicht")
+        shot("140-Seiten-auswaehlen")
+        tap(app.buttons["overview.page.2"])
+        tap(app.buttons["overview.page.3"])
+        XCTAssertTrue(waitUntil { count.label == "0 gewählt" })
+        XCTAssertFalse(delete.isEnabled, "Ohne Auswahl gibt es nichts zu löschen")
+        tap(done)
+        XCTAssertTrue(count.waitForNonExistence(timeout: 5))
+
+        // Löschen: erst ohne Auswahl schließen, dann bestätigen, dann zurücknehmen.
+        choosePageMenu("Auswählen", page: 2)
+        tap(app.buttons["overview.page.3"])
+        tap(delete)
+        XCTAssertTrue(app.staticTexts["2 Seiten löschen?"].waitForExistence(timeout: 8), "Die Rückfrage nennt die Zahl")
+        dismissWithoutChoice(confirm)
+        XCTAssertEqual(try storedPages("Heft"), pages)
+        tap(delete)
+        tap(confirm)
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        XCTAssertEqual(notice.label, "2 Seiten gelöscht")
+        XCTAssertTrue(count.waitForNonExistence(timeout: 5), "Die Auswahl ist beendet")
+        XCTAssertEqual(try storedPages("Heft"), [pages[0], pages[3]])
+        tap(undo)
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(waitUntil { (try? self.storedPages("Heft")) == pages }, "Die Seiten stehen wieder an ihrer Stelle")
+
+        // Kopieren: das Notizbuch bleibt.
+        choosePageMenu("Auswählen", page: 3)
+        tap(app.buttons["overview.page.1"])
+        tap(app.buttons["overview.selection.copy"])
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        XCTAssertEqual(notice.label, "In ein neues Notizbuch kopiert")
+        try assertStored("Heft", pages: 4, isTrashed: false, "Beim Kopieren bleiben die Seiten")
+        try assertStored("Heft – 2 Seiten", pages: 2, isTrashed: false, "Die Kopie ist ein eigenes Notizbuch")
+        tap(undo)
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 8))
+        XCTAssertNil(try storedNote("Heft – 2 Seiten"))
+
+        // Verschieben.
+        choosePageMenu("Auswählen", page: 1)
+        tap(app.buttons["overview.page.4"])
+        tap(app.buttons["overview.selection.move"])
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        XCTAssertEqual(notice.label, "In ein neues Notizbuch verschoben")
+        XCTAssertEqual(try storedPages("Heft"), [pages[1], pages[2]])
+        try assertStored("Heft – 2 Seiten", pages: 2, isTrashed: false, "Die Seiten bilden ein neues Notizbuch")
+        tap(undo)
+        XCTAssertTrue(waitUntil { (try? self.storedPages("Heft")) == pages })
     }
 }

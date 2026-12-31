@@ -52,23 +52,14 @@ extension SchreibwerkUITests {
     ///
     /// - Parameter page: Seitenzahl der Miniatur.
     func dismissPageMenu(page: Int) {
-        let cell = app.buttons["overview.page.\(page)"]
-        XCTAssertTrue(cell.waitForExistence(timeout: 5), "Miniatur \(page) fehlt")
-        IdleWait.install()
-        IdleWait.isSkipped = true
-        cell.press(forDuration: 1.0)
-        let entry = app.buttons["Seite duplizieren"].firstMatch
-        let isShown = entry.waitForExistence(timeout: 8)
-        Thread.sleep(forTimeInterval: 0.6)
-        let frame = isShown ? entry.frame : .zero
-        let window = app.windows.firstMatch
-        let screen = window.frame
-        window.coordinate(withNormalizedOffset: CGVector(dx: frame.midX < screen.midX ? 0.93 : 0.07, dy: frame.midY < screen.midY ? 0.90 : 0.13)).tap()
-        let isGone = entry.waitForNonExistence(timeout: 5)
-        Thread.sleep(forTimeInterval: 0.6)
-        IdleWait.isSkipped = false
-        XCTAssertTrue(isShown, "Kontextmenü der Miniatur fehlt")
-        XCTAssertTrue(isGone, "Kontextmenü schließt sich nicht")
+        withPageMenu(page: page) { entry in
+            let frame = entry.frame
+            let window = app.windows.firstMatch
+            let screen = window.frame
+            window.coordinate(withNormalizedOffset: CGVector(dx: frame.midX < screen.midX ? 0.93 : 0.07, dy: frame.midY < screen.midY ? 0.90 : 0.13)).tap()
+            XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "Kontextmenü schließt sich nicht")
+            Thread.sleep(forTimeInterval: 0.6)
+        }
     }
 
     /// Menüs „Einfügen“ und „Seite und Export“: jeder Eintrag, jede Lineatur, jedes Format, Schließen ohne Auswahl.

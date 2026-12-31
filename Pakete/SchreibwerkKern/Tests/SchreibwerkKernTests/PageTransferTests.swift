@@ -75,7 +75,7 @@ struct PageTransferTests {
 
         let after = try store.loadNote(book.id)
         #expect(after.pageIDs == (isMove ? [book.pageIDs[0], book.pageIDs[2]] : book.pageIDs))
-        #expect(record.position == 1 && record.isMove == isMove && record.replacementID == nil)
+        #expect(record.positions == [1] && record.isMove == isMove && record.replacementID == nil)
         if isMove {
             #expect(!store.files.exists(store.paths.page(book.id, page)))
         } else {

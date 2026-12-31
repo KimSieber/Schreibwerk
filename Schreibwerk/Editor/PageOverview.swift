@@ -195,8 +195,18 @@ struct PageOverview: View {
         String(localized: "Seite \(String(pageNumber)) löschen?")
     }
 
-    /// Kopfzeile: neue Seite, Überschrift (im Raster) und Schließen.
-    private var header: some View {
+    /// Kopfzeile: während der Auswahl deren Aktionen (SW-66), sonst neue Seite, Überschrift (im Raster) und Schließen.
+    @ViewBuilder private var header: some View {
+        if model.selection.isActive {
+            PageSelectionBar(model: model, isNarrow: layout == .strip)
+                .padding(.horizontal, WerkSpacing.regular)
+        } else {
+            plainHeader
+        }
+    }
+
+    /// Kopfzeile außerhalb der Auswahl.
+    private var plainHeader: some View {
         HStack(spacing: WerkSpacing.small) {
             headerButton("Neue Seite", systemImage: "plus", identifier: "overview.add") {
                 Task { await model.addPage() }
@@ -264,6 +274,8 @@ struct PageOverview: View {
     /// Zelle der Auftragsliste: erste Miniatur eines Notizbuchs, gekennzeichnet, ohne Kontextmenü und nicht verschiebbar.
     private var listCell: some View {
         let isCurrent = model.isListShown
+        // Die Liste ist keine Seite der Ablage und nicht auswählbar.
+        let isSelecting = model.selection.isActive
         return Button {
             Task {
                 await model.showList()
@@ -291,6 +303,8 @@ struct PageOverview: View {
         .accessibilityLabel(Text("Auftragsliste"))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .accessibilityIdentifier("overview.list")
+        .disabled(isSelecting)
+        .opacity(isSelecting ? 0.45 : 1)
         .id("overview.list")
     }
 
@@ -336,6 +350,68 @@ struct PageOverview: View {
         return true
     }
 
+    /// Einträge des Kontextmenüs einer Seite.
+    ///
+    /// - Parameters:
+    ///   - index: Position der Seite.
+    ///   - pageID: Kennung der Seite.
+    /// - Returns: Einträge.
+    @ViewBuilder private func pageMenu(index: Int, pageID: UUID) -> some View {
+        Button {
+            model.selection.begin(with: pageID)
+        } label: {
+            Label("Auswählen", systemImage: "checkmark.circle")
+        }
+        .accessibilityIdentifier("overview.select")
+        Button {
+            Task { await model.addPage(after: pageID) }
+        } label: {
+            Label("Neue Seite dahinter", systemImage: "plus")
+        }
+        Button {
+            Task { await model.duplicatePage(pageID) }
+        } label: {
+            Label("Seite duplizieren", systemImage: "plus.square.on.square")
+        }
+        Button {
+            Task { await model.movePage(pageID, by: -1) }
+        } label: {
+            Label("Nach vorn", systemImage: layout == .strip ? "arrow.up" : "arrow.left")
+        }
+        .disabled(index == 0)
+        Button {
+            Task { await model.movePage(pageID, by: 1) }
+        } label: {
+            Label("Nach hinten", systemImage: layout == .strip ? "arrow.down" : "arrow.right")
+        }
+        .disabled(index >= model.pageCount - 1)
+        if model.note?.kind == .notebook {
+            // Dialog: uebersicht.menue.alsNotiz
+            Menu {
+                Button {
+                    Task { await model.extractPage(pageID, isMove: true) }
+                } label: {
+                    Label("Verschieben", systemImage: "arrow.right.doc.on.clipboard")
+                }
+                .accessibilityIdentifier("overview.extract.move")
+                Button {
+                    Task { await model.extractPage(pageID, isMove: false) }
+                } label: {
+                    Label("Kopieren", systemImage: "doc.on.doc")
+                }
+                .accessibilityIdentifier("overview.extract.copy")
+            } label: {
+                Label("Als eigene Notiz", systemImage: "doc.badge.plus")
+            }
+        }
+        Divider()
+        Button(role: .destructive) {
+            pageToDelete = pageID
+        } label: {
+            Label("Seite löschen", systemImage: "trash")
+        }
+    }
+
     /// Zelle einer Seite: Vorschau, Seitenzahl, Ziehen und Kontextmenü.
     ///
     /// - Parameters:
@@ -346,8 +422,13 @@ struct PageOverview: View {
         let isCurrent = index == model.pageIndex && !model.isListShown
         let isTarget = dropTarget == pageID
         let isAsked = pageToDelete == pageID
+        let isSelecting = model.selection.isActive, isChosen = model.selection.pageIDs.contains(pageID)
         return Button {
-            select(index)
+            if isSelecting {
+                model.selection.toggle(pageID)
+            } else {
+                select(index)
+            }
         } label: {
             VStack(spacing: WerkSpacing.small) {
                 PagePreview(
@@ -368,6 +449,16 @@ struct PageOverview: View {
                         .fill(Color.red.opacity(isAsked ? 0.18 : 0))
                         .stroke(Color.red, lineWidth: isAsked ? 2.5 : 0)
                 )
+                .overlay(alignment: .topTrailing) {
+                    if isSelecting {
+                        Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(isChosen ? WerkTheme.accent : Color.secondary)
+                            .background(Circle().fill(.white).padding(2))
+                            .padding(WerkSpacing.small)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .shadow(color: .black.opacity(0.14), radius: 3, y: 1)
                 Text(verbatim: "\(index + 1)")
                     .font(.caption.monospacedDigit().weight(isCurrent ? .semibold : .regular))
@@ -377,8 +468,8 @@ struct PageOverview: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Seite \(String(index + 1))"))
-        .accessibilityValue(isAsked ? Text("Zum Löschen markiert") : Text(verbatim: ""))
-        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .accessibilityValue(isAsked ? Text("Zum Löschen markiert") : isSelecting && isChosen ? Text("Gewählt") : Text(verbatim: ""))
+        .accessibilityAddTraits((isSelecting ? isChosen : isCurrent) ? .isSelected : [])
         .accessibilityIdentifier("overview.page.\(index + 1)")
         .draggable(DraggedPage(id: pageID))
         .dropDestination(for: DraggedPage.self) { items, _ in
@@ -392,52 +483,8 @@ struct PageOverview: View {
         }
         // Dialog: uebersicht.kontextmenue.seite
         .contextMenu {
-            Button {
-                Task { await model.addPage(after: pageID) }
-            } label: {
-                Label("Neue Seite dahinter", systemImage: "plus")
-            }
-            Button {
-                Task { await model.duplicatePage(pageID) }
-            } label: {
-                Label("Seite duplizieren", systemImage: "plus.square.on.square")
-            }
-            Button {
-                Task { await model.movePage(pageID, by: -1) }
-            } label: {
-                Label("Nach vorn", systemImage: layout == .strip ? "arrow.up" : "arrow.left")
-            }
-            .disabled(index == 0)
-            Button {
-                Task { await model.movePage(pageID, by: 1) }
-            } label: {
-                Label("Nach hinten", systemImage: layout == .strip ? "arrow.down" : "arrow.right")
-            }
-            .disabled(index >= model.pageCount - 1)
-            if model.note?.kind == .notebook {
-                // Dialog: uebersicht.menue.alsNotiz
-                Menu {
-                    Button {
-                        Task { await model.extractPage(pageID, isMove: true) }
-                    } label: {
-                        Label("Verschieben", systemImage: "arrow.right.doc.on.clipboard")
-                    }
-                    .accessibilityIdentifier("overview.extract.move")
-                    Button {
-                        Task { await model.extractPage(pageID, isMove: false) }
-                    } label: {
-                        Label("Kopieren", systemImage: "doc.on.doc")
-                    }
-                    .accessibilityIdentifier("overview.extract.copy")
-                } label: {
-                    Label("Als eigene Notiz", systemImage: "doc.badge.plus")
-                }
-            }
-            Divider()
-            Button(role: .destructive) {
-                pageToDelete = pageID
-            } label: {
-                Label("Seite löschen", systemImage: "trash")
+            if !isSelecting {
+                pageMenu(index: index, pageID: pageID)
             }
         }
         // Die Rückfrage hängt an der Miniatur der Seite, die gelöscht wird, und nennt ihre Nummer.

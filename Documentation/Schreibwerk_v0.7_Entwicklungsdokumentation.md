@@ -11,7 +11,7 @@ Stand: 31.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.m
 | 2 | Runde Stiftpalette | fertig |
 | 3 | Bedienzeile und Übersicht von Whiteboard und Mindmap nach oben | fertig |
 | 4 | Ablage: Zugriffe über den Dienst, Prüfung nur beim Öffnen | fertig |
-| 5 | Notizbuch: mehrere Seiten auswählen, weicher Übergang beim Blättern | offen |
+| 5 | Notizbuch: mehrere Seiten auswählen, weicher Übergang beim Blättern | fertig |
 | 6 | Auftragsliste: eine Zeile je Auftrag, Spalten je Wochentag | offen |
 | 7 | Beschreibung des Dateiformats, Abschluss | offen |
 
@@ -224,3 +224,36 @@ Die Prozessorzeit einer Minute ohne jeden Zugriff (0,10 s) ist der Sockel des Te
 - App: `StorageCheckTests` – Prüfung und Nachschau enden, der erneute Versuch auch; **bei offenem Dokument gibt es danach keinen einzigen Zugriff** (gezählt für Notiz, Whiteboard und Bibliothek); Speichern frischt nicht auf. `StorageGatewayTests` (Quelltext; Übertragung und Protokoll warten am Tor), `NoteSyncModelTests`, `BoardSyncTests`, `SyncStateTests`.
 - **Ablage von 0.6.2:** `OldStorageTests` öffnet eine Ablage, die der Kern der Marke `v0.6.2` geschrieben hat (`Werkzeuge/Pruefung/Altablage/v0.6.2`, erzeugt mit `altablage_erzeugen.sh`): Bibliothek, Notizbuch, Whiteboard, Mindmap und PDF-Dokument erscheinen vollständig, Ansehen ändert keine ihrer Dateien.
 - Oberfläche: Was ein zweites Gerät ändert, stellen die Tests weiter von außen her; danach verlassen sie die App und kehren zurück (`leaveAndReturn`). `testTypedTextSurvives` prüft zusätzlich, dass ohne Anlass nichts geschieht: Eine Notiz, die woanders in den Papierkorb gelegt wird, bleibt ruhig, bis die App zurückkehrt. Angepasst sind `testDialogEditorNotices` (eine gelöschte Seite verschwindet ohne Hinweis), `testDialogLibraryError`, `testPDFCard` und `testUnreadableInk`.
+
+## Schritt 5 – Notizbuch
+
+### Mehrere Seiten auswählen (SW-66)
+
+- „Auswählen“ im Kontextmenü einer Seite schaltet die Seitenübersicht um: Jede Seite zeigt oben rechts einen Kreis, die gedrückte einen Haken. Im Kopf stehen die Zahl der gewählten Seiten, die drei Aktionen und „Fertig“. Das gilt im Raster und in der Leiste, auf iPad und iPhone.
+- **In neues Notizbuch kopieren oder verschieben:** die Seiten in ihrer Reihenfolge, mit allem Inhalt, nach den Regeln von `PageTransfer`; Einband und Papier wie beim Herauslösen einer Seite.
+- **Löschen** fragt einmal nach, mit der Zahl der Seiten. Löschen und Verschieben lassen sich über den Hinweis zurücknehmen. Bis er verschwindet, liegt der Inhalt gelöschter Seiten im temporären Ordner des Geräts; ein Rest wird beim nächsten Start entfernt.
+- Anhänge gelöschter Seiten (Bilder, PDF-Hintergründe) werden als Datei aufbewahrt und als Datei zurückgebracht (`FileAccess.fetch`, `importFile`), nie über den Arbeitsspeicher: Ein PDF-Hintergrund kann groß sein. Fehlt ein Anhang schon in der Ablage, lässt sich die Seite trotzdem löschen und zurückholen.
+- Ist etwas noch nicht geladen, wird nichts geschrieben. Nicht lesbare Seiten bleiben beim Löschen und Verschieben stehen, und die Meldung sagt das; kopieren lassen sie sich.
+- Sind alle Seiten gewählt, bleibt wie beim Löschen der letzten Seite eine leere Seite zurück. Die erzeugte Seite „Aufträge“ ist nicht auswählbar.
+
+### Weicher Übergang beim Blättern mit dem Finger (SW-69)
+
+**Ergebnis der Prüfung: umgesetzt.** Der Übergang arbeitet mit Bildern: Ein Bild der alten Seite gleitet hinaus, eines der neuen herein, darunter liegt schon die neue Seite in der einen PencilKit-Fläche. Er fängt keine Berührung ab. Ein Strich, der währenddessen beginnt, landet deshalb auf der neuen Seite; der Übergang endet dabei sofort. Gespeichert wird wie bisher vor dem Wechsel, am Speichern und an den Regeln aus SW-70 ändert sich nichts.
+
+- Nur bei der Wischgeste, nicht bei Seitenleiste und Übersicht, und nur zwischen beschriebenen Seiten: Von und zu der erzeugten Auftragsliste wechselt die Ansicht wie bisher, weil sie keine PencilKit-Seite ist.
+- „Bewegung reduzieren“ schaltet ihn ab.
+- Das Bild der neuen Seite ist höchstens so breit wie die Ansicht (`PageTurnTransition.imageWidth`): Bei stark vergrößertem Blatt belegte es sonst mehrere hundert Megabyte.
+- Wird nach dem Loslassen nicht geblättert – es gibt keine weitere Seite, oder das Speichern davor scheitert –, endet der Übergang sofort; nichts liegt über dem Blatt.
+
+### Beim Prüfen gefunden
+
+Die Vorläufe – alle Einzeltests, 26 betroffene Oberflächentests auf dem 13-Zoll-iPad und dem iPhone, neun davon auf dem 11-Zoll-iPad quer und hoch – zeigten drei rote Tests. Alle drei waren Mängel der Tests; an der App wurde dafür nichts geändert.
+
+- **Einzeltest zum Übergang (`PageSelectionTests`).** Der Test legte die Ansicht in ein Fenster, das nie sichtbar war. Von einer Ansicht, die noch nie gezeichnet wurde, gibt das System kein Bild; `PageTurnTransition.begin` blättert dann ohne Übergang – so ist es gewollt, in der App steht das Blatt beim Loslassen immer auf dem Bildschirm. Der Test zeigt das Fenster jetzt, wartet auf das erste Zeichnen und belegt den Fall ohne Bild eigens.
+- **`testEditorPagesAndText` und `testPageOverviewOrientation` auf dem 11-Zoll-iPad im Hochformat.** Beide setzten die Seitenleiste voraus, die es nach der unveränderten Regel nur im Querformat gibt (`PageOverview.layout`); im Hochformat ist die Übersicht ein Raster, das nach der Auswahl einer Seite dem Blatt weicht. `testEditorPagesAndText` prüft im Hochformat jetzt das Raster (`hasPageStrip`); `testPageOverviewOrientation` dreht selbst und beginnt deshalb immer quer. Im Querformat liefen beide vorher wie nachher.
+
+### Tests
+
+- Kern: `PageRemovalTests` (Entfernen, Zurücknehmen, Reihenfolge, noch nicht geladen, nicht lesbar, fehlender Anhang), `PageTransferTests` (mehrere Seiten).
+- App: `PageSelectionTests` (Auswahl, Übergang samt Bildbreite), `PageTurnTransition` in den Tests der Zeichenfläche.
+- Oberfläche: `testSelectPages`; der Helfer für das Kontextmenü einer Seite ist einer statt vier (`M2-0bd12661`). Zusätzlich auf dem 11-Zoll-iPad quer und hoch, je ohne Fehlschlag: `testSelectPages`, `testPageTurnWithFinger`, `testZoomAndPageTurnInTurns`, `testExtractPage`, `testAppendNoteToNotebook`, `testDialogPageOverview`, `testOverviewActsOnChosenPage`, `testPageOverviewOrientation`, `testEditorPagesAndText` (die beiden letzten im Hochformat nach der Anpassung).

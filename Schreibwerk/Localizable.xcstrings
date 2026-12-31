@@ -11,6 +11,36 @@
         }
       }
     },
+    "%@ Seiten bleiben, wo sie sind: Ihre Handschrift kann auf diesem Gerät nicht gelesen werden.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ pages stay where they are: their handwriting can’t be read on this device."
+          }
+        }
+      }
+    },
+    "%@ Seiten gelöscht": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ pages deleted"
+          }
+        }
+      }
+    },
+    "%@ Seiten löschen?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete %@ pages?"
+          }
+        }
+      }
+    },
     "%@ Striche": {
       "localizations": {
         "en": {
@@ -37,6 +67,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ templates, %@ practiced"
+          }
+        }
+      }
+    },
+    "%@ gewählt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ selected"
+          }
+        }
+      }
+    },
+    "%@ – %@ Seiten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – %@ pages"
+          }
+        }
+      }
+    },
+    "%@ – 1 Seite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – 1 page"
           }
         }
       }
@@ -87,6 +147,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "(handwriting)"
+          }
+        }
+      }
+    },
+    "1 Seite bleibt, wo sie ist: Ihre Handschrift kann auf diesem Gerät nicht gelesen werden.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 page stays where it is: its handwriting can’t be read on this device."
+          }
+        }
+      }
+    },
+    "1 Seite gelöscht": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 page deleted"
+          }
+        }
+      }
+    },
+    "1 Seite löschen?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete 1 page?"
           }
         }
       }
@@ -527,6 +617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Selection"
+          }
+        }
+      }
+    },
+    "Auswählen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select"
           }
         }
       }
@@ -1801,6 +1901,16 @@
         }
       }
     },
+    "Gewählt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected"
+          }
+        }
+      }
+    },
     "Geänderte Datei": {
       "localizations": {
         "en": {
@@ -2031,12 +2141,52 @@
         }
       }
     },
+    "In ein neues Notizbuch kopiert": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied to a new notebook"
+          }
+        }
+      }
+    },
+    "In ein neues Notizbuch verschoben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved to a new notebook"
+          }
+        }
+      }
+    },
     "In eine Notiz übernehmen": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Save to a note"
+          }
+        }
+      }
+    },
+    "In neues Notizbuch kopieren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy to New Notebook"
+          }
+        }
+      }
+    },
+    "In neues Notizbuch verschieben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to New Notebook"
           }
         }
       }
@@ -4387,6 +4537,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "About Schreibwerk"
+          }
+        }
+      }
+    },
+    "Über den Hinweis danach lässt es sich noch zurücknehmen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can still undo this from the notice that follows."
           }
         }
       }

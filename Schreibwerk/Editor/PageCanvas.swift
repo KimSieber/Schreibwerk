@@ -402,6 +402,7 @@ struct PageCanvas: UIViewRepresentable {
     /// Übergibt neu geladenen Seiteninhalt, geändertes Papier und das Werkzeug an die Fläche.
     func updateUIView(_ view: PageCanvasView, context: Context) {
         let coordinator = context.coordinator
+        var isNewPage = false
         if let page = model.page {
             if coordinator.shownContent != model.contentVersion {
                 coordinator.shownContent = model.contentVersion
@@ -409,6 +410,7 @@ struct PageCanvas: UIViewRepresentable {
                 if coordinator.shownPageID != page.id {
                     // Andere Seite: Eine laufende Eingabe gehört zur verlassenen Seite und ist dort schon gespeichert.
                     coordinator.shownPageID = page.id
+                    isNewPage = true
                     view.elementsView.leavePage()
                     // Berührungen der verlassenen Seite gelten nicht weiter (SW-70).
                     view.forgetTouches()
@@ -442,6 +444,9 @@ struct PageCanvas: UIViewRepresentable {
         coordinator.updateAssignments(on: view)
         coordinator.updateSearch(on: view)
         coordinator.updateLens(on: view)
+        if isNewPage {
+            coordinator.slideIn(on: view)
+        }
     }
 
     /// Vermittelt Ereignisse der Zeichenfläche an Modell und Stiftleiste.
@@ -572,9 +577,41 @@ struct PageCanvas: UIViewRepresentable {
         /// Ein Finger zieht das Blatt über seinen Rand: Ab der Schwelle nennt der Rand die Zielseite, das Loslassen blättert (SW-54).
         func pageCanvas(_ view: PageCanvasView, didPull direction: PageTurnDirection?, isReleased: Bool) {
             proxy.turnHint = isReleased ? nil : direction.flatMap { model.turnTarget($0) }
-            if isReleased, let direction, model.turnTarget(direction) != nil {
-                Task { await model.turn(direction) }
+            guard isReleased, let direction, let target = model.turnTarget(direction) else {
+                return
             }
+            // Zur Auftragsliste und von ihr weg wird wie bisher ohne Übergang geblättert: Sie ist eine eigene Ansicht über dem Blatt.
+            if !target.isList, !model.isListShown, !UIAccessibility.isReduceMotionEnabled {
+                view.turnTransition.begin(direction, on: view)
+            }
+            let left = model.currentPageID
+            Task { [weak view] in
+                await model.turn(direction)
+                if model.page == nil || model.isWaitingForStorage || model.currentPageID == left {
+                    // Die Seite ist noch nicht geladen: Statt des Übergangs erscheint „Wird geladen …“. Wurde gar nicht
+                    // geblättert, etwa nach einem Fehler beim Speichern, gibt es nichts einzufahren – die Abdeckung
+                    // bliebe sonst liegen und nähme die nächste Berührung weg.
+                    view?.turnTransition.end()
+                }
+            }
+        }
+
+        /// Lässt die neue Seite einfahren, sobald sie auf der Fläche liegt (SW-69).
+        ///
+        /// - Parameter view: Zeichenfläche.
+        func slideIn(on view: PageCanvasView) {
+            guard view.turnTransition.phase == .waiting else {
+                return
+            }
+            guard let input = model.renderInput else {
+                view.turnTransition.end()
+                return
+            }
+            view.layoutIfNeeded()
+            let frame = view.viewRect(forPageRect: CGRect(origin: .zero, size: view.pageSize))
+            let scale = view.window?.screen.scale ?? view.traitCollection.displayScale
+            let width = PageTurnTransition.imageWidth(sheetWidth: frame.width, viewWidth: view.bounds.width, scale: scale)
+            view.turnTransition.slide(to: PageRenderer.image(input, width: width), frame: frame)
         }
 
         /// Die neue Höhe eines verschobenen Zeichens geht an das Modell und wird gespeichert wie jede andere Änderung.

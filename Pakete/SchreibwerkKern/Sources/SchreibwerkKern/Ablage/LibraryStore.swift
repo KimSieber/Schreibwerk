@@ -566,21 +566,7 @@ public struct LibraryStore: Sendable {
     ///   sonst Fehler beim Lesen oder Schreiben.
     @discardableResult
     public func removePage(noteID: UUID, pageID: UUID, now: Date) throws -> NoteMetadata {
-        var note = try loadNote(noteID)
-        guard note.pageIDs.contains(pageID) else {
-            throw StorageError.notFound(pageID.uuidString)
-        }
-        note.pageIDs.removeAll { $0 == pageID }
-        if try existingPageIDs(of: note).isEmpty {
-            let page = PageMetadata(paper: note.defaultPaper, createdAt: now, modifiedAt: now)
-            try savePage(page, noteID: noteID)
-            note.pageIDs.append(page.id)
-        }
-        note.modifiedAt = now
-        try saveNote(note)
-        try files.remove(paths.page(noteID, pageID))
-        try removeUnusedAttachments(noteID: noteID)
-        return note
+        try removePages([pageID], from: noteID, now: now)
     }
 
     /// Verschiebt eine Seite innerhalb der Notiz.

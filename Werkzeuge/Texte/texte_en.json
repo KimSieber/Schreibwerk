@@ -444,5 +444,21 @@
   "Handschrift auf diesem Gerät nicht lesbar": "Handwriting not readable on this device",
   "Handschrift auf diesem Gerät nicht lesbar – sie bleibt unverändert, der Stift schreibt hier nicht": "Handwriting not readable on this device – it is kept unchanged, the pen does not write here",
   "Der Ordner wurde nicht eingerichtet; Schreibwerk arbeitet weiter mit dem bisherigen Ordner. Was schon kopiert ist, bleibt dort, ein erneuter Versuch setzt das Kopieren fort. Grund: %@": "The folder was not set up; Schreibwerk keeps working with the previous folder. What has already been copied stays there, and trying again continues the copying. Reason: %@",
-  "Das Bild lässt sich nicht laden.": "The image cannot be loaded."
+  "Das Bild lässt sich nicht laden.": "The image cannot be loaded.",
+  "Auswählen": "Select",
+  "%@ gewählt": "%@ selected",
+  "1 Seite löschen?": "Delete 1 page?",
+  "%@ Seiten löschen?": "Delete %@ pages?",
+  "Über den Hinweis danach lässt es sich noch zurücknehmen.": "You can still undo this from the notice that follows.",
+  "In neues Notizbuch kopieren": "Copy to New Notebook",
+  "In neues Notizbuch verschieben": "Move to New Notebook",
+  "Gewählt": "Selected",
+  "%@ – 1 Seite": "%@ – 1 page",
+  "%@ – %@ Seiten": "%@ – %@ pages",
+  "1 Seite bleibt, wo sie ist: Ihre Handschrift kann auf diesem Gerät nicht gelesen werden.": "1 page stays where it is: its handwriting can’t be read on this device.",
+  "%@ Seiten bleiben, wo sie sind: Ihre Handschrift kann auf diesem Gerät nicht gelesen werden.": "%@ pages stay where they are: their handwriting can’t be read on this device.",
+  "1 Seite gelöscht": "1 page deleted",
+  "%@ Seiten gelöscht": "%@ pages deleted",
+  "In ein neues Notizbuch verschoben": "Moved to a new notebook",
+  "In ein neues Notizbuch kopiert": "Copied to a new notebook"
 }
