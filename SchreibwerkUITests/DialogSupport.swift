@@ -6,6 +6,8 @@
 //  Geändert: 16.12.2026 (v0.2.5) – Dateiauswahl: Tipp auf den Speicherort
 //  wird wiederholt, wenn die Auswahl des Systems ihn übergangen hat.
 //  Geändert: 16.12.2026 (v0.3) – ebenso der Tipp auf „Mehr“ beim Abbrechen.
+//  Geändert: 02.01.2027 (v0.7.1) – Farbauswahl des Systems: zweiter Tipp,
+//  wenn ihr Dienst zu spät gestartet ist; Regler werden weit gezogen.
 //
 //  Zweck: Hilfen für die Oberflächentests der Dialoge – Schließen ohne
 //  Auswahl, Wegwischen eines Blatts, Auswahlfelder, Schieberegler und der
@@ -102,6 +104,40 @@ extension SchreibwerkUITests {
         let after = slider.value as? String ?? ""
         XCTAssertNotEqual(before, after, "Regler \(identifier) ändert seinen Wert nicht", file: file, line: line)
         return after
+    }
+
+    /// Zielstellung für einen Regler, die weit von seinem Wert entfernt liegt.
+    ///
+    /// `adjust(toNormalizedSliderPosition:)` zieht den Griff. Liegt das Ziel nah am Wert, besteht der Zug im Simulator
+    /// nur aus zwei oder drei Bewegungen; der Regler des Systems beginnt ihn dann, ändert aber nichts.
+    ///
+    /// - Parameter value: Wert des Reglers als Text, z. B. „60 %“.
+    /// - Returns: 0,2 ab einem Wert von 50 %, sonst 0,8.
+    func farSliderPosition(from value: String?) -> CGFloat {
+        let percent = Int((value ?? "").filter(\.isNumber)) ?? 0
+        return percent >= 50 ? 0.2 : 0.8
+    }
+
+    /// Öffnet die Farbauswahl des Systems über das Farbfeld einer Zeile und wartet, bis sie steht.
+    ///
+    /// Die Farbauswahl ist ein eigener Dienst des Systems. Braucht er nach seinem ersten Start länger als drei
+    /// Sekunden, verwirft das System die Anzeige ohne Meldung (Entwicklungsdokumentation 0.7.1, „Beim Prüfen
+    /// gefunden“); der Dienst läuft danach, ein zweiter Tipp öffnet die Farbauswahl.
+    ///
+    /// - Parameters:
+    ///   - row: Zeile mit dem Farbfeld am rechten Rand.
+    ///   - file: Datei des Aufrufers (für Fehlermeldungen).
+    ///   - line: Zeile des Aufrufers.
+    /// - Returns: gelbes Feld der Farbauswahl.
+    func openSystemColorPicker(from row: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let well = row.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        let color = app.otherElements[SystemNames.paletteYellow]
+        well.tap()
+        if !color.waitForExistence(timeout: 8) {
+            well.tap()
+        }
+        XCTAssertTrue(color.waitForExistence(timeout: 15), "Die Farbauswahl erscheint nicht", file: file, line: line)
+        return color
     }
 
     /// Ordner der Test-Ablage der App, vom Testprozess aus gesehen.

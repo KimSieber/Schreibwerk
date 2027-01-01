@@ -74,7 +74,9 @@ extension SchreibwerkUITests {
         open()
         XCTAssertTrue(app.buttons["ring.pen.2"].isSelected && app.buttons["ring.color.5"].isSelected, "Stift und Farbe sind markiert", file: file, line: line)
         let slider = app.sliders["ring.width"], before = slider.value as? String
-        slider.adjust(toNormalizedSliderPosition: 0.8)
+        // Weit ziehen: Ein kurzer Zug (von 60 auf 80 %) besteht im Simulator aus so wenigen Bewegungen, dass der
+        // Regler des Systems ihn beginnt, aber nichts ändert (Entwicklungsdokumentation 0.7.1, „Beim Prüfen gefunden“).
+        slider.adjust(toNormalizedSliderPosition: farSliderPosition(from: before))
         assertRingClosed("nach dem Loslassen der Stärke", file: file, line: line)
         open()
         XCTAssertNotEqual(slider.value as? String, before, "Die Stärke ist geändert", file: file, line: line)

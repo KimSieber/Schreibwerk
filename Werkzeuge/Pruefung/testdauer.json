@@ -94,7 +94,8 @@
       "testUndoOnSheet": 140,
       "testUndoWithLens": 78,
       "testUnreadableInk": 65,
-      "testZoomAndPageTurnInTurns": 99
+      "testZoomAndPageTurnInTurns": 99,
+      "testZoomWithFlatFingers": 155
     },
     "iphone": {
       "testAppendCopy": 123,
@@ -189,7 +190,8 @@
       "testUndoOnSheet": 6,
       "testUndoWithLens": 6,
       "testUnreadableInk": 53,
-      "testZoomAndPageTurnInTurns": 101
+      "testZoomAndPageTurnInTurns": 101,
+      "testZoomWithFlatFingers": 6
     }
   }
 }

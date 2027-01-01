@@ -5,6 +5,7 @@
 //  Erstellt: 22.12.2026 (v0.5.3, SW-54, SW-57, SW-58, SW-59, SW-62)
 //
 //  Geändert: 25.12.2026 (v0.6.1: Zoomen und Blättern mit dem Finger, SW-71, SW-70)
+//  Geändert: 01.01.2027 (v0.7.1: Ein einzelner großer Kontakt wird erst gemeldet, wenn kein zweiter Finger folgt, SW-86)
 //
 //  Zweck: Tests zu Stift, Finger und Hand in der App: Handballenschutz auf
 //  Blatt, Fläche und Leisten, Rückkehr des Blatts, Blättern mit dem
@@ -155,18 +156,24 @@ struct HandGuardTests {
         #expect(client.calls == [true] && reports.map(\.0) == [.beforePen] && reports[0].1 == 9)
         hand.ended(HandTouch(id: 1, isPen: false, time: 1.2))
         hand.ended(HandTouch(id: 2, isPen: true, time: 1.2))
+        // Seit 0.7.1 (SW-86) steht ein einzelner großer Kontakt erst fest, wenn kein zweiter Finger mehr folgen kann –
+        // hier beim Abheben. Vorher wurde er schon beim Aufsetzen gemeldet.
         hand.began(HandTouch(id: 3, isPen: false, radius: 50, time: 9))
-        #expect(client.calls == [true] && reports.map(\.0) == [.beforePen, .palm])
+        #expect(client.calls == [true] && reports.map(\.0) == [.beforePen])
         hand.ended(HandTouch(id: 3, isPen: false, time: 9.1))
+        #expect(client.calls == [true] && reports.map(\.0) == [.beforePen, .palm])
         hand.began(HandTouch(id: 4, isPen: false, radius: 10, time: 10))
         hand.moved(HandTouch(id: 4, isPen: false, radius: 40, time: 10.2))
-        #expect(client.calls == [true, true] && reports.last?.0 == .grown && client.since == [1, 10])
+        #expect(client.calls == [true, true] && client.since == [1, 10], "Rollen und Ziehen enden sofort")
+        hand.ended(HandTouch(id: 4, isPen: false, time: 10.3))
+        #expect(reports.last?.0 == .grown && reports.count == 3)
 
         let root = Support.emptyDirectory()
         let device = SyncDevice(id: "iPad-TEST0001", model: "iPad", system: "27.2", version: "0.5.3", build: "14")
         let log = SyncLog(root: root, device: device, isEnabled: true)
         hand.record(in: log)
         hand.began(HandTouch(id: 5, isPen: false, radius: 52.4, time: 20))
+        hand.ended(HandTouch(id: 5, isPen: false, time: 20.2))
         log.flush()
         let folder = log.deviceDirectory
         let name = try #require(try FileManager.default.contentsOfDirectory(atPath: folder.path).first)
@@ -683,9 +690,11 @@ struct HandGestureTests {
         hand.onReject = { reason, _ in reports.append(reason) }
         #expect(!hand.began(HandTouch(id: 1, isPen: false, radius: 60, time: 1)))
         #expect(!hand.began(HandTouch(id: 1, isPen: false, radius: 60, time: 1)), "zweiter Beobachter")
-        #expect(reports == [.palm], "einmal vermerkt")
+        // Seit 0.7.1 (SW-86) wird ein einzelner großer Kontakt erst vermerkt, wenn kein zweiter Finger mehr folgen kann.
+        #expect(reports.isEmpty, "noch kann ein zweiter Finger folgen")
         // Das Abheben blieb aus; die Kennung kommt wieder.
         #expect(hand.began(HandTouch(id: 1, isPen: false, radius: 10, time: 9)))
+        #expect(reports == [.palm], "einmal vermerkt")
         #expect(hand.allowsPress())
         // Berührung des Systems: Solange sie liegt, gilt die erste Entscheidung.
         let touch = UITouch()

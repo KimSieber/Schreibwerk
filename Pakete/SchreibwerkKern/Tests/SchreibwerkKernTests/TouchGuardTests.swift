@@ -6,9 +6,12 @@
 //
 //  Geändert: 25.12.2026 (v0.6.1: Zoomen und Blättern mit dem Finger, SW-71, SW-70)
 //
+//  Geändert: 01.01.2027 (v0.7.1: zwei Finger mit großer Auflagefläche sind eine Geste, SW-86)
+//
 //  Zweck: Tests zum Regelwerk der Berührungen: Reihenfolge von Hand und
-//  Stift, wachsende Auflagefläche, alle drei Stufen, zwei Finger, alle
-//  Schwellen des Blätterns, Höhe eines Auftragszeichens.
+//  Stift, wachsende Auflagefläche, alle drei Stufen, zwei Finger – auch
+//  flach aufliegend, mit am Gerät gemessenen Werten –, alle Schwellen des
+//  Blätterns, Höhe eines Auftragszeichens.
 //
 //  Abhängigkeiten: Testing, SchreibwerkKern.
 //
@@ -203,9 +206,10 @@ struct TouchGestureTests {
     @Test("Der Schutz aus SW-62 bleibt: große Auflagefläche von Anfang an, liegende Hand, Stift auf einer laufenden Geste")
     func protectionStays() {
         var hand = TouchGuard()
-        // Von Anfang an groß: nie eine Geste, auch nicht mit einem zweiten Finger.
+        // Von Anfang an groß und schon länger liegend: nie eine Geste, auch nicht mit einem zweiten Finger. Seit 0.7.1
+        // kommt der zweite hier später als `pairTime` – kurz nacheinander wären die beiden eine Geste (SW-86).
         #expect(hand.fingerBegan(1, radius: 40, at: 1) == .palm)
-        #expect(hand.fingerBegan(2, radius: 20, at: 1.1) == nil)
+        #expect(hand.fingerBegan(2, radius: 20, at: 1.6) == nil)
         #expect(hand.fingerMoved(2, radius: 40) == .grown, "neben einer liegenden Hand gibt es keine Zwei-Finger-Geste")
         #expect(hand.rejection(of: 1) == .palm)
 
@@ -291,6 +295,126 @@ struct TouchGestureTests {
         var late = TouchGuard()
         late.fingerBegan(1, radius: 10, at: 5)
         #expect(late.penBegan(8, at: 9).since == nil, "ohne Rückkehr kein Zeitpunkt")
+    }
+}
+
+/// Tests zur Regel aus 0.7.1: Zwei Finger, die kurz nacheinander aufsetzen, sind eine Geste – auch flach aufliegend (SW-86).
+///
+/// Die Auflageflächen sind am iPad gemessen (Abgleichprotokoll vom 01.01.2027): Gespreizte Finger setzen mit 42, 52,
+/// 63 und 73 Punkt Halbmesser auf; die Schwelle der Stufe „Normal“ liegt bei 35 Punkt.
+@Suite("Handballenschutz: zwei Finger sind eine Geste (SW-86)")
+struct TouchPairTests {
+    /// Am Gerät gemessene Halbmesser gespreizter Finger in Punkt.
+    static let measured: [Double] = [42, 52, 63, 73]
+    /// Paare aus Halbmessern: beide groß in jeder Reihenfolge, dazu je ein kleiner Finger vor und nach einem großen.
+    static let pairs: [[Double]] = measured.flatMap { first in measured.map { [first, $0] } } + measured.flatMap { [[20, $0], [$0, 20]] }
+
+    @Test("Zwei Finger kurz nacheinander dürfen rollen und zoomen, auch mit großer Auflagefläche und in jeder Reihenfolge", arguments: pairs)
+    func pair(radii: [Double]) {
+        var hand = TouchGuard()
+        hand.fingerBegan(1, radius: radii[0], at: 10, location: CGPoint(x: 200, y: 700))
+        let second = hand.fingerBegan(2, radius: radii[1], at: 10.2, location: CGPoint(x: 700, y: 200))
+        #expect(second == nil, "zweiter Finger mit \(radii[1]) pt nach einem mit \(radii[0]) pt")
+        #expect(hand.rejection(of: 1) == nil && hand.rejection(of: 2) == nil && hand.hasOnlyAccepted, "\(radii)")
+        // Beim Zusammenziehen liegen die Finger noch flacher auf: Die Geste bleibt.
+        let first = hand.fingerMoved(1, radius: 80, location: CGPoint(x: 260, y: 640))
+        let other = hand.fingerMoved(2, radius: 80, location: CGPoint(x: 640, y: 260))
+        #expect(first == nil && other == nil && hand.hasOnlyAccepted, "wachsende Auflagefläche verwirft das Paar nicht")
+    }
+
+    @Test("Beide Finger im selben Augenblick: Auch dann ist es eine Geste", arguments: [PalmProtection.normal, .strong])
+    func together(protection: PalmProtection) {
+        var hand = TouchGuard(protection: protection)
+        hand.fingerBegan(1, radius: 63, at: 4)
+        #expect(hand.fingerBegan(2, radius: 52, at: 4) == nil)
+        #expect(hand.hasOnlyAccepted)
+    }
+
+    @Test("Solange der Stift aufliegt, bewirkt kein Finger etwas – auch nicht zu zweit")
+    func penDown() {
+        var hand = TouchGuard()
+        _ = hand.penBegan(9, at: 1)
+        #expect(hand.fingerBegan(1, radius: 52, at: 2) == .writing)
+        #expect(hand.fingerBegan(2, radius: 63, at: 2.1) == .writing)
+        #expect(hand.rejection(of: 1) == .writing)
+        var small = TouchGuard()
+        _ = small.penBegan(9, at: 1)
+        #expect(small.fingerBegan(1, radius: 10, at: 2) == .writing)
+        #expect(small.fingerBegan(2, radius: 10, at: 2.1) == .writing)
+        // Die Hand liegt noch vom Schreiben: Ein neuer Kontakt daneben macht sie nicht zur Geste.
+        small.penEnded(9, at: 3)
+        #expect(small.fingerBegan(3, radius: 52, at: 5) == .palm)
+        #expect(small.fingerBegan(4, radius: 52, at: 5.1) == .palm)
+    }
+
+    @Test("Ein einzelner Kontakt mit großer Auflagefläche bewirkt nichts", arguments: measured)
+    func single(radius: Double) {
+        var hand = TouchGuard()
+        #expect(hand.fingerBegan(1, radius: radius, at: 1, location: CGPoint(x: 100, y: 100)) == .palm)
+        #expect(hand.fingerMoved(1, radius: radius, location: CGPoint(x: 400, y: 100)) == nil, "verworfen bleibt verworfen")
+        #expect(hand.rejection(of: 1) == .palm && !hand.hasOnlyAccepted)
+    }
+
+    @Test("Kommt der zweite Finger später als die Frist, bleibt der große Kontakt verworfen")
+    func late() {
+        var hand = TouchGuard()
+        #expect(hand.fingerBegan(1, radius: 52, at: 1) == .palm)
+        #expect(hand.fingerBegan(2, radius: 63, at: 1 + TouchGuard.pairTime + 0.1) == .palm)
+        #expect(hand.rejection(of: 1) == .palm)
+        var mixed = TouchGuard()
+        #expect(mixed.fingerBegan(1, radius: 52, at: 1) == .palm)
+        #expect(mixed.fingerBegan(2, radius: 20, at: 1 + TouchGuard.pairTime + 0.1) == nil, "ein kleiner Finger wirkt für sich")
+        #expect(mixed.rejection(of: 1) == .palm, "die liegende Hand bleibt verworfen")
+        #expect(mixed.fingerMoved(2, radius: 40) == .grown, "neben einer liegenden Hand gibt es keine Geste")
+        // Genau an der Frist gilt das Paar noch.
+        var edge = TouchGuard()
+        edge.fingerBegan(1, radius: 52, at: 1)
+        #expect(edge.fingerBegan(2, radius: 63, at: 1 + TouchGuard.pairTime) == nil)
+    }
+
+    @Test("Ein dritter großer Kontakt gehört nicht zur Geste; die beiden Finger arbeiten weiter")
+    func third() {
+        var hand = TouchGuard()
+        hand.fingerBegan(1, radius: 52, at: 1)
+        hand.fingerBegan(2, radius: 42, at: 1.1)
+        #expect(hand.fingerBegan(3, radius: 73, at: 1.2) == .palm)
+        #expect(hand.rejection(of: 1) == nil && hand.rejection(of: 2) == nil)
+        #expect(hand.fingerMoved(1, radius: 80) == nil)
+    }
+
+    @Test("Folgt der Stift den beiden Fingern rasch, kehrt das Blatt zurück; später enden nur Rollen und Zoomen", arguments: [PalmProtection.normal, .strong])
+    func penFollows(protection: PalmProtection) {
+        var hand = TouchGuard(protection: protection)
+        hand.fingerBegan(1, radius: 52, at: 5)
+        hand.fingerBegan(2, radius: 63, at: 5.1)
+        let arrival = hand.penBegan(9, at: 5.1 + protection.rewindTime)
+        #expect(arrival == TouchGuard.PenArrival(rejected: [1, 2], rewinds: true, since: 5))
+        #expect(hand.rejection(of: 1) == .beforePen && hand.rejection(of: 2) == .beforePen)
+
+        var calm = TouchGuard(protection: protection)
+        calm.fingerBegan(1, radius: 52, at: 5)
+        calm.fingerBegan(2, radius: 63, at: 5.1)
+        #expect(calm.penBegan(9, at: 8) == TouchGuard.PenArrival(rejected: [1, 2], rewinds: false))
+    }
+
+    @Test("Stufe „Stark“: Die Schwelle liegt bei 28 Punkt; das Paar gilt auch dort, der einzelne Kontakt nicht")
+    func strong() {
+        var hand = TouchGuard(protection: .strong)
+        #expect(hand.fingerBegan(1, radius: 30, at: 1) == .palm)
+        #expect(hand.fingerBegan(2, radius: 30, at: 1.3) == nil)
+        #expect(hand.hasOnlyAccepted)
+        hand.fingerEnded(1)
+        hand.fingerEnded(2)
+        #expect(hand.fingerBegan(3, radius: 30, at: 9) == .palm)
+        #expect(hand.fingerBegan(4, radius: 73, at: 10) == .palm, "später als die Frist")
+    }
+
+    @Test("Stufe „Aus“: Finger wirken immer, einzeln und zu zweit")
+    func off() {
+        var hand = TouchGuard(protection: .off)
+        #expect(hand.fingerBegan(1, radius: 73, at: 1) == nil)
+        #expect(hand.fingerBegan(2, radius: 73, at: 3) == nil)
+        #expect(hand.fingerMoved(1, radius: 120) == nil && hand.hasOnlyAccepted)
     }
 }
 

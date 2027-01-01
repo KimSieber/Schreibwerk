@@ -6,6 +6,7 @@
 //  Geändert: 13.12.2026 bis 20.12.2026 (v0.1.1 bis v0.4.3: siehe Entwicklungsdokumentationen)
 //  Geändert: 22.12.2026 (v0.5.2: Ausschnitt melden und wiederherstellen, SW-56)
 //  Geändert: 25.12.2026 (v0.6.1: Zoomen und Blättern mit dem Finger, SW-71, SW-70; Sperre für Stift und Auswahllinie bei nicht lesbarer Handschrift, SW-74)
+//  Geändert: 01.01.2027 (v0.7.1: Ein Finger, den der Handballenschutz mit einem zweiten wieder zulässt, zählt als Berührung mit, SW-86)
 //
 //  Zweck: Zeichenfläche einer Seite. Verbindet die PencilKit-Fläche
 //  (Schreiben, Radieren, Lasso, Lineal, Zoomen und Verschieben) mit dem
@@ -227,6 +228,9 @@ final class TouchObserver: UIGestureRecognizer {
     weak var hand: HandGuard?
     /// Berührungen, die zählen.
     private var active: Set<Int> = []
+    /// Berührungen, die auf der Ansicht liegen, aber verworfen sind. Lässt der Handballenschutz eine davon wieder zu –
+    /// als einen von zwei Fingern –, zählt sie von da an mit.
+    private var waiting: Set<Int> = []
     /// Art der zuletzt begonnenen Berührung (Finger oder Stift).
     private(set) var lastTouchType = UITouch.TouchType.direct
 
@@ -256,16 +260,32 @@ final class TouchObserver: UIGestureRecognizer {
         guard kept.count != active.count else {
             return
         }
+        waiting.formUnion(active.subtracting(kept))
         active = kept
         if kept.isEmpty {
             handler?(.discarded, .zero, 0)
         }
     }
 
+    /// Zählt Berührungen mit, die verworfen waren und die der Handballenschutz wieder zugelassen hat.
+    ///
+    /// Sonst gälte ein Finger, zu dem ein zweiter kam, weiter als nicht vorhanden – und der zweite als einzelner:
+    /// Mitten im Zoomen begänne ein langer Druck.
+    private func takeReadmitted() {
+        guard let hand else {
+            return
+        }
+        let back = waiting.filter { hand.rules.began(of: $0) != nil && hand.rules.rejection(of: $0) == nil }
+        waiting.subtract(back)
+        active.formUnion(back)
+    }
+
     /// Beginn einer Berührung.
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         let accepted = touches.filter { hand?.accepts($0) ?? true }
         dropRejected()
+        waiting.formUnion(touches.subtracting(accepted).map { ObjectIdentifier($0).hashValue })
+        takeReadmitted()
         guard let first = accepted.first else {
             return
         }
@@ -301,6 +321,7 @@ final class TouchObserver: UIGestureRecognizer {
     private func finish(_ touches: Set<UITouch>, _ event: UIEvent) {
         let counted = touches.filter { active.contains(ObjectIdentifier($0).hashValue) }
         active.subtract(counted.map { ObjectIdentifier($0).hashValue })
+        waiting.subtract(touches.map { ObjectIdentifier($0).hashValue })
         if let hand {
             touches.forEach { hand.ended(HandTouch($0)) }
         }
@@ -316,6 +337,7 @@ final class TouchObserver: UIGestureRecognizer {
     override func reset() {
         super.reset()
         active = []
+        waiting = []
     }
 
     /// Der Beobachter hält keine andere Geste auf.

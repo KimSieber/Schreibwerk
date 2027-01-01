@@ -3,6 +3,7 @@
 //  Schreibwerk
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 25.12.2026 (v0.6.1, SW-82)
+//  Geändert: 01.01.2027 (v0.7.1: `HandTouch` als weiterer Nutzer genannt, SW-86)
 //
 //  Zweck: Startargumente der App, soweit sie wirken dürfen. Dieser Typ ist
 //  die einzige Stelle, die die Startargumente liest; wer einen Testschalter
@@ -15,7 +16,8 @@
 //
 //  Abgrenzung: Was ein Schalter bewirkt, steht bei dem, der ihn auswertet
 //  (`StorageLocationResolver`, `LockModel`, `LibraryModel`, `PenToolbar`,
-//  `DemoContent`). Ein Test (`TestArgumentsTests`) hält fest, dass keine
+//  `DemoContent`; seit 0.7.1 `HandTouch` für die Auflagefläche der Finger
+//  im Simulator). Ein Test (`TestArgumentsTests`) hält fest, dass keine
 //  andere Datei der App die Startargumente liest.
 //
 //  Abhängigkeiten: Foundation.

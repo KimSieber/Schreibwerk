@@ -6,6 +6,8 @@
 //
 //  Geändert: 25.12.2026 (v0.6.1: zwei Finger gelten von Beginn an als Geste, ein einzelner Finger nach deutlichem Weg; eine Abweisung nimmt nur zurück, was zur Berührung gehört, SW-71, SW-70)
 //
+//  Geändert: 01.01.2027 (v0.7.1: Zwei Finger kurz nacheinander sind eine Geste, auch wenn sie flach aufliegen, SW-86)
+//
 //  Zweck: Regelwerk des Handballenschutzes – welche Fingerberührung etwas
 //  bewirken darf, während mit dem Stift geschrieben wird:
 //  - `PalmProtection`: die drei Stufen mit ihren Werten;
@@ -13,9 +15,10 @@
 //    solange der Stift aufliegt und kurz danach, bei großer oder
 //    wachsender Auflagefläche und wenn der Stift kurz nach der Hand
 //    aufsetzt.
-//  Verworfen bleibt eine Berührung, bis der Finger abhebt. Ausnahme: Zwei
+//  Verworfen bleibt eine Berührung, bis der Finger abhebt. Ausnahmen: Zwei
 //  Finger, die beide erst nach dem Abheben des Stifts aufsetzen, dürfen
-//  rollen und zoomen.
+//  rollen und zoomen; ebenso zwei Finger, die kurz nacheinander aufsetzen,
+//  auch wenn einer oder beide so groß aufliegen wie eine Hand.
 //
 //  Seit 0.6.1 (SW-70, SW-71): Eine gewollte Geste verwirft keine wachsende
 //  Auflagefläche mehr – zwei zugelassene Finger (Zoomen, Rollen) und ein
@@ -24,6 +27,16 @@
 //  Tippen; das Blatt sprang sonst auf den Stand vor der Geste zurück.
 //  Eine Kennung, die das System neu vergibt, erbt keine alte Entscheidung;
 //  `reset` leert den Zustand (Seitenwechsel, Hintergrund).
+//
+//  Seit 0.7.1 (SW-86): Gespreizte Finger setzen am Gerät mit 42 bis 73
+//  Punkt Halbmesser auf – über der Schwelle für eine Hand. Setzen zwei
+//  Finger innerhalb von `pairTime` auf und liegt sonst keiner, gelten
+//  beide als gewollte Geste, gleich in welcher Reihenfolge und wie groß
+//  sie aufliegen; der zuerst verworfene wird wieder zugelassen. Es bleibt:
+//  Solange der Stift aufliegt und in der Sperrzeit nach seinem Abheben,
+//  wirkt keine große Auflagefläche; ein einzelner großer Kontakt wirkt
+//  nie; der Stift beendet auch diese Geste und nimmt sie zurück, wenn er
+//  rasch folgt.
 //
 //  Abgrenzung: Gesten, Rollen und Zeichenfläche → App (`HandGuard`,
 //  `HandBlocker`); Blättern mit dem Finger → `PageTurn`.
@@ -108,6 +121,8 @@ public struct TouchGuard: Equatable, Sendable {
         var isDeliberate = false
         /// `true`, wenn die Auflagefläche während einer gewollten Geste auf die Größe einer Hand gewachsen ist.
         var isSpared = false
+        /// `true`, wenn die Berührung so groß wie eine Hand aufsetzte und als einer von zwei Fingern trotzdem wirkt.
+        var isAdmittedLarge = false
     }
 
     /// Folge des Aufsetzens des Stifts.
@@ -231,7 +246,9 @@ public struct TouchGuard: Equatable, Sendable {
     /// ändert nichts. Dieselbe Kennung mit einem anderen Zeitpunkt ist eine neue Berührung: Das System vergibt
     /// Kennungen neu, und das Abheben der früheren wurde nie gemeldet. Sie erbt deren Entscheidung nicht (SW-70).
     ///
-    /// Zwei zugelassene Finger, die kurz nacheinander aufsetzen, gelten als gewollte Geste (SW-71).
+    /// Zwei zugelassene Finger, die kurz nacheinander aufsetzen, gelten als gewollte Geste (SW-71). Seit 0.7.1 gilt
+    /// das auch, wenn einer oder beide so groß aufliegen wie eine Hand: Der zuerst verworfene Finger wird dann wieder
+    /// zugelassen (SW-86, `pairPartner`).
     ///
     /// - Parameters:
     ///   - id: Kennung der Berührung.
@@ -254,6 +271,12 @@ public struct TouchGuard: Equatable, Sendable {
             reason = nil
             waiting.forEach { fingers[$0]?.rejection = nil }
         }
+        // Zwei Finger kurz nacheinander sind eine Geste, auch wenn sie flach aufliegen (SW-86).
+        let partner = pairPartner(for: reason, at: time)
+        if let partner {
+            reason = nil
+            fingers[partner]?.rejection = nil
+        }
         let others = fingers.values.map(\.began).max()
         fingers[id] = Finger(began: time, radius: radius, rejection: reason, start: location)
         if reason == nil {
@@ -262,7 +285,44 @@ public struct TouchGuard: Equatable, Sendable {
                 markGesture()
             }
         }
+        if let partner, let palmRadius = protection.palmRadius {
+            for member in [partner, id] where (fingers[member]?.radius ?? 0) >= palmRadius {
+                fingers[member]?.isAdmittedLarge = true
+            }
+        }
         return reason
+    }
+
+    /// Prüft, ob ein Zeitpunkt in der Sperrzeit nach dem Abheben des Stifts liegt.
+    ///
+    /// - Parameter time: Zeitpunkt.
+    /// - Returns: `true`, solange Finger nach dem Abheben noch nicht wirken.
+    private func isLocked(at time: TimeInterval) -> Bool {
+        liftedAt.map { time - $0 < protection.lockTime } ?? false
+    }
+
+    /// Sucht den einen liegenden Finger, mit dem eine neue Berührung trotz großer Auflagefläche eine Geste bildet (SW-86).
+    ///
+    /// Bedingungen: Der Stift liegt nicht auf; es liegt genau ein anderer Finger, und er setzte höchstens `pairTime`
+    /// früher auf; beide setzten außerhalb der Sperrzeit nach dem Abheben des Stifts auf; keiner ist aus einem
+    /// anderen Grund verworfen als wegen seiner Auflagefläche. Zwei Finger unter der Schwelle brauchen die Regel
+    /// nicht – sie wirken ohnehin.
+    ///
+    /// - Parameters:
+    ///   - reason: Grund, aus dem die neue Berührung für sich allein nichts bewirkte, oder `nil`.
+    ///   - time: Zeitpunkt ihres Aufsetzens.
+    /// - Returns: Kennung des liegenden Fingers oder `nil`, wenn die beiden keine solche Geste bilden.
+    private func pairPartner(for reason: TouchRejection?, at time: TimeInterval) -> Int? {
+        guard protection != .off, !isPenDown, fingers.count == 1, let other = fingers.first,
+              time - other.value.began <= Self.pairTime, !isLocked(at: other.value.began), !isLocked(at: time) else {
+            return nil
+        }
+        let isOwnSize = reason == nil || reason == .palm
+        let isOtherSize = other.value.rejection == nil || other.value.rejection == .palm || other.value.rejection == .grown
+        guard isOwnSize, isOtherSize, reason != nil || other.value.rejection != nil else {
+            return nil
+        }
+        return other.key
     }
 
     /// Liegen mindestens zwei Finger und ist keiner verworfen, gehören alle zu einer gewollten Geste.
@@ -305,7 +365,8 @@ public struct TouchGuard: Equatable, Sendable {
             return nil
         }
         if finger.rejection == nil, fingers[id]?.isDeliberate == true {
-            fingers[id]?.isSpared = true
+            // Wer schon groß aufsetzte und als einer von zwei Fingern zugelassen ist, ist nicht „gewachsen“.
+            fingers[id]?.isSpared = !finger.isAdmittedLarge
             return nil
         }
         fingers[id]?.rejection = .grown
@@ -349,6 +410,27 @@ public struct TouchGuard: Equatable, Sendable {
     /// - Returns: `true`, wenn die Berührung als Teil einer gewollten Geste trotz großer Auflagefläche weiter wirkt.
     public func isSpared(_ id: Int) -> Bool {
         fingers[id]?.isSpared ?? false
+    }
+
+    /// Liegende Finger, die so groß wie eine Hand aufsetzten und als einer von zwei Fingern trotzdem wirken (SW-86).
+    public var admittedLarge: [Int] {
+        fingers.filter { $0.value.isAdmittedLarge && $0.value.rejection == nil }.keys.sorted()
+    }
+
+    /// Prüft, ob ein einzelner Kontakt mit großer Auflagefläche noch eine Geste werden kann, wenn ein zweiter Finger folgt.
+    ///
+    /// Gebraucht für das Protokoll: Solange das offen ist, steht nicht fest, ob die Berührung verworfen bleibt.
+    ///
+    /// - Parameters:
+    ///   - id: Kennung der Berührung.
+    ///   - time: Zeitpunkt, zu dem gefragt wird.
+    /// - Returns: `true`, solange die Berührung allein liegt, nur wegen ihrer Auflagefläche verworfen ist, der Stift
+    ///   nicht aufliegt und `pairTime` seit ihrem Aufsetzen nicht verstrichen ist.
+    public func awaitsPartner(_ id: Int, at time: TimeInterval) -> Bool {
+        guard protection != .off, !isPenDown, fingers.count == 1, let finger = fingers[id] else {
+            return false
+        }
+        return (finger.rejection == .palm || finger.rejection == .grown) && time - finger.began <= Self.pairTime && !isLocked(at: finger.began)
     }
 
     /// Zeitpunkt, zu dem der früheste der liegenden Finger aufsetzte.

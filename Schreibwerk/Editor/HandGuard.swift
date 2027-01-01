@@ -8,6 +8,8 @@
 //
 //  Geändert: 29.12.2026 (v0.7: Ein Knopf, den der Stift drückt, löst auch aus, wenn sich dabei die Hand auflegt, SW-90)
 //
+//  Geändert: 01.01.2027 (v0.7.1: Zwei flach aufliegende Finger sind eine Geste; die Sperre meldet sich für Blatt und Fläche auf dieselbe Weise an; Testschalter für die Auflagefläche, SW-86)
+//
 //  Zweck: Handballenschutz eines geöffneten Dokuments. Die Regeln stehen im
 //  Kern (`TouchGuard`); hier werden Berührungen beobachtet und verworfen:
 //  - `HandGuard`: Zustand je Dokument, gemeinsam für Blatt, Fläche,
@@ -30,6 +32,14 @@
 //  Zeichenflächen erfahren, seit wann zurückzunehmen ist, und kehren nur
 //  an eine Stelle zurück, die zu dieser Berührung gehört. `reset` leert
 //  den Zustand bei Seitenwechsel, im Hintergrund und ohne Fenster.
+//
+//  Seit 0.7.1 (SW-86): Zwei Finger, die kurz nacheinander aufsetzen, sind
+//  eine Geste, auch wenn sie flach aufliegen (Regel im Kern). Das Protokoll
+//  nennt sie als „belassen“; ein einzelner großer Kontakt steht erst als
+//  „verworfen“ darin, wenn feststeht, dass kein zweiter Finger folgt. Die
+//  Sperre nennt dem System selbst, welche Gesten auf sie warten
+//  (`shouldBeRequiredToFail`): Das gilt auch für eine Zoomgeste, die die
+//  Fläche erst später anlegt – vorher wartete die des Notizblatts nie.
 //
 //  Abhängigkeiten: SwiftUI, UIKit, PencilKit, SchreibwerkKern.
 //
@@ -64,7 +74,7 @@ struct HandTouch: Equatable {
     ///   - time: Zeitpunkt.
     ///   - location: Ort im Fenster.
     ///   - isOnInk: `true` auf einer Zeichenfläche.
-    init(id: Int, isPen: Bool, radius: Double = 8, time: TimeInterval, location: CGPoint? = nil, isOnInk: Bool = true) {
+    init(id: Int, isPen: Bool, radius: Double = HandTouch.fingertipRadius, time: TimeInterval, location: CGPoint? = nil, isOnInk: Bool = true) {
         self.id = id
         self.isPen = isPen
         self.radius = radius
@@ -88,17 +98,38 @@ struct HandTouch: Equatable {
         return false
     }
 
+    /// Name des Testschalters, der im Simulator die Auflagefläche der Finger auf den Zeichenflächen vorgibt.
+    static let radiusArgument = "-UITestFingerRadius"
+    /// Auflagefläche einer Fingerkuppe: Sie gilt im Simulator, solange kein Test eine andere vorgibt.
+    static let fingertipRadius: Double = 8
+    /// Im Simulator vorgegebene Auflagefläche der Finger auf den Zeichenflächen.
+    static let simulatedRadius = testRadius(.current) ?? fingertipRadius
+
+    /// Auflagefläche, die ein Oberflächentest für Finger auf den Zeichenflächen vorgibt (SW-86).
+    ///
+    /// Der Simulator misst keine Auflagefläche; mit dem Schalter setzt ein Test die am Gerät gemessenen Werte flach
+    /// aufliegender Finger. Wie alle Vorgaben der Oberflächentests gilt das nur im Debug-Bau (`TestArguments`).
+    ///
+    /// - Parameter arguments: Startargumente, soweit sie wirken dürfen.
+    /// - Returns: Halbmesser in Punkt; `nil`, wenn der Schalter fehlt oder keine Zahl über null nennt.
+    static func testRadius(_ arguments: TestArguments) -> Double? {
+        arguments.value(of: radiusArgument).flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
+    }
+
     /// Liest die Angaben einer Berührung des Systems.
     ///
     /// Der Simulator misst keine Auflagefläche, sondern meldet je Gerätemodell einen festen Wert (iPad 13 Zoll 37,2 Punkt,
-    /// iPad 11 Zoll 31,9 Punkt). Dort gilt deshalb die Fläche einer Fingerkuppe; sonst wäre jeder Finger eine Hand.
+    /// iPad 11 Zoll 31,9 Punkt). Dort gilt deshalb die Fläche einer Fingerkuppe; sonst wäre jeder Finger eine Hand. Ein
+    /// Oberflächentest kann für die Zeichenflächen einen anderen Wert vorgeben (`testRadius`); neben ihnen bleibt es
+    /// bei der Fingerkuppe, damit Knöpfe weiter auslösen.
     ///
     /// - Parameter touch: Berührung.
     init(_ touch: UITouch) {
         #if targetEnvironment(simulator)
+        let isOnInk = Self.isInk(touch.view)
         self.init(
-            id: ObjectIdentifier(touch).hashValue, isPen: touch.type == .pencil, time: touch.timestamp, location: touch.location(in: nil),
-            isOnInk: Self.isInk(touch.view)
+            id: ObjectIdentifier(touch).hashValue, isPen: touch.type == .pencil, radius: isOnInk ? Self.simulatedRadius : Self.fingertipRadius,
+            time: touch.timestamp, location: touch.location(in: nil), isOnInk: isOnInk
         )
         #else
         self.init(
@@ -149,6 +180,12 @@ final class HandGuard {
     var onReject: ((TouchRejection, Double) -> Void)?
     /// Hält eine Berührung fest, deren Auflagefläche gewachsen ist und die als Teil einer gewollten Geste weiter wirkt.
     var onSpare: ((Double) -> Void)?
+    /// Hält eine Berührung fest, die so groß wie eine Hand aufsetzte und als einer von zwei Fingern trotzdem wirkt (SW-86).
+    var onAdmit: ((Double) -> Void)?
+    /// Einzelne Kontakte mit großer Auflagefläche, bei denen noch offen ist, ob ein zweiter Finger folgt: Grund und Auflagefläche.
+    ///
+    /// Erst wenn das feststeht, kommt der Eintrag ins Protokoll – „verworfen“ oder, als Teil eines Paars, „belassen“.
+    private var undecided: [Int: (reason: TouchRejection, radius: Double)] = [:]
     /// Zeichenflächen, die Rollen und Ziehen abbrechen.
     private var clients: [() -> HandGuardClient?] = []
     /// Letzte Fingerberührung des Fensters: Kennung, ob sie verworfen ist, und wann sie endete.
@@ -201,19 +238,54 @@ final class HandGuard {
             if !arrival.rejected.isEmpty || arrival.rewinds {
                 tellClients(rewindsSince: arrival.since)
             }
+            settle(at: touch.time)
             lastPress = nil
             penPress = touch.isOnInk ? nil : (touch.id, nil)
             return true
         }
         let isKnown = rules.began(of: touch.id) == touch.time
+        let admitted = rules.admittedLarge
         let reason = rules.fingerBegan(touch.id, radius: touch.radius, at: touch.time, location: touch.location)
         if !isKnown {
             lastPress = (touch.id, reason != nil, nil)
-            if let reason {
-                report(reason, radius: touch.radius)
+            for finger in rules.admittedLarge where !admitted.contains(finger) {
+                undecided[finger] = nil
+                onAdmit?(rules.radius(of: finger) ?? touch.radius)
             }
+            if let reason {
+                note(reason, for: touch)
+            }
+            settle(at: touch.time)
         }
         return reason == nil
+    }
+
+    /// Hält eine verworfene Fingerberührung fest – sofort oder, solange noch ein zweiter Finger folgen kann, später.
+    ///
+    /// - Parameters:
+    ///   - reason: Grund.
+    ///   - touch: Berührung.
+    private func note(_ reason: TouchRejection, for touch: HandTouch) {
+        // Kam die Kennung wieder, ohne dass die frühere Berührung abhob, steht für die frühere fest: verworfen.
+        if let earlier = undecided.removeValue(forKey: touch.id) {
+            report(earlier.reason, radius: earlier.radius)
+        }
+        if rules.awaitsPartner(touch.id, at: touch.time) {
+            undecided[touch.id] = (reason, touch.radius)
+        } else {
+            report(reason, radius: touch.radius)
+        }
+    }
+
+    /// Hält als verworfen fest, was nicht mehr Teil einer Geste mit zwei Fingern werden kann.
+    ///
+    /// - Parameter time: Zeitpunkt der Berührung, die den Anlass gibt.
+    private func settle(at time: TimeInterval) {
+        for finger in undecided.keys.sorted() where !rules.awaitsPartner(finger, at: time) {
+            if let entry = undecided.removeValue(forKey: finger) {
+                report(entry.reason, radius: entry.radius)
+            }
+        }
     }
 
     /// Eine Berührung bewegt sich oder ändert ihre Auflagefläche.
@@ -229,7 +301,7 @@ final class HandGuard {
         // Zurückgenommen wird, was seit dem Aufsetzen des frühesten liegenden Fingers geschah.
         let since = rules.earliestFingerBegan
         if let reason = rules.fingerMoved(touch.id, radius: touch.radius, location: touch.location) {
-            report(reason, radius: touch.radius)
+            note(reason, for: touch)
             if lastPress?.id == touch.id {
                 lastPress?.isRejected = true
             }
@@ -237,6 +309,7 @@ final class HandGuard {
         } else if !wasSpared, rules.isSpared(touch.id) {
             onSpare?(touch.radius)
         }
+        settle(at: touch.time)
         return rules.rejection(of: touch.id) == nil
     }
 
@@ -259,6 +332,8 @@ final class HandGuard {
             lastPress?.endedAt = uptime()
         }
         rules.fingerEnded(touch.id)
+        // Der Kontakt hebt ab, ohne dass ein zweiter Finger kam: Er bleibt verworfen.
+        settle(at: touch.time)
         return isAccepted
     }
 
@@ -285,6 +360,7 @@ final class HandGuard {
         rules.reset()
         lastPress = nil
         penPress = nil
+        undecided = [:]
     }
 
     /// Prüft, ob ein Knopf auslösen darf: nicht, wenn ihn eine verworfene Berührung gedrückt hat.
@@ -333,7 +409,8 @@ final class HandGuard {
     /// Schreibt verworfene Berührungen in das Abgleichprotokoll, solange es eingeschaltet ist.
     ///
     /// Seit 0.6.1 auch Berührungen, deren Auflagefläche in einer gewollten Geste gewachsen ist („belassen“): Daran
-    /// lässt sich am echten Gerät ablesen, wie groß Daumen und Finger beim Zoomen und Blättern aufliegen.
+    /// lässt sich am echten Gerät ablesen, wie groß Daumen und Finger beim Zoomen und Blättern aufliegen. Seit 0.7.1
+    /// ebenso Finger, die schon groß aufsetzen und als einer von zweien wirken (SW-86).
     ///
     /// - Parameter log: Abgleichprotokoll oder `nil`.
     func record(in log: SyncLog?) {
@@ -348,6 +425,12 @@ final class HandGuard {
                 return
             }
             log.record(SyncEvent(kind: "beruehrung", path: "", result: "belassen", detail: "Auflagefläche gewachsen, Geste läuft, \(Int(radius.rounded())) pt"))
+        }
+        onAdmit = { radius in
+            guard let log, log.isEnabled else {
+                return
+            }
+            log.record(SyncEvent(kind: "beruehrung", path: "", result: "belassen", detail: "große Auflagefläche, zwei Finger, \(Int(radius.rounded())) pt"))
         }
     }
 }
@@ -456,8 +539,13 @@ struct HandWatcher: UIViewRepresentable {
 ///
 /// Verarbeitung: Die Gesten der PencilKit-Fläche warten auf das Scheitern dieser Geste. Dürfen alle Berührungen
 /// wirken, scheitert sie sofort. Sonst bleibt sie offen, bis alle abheben, und schlägt dann an – damit entfallen
-/// Rollen und Zoomen für diese Berührungen ganz. Kommt zu einem Finger, der allein nach dem Abheben des Stifts
-/// nichts bewirkt, ein zweiter, dürfen beide rollen und zoomen.
+/// Rollen und Zoomen für diese Berührungen ganz. Kommt zu einem Finger, der allein nichts bewirkt – nach dem Abheben
+/// des Stifts oder wegen seiner Auflagefläche –, rechtzeitig ein zweiter, dürfen beide rollen und zoomen.
+///
+/// Anmeldung (seit 0.7.1, SW-86): Die Sperre nennt dem System selbst, welche Gesten auf sie warten
+/// (`shouldBeRequiredToFail`). Das System fragt bei jedem Erkennen neu; so wartet auch eine Zoomgeste, die die Fläche
+/// erst anlegt, wenn sie zoomen kann. Vorher wurde einmal angemeldet (`require(toFail:)`): Die Fläche des Whiteboards
+/// hatte ihre Zoomgeste da schon, die des Notizblatts noch nicht – dessen Zoomen wartete nie auf die Sperre.
 final class HandBlocker: UIGestureRecognizer {
     /// Entscheidung über die liegenden Berührungen.
     enum Verdict: Equatable {
@@ -485,6 +573,8 @@ final class HandBlocker: UIGestureRecognizer {
     var onFirstTouch: (TimeInterval) -> Void = { _ in }
     /// Berührungen, die gerade auf der Fläche liegen.
     private var active: Set<Int> = []
+    /// Fläche, deren Rollen und Zoomen auf diese Geste warten.
+    private weak var scrollView: UIScrollView?
 
     /// Legt die Geste an.
     ///
@@ -500,11 +590,28 @@ final class HandBlocker: UIGestureRecognizer {
 
     /// Lässt Rollen und Zoomen einer Fläche auf diese Geste warten.
     ///
+    /// Gleich, wann die Fläche ihre Zoomgeste anlegt: Gefragt wird, wenn eine Geste zu erkennen beginnt (`holdsBack`).
+    ///
     /// - Parameter scrollView: Zeichenfläche.
     func guardScrolling(of scrollView: UIScrollView) {
+        self.scrollView = scrollView
         scrollView.addGestureRecognizer(self)
-        scrollView.panGestureRecognizer.require(toFail: self)
-        scrollView.pinchGestureRecognizer?.require(toFail: self)
+    }
+
+    /// Prüft, ob eine Geste auf das Scheitern dieser Sperre wartet: das Rollen und das Zoomen der angemeldeten Fläche.
+    ///
+    /// - Parameter recognizer: Geste.
+    /// - Returns: `true` für die Roll- und die Zoomgeste der Fläche, sonst `false`.
+    func holdsBack(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard let scrollView else {
+            return false
+        }
+        return recognizer === scrollView.panGestureRecognizer || recognizer === scrollView.pinchGestureRecognizer
+    }
+
+    /// Rollen und Zoomen der Fläche warten auf das Scheitern dieser Geste; das System fragt bei jedem Erkennen.
+    override func shouldBeRequiredToFail(by otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        holdsBack(otherGestureRecognizer)
     }
 
     /// Finger setzen auf.

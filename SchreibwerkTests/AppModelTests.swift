@@ -166,6 +166,10 @@ struct AppModelTests {
         await restarted.start()
         #expect(restarted.phase == .ready && restarted.location?.root.standardizedFileURL == old.standardizedFileURL)
         #expect(restarted.library?.snapshot.notes.map(\.title) == ["Bleibt"])
+        // Der Test hält hier zwei Apps zugleich auf demselben Ordner, was es im Gebrauch nicht gibt. Die zweite erkennt
+        // im Hintergrund Text und schreibt ihn; erst wenn sie damit fertig ist, kopiert die erste. Sonst trifft das
+        // Kopieren auf die Zwischendatei eines Schreibens, die gleich darauf fort ist.
+        await restarted.library?.waitForIndexing()
 
         // Erneuter Versuch, nachdem das Hindernis fort ist: Er baut auf dem Kopierten auf, nichts ist doppelt.
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: paths.notes.path)

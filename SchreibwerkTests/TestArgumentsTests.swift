@@ -3,6 +3,7 @@
 //  SchreibwerkTests
 //  Autor: Kim Sieber (erstellt mit Claude)
 //  Erstellt: 25.12.2026 (v0.6.1, SW-82)
+//  Geändert: 01.01.2027 (v0.7.1: Schalter für die Auflagefläche der Finger, SW-86)
 //
 //  Zweck: Hält fest, dass Testschalter nur in Debug-Bauten wirken:
 //  - `TestArguments` liefert außerhalb von Debug-Bauten nichts; jeder
@@ -142,6 +143,8 @@ struct TestArgumentsTests {
         #expect(StorageTiming(arguments: TestArguments(Self.switches)).notice == .seconds(25))
         #expect(PenToolbar.testWidthLimit(release) == nil)
         #expect(PenToolbar.testWidthLimit(TestArguments(Self.switches)) == 330)
+        #expect(HandTouch.testRadius(TestArguments(Self.switches + ["-UITestFingerRadius", "52"], isDebugBuild: false)) == nil)
+        #expect(HandTouch.testRadius(TestArguments(Self.switches + ["-UITestFingerRadius", "52"])) == 52)
         #expect(!DemoContent.isRequested(TestArguments(["-UITestStorage", "demo"], isDebugBuild: false)))
 
         // Der App-Zustand als Ganzes: Mit den Schaltern eines Oberflächentests beginnt er im Release-Bau im Ordner der App.

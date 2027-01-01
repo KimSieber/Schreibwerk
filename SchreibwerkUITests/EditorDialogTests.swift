@@ -478,9 +478,7 @@ extension SchreibwerkUITests {
             let first = app.buttons["color.0"]
             XCTAssertTrue(first.waitForExistence(timeout: 8), "Fenster des Stifts fehlt")
             let stored = first.label
-            app.buttons["Eigene Farbe"].coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-            let color = app.otherElements[SystemNames.paletteYellow]
-            XCTAssertTrue(color.waitForExistence(timeout: 15), "Die Farbauswahl erscheint nicht")
+            let color = openSystemColorPicker(from: app.buttons["Eigene Farbe"])
             shot("50-Farbauswahl")
             color.tap()
             XCTAssertTrue(waitUntil { first.label != stored }, "Die eigene Farbe steht vorn im Farbspeicher")
