@@ -207,8 +207,8 @@ Begründungen und Einzelheiten je Version stehen in den Entwicklungsdokumentatio
 - Geprüft wird auf einem iPad- und einem iPhone-Simulator (iPad Pro 13"; andere iPad-Größen deckt der Prüflauf nicht ab – bei Änderungen an Leisten, Fenstern oder Tastatur einzelne Oberflächentests zusätzlich auf einem 11-Zoll-iPad laufen lassen, quer und mit `TEST_RUNNER_HOCHFORMAT=1` vor dem Aufruf hoch):
 
 ```
-xcodebuild test -project Schreibwerk.xcodeproj -scheme Schreibwerk \
-  -destination 'platform=iOS Simulator,name=<Gerät>' \
+lockf -k /tmp/xcode.lock xcodebuild test -project Schreibwerk.xcodeproj -scheme Schreibwerk \
+  -destination 'platform=iOS Simulator,id=<UDID>' -only-testing:<Test> \
   -enableCodeCoverage YES -resultBundlePath <Ergebnis.xcresult>
 xcrun xccov view --report --json <Ergebnis.xcresult> > abdeckung.json
 python3 Werkzeuge/Pruefung/abdeckung.py abdeckung.json 90
@@ -227,7 +227,7 @@ Der ganze Prüflauf in einem Schritt – Dialogverzeichnis, Dokumentations- und 
 Werkzeuge/Pruefung/pruefen.sh "<iPad-Simulator>" "<iPhone-Simulator>" [Ergebnisordner]
 ```
 
-Das Skript baut einmal, prüft zusätzlich das Release-Archiv auf Warnungen, darauf, dass der Ausweis der Tests darin fehlt, und auf die Datenschutz-Manifeste, schreibt die Versionen der Werkzeuge nach `versionen.txt` und lässt die beiden Simulatoren gleichzeitig laufen. Nie zwei Läufe gleichzeitig auf demselben Simulator. **Während eines Prüflaufs wird auf dem Rechner nichts anderes gebaut oder getestet:** Nebenlast lässt Oberflächentests scheitern (Tipps kommen nicht an).
+Das Skript baut einmal, prüft zusätzlich das Release-Archiv auf Warnungen, darauf, dass der Ausweis der Tests darin fehlt, und auf die Datenschutz-Manifeste, schreibt die Versionen der Werkzeuge nach `versionen.txt` und testet danach in Blöcken von höchstens 30 Minuten, erst auf dem iPad-, dann auf dem iPhone-Simulator, nie auf beiden zugleich. `testbloecke.py` verteilt die Tests nach den Dauern in `testdauer.json` (neue Tests sind ohne Eintrag dabei) und prüft, dass jeder Oberflächentest gelaufen ist; `abdeckung_vereinen.py` führt die Abdeckung der Blöcke je Simulator zusammen. **Während ein Testblock läuft, wird auf dem Rechner nichts anderes gebaut oder getestet:** Nebenlast lässt Oberflächentests scheitern (Tipps kommen nicht an). Dafür sorgt die gemeinsame Sperre, siehe „Gemeinsame Nutzung des Mac mini“.
 
 Werkzeuge, die Bilder schreiben (Bildschirmfotos, Übersichtsbogen der Vorlagen), brauchen Pillow in der Version aus `Werkzeuge/requirements.txt`. `Werkzeuge/umgebung.sh` richtet dafür eine eigene Python-Umgebung im Projektordner ein (`Werkzeuge/.venv`, nicht versioniert); systemweit wird nichts installiert.
 
@@ -265,3 +265,24 @@ Werkzeuge, die Bilder schreiben (Bildschirmfotos, Übersichtsbogen der Vorlagen)
 | Abgleichprotokoll auswerten | `Werkzeuge/Pruefung/protokolle_pruefen.py` (`--werte` für Messwerte) |
 | Offene Aufgaben über die laufende Version hinaus | Jira-Projekt „Schreibwerk“ (`SW`) |
 | Rechner, Konten, Verteilung, Erlaubnisse, Review-Bericht, Beispielbilder | `CLAUDE.local.md` und `Documentation/Intern/` (nicht versioniert) |
+
+## Gemeinsame Nutzung des Mac mini
+- Auf diesem Mac arbeitet parallel ein zweites Projekt.
+- Jeder Build und jeder Testblock läuft über
+  `lockf -k /tmp/xcode.lock <Befehl>`, im Hintergrund gestartet.
+- Ein Testblock dauert höchstens 30 Minuten. Nie den
+  gesamten Testlauf unter einer einzigen Sperre starten.
+- Nur den eigenen Simulator verwenden, immer per UDID.
+  Ihn vor Freigabe der Sperre herunterfahren.
+- Verboten: `simctl shutdown all`, `simctl erase all`,
+  `killall Simulator`, `killall xcodebuild`, Ziel `booted`.
+- Während des Wartens ohne Build weiterarbeiten, aber keine
+  Dateien ändern, die der wartende Lauf prüft.
+- **Ausnahme `pruefen.sh`:** ohne `lockf` aufrufen. Das Skript holt
+  sich die Sperre je Bau und Testblock selbst und gibt sie dazwischen
+  frei; es bricht ab, wenn es unter `lockf` gestartet wird.
+- **Ausnahme `bilder_erzeugen.sh`:** als Ganzes unter der Sperre
+  aufrufen, obwohl es gut eine Stunde dauert.
+- Alle übrigen Skripte, die bauen oder testen (`altversion_pruefen.sh`,
+  `altablage_erzeugen.sh`, `echtablage_pruefen.sh`), einzeln nur mit
+  `lockf` aufrufen.

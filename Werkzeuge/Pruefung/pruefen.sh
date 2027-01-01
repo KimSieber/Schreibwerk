@@ -13,14 +13,20 @@
 #  Versionen von Xcode, Python und Pillow stehen danach in `versionen.txt`
 #  im Ergebnisordner.
 #
-#  Gebaut wird einmal; die beiden Simulatoren laufen danach gleichzeitig
-#  (zwei verschiedene Simulatoren – nie zwei Läufe auf demselben). Die
-#  schnellen Prüfungen beenden den Lauf beim ersten Fehlschlag; die
-#  Testläufe laufen beide durch, damit die Abdeckung vollständig bewertet
-#  wird.
+#  Gebaut wird einmal; danach laufen die Tests in Blöcken von höchstens
+#  30 Minuten, erst auf dem iPad-, dann auf dem iPhone-Simulator, immer nur
+#  ein Simulator zur Zeit. Die schnellen Prüfungen beenden den Lauf beim
+#  ersten Fehlschlag; die Testblöcke laufen alle durch, damit die Abdeckung
+#  vollständig bewertet wird.
+#
+#  Auf dem Rechner arbeiten mehrere Projekte. Jeder Bau und jeder Testblock
+#  holt sich deshalb selbst die gemeinsame Sperre (/tmp/xcode.lock) und gibt
+#  sie danach frei. Das Skript selbst NICHT mit `lockf` aufrufen: Es würde
+#  auf seine eigene Sperre warten.
 #
 #  Aufruf (im Projektordner):
 #    Werkzeuge/Pruefung/pruefen.sh "<iPad-Simulator>" "<iPhone-Simulator>" [Ergebnisordner]
+#  Statt des Namens geht auch die UDID des Simulators.
 #  Ohne Ergebnisordner landen Ergebnisse und Zwischenstände in einem
 #  temporären Ordner, dessen Name am Ende ausgegeben wird.
 #
@@ -30,9 +36,25 @@
 set -u
 
 if [ $# -lt 2 ]; then
-    sed -n '3,27p' "$0"
+    sed -n '3,35p' "$0"
     exit 2
 fi
+
+LOCK=/tmp/xcode.lock
+if ! command -v lockf > /dev/null; then
+    echo "lockf fehlt (gehört zu macOS); ohne gemeinsame Sperre läuft kein Prüflauf."
+    exit 1
+fi
+# Unter einer schon gehaltenen Sperre würde der erste Bau endlos warten.
+pid=$$
+while [ "${pid:-0}" -gt 1 ]; do
+    pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+    case "$(ps -o comm= -p "${pid:-1}" 2> /dev/null)" in
+        lockf|*/lockf)
+            echo "pruefen.sh holt sich die Sperre selbst; bitte ohne lockf aufrufen."
+            exit 2;;
+    esac
+done
 
 IPAD="$1"
 IPHONE="$2"
@@ -43,6 +65,14 @@ FAILED=0
 step() {
     printf '\n== %s ==\n' "$1"
 }
+
+# Führt einen Befehl unter der gemeinsamen Sperre aus; wartet, solange ein anderes Projekt baut oder testet.
+locked() {
+    lockf -k "$LOCK" "$@"
+}
+
+IPAD_ID=$(python3 Werkzeuge/Pruefung/testbloecke.py simulator "$IPAD") || exit 1
+IPHONE_ID=$(python3 Werkzeuge/Pruefung/testbloecke.py simulator "$IPHONE") || exit 1
 
 step "Versionen"
 # Womit dieser Lauf entstand, steht bei seinem Ergebnis (Xcode, Python, Pillow; dazu der Stand des Quelltexts).
@@ -68,17 +98,17 @@ step "Datenschutz-Manifeste (Quelltext)"
 python3 Werkzeuge/Pruefung/datenschutz_pruefen.py || exit 1
 
 step "Gegenprobe zum Dateiformat (Versionen 0.2, 0.3, 0.4, 0.5.1, 0.6, 0.6.1 und 0.6.2)"
-Werkzeuge/Pruefung/altversion_pruefen.sh v0.2 || exit 1
-Werkzeuge/Pruefung/altversion_pruefen.sh v0.3 || exit 1
-Werkzeuge/Pruefung/altversion_pruefen.sh v0.4 || exit 1
-Werkzeuge/Pruefung/altversion_pruefen.sh v0.5.1 || exit 1
-Werkzeuge/Pruefung/altversion_pruefen.sh v0.6 || exit 1
-Werkzeuge/Pruefung/altversion_pruefen.sh v0.6.1 || exit 1
-Werkzeuge/Pruefung/altversion_pruefen.sh v0.6.2 || exit 1
+locked Werkzeuge/Pruefung/altversion_pruefen.sh v0.2 || exit 1
+locked Werkzeuge/Pruefung/altversion_pruefen.sh v0.3 || exit 1
+locked Werkzeuge/Pruefung/altversion_pruefen.sh v0.4 || exit 1
+locked Werkzeuge/Pruefung/altversion_pruefen.sh v0.5.1 || exit 1
+locked Werkzeuge/Pruefung/altversion_pruefen.sh v0.6 || exit 1
+locked Werkzeuge/Pruefung/altversion_pruefen.sh v0.6.1 || exit 1
+locked Werkzeuge/Pruefung/altversion_pruefen.sh v0.6.2 || exit 1
 
 step "Archiv (Release, ohne Signatur)"
 rm -rf "$OUT/Schreibwerk.xcarchive"
-xcodebuild archive -project Schreibwerk.xcodeproj -scheme Schreibwerk -configuration Release \
+locked xcodebuild archive -project Schreibwerk.xcodeproj -scheme Schreibwerk -configuration Release \
     -destination "generic/platform=iOS" -derivedDataPath "$OUT/DerivedDataArchiv" \
     -archivePath "$OUT/Schreibwerk.xcarchive" CODE_SIGNING_ALLOWED=NO > "$OUT/archiv.log" 2>&1
 if [ $? -ne 0 ] || ! grep -q "ARCHIVE SUCCEEDED" "$OUT/archiv.log"; then
@@ -113,8 +143,8 @@ grep -E "\(Bau\)" "$OUT/datenschutz.log"
 echo "Release-Bau mit Datenschutz-Manifesten in App und Kern."
 
 step "Bau für die Tests"
-xcodebuild build-for-testing -project Schreibwerk.xcodeproj -scheme Schreibwerk \
-    -destination "platform=iOS Simulator,name=$IPAD" -derivedDataPath "$OUT/DerivedData" \
+locked xcodebuild build-for-testing -project Schreibwerk.xcodeproj -scheme Schreibwerk \
+    -destination "platform=iOS Simulator,id=$IPAD_ID" -derivedDataPath "$OUT/DerivedData" \
     -enableCodeCoverage YES > "$OUT/bau.log" 2>&1
 if [ $? -ne 0 ]; then
     grep -E "error:" "$OUT/bau.log" | sort -u | head -20
@@ -132,36 +162,59 @@ if [ -z "$RUNFILE" ]; then
 fi
 echo "Bau ohne Warnung."
 
+# Testet ein Gerät Block für Block und führt die Abdeckung der Blöcke zusammen.
+# Parameter: Kennung (ipad, iphone), Bezeichnung für die Ausgabe, UDID.
 run_tests() {
     name="$1"
     device="$2"
-    rm -rf "$OUT/$name.xcresult"
-    xcodebuild test-without-building -xctestrun "$RUNFILE" \
-        -destination "platform=iOS Simulator,name=$device" \
-        -enableCodeCoverage YES -resultBundlePath "$OUT/$name.xcresult" > "$OUT/$name.log" 2>&1
-    echo $? > "$OUT/$name.status"
-}
-
-report_tests() {
-    name="$1"
-    device="$2"
+    udid="$3"
     step "Tests auf $device"
-    grep -E "Test Case .* failed|✘|\*\* TEST|error:" "$OUT/$name.log" | cut -c1-300 | tail -20
-    grep -E "Test run with [0-9]+ tests|Executed [1-9][0-9]* tests" "$OUT/$name.log" | cut -c1-200
-    if [ "$(cat "$OUT/$name.status" 2>/dev/null)" != "0" ]; then
-        echo "Tests auf $device: FEHLGESCHLAGEN (Protokoll: $OUT/$name.log)"
+    if ! python3 Werkzeuge/Pruefung/testbloecke.py plan "$name" > "$OUT/$name-bloecke.txt"; then
+        FAILED=1
+        return
+    fi
+    count=$(wc -l < "$OUT/$name-bloecke.txt" | tr -d ' ')
+    number=0
+    failed_blocks=0
+    reports=""
+    while read -r tests <&3; do
+        number=$((number + 1))
+        block="$name-$number"
+        # Kurze Pause, damit ein wartendes Projekt die Sperre sicher bekommt.
+        sleep 5
+        # $tests und $reports werden absichtlich an Leerzeichen getrennt (Testnamen, kurze Dateinamen im Ergebnisordner).
+        # shellcheck disable=SC2086
+        locked Werkzeuge/Pruefung/testblock.sh "$udid" "$RUNFILE" "$OUT/$block" $tests
+        status=$?
+        # shellcheck disable=SC2086
+        python3 Werkzeuge/Pruefung/testbloecke.py gelaufen "$OUT/$block.log" $tests || status=1
+        if [ $status -ne 0 ]; then
+            grep -E "Test Case .* failed|✘|\*\* TEST|error:" "$OUT/$block.log" | cut -c1-300 | tail -20
+            echo "Block $number von $count: FEHLGESCHLAGEN (Protokoll: $OUT/$block.log)"
+            failed_blocks=$((failed_blocks + 1))
+        else
+            grep -E "Test run with [0-9]+ tests|Executed [1-9][0-9]* tests?" "$OUT/$block.log" | sort -u | cut -c1-200
+            echo "Block $number von $count: bestanden ($(date '+%H:%M'))"
+        fi
+        if xcrun xccov view --report --json "$OUT/$block.xcresult" > "$OUT/$block.json" 2>/dev/null \
+            && xcrun xccov view --archive --json "$OUT/$block.xcresult" > "$OUT/$block-zeilen.json" 2>/dev/null; then
+            reports="$reports $block.json $block-zeilen.json"
+        else
+            echo "Block $number von $count: keine Abdeckung im Ergebnis"
+            failed_blocks=$((failed_blocks + 1))
+        fi
+    done 3< "$OUT/$name-bloecke.txt"
+    if [ $failed_blocks -ne 0 ]; then
+        echo "Tests auf $device: FEHLGESCHLAGEN"
         FAILED=1
     fi
-    xcrun xccov view --report --json "$OUT/$name.xcresult" > "$OUT/$name.json" 2>/dev/null || FAILED=1
-    xcrun xccov view --archive --json "$OUT/$name.xcresult" > "$OUT/$name-zeilen.json" 2>/dev/null || FAILED=1
+    tool="$(pwd)/Werkzeuge/Pruefung/abdeckung_vereinen.py"
+    # shellcheck disable=SC2086
+    (cd "$OUT" && python3 "$tool" "$name.json" "$name-zeilen.json" $reports) || FAILED=1
 }
 
-step "Tests auf beiden Simulatoren (gleichzeitig)"
-run_tests ipad "$IPAD" &
-run_tests iphone "$IPHONE" &
-wait
-report_tests ipad "$IPAD"
-report_tests iphone "$IPHONE"
+run_tests ipad "$IPAD" "$IPAD_ID"
+run_tests iphone "$IPHONE" "$IPHONE_ID"
 
 step "Abdeckung"
 python3 Werkzeuge/Pruefung/abdeckung.py "$OUT/ipad.json" "$OUT/ipad-zeilen.json" \
