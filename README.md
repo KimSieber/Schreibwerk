@@ -20,7 +20,7 @@ Notizen und Notizbücher für iPad und iPhone – handschriftlich mit dem Apple 
 
 ## Stand
 
-Version 0.6.2 (Marke `v0.6.2`, im Simulator geprüft), die Version für den App Store. Sie enthält keine neuen Funktionen und verhält sich wie 0.6.1, das auf echten Geräten getestet ist; der Funktionsumfang ist der von 0.6:
+Version 0.7 (Marke `v0.7`, im Simulator geprüft), das erste Update der Version im App Store. Der Funktionsumfang:
 
 - **Notizen und Bibliothek:** Notizbücher mit Einband und eigenem Einbandbild, lose Notizen, Ordner und Papierkorb; Seiteneditor mit acht Stiftarten, Radierer, Lineal und Formenerkennung; Textfelder, Bilder und PDF-Seiten; Suche über Handschrift und Text mit Fundstellen auf der Seite; erkannter Text zum Ansehen und Kopieren; Export als PDF.
 - **Stiftleiste und Auswahl:** Stifte durch Halten und Verschieben umordnen; die Leiste kürzt bei wenig Platz von rechts ins Menü „Mehr“. Eigene Auswahl mit Rahmen und Griffen: verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, löschen.
@@ -28,11 +28,12 @@ Version 0.6.2 (Marke `v0.6.2`, im Simulator geprüft), die Version für den App 
 - **Whiteboard:** Fläche ohne Seitenrand zum Schreiben, mit Textfeldern, Bildern, kleiner Übersicht als Miniatur des Inhalts und Export als PDF.
 - **Mindmap:** Knoten mit Text, Handschrift oder Bild, selbsttätige Anordnung, freie Handschrift daneben, Export als PDF und als Text.
 - **Zeichnen lernen:** mitgelieferte Vorlagen aus Grundformen zum Nachzeichnen – Schritt für Schritt, Durchpausen, Frei üben – und als Symbole in Notiz, Whiteboard und Mindmap, eingefügt an der getippten Stelle. Dazu eigene Vorlagen aus einem frei gewählten Ordner: Jeder Unterordner ist eine Rubrik, jedes Bild eine Vorlage zum Durchpausen und freien Üben.
-- **Abgleich zwischen Geräten:** Ordner werden vor dem Lesen aufgefrischt; Bibliothek, Notiz, Whiteboard und Mindmap übernehmen Änderungen anderer Geräte laufend. Was noch nicht geladen ist, zeigt die App als „Wird geladen …“ und überschreibt es nicht. Abgleichprotokoll und Abgleichprüfung in den Einstellungen.
+- **Abgleich zwischen Geräten:** Ordner werden vor dem Lesen aufgefrischt; Bibliothek, Notiz, Whiteboard und Mindmap übernehmen Änderungen anderer Geräte beim Öffnen und bei der Rückkehr in die App. Was noch nicht geladen ist, zeigt die App als „Wird geladen …“ und überschreibt es nicht. Abgleichprotokoll und Abgleichprüfung in den Einstellungen.
 - **PDF-Dokumente:** große Dateien, etwa eingescannte Notizbücher, in der Bibliothek ablegen, ansehen und durchsuchen.
 - **Neu in 0.6:** Nach einer Unterbrechung geht es an derselben Stelle weiter; Handballenschutz in drei Stufen; blättern mit dem Finger; Seiten aus einem Notizbuch herauslösen und hinzufügen, wahlweise verschoben oder kopiert; Formen mit Füllung; Notizzettel mit eigener Handschrift; Handschrifterkennung aus den Strichen (ab iOS und iPadOS 27); weniger Arbeit im Hintergrund.
 - **0.6.1 – Stabilität:** Zoomen mit zwei Fingern bleibt stehen, Blättern mit dem Finger setzt nicht mehr aus; Handschrift, die ein Gerät nicht lesen kann, bleibt unverändert erhalten; ein gescheiterter Ordnerwechsel lässt den bisherigen Ordner in Kraft; was noch nicht geladen ist, erscheint nicht als leer; exportierte Dateien werden nach dem Teilen entfernt. Die Sperre schützt den Blick in die App, sie verschlüsselt keine Dateien.
 - **0.6.2 – für den App Store:** Datenschutz-Manifeste für App und Kern (es werden keine Daten erfasst), neue Bildschirmfotos.
+- **Neu in 0.7:** mehrere Seiten auswählen und gemeinsam löschen, kopieren oder verschieben; weicher Übergang beim Blättern mit dem Finger; Auftragsliste mit einer Zeile je Auftrag und Spalten für die Wochentage; runde Stiftpalette mit Notizzettel, Formen und Radierer, auch auf Notizzetteln; Bedienzeile von Whiteboard und Mindmap oben; Herauszoomen auf dem Whiteboard und Stiftwahl mit dem Apple Pencil verbessert; die Ablage wird nur noch beim Öffnen geprüft.
 
 Auf dem iPhone alles außer der Stifteingabe. Der Abgleich über einen Cloud-Ordner ist auf iPad und iPhone mit einem Anbieter geprüft: Neue Dokumente und Änderungen in einem Dokument kommen in beiden Richtungen an. Bekannte Grenze: Andere Anbieter sind ungeprüft.
 
@@ -61,4 +62,5 @@ Pillow steht mit fester Version und Prüfsummen in `Werkzeuge/requirements.txt`.
 ## Dokumentation
 
 - [Gesamtkonzept](Documentation/Schreibwerk_Gesamtkonzept.md)
+- [Dateiformat](Documentation/Dateiformat.md)
 - Entwicklungsdokumentation je Version unter `Documentation/`

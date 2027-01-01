@@ -146,8 +146,6 @@ struct BoardEditorTests {
         made.model.hideTiles([tile])
         #expect(made.view.strokes(of: tile).count == 1)
 
-        let query = BoardModel(boardID: fixture.boardID, service: fixture.service, defaults: fixture.defaults, searchQuery: "text")
-        _ = query
         made.coordinator.boardCanvasDidTap(made.view)
         #expect(made.model.marks.isEmpty)
         await made.model.flush()

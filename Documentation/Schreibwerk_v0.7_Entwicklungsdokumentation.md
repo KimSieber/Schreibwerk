@@ -1,6 +1,6 @@
 # Schreibwerk v0.7 – Entwicklungsdokumentation
 
-Stand: 31.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.md`.
+Stand: 01.01.2027. Alle sieben Schritte des Auftrags `Documentation/Schreibwerk_v0.7_Auftrag.md` sind umgesetzt und im Simulator geprüft; keiner wurde ausgelassen. Der Test auf echten Geräten steht aus (Prüfliste am Ende).
 
 ## Schritte
 
@@ -13,7 +13,7 @@ Stand: 31.12.2026, in Arbeit. Auftrag: `Documentation/Schreibwerk_v0.7_Auftrag.m
 | 4 | Ablage: Zugriffe über den Dienst, Prüfung nur beim Öffnen | fertig |
 | 5 | Notizbuch: mehrere Seiten auswählen, weicher Übergang beim Blättern | fertig |
 | 6 | Auftragsliste: eine Zeile je Auftrag, Spalten je Wochentag | fertig |
-| 7 | Beschreibung des Dateiformats, Abschluss | offen |
+| 7 | Beschreibung des Dateiformats, Abschluss | fertig |
 
 ## Schritt 0 – Vorab
 
@@ -280,3 +280,186 @@ Die Vorläufe – alle Einzeltests, elf betroffene Oberflächentests auf dem 13-
 - App: `ListPageTests`.
 - Oberfläche: `testListPage` (Spalten, Menü mit 1, 2, 3 und „Leer“, Schließen ohne Auswahl, Fenster des Auftrags mit Sprung zur Seite). Zusätzlich auf dem 11-Zoll-iPad quer und hoch, je ohne Fehlschlag: `testListPage`, `testAssignments`, `testDialogAssignmentWindow`.
 - Gegenprobe zum Dateiformat (`altversion_pruefen.sh`) im Prüflauf: Ältere Versionen erhalten das Feld `weekPlan`.
+
+## Schritt 7 – Beschreibung des Dateiformats, Abschluss
+
+- **Dateiformat:** `Documentation/Dateiformat.md` beschreibt die Formatversion 1 an einer Stelle: jede Datei der Ablage mit Feldern, Typen und zulässigen Werten, die Regeln für unbekannte Felder und Dateien, und was ältere Versionen übergehen (SW-85, `A6-8076c78b`). Das Dokument ist unabhängig gegen den Kern gegengelesen und danach berichtigt (siehe „Beim Prüfen gefunden“).
+- **Bilder einer Fläche:** Ungenutzte Bilder werden nur noch entfernt, wenn sich alle Elemente der Fläche lesen lassen – wie bei Notizen seit 0.6.1. Nicht im Auftrag; beim Gegenlesen gefunden.
+- **Ungenutzter Code** aus dem Review ist entfernt (`M1-4f9eb5db`, `M1-03074b49`).
+- **Version:** 0.7, Build 18 (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`). Eine Marke, `v0.7`, annotiert; Zwischenmarken gibt es in dieser Version nicht.
+- **Dokumente:** Gesamtkonzept, `CLAUDE.md`, `README.md` und dieses Dokument stehen auf dem Stand von 0.7. In `CLAUDE.md` sind die vier Einträge zum laufenden Abgleich durch die Regeln von 0.7 ersetzt; die Planung der Version ist dort zur Zeile der Versionstabelle geworden.
+- **Archiv:** Das signierte Release-Archiv entsteht aus der Marke `v0.7`; das Hochladen geschieht außerhalb.
+
+### Beim Prüfen gefunden
+
+`Documentation/Dateiformat.md` entstand vor den Schritten 4 bis 6 und wurde für den Abschluss unabhängig gegen den Quelltext gelesen. Pfade, Dateinamen, Felder, Typen und zulässige Werte stimmten; ungenau waren allgemeine Aussagen. Berichtigt und ergänzt sind:
+
+- **Formatversion:** Die Aussage „eine Datei mit höherer Formatversion wird nie überschrieben“ gilt für Ablage, Ordner, Dokument, Seite und Auftrag. Bei Knoten, Form, Notizzettel und Übungsstand und beim Auflösen einer Konfliktkopie prüft der Kern die Version nicht. Das Dokument sagt das jetzt und nennt die Folge: Eine künftige Formatversion dieser Dateien braucht einen neuen Dateinamen oder Ordner. Am Kern ist dazu nichts geändert (Entscheidung 26).
+- **Bilder** sind immer JPEG, nicht „das hinzugefügte Format“. **Abgeleitete Dateien** und das Protokoll stehen in einer Zeile, nicht eingerückt. **Ein Knoten und ein Notizzettel** haben keinen Ordner; beim Löschen verschwinden ihre bekannten Dateien. **Das Thema** einer kopierten Mindmap behält die Kennung des Originals. **`lesarten.json`** gibt es nur für die Erkennung aus den Strichen.
+- **Konfliktkopien:** Eine lesbare Kopie tritt an die Stelle einer nicht lesbaren Datei; Übungsstand, Bild eines Knotens, `datei.pdf` und `vorschau.jpg` folgen eigenen Regeln; die Regel für Löschungen gehört zum Vergleich mit dem offenen Dokument, nicht zu den Kopien. Neu genannt ist die Einschränkung für künftige Dateinamen: Was wie die Kopie einer bekannten Datei heißt, wird als solche behandelt.
+- Ergänzt: was gilt, wenn `id` und Dateiname nicht übereinstimmen; Vorgaben des Notizzettels; Grenzfälle von `weekPlan`; Kopfzeile und Zeitangaben des Protokolls; Einrichten eines Ordners ohne `schreibwerk.json`.
+
+**Fehler der App, dabei gefunden und behoben:** Das Aufräumen ungenutzter Bilder einer Fläche (`removeUnusedBoardAttachments`) zählte nur die Verweise lesbarer Elemente. Ließ sich eine Datei in `Elemente/` nicht lesen – beschädigt, unvollständig angekommen oder von einer späteren Version –, galt ihr Bild als ungenutzt und wurde gelöscht. Bei Notizen schützt davor seit 0.6.1 eine Regel: Ist eine Seite nicht lesbar, wird nichts gelöscht. Dieselbe Regel gilt jetzt für Flächen. Der Fehler bestand seit 0.3 und gehört nicht zum Auftrag (Entscheidung 27). Test: `BoardStoreTests` – am alten Stand wurde das Bild gelöscht.
+
+### Tests
+
+- Kern: `BoardStoreTests` – ein nicht lesbares Element und eine Datei, die nicht zu ihrem Namen passt, schützen alle Bilder der Fläche; danach wird das ungenutzte Bild entfernt. Gegenprobe am alten Stand: zwei Fehlschläge, das Bild war gelöscht.
+- Vorab: alle Einzeltests (564 App, 14 Erscheinungsbild, 415 Kern) und sieben Oberflächentests auf iPad und iPhone ohne Fehlschlag: `testBoard`, `testDialogBoard`, `testMindNodeImage`, `testToolbarOrderAndOverflow`, `testToolbarOverflowOnBoard`, `testSettingsAndAbout`, `testDialogSettings` (auf dem iPhone zwei davon übersprungen). Bau ohne Warnung.
+- Dokumentationsprüfung 0 Lücken bei 4342 Funktionen; Dialogverzeichnis, Textprüfung und Datenschutz-Manifeste unverändert in Ordnung.
+
+### Prüfläufe je Schritt
+
+Jeder Schritt hat einen vollständigen, bestandenen Lauf von `Werkzeuge/Pruefung/pruefen.sh` auf iPad und iPhone; erst danach kam er auf `main`. Auf `main` lag nie ein halber Schritt: Gearbeitet wurde je Schritt auf einem eigenen Zweig, übertragen erst am Ende.
+
+| Schritt | Einzeltests (App, Erscheinungsbild, Kern) | Oberflächentests | Abdeckung iPad / iPhone | Dateien | Lauf |
+|---|---|---|---|---|---|
+| 0 | 953 (542, 14, 397) | 87 | 98,4 % / 97,4 % | 190 | erster |
+| 1 | 962 (546, 14, 402) | 89 | 98,4 % / 97,5 % | 192 | zweiter |
+| 2 | 970 (554, 14, 402) | 91 | 98,4 % / 97,5 % | 195 | zweiter |
+| 3 | 970 (554, 14, 402) | 92 | 98,4 % / 97,3 % | 195 | erster |
+| 4 | 977 (557, 14, 406) | 92 | 98,4 % / 97,3 % | 196 | dritter |
+| 5 | 989 (563, 14, 412) | 93 | 98,4 % / 97,3 % | 199 | erster |
+| 6 | 993 (564, 14, 415) | 93 | 98,4 % / 97,4 % | 200 | erster |
+| 7 | 993 (564, 14, 415) | 93 | 98,4 % / 97,4 % | 200 | erster |
+
+Auf dem iPhone sind 29 der Oberflächentests übersprungen (bis Schritt 1: 27; was den Stift oder die Stiftleiste der Notizen braucht); dazu kommen auf beiden Geräten die 8 Läufe für Bildschirmfotos, die nur auf Anforderung laufen. In jedem bestandenen Lauf: keine Datei unter 90 %, jede Funktion aufgerufen oder begründet ausgenommen (10 Ausnahmen, unverändert), Dialogverzeichnis, Dokumentations-, Text- und Vorlagenprüfung in Ordnung, Datenschutz-Manifeste ohne Mangel, Gegenprobe zum Dateiformat gegen die Versionen 0.2 bis 0.6.2 bestanden, Archiv (Release) ohne Warnung und ohne den Ausweis der Tests.
+
+### Was die Prüfläufe gezeigt haben
+
+Vier Läufe mussten wiederholt werden.
+
+- **Schritt 1, Speichermangel:** Der erste Lauf wurde nach zwei Stunden abgebrochen, weil der Arbeitsspeicher des Rechners erschöpft war (vier Simulatoren liefen, der Auslagerungsspeicher war fast voll); bis dahin waren drei Oberflächentests rot, bei denen die Wirkung eines Tipps nicht rechtzeitig eintrat. Am selben Stand liefen die drei danach je dreimal auf iPad und iPhone, 18 von 18 ohne Fehlschlag, und der wiederholte Lauf bestand. Folge für die Arbeit: nie mehr als zwei Simulatoren zugleich, nach jedem Lauf alle herunterfahren, vor jedem Lauf den Speicher ansehen.
+- **Schritt 2, ein verlorener Tipp im Menü der Mindmap:** `testMindmap` scheiterte auf dem iPad einmal: Der Tipp auf „Als Text kopieren“ kam im Menü an, die Auswahl brach aber ab, das Menü blieb offen. Nicht nachstellbar: derselbe Test sechsmal ohne Fehlschlag, dazu 72 Runden zweier Sonden. Der zweite Lauf bestand. Die wahrscheinliche Ursache zeigte sich erst in Schritt 4 (siehe „Bekannte Grenzen“).
+- **Schritt 4, erster Lauf – Fehler der App:** `testAssignments` verlor auf dem iPhone einen Tipp im Kontextmenü einer Notizkarte, weil die Bibliothek den eigenen Stand erst fünf Sekunden nach dem Schließen übernahm und das offene Menü dabei neu aufgebaut wurde. Dazu meldete die Abdeckungsprüfung eine Funktion ohne Aufruf. Beides ist behoben (Schritt 4, „Beim Prüfen gefunden“).
+- **Schritt 4, zweiter Lauf – Verhalten des Systems:** `testCoverImage` verlor auf dem iPhone den Tipp auf „OK“ in einem Hinweis. Ein Hinweis des Systems nimmt keinen Tipp an, solange er einblendet (Sonde: bis 0,5 Sekunden verloren, ab 1,1 Sekunden angekommen). Die Oberflächentests warten dort jetzt (`tapInAlert`).
+
+Von den drei vereinzelt roten Tests dieser Version war damit einer ein Fehler der App, einer Verhalten des Systems und einer blieb ungeklärt. Keiner wurde als Eigenheit des Simulators abgetan, bevor die Ursache gesucht war.
+
+Die Schritte 2 bis 7 entstanden, bevor Schritt 1 geprüft war, und wurden danach einzeln zum ersten Mal gebaut. Vor jedem ganzen Lauf liefen deshalb alle Einzeltests und die betroffenen Oberflächentests des Schritts vorab, bei den Schritten 1 bis 3, 5 und 6 zusätzlich auf einem 11-Zoll-iPad quer und hoch. Was sie zeigten, steht je Schritt unter „Beim Prüfen gefunden“.
+
+### Stand am Ende
+
+Letzter Prüflauf (Schritt 7, 01.01.2027): 993 Einzeltests (415 Kern, 14 Erscheinungsbild, 564 App) und 93 Oberflächentests bestanden, auf dem iPad alle 93, auf dem iPhone 64 (29 übersprungen). Zeilenabdeckung 98,4 % auf dem iPad-Simulator (47 868 von 48 652 Zeilen) und 97,4 % auf dem iPhone-Simulator (47 363 von 48 652), 200 Dateien, keine unter 90 %; 5970 Funktionen, 10 ohne Aufruf, alle als begründete Ausnahme. Dialogverzeichnis: 85 Dialoge mit 335 Bedienelementen an 81 Stellen im Quelltext, 7 Ausnahmen. Dokumentationsprüfung: 4342 Funktionen, 0 Lücken. Textprüfung: 469 von 469. Datenschutz-Manifeste: 0 Mängel. Gegenprobe zum Dateiformat gegen `v0.2` bis `v0.6.2` bestanden. Bau und Release-Archiv ohne Warnung; der Ausweis der Tests fehlt im Archiv.
+
+Gegenüber 0.6.2: 40 Einzeltests und 6 Oberflächentests mehr, 10 Dateien mehr, 2 Dialoge und 15 Bedienelemente mehr.
+
+## Befunde aus dem Code-Review
+
+| Kennung | Inhalt | Schritt | Ergebnis |
+|---|---|---|---|
+| `A3-472a5ce2` | Annahme über die Zeichengesten von PencilKit an einer Stelle, mit Test | 2 | behoben |
+| `A3-aa8d49fa` | Namen von Systemdialogen in den Oberflächentests an einer Stelle | 1 | behoben |
+| `A4-40a5e463` | Zugriffe auf die Ablage am Dienst vorbei | 4 | behoben |
+| `A4-6e9ba8c1` | zwei Ausnahmen der Schichtung | 0 | behoben: benannt in `CLAUDE.md` und Gesamtkonzept |
+| `A4-df5defa9` | Zeitwerte als veränderliche statische Größe | 4 | behoben in neuem und berührtem Code; die übrigen Stellen bleiben, wie im Auftrag vorgesehen |
+| `A6-8076c78b` | Beschreibung des Dateiformats | 7 | behoben |
+| `M1-09b89f7d` | Nachbildung des Anbieters im ausgelieferten Kern | 4 | behoben |
+| `M1-19fab321` | ungenutzter Code der Abfrage | 4 | behoben |
+| `M1-4f9eb5db`, `M1-03074b49` | ungenutzter Code in zwei Tests | 7 | behoben |
+| `M2-3c4448b8`, `M2-85090b8b` | Geste und Strich abbrechen | 2 | behoben |
+| `M2-8eb674ce` | Verfolgung der Berührung viermal | 2 | behoben |
+| `M2-1fd29153` | Helfer der Oberflächentests für die Palette | 2 | behoben |
+| `M2-0bd12661` | Helfer der Oberflächentests für das Seitenmenü | 5 | behoben |
+| `M2-ff609df7` | erneuter Versuch nach „noch nicht geladen“ viermal | 4 | behoben |
+| `M2-38aa7e14` | unbekannte Felder erhalten | 6 | behoben |
+
+Nicht eingeplant und unverändert offen: Aufteilen der großen Klassen, feste Werte, Swift 6 für die App, Datei- und Funktionsköpfe (Entwicklungsdokumentation 0.6.1, „Stand der übrigen Befunde“).
+
+## Entscheidungen zur Bestätigung
+
+Jede Entscheidung mit gewähltem Weg, verworfener Alternative und Grund. Sie gelten, solange nicht widersprochen wird.
+
+### Schritt 1
+
+1. **Die Zoomgrenze liegt bei drei Vierteln von „Alles zeigen“.** – Verworfen: Grenze genau auf „Alles zeigen“, nur mit Federn. – Auch von „Alles zeigen“ aus soll Zusammenziehen etwas bewirken.
+2. **Kacheln werden weiter während der Zoomgeste nachgeladen.** – Verworfen: Nachladen erst nach der Geste. – Es bricht die Geste nicht ab; sonst blieben beim Verkleinern leere Flächen stehen.
+3. **Ein Tipp in der Stiftleiste darf bis 20 Punkt rutschen, auch nach der Haltezeit.** – Verworfen: 8 Punkt nach der Haltezeit wie bisher. – Umgeordnet wird erst ab einer halben Knopfbreite; ein kürzerer Weg ist ein ungenauer Tipp.
+4. **Ein Stift, der einen Knopf drückt, geht der Hand vor.** – Verworfen: jede verworfene Berührung sperrt alle Knöpfe. – Der Stift ist immer gewollt.
+5. **`testDialogPickers` bleibt unverändert.** – Verworfen: Tipp im Test wiederholen. – Das verdeckte einen echten Fehler.
+
+### Schritt 2
+
+6. **Eine Form aus der Palette lässt das Werkzeug stehen und ist nicht gewählt.** – Verworfen: Wechsel in den Modus für Elemente wie im Menü. – Nach der Palette soll sofort weitergeschrieben werden.
+7. **Die Einträge „Notizzettel“, „Rechteck“ und „Ellipse“ sind Symbole ohne Beschriftung.** – Verworfen: beschriftete Knöpfe. – Mit Beschriftung passt die Zeile im Hochformat nicht; VoiceOver nennt den Namen.
+8. **Der Radierer sitzt in der Nabe.** – Verworfen: ein Platz im Ring der Stifte. – Dort steht er immer an derselben Stelle, unabhängig von der Zahl der Stifte.
+9. **Auf Klebestreifen und Griff eines Zettels und auf einem nicht lesbaren Zettel öffnet ein langer Druck keine Palette.** – Verworfen: überall. – Dort wird nicht geschrieben.
+10. **Auf dem Whiteboard hindert eine Form den langen Druck nicht mehr.** – Verworfen: die Regel von 0.6.2 belassen (kein langer Druck über einer Form). – Auf dem Blatt galt es schon so; eine Form liegt hinter der Handschrift, und nach dem Einfügen aus der Palette soll an derselben Stelle weitergearbeitet werden können.
+11. **Unveränderte Handschrift eines Notizzettels ist kein Schritt für „Rückgängig“.** – Verworfen: jede Meldung der Schreibfläche als Schritt. – Ein abgebrochener Strich (langer Druck) nahm sonst „Wiederholen“ alles Zurückgenommene.
+12. **Die Knotenebene der Mindmap hat eine leere Eingabefläche.** Nicht im Auftrag; beim Prüfen von Schritt 2 gefunden: Bei gewähltem Knoten rief ein Menü die Bildschirmtastatur auf, und sie verdeckte die halbe Fläche. – Verworfen: nur den Test anpassen und den Fehler ins Backlog geben. – Der Fehler stört die Bedienung, die Behebung ist dieselbe wie seit 0.6 beim Schreibstreifen der Lupe und ändert die Tasten einer angeschlossenen Tastatur nicht.
+
+### Schritt 3
+
+13. **Die Leisten am gewählten Knoten und Element bleiben unten.** – Verworfen: auch sie nach oben. – Sie erscheinen nur nach einer bewussten Wahl; oben wäre im Hochformat kein Platz.
+
+### Schritt 4
+
+14. **Nach jeder Prüfung wird noch zweimal nachgesehen, nach 5 und weiteren 10 Sekunden, danach nicht mehr.** – Verworfen: genau eine Prüfung; ebenso verworfen: weiter nachsehen, bis etwas kommt. – Ein Anbieter liefert den neuen Stand oft erst Sekunden nach dem Auffrischen; ein dauerndes Nachsehen wäre wieder die Abfrage, die entfallen soll.
+15. **Nach dem Schließen eines Dokuments prüft die Bibliothek erst, wenn dessen letztes Sichern beendet ist.** – Verworfen: sofort prüfen, wenn die Bibliothek erscheint, und den eigenen Stand mit der Nachschau übernehmen. – So fand die erste Prüfung nichts, und die Nachschau baute fünf Sekunden später ein offenes Menü neu auf; ein Tipp ging dabei verloren.
+16. **Die Meldungen „im Papierkorb“ und „gelöscht“ bleiben im Wortlaut; sie erscheinen nur ohne eigene spätere Änderung.** – Verworfen: neue Texte. – Die vorhandenen treffen zu.
+17. **Eine woanders gelöschte Seite verschwindet ohne Hinweis.** – Verworfen: Meldung. – Der Auftrag sieht einen Hinweis nur für das ganze Dokument vor.
+18. **Die Auftragsliste wird bei der Rückkehr in die App mitgelesen.** – Verworfen: nur die gezeigte Seite. – Sie zeigt sonst Aufträge anderer Seiten in altem Stand.
+
+### Schritt 5
+
+19. **Der Übergang beim Blättern gilt nicht zur und von der Auftragsliste.** – Verworfen: auch dort. – Sie ist eine erzeugte Ansicht ohne PencilKit-Fläche.
+20. **Nicht lesbare Seiten lassen sich kopieren, aber weder löschen noch verschieben.** – Verworfen: auch nicht kopieren. – Kopieren übernimmt die Datei unverändert und verliert nichts.
+21. **Der Inhalt gelöschter Seiten liegt bis zum Ende des Hinweises im temporären Ordner des Geräts.** – Verworfen: in der Ablage. – Dort müsste ihn ein anderes Gerät mit übertragen.
+
+### Schritt 6
+
+22. **Die Überschrift mit den Wochentagen wiederholt sich auf jeder Listenseite.** – Verworfen: nur auf der ersten. – Ohne sie sind die Spalten auf Folgeseiten nicht zuzuordnen.
+23. **Auf dem iPhone sind die Zellen klein.** – Verworfen: eine eigene Darstellung für das iPhone. – Das Blatt lässt sich vergrößern, und Blatt und PDF bleiben gleich.
+24. **Das Menü einer Zelle nennt den Wochentag als Überschrift.** – Verworfen: ohne Überschrift, damit die Einträge für Oberflächentests eine Kennung tragen. – Die Überschrift zeigt beim Tippen, für welchen Tag eingetragen wird; die Tests sprechen die Einträge über ihre Beschriftung an.
+
+### Prüfen
+
+25. **Tipps in Hinweisen und Rückfragen des Systems warten in den Oberflächentests eine Sekunde (`tapInAlert`).** – Verworfen: den Tipp wiederholen, wenn der Hinweis stehen bleibt. – Ein wiederholter Tipp verdeckte einen Hinweis, der sich wirklich nicht schließen lässt; die Wartezeit ist mit einer Sonde belegt.
+
+### Schritt 7
+
+26. **Dass die Formatversion bei Knoten, Form, Notizzettel, Übungsstand und beim Auflösen einer Konfliktkopie nicht geprüft wird, ist beschrieben und nicht geändert.** – Verworfen: die Prüfung jetzt ergänzen. – Die ausgelieferte Version 0.6.2 verhält sich ebenso; eine künftige Formatversion dieser Dateien muss deshalb ohnehin einen neuen Namen bekommen, und eine Änderung an fünf Lesewegen gehört nicht in den Abschluss. Kandidat für das Backlog.
+27. **Das Aufräumen ungenutzter Bilder einer Fläche löscht nichts, solange sich ein Element nicht lesen lässt.** Nicht im Auftrag; beim Gegenlesen des Dateiformats gefunden. – Verworfen: nur beschreiben und ins Backlog geben. – Ein unvollständig angekommenes Element kostete sonst sein Bild, endgültig; die Regel gilt bei Notizen schon, die Änderung ist klein und mit Test belegt.
+
+### Aus dem Auftrag (Abschnitt 12, Nr. 13 bis 18)
+
+28. **Eine Marke `v0.7`, ein Commit je Schritt.** – Verworfen: Zwischenmarken `v0.6.x`. – 0.6.3 bleibt für eine Korrektur im App Store frei.
+29. **Handschrift wird weiter strichweise zusammengeführt.** – Verworfen: auch hier „letzte Änderung gilt“. – Vorhanden, getestet, verliert nichts.
+30. **Aktionen der Seitenauswahl stehen im Kopf der Übersicht.** – Verworfen: im Kontextmenü jeder Seite. – Ein Ort, immer sichtbar.
+31. **Die erzeugte Seite „Aufträge“ ist nicht auswählbar.** – Verworfen: auswählbar. – Sie ist keine Seite der Ablage.
+32. **Erledigte Aufträge behalten ihre Spalteneinträge.** – Verworfen: beim Erledigen leeren. – Kein selbsttätiges Ändern.
+33. **Große Klassen bleiben, Neues steht in eigenen Typen.** – Verworfen: jetzt aufteilen. – Speichern und Abgleich laufen stabil.
+
+## Bekannte Grenzen
+
+- **Nur im Simulator geprüft.** Was nur echte Geräte zeigen – Stift, Auflagefläche der Hand, echter Anbieter, Ruhezustand –, steht in der Prüfliste unten.
+- **SW-90 am Gerät:** Belegt sind zwei Wege, auf denen ein Tipp mit dem Stift verloren ging; ob am Gerät genau diese wirkten, zeigt erst die Abnahme.
+- **Zoomen mit einem Finger auf einer Leiste:** Ein Finger, der auf einer Leiste aufsetzt, gehört der Leiste. Liegt einer der beiden Finger dort, zoomt die Fläche nicht.
+- **Abgleich:** Eine Änderung von einem anderen Gerät erscheint in einem offenen Dokument erst nach der Rückkehr in die App oder nach erneutem Öffnen. Liefert der Anbieter später als 15 Sekunden nach dem Öffnen, ebenso.
+- **Gleichzeitiges Bearbeiten** desselben Dokuments auf zwei Geräten wird nicht laufend abgeglichen; Handschrift beider Geräte bleibt beim nächsten Speichern oder Öffnen erhalten, bei allem anderen gilt je Datei die letzte Änderung.
+- **Offene Menüs:** Ändert sich der Zustand, aus dem eine Ansicht mit offenem Menü gezeichnet wird, baut SwiftUI das Menü neu auf; die Einträge werden dabei kurz grau, und ein Tipp in diesen etwa 0,3 Sekunden geht verloren. Das Menü bleibt offen, ein zweiter Tipp wirkt. Seit Schritt 4 gibt es bei offenem Dokument keine regelmäßige Abfrage mehr, und die Bibliothek übernimmt den eigenen Stand sofort nach dem Schließen; der Fall ist damit seltener, aber nicht ausgeschlossen: Bringt eine Prüfung die Änderung eines anderen Geräts, während ein Menü offen ist, kann es weiter geschehen. Kandidat für das Backlog: Menüs in eigene Ansichten legen, die nur von dem abhängen, was sie zeigen.
+- **`testMindmap`, einmal rot:** Der Fehlschlag im ersten Lauf zu Schritt 2 (Menü „Mehr“ der Mindmap) zeigte dasselbe Bild wie der später belegte Fall der Bibliothek; vermutlich derselbe Mechanismus, dort nicht nachgestellt.
+- **Auftragsliste auf dem iPhone:** Die Zellen der Wochentage sind ohne Vergrößern kleiner als 44 Punkt.
+- **Farbauswahl auf dem 11-Zoll-iPad:** Der frühere Fehlschlag von `testDialogPickers` ließ sich in dieser Version nicht herstellen (Schritt 1); geändert wurde nichts.
+- **Zusammenziehen im Hochformat des iPads** prüfen die Oberflächentests nicht: XCUITest setzt einen Finger auf die Stiftleiste. Der Hauptlauf prüft im Querformat.
+- **Formatversion einzelner Dateien:** Bei Knoten, Form, Notizzettel, Übungsstand und beim Auflösen einer Konfliktkopie wird sie nicht geprüft (`Documentation/Dateiformat.md`, Abschnitt 10).
+- **Energiebedarf:** Gemessen sind die Zugriffe auf die Ablage im Simulator (Schritt 4). Den Verbrauch am Gerät zeigt erst der Test im Ganztageseinsatz (SW-65, SW-73).
+- Geräte ohne Stift und Anbieter außer dem bisher geprüften sind weiter ungeprüft.
+
+## Prüfliste für echte Geräte
+
+Vorher in den Einstellungen das Abgleichprotokoll einschalten.
+
+1. **Whiteboard:** mit weit gespreizten Fingern herauszoomen, mehrfach, aus verschiedenen Zoomstufen, auch direkt nach „Alles zeigen“; an der Grenze federt die Fläche.
+2. **Stiftleiste:** mit dem Apple Pencil zehnmal nacheinander verschiedene Stifte wählen; jeder Tipp wirkt. Halten und Verschieben ordnet weiter um.
+3. **Runde Stiftpalette** auf Blatt, Notizzettel und Whiteboard: öffnen per langem Druck, je einmal Stift, Farbe, Breite, Rückgängig, Radierer, Notizzettel, Rechteck, Ellipse, Auftrag – sie schließt jedes Mal, es bleibt kein Punkt zurück, danach lässt sich sofort schreiben.
+4. **Notizzettel:** Strich schreiben, „Rückgängig“, langer Druck auf den Zettel – „Wiederholen“ in der Palette bringt den Strich zurück. **Whiteboard:** Ein langer Druck auf eine Form öffnet die Palette.
+5. **Whiteboard und Mindmap mit aufgelegter Hand:** Bedienzeile und Übersicht oben lösen nichts aus.
+6. **Mindmap:** einen Knoten wählen und das Menü „Mehr“ öffnen – die Bildschirmtastatur erscheint nicht. Mit angeschlossener Tastatur wirken bei gewähltem Knoten weiter Tabulator, Eingabe und Löschen. Nach einem Strich das Menü „Mehr“ mehrfach bedienen – jeder Tipp wirkt.
+7. **Abgleich:** auf dem iPad schreiben, auf dem iPhone dasselbe Dokument öffnen – der Stand ist da. Auf dem iPhone offen lassen, auf dem iPad weiterschreiben, auf dem iPhone schließen und öffnen – der neue Stand ist da.
+8. **Konflikt:** auf dem iPhone eine Notiz in den Papierkorb legen, die auf dem iPad offen ist und danach geändert wird – sie bleibt erhalten.
+9. **Menü nach dem Schließen:** eine Notiz ändern, schließen, sofort das Kontextmenü ihrer Karte öffnen und nach etwa fünf Sekunden einen Eintrag tippen – der Tipp wirkt.
+10. **Mehrere Seiten** auswählen, in ein neues Notizbuch verschieben, „Rückgängig“; mehrere Seiten löschen, „Rückgängig“.
+11. **Blättern mit dem Finger** vor und zurück: Die Seiten gleiten ohne Ruckeln; unmittelbar danach mit dem Stift schreiben – der Strich steht auf der neuen Seite.
+12. **Auftragsliste:** eine Zeile je Auftrag; ein Tipp auf die Zeile öffnet das Fenster; in den Spalten Prioritäten für mehrere Tage setzen und entfernen; auf dem zweiten Gerät erscheinen sie. Auf dem iPhone die Zellen nach dem Vergrößern treffen.
+13. **Eigene Farbe** im Fenster eines Stifts auf dem 11-Zoll-iPad.
+14. **Nach dem Test:** Protokoll auswerten (`Werkzeuge/Pruefung/protokolle_pruefen.py`).

@@ -415,18 +415,45 @@ extension LibraryStore {
 
     /// Löscht Anhänge, auf die kein Bild der Fläche mehr verweist.
     ///
+    /// Sicherheit, wie bei der Notiz: Lässt sich auch nur eine Datei in `Elemente/` nicht lesen – beschädigt, von
+    /// einer späteren Version oder eine noch nicht aufgelöste Konfliktkopie –, wird nichts gelöscht; ihre Verweise
+    /// sind dann unbekannt (seit 0.7).
+    ///
     /// - Parameter boardID: Kennung der Fläche.
     /// - Returns: Namen der gelöschten Anhänge.
-    /// - Throws: Fehler des Dateisystems.
+    /// - Throws: `StorageError.notLoaded`, wenn ein Element noch nicht geladen ist; Fehler des Dateisystems.
     @discardableResult
     public func removeUnusedBoardAttachments(_ boardID: UUID) throws -> [String] {
-        let referenced = Set(try loadBoardElements(boardID).compactMap(\.element.attachment))
+        guard let referenced = try referencedBoardAttachments(boardID) else {
+            return []
+        }
         // Namen aus dem Ordner selbst sind einfache Dateinamen; was es dennoch nicht ist, bleibt liegen.
         let unused = try files.entryNames(in: paths.boardAttachments(boardID)).filter { !referenced.contains($0) }.compactMap(AttachmentName.init)
         for name in unused {
             try files.remove(paths.boardAttachment(name, boardID))
         }
         return unused.map(\.value)
+    }
+
+    /// Anhänge, auf die die Elemente einer Fläche verweisen.
+    ///
+    /// - Parameter boardID: Kennung der Fläche.
+    /// - Returns: Namen der Anhänge, wie sie in den Elementen stehen; `nil`, wenn sich eine Datei in `Elemente/`
+    ///   nicht lesen lässt oder nicht zu ihrem Namen passt.
+    /// - Throws: `StorageError.notLoaded`, wenn ein Element noch nicht geladen ist; Fehler des Dateisystems.
+    private func referencedBoardAttachments(_ boardID: UUID) throws -> Set<String>? {
+        var referenced = Set<String>()
+        for name in try files.entryNames(in: paths.boardElements(boardID)) where name.hasSuffix(".json") {
+            guard let id = UUID(uuidString: String(name.dropLast(5))),
+                  let data = try loaded(paths.boardElement(id, boardID)),
+                  let element = try? StorageCoding.decode(BoardElement.self, from: data, name: name), element.id == id else {
+                return nil
+            }
+            if let attachment = element.element.attachment {
+                referenced.insert(attachment)
+            }
+        }
+        return referenced
     }
 
     /// Stände aller Dateien einer Fläche außer den Anhängen; jeder Ordner wird vorher aufgefrischt.

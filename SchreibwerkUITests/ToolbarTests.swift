@@ -128,7 +128,7 @@ extension SchreibwerkUITests {
 
     /// SW-21, SW-30: Reihenfolge der Leiste, Kürzen von rechts, Menü „Mehr“ in derselben Reihenfolge und mit derselben Wirkung.
     func testToolbarOrderAndOverflow() throws {
-        var canvas = openNewNotebook("Leiste")
+        _ = openNewNotebook("Leiste")
         guard !isPhone else {
             XCTAssertFalse(app.buttons["tool.eraser"].exists, "auf dem iPhone gibt es keine Stiftleiste")
             throw XCTSkip("Die Stiftleiste gibt es nur auf dem iPad")
@@ -150,7 +150,7 @@ extension SchreibwerkUITests {
 
         // Eine Stufe zu schmal: Nur die Schnellauswahl geht ins Menü.
         relaunch(toolbarWidth: barWidth(pens: pens, items: 8, groups: 3) - 1)
-        canvas = openNewNotebook("Leiste 2")
+        _ = openNewNotebook("Leiste 2")
         XCTAssertTrue(app.buttons["tool.ruler"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["tool.ring"].exists, "zuerst verschwindet die Schnellauswahl")
         moreEntry("tool.ring").tap()
@@ -159,7 +159,7 @@ extension SchreibwerkUITests {
 
         // So schmal, dass nur Stifte, „+“, Lupe und Radierer bleiben.
         relaunch(toolbarWidth: barWidth(pens: pens, items: 2, groups: 1))
-        canvas = openNewNotebook("Leiste 3")
+        _ = openNewNotebook("Leiste 3")
         let lens = app.buttons["editor.lens"], eraser = app.buttons["tool.eraser"]
         XCTAssertTrue(eraser.waitForExistence(timeout: 8))
         XCTAssertTrue(lens.exists, "Die Lupe bleibt in der Leiste")
@@ -184,7 +184,7 @@ extension SchreibwerkUITests {
 
         // Noch schmaler: Zuletzt geht die Lupe ins Menü und bleibt dort hervorgehoben, solange sie an ist.
         relaunch(toolbarWidth: barWidth(pens: pens, items: 2, groups: 1) - 1)
-        canvas = openNewNotebook("Leiste 4")
+        _ = openNewNotebook("Leiste 4")
         XCTAssertTrue(app.buttons["tool.eraser"].waitForExistence(timeout: 8), "Der Radierer bleibt immer")
         XCTAssertFalse(app.buttons["editor.lens"].exists)
         let entry = moreEntry("editor.lens")
@@ -195,7 +195,6 @@ extension SchreibwerkUITests {
         XCTAssertTrue(moreEntry("editor.lens").isSelected, "Die Lupe bleibt hervorgehoben, solange sie an ist")
         app.buttons["editor.lens"].tap()
         XCTAssertTrue(element("lens.strip").waitForNonExistence(timeout: 8))
-        _ = canvas
     }
 
     /// SW-29: Halten und Verschieben ändert die Reihenfolge der Stifte; sie gilt je Gerät und in der runden Stiftpalette.

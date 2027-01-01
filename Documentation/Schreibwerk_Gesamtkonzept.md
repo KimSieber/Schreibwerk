@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.6.2 (29.12.2026). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.7 (01.01.2027). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -96,13 +96,22 @@ Keine neue Funktion, keine Fehlerbehebung, keine Änderung am Verhalten der App:
 - neue Vorführinhalte (nur in Debug-Bauten) und Bildschirmfotos in acht Motiven
 - Webseite auf dem Stand der App
 
-### 2.9 Spätere Versionen (eingeplant)
+### 2.9 Version 0.7 – Befunde und Wünsche aus dem Gebrauch von 0.6.1
 
-Stand der Planung: 29.12.2026. Die Versionen 0.6 und 0.6.1 sind auf echten Geräten getestet; offen ist nur der Akkuverbrauch im Ganztageseinsatz. Version 0.6.2 ist am 29.12.2026 zu App Store Connect hochgeladen und eingereicht; sie erscheint nach der Freigabe von selbst. Version 0.7 wird umgesetzt (`Documentation/Schreibwerk_v0.7_Auftrag.md`).
+- Fehler behoben: Herauszoomen auf dem Whiteboard, Stiftleiste mit dem Stift, runde Stiftpalette auf Notizzetteln
+- Runde Stiftpalette mit Notizzettel, Rechteck, Ellipse und Radierer; sie schließt nach jeder Auswahl
+- Bedienzeile und kleine Übersicht von Whiteboard und Mindmap liegen auf dem iPad oben, fern der Hand
+- Andere Geräte: Geprüft wird beim Öffnen der App und eines Dokuments, nicht mehr laufend; einfache Regeln für Konflikte
+- Notizbuch: mehrere Seiten auswählen und in einem Zug löschen, in ein neues Notizbuch kopieren oder verschieben; weicher Übergang beim Blättern mit dem Finger
+- Auftragsliste: eine Zeile je Auftrag, das Fenster des Auftrags aus der Liste, Spalten für die Wochentage mit Priorität
+- Das Dateiformat ist an einer Stelle beschrieben (`Documentation/Dateiformat.md`)
+
+### 2.10 Spätere Versionen (eingeplant)
+
+Stand der Planung: 01.01.2027. Die Versionen 0.6 und 0.6.1 sind auf echten Geräten getestet; offen ist nur der Akkuverbrauch im Ganztageseinsatz. Version 0.6.2 ist am 29.12.2026 zu App Store Connect hochgeladen und eingereicht; sie erscheint nach der Freigabe von selbst. Version 0.7 ist umgesetzt und im Simulator geprüft; der Test auf echten Geräten steht aus.
 
 | Version | Inhalt |
 |---|---|
-| 0.7 | Fehler aus dem Test von 0.6.1 (Herauszoomen auf dem Whiteboard, runde Stiftpalette auf Notizzetteln, Stiftleiste mit dem Stift bedienen); Aufträge priorisieren und Wochentagen zuordnen, kompaktere Auftragsliste, mehrere Seiten auswählen, weicher Übergang beim Blättern, runde Stiftpalette mit Notizzettel, Formen und Radierer, Bedienleisten von Whiteboard und Mindmap nach oben; Prüfung der Ablage nur noch beim Öffnen, Zugriffe nur über den Dienst, Beschreibung des Dateiformats |
 | später | „Korrigieren und merken“ für die Handschrifterkennung, Zeichenblatt mit Ebenen, Lupenleiste und Aufträge auf Whiteboard und Mindmap, Tagesseiten mit Datum und Feiertagen, Monats- und Wochenansicht, Ziele |
 
 Das iPhone Duo wird nicht unterstützt.
@@ -126,7 +135,7 @@ Die Architektur (Abschnitt 4) ist so geschnitten, dass diese Bereiche als weiter
 | Schicht | Ort | Aufgabe | Abhängigkeiten |
 |---|---|---|---|
 | Erscheinungsbild | `Pakete/WerkDesign` | Farben, Abstände, Rundungen, Bewegungen, Bausteine der „…werk“-Apps | SwiftUI |
-| Kern | `Pakete/SchreibwerkKern` | Datenmodell, Dateiformat, Ablage im Ordner, Konflikte und Abgleich, Suche mit Fundstellen, Aufträge, Geometrie (Papiermuster, Formenerkennung, Rechenwerk der Lupe), Fläche des Whiteboards (Kacheln, Ausschnitt, Übersicht, Muster), Mindmap (Baum, Anordnung, Verbindungen), Vorlagen zum Zeichnen (Katalog, Prüfung, Geometrie, Übungsstand); seit 0.6 Regelwerk der Berührungen, Abstände der Abfrage, Fortsetzen, PDF-Dokumente, Formen, Notizzettel | Foundation, CoreGraphics |
+| Kern | `Pakete/SchreibwerkKern` | Datenmodell, Dateiformat, Ablage im Ordner, Konflikte und Abgleich, Suche mit Fundstellen, Aufträge, Geometrie (Papiermuster, Formenerkennung, Rechenwerk der Lupe), Fläche des Whiteboards (Kacheln, Ausschnitt, Übersicht, Muster), Mindmap (Baum, Anordnung, Verbindungen), Vorlagen zum Zeichnen (Katalog, Prüfung, Geometrie, Übungsstand); seit 0.6 Regelwerk der Berührungen, Fortsetzen, PDF-Dokumente, Formen, Notizzettel | Foundation, CoreGraphics |
 | App | `Schreibwerk/` | Ansichten, Ansichtsmodelle, Anbindung an PencilKit, PDFKit, Vision, Fotos | Kern, Erscheinungsbild, Systemframeworks |
 
 Der Kern kennt keine Oberfläche und keine Apple-Frameworks außer Foundation und CoreGraphics. Von der Schichtung gibt es zwei Ausnahmen: `FileTransfer` im Kern nutzt die C-Bibliothek des Systems (Darwin) zum Klonen von Dateien, und `WerkTheme` im Erscheinungsbild nutzt UIKit und AppKit für Farben, die Hell und Dunkel folgen. Dadurch ist er vollständig automatisch prüfbar und später für eine Mac-Version unverändert nutzbar. Zeichnungen behandelt der Kern als undurchsichtige Daten; nur die App weiß, dass es PencilKit-Zeichnungen sind.
@@ -169,11 +178,19 @@ Folgen für das Format:
 - **Ein Fehler ist keine leere Antwort.** Was noch nicht geladen ist, erscheint als „Wird geladen …“ oder mit dem bisherigen Stand; was der Nutzer auslöst, meldet sein Scheitern; was im Hintergrund scheitert, steht im Abgleichprotokoll.
 - **Ordnerwechsel:** Der neue Ordner gilt erst, wenn alle Einträge kopiert sind; jeder Eintrag wird ganz oder gar nicht kopiert.
 
-Das Format im Einzelnen beschreibt die Entwicklungsdokumentation der Version, die es einführt (0.0.2; Ergänzungen in 0.2, 0.3, 0.4 und 0.6).
+**Neu in 0.7:** ein zusätzliches Feld am Auftrag (`weekPlan`, geplante Wochentage mit Priorität). Ältere Versionen erhalten es beim Schreiben; die Formatversion bleibt 1.
 
-**Leseweg der Ablage (seit 0.4).** Ein Cloud-Anbieter der Dateien-App frischt die lokale Kopie eines Ordners nicht von selbst auf; eine App, die nur liest, sieht dann einen alten Stand. Deshalb liest Schreibwerk ausschließlich über einen Dateizugriff (`FileAccess`), der Ordner vor dem Auflisten auffrischt – mit allen Mitteln, die das System anbietet, zusammen (koordinierter Lesezugriff, angemeldeter Beobachter, ausdrückliches Anfordern, erneutes Auflösen des Lesezeichens). Aufgefrischt wird bei Bedarf, für das, was gerade gezeigt wird, bei jedem Durchgang und für den Rest reihum. Wie oft, richtet sich seit 0.6 nach der letzten fremden Änderung und dem Stromsparmodus; die Stufe des Auffrischens bleibt die höchste. Drei Zustände werden unterschieden: Ein Eintrag ist **vorhanden**, er **fehlt** – das darf nur gesagt werden, wenn der Ordner darüber aufgefrischt ist – oder er ist **noch nicht geladen**. Der dritte Zustand führt zu „Wird geladen …“ und einem erneuten Versuch, nie zu leerem Inhalt und nie zu einem Schreiben.
+Das Format im Einzelnen beschreibt `Documentation/Dateiformat.md`.
 
-**Abgleichprotokoll und Abgleichprüfung (seit 0.4).** Auf Wunsch hält jedes Gerät in seinem eigenen Ordner der Ablage fest, was es beim Auffrischen und Lesen gesehen und beim Übernehmen entschieden hat – Dateinamen, keine Inhalte. Die Abgleichprüfung schreibt Proben und sucht die des anderen Geräts, Stufe für Stufe und nach Wartezeiten erneut; so lässt sich hinter jedem Anbieter messen, was ankommt. Für Tests bildet der Kern einen Anbieter nach (`ProviderDouble`), der Änderungen erst nach einem Auffrischen, verzögert oder als Platzhalter liefert.
+**Leseweg der Ablage (seit 0.4).** Ein Cloud-Anbieter der Dateien-App frischt die lokale Kopie eines Ordners nicht von selbst auf; eine App, die nur liest, sieht dann einen alten Stand. Deshalb liest Schreibwerk ausschließlich über einen Dateizugriff (`FileAccess`), der Ordner vor dem Auflisten auffrischt – mit allen Mitteln, die das System anbietet, zusammen (koordinierter Lesezugriff, angemeldeter Beobachter, ausdrückliches Anfordern, erneutes Auflösen des Lesezeichens). Aufgefrischt wird, wenn geprüft wird (siehe unten), immer mit der höchsten Stufe. Drei Zustände werden unterschieden: Ein Eintrag ist **vorhanden**, er **fehlt** – das darf nur gesagt werden, wenn der Ordner darüber aufgefrischt ist – oder er ist **noch nicht geladen**. Der dritte Zustand führt zu „Wird geladen …“ und einem erneuten Versuch, nie zu leerem Inhalt und nie zu einem Schreiben.
+
+**Wann geprüft wird (seit 0.7).** Bearbeitet wird meist auf einem Gerät. Schreibwerk sieht deshalb nur nach, wenn es einen Anlass gibt: beim Start und bei der Rückkehr in die App, beim Öffnen eines Dokuments, in der Bibliothek dazu nach dem Schließen eines Dokuments und beim Herunterziehen. Weil ein Anbieter verzögert liefert, folgen zwei Nachschauen nach 5 und weiteren 10 Sekunden; danach liest die App nur noch, was sie zum Speichern und zum Nachladen sichtbarer Teile braucht. Beobachter und regelmäßige Abfrage gibt es nicht mehr.
+
+**Regeln für Konflikte (seit 0.7).** Je Datei gilt die letzte Änderung; Handschrift wird strichweise zusammengeführt; eine Löschung gilt, außer das Gelöschte wurde danach geändert; Konfliktkopien des Anbieters werden beim Lesen nach denselben Regeln aufgelöst. Gemeldet wird nur, wenn das offene Dokument woanders gelöscht und hier nicht geändert wurde.
+
+**Ein Zugang zur Ablage (seit 0.7).** Jeder Zugriff läuft über `LibraryService` und das Tor `StorageGate`, auch Übertragungen großer Dateien und das Abgleichprotokoll. Ausgenommen sind die gewählte PDF-Datei vor dem Hinzufügen und der Ordner für eigene Vorlagen; beide liegen außerhalb der Ablage. Ein Test prüft das am Quelltext.
+
+**Abgleichprotokoll und Abgleichprüfung (seit 0.4).** Auf Wunsch hält jedes Gerät in seinem eigenen Ordner der Ablage fest, was es beim Auffrischen und Lesen gesehen und beim Übernehmen entschieden hat – Dateinamen, keine Inhalte. Die Abgleichprüfung schreibt Proben und sucht die des anderen Geräts, Stufe für Stufe und nach Wartezeiten erneut; so lässt sich hinter jedem Anbieter messen, was ankommt. Für Tests bildet ein eigenes Ziel des Kerns (`SchreibwerkKernTestSupport`) einen Anbieter nach, der Änderungen erst nach einem Auffrischen, verzögert oder als Platzhalter liefert.
 
 ### 4.5 Stifteingabe
 
@@ -187,11 +204,13 @@ Aufbau des Seiteneditors:
 | `PageCanvasView` | Zeichenfläche einer Seite: Blatt, Handschrift, Zoom, Formenerkennung, Gesten am Apple Pencil |
 | `PageElementsView` | Textfelder und Bilder der Seite: wählen, verschieben, Größe ändern, tippen |
 | `PageRenderer`, `PDFExporter` | Zeichnen einer Seite für Vorschau, Texterkennung und PDF-Export aus einer Quelle |
+| `StrokeCancel`, `StrokeTracker` | begonnenen Strich abbrechen und Berührung verfolgen (Ruhen, Form, langer Druck) – für Blatt, Fläche, Notizzettel und Schreibstreifen an einer Stelle (seit 0.7) |
+| `PageSelection`, `PageTurnTransition` | mehrere Seiten auswählen; weicher Übergang beim Blättern (seit 0.7) |
 | `ToolboxStore`, `PenToolbar`, `PenRing` | Stiftleiste und runde Stiftpalette; der Zustand liegt je Gerät – getrennt für Notizen und für das Üben in „Zeichnen lernen“ (seit 0.5) |
 | `ShapeAssist`, `ShapeHold` | Formenerkennung: Umsetzen in Striche; seit 0.5 Umwandeln noch vor dem Abheben, die Form folgt dem Stift (Rechnung im Kern: `ShapeFollow`) |
 | `InkGauge` | Maß echter Striche je Stift (Größe und Deckkraft der Strichpunkte): gelernt aus Strichen von PencilKit, sonst Umrechnung je Tinte aus Messwerten; gilt für Form und Originalstrich (seit 0.5.1) |
 | `EditorInsertion` | Einfügen von Bildern und PDF-Dateien |
-| `NoteWatcher`, `DrawingMerger` | Beobachten des Notizordners und Zusammenführen mit dem Stand anderer Geräte |
+| `StorageCheck`, `DrawingMerger` | Prüfung der Ablage auf Anlass mit begrenzter Nachschau; Zusammenführen mit dem Stand anderer Geräte |
 | `SearchHighlight` | Fundstellen der Suche auf der Seite |
 | `PageOverview` | Seitenübersicht als Leiste oder Raster |
 | `AssignmentBoard`, `AssignmentMarksView`, `AssignmentWindow`, `AssignmentListView` | Aufträge: Zustand, Zeichen am Seitenrand, Fenster zum Bearbeiten, Listen |
@@ -221,7 +240,7 @@ Whiteboard und Mindmap teilen sich eine Fläche ohne Seitengrenzen. Ihr Aufbau:
 
 Die Regeln liegen im Kern: Kacheln und Zuordnung der Striche (`BoardGrid`, `BoardTiling`), Ausschnitt (`BoardCamera`), Baum und Anordnung der Mindmap, Katalog und Geometrie der Vorlagen. Ein Strich wird an einer Kachelgrenze nicht zerschnitten; er gehört zur Kachel seines ersten Punkts. Die Mindmap ordnet ihre Knoten selbst an, von Hand verschobene Äste behalten ihren Platz. Die Vorlagen zum Zeichnen sind für dieses Projekt neu gezeichnet, bestehen aus Grundformen und liegen als Daten in der App; als Symbol eingefügt werden sie zu echten Strichen des gewählten Stifts und sind ein Schritt der Rückgängig-Folge.
 
-Seit 0.4 gleichen Whiteboard und Mindmap laufend ab wie die geöffnete Notiz: ein Beobachter auf dem Ordner und ein Vergleich der Stände, seit 0.6 alle 3 bis 30 Sekunden; fremde Striche erscheinen erst in einer Schreibpause, eigene ungespeicherte Änderungen gehen nie verloren. Die Bibliothek vergleicht alle 10 bis 60 Sekunden.
+Whiteboard und Mindmap prüfen die Ablage bei denselben Anlässen wie die Notiz (Abschnitt 4.4); fremde Striche erscheinen erst in einer Schreibpause, eigene ungespeicherte Änderungen gehen nie verloren.
 
 Die Auswahl von Handschrift ist seit 0.4 eine eigene (kein Werkzeug von PencilKit): Die Regel, welche Striche eine Auswahllinie trifft, und der Rahmen mit seinen Griffen liegen im Kern (`InkSelection`, `SelectionFrame`); ein Baustein der App bedient Blatt und Fläche gemeinsam.
 
@@ -257,7 +276,7 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 - Automatische Tests decken jede Funktion ab; verlangt sind mindestens 90 % der Codezeilen insgesamt und in jeder einzelnen Datei, und jede Funktion muss in einem Test laufen (Ausnahmen einzeln mit Begründung). Kernlogik entsteht testgetrieben; Ansichten werden über Oberflächentests geprüft, die zugleich Bildschirmfotos liefern.
 - Ein Verzeichnis führt jeden Dialog mit allen Bedienelementen und dem Oberflächentest, der sie belegt; ein Werkzeug vergleicht es mit dem Quelltext.
 - `Werkzeuge/Pruefung/datenschutz_pruefen.py` vergleicht die Datenschutz-Manifeste mit den Schnittstellen, die Quelltext und Release-Bau nutzen.
-- Eine Gegenprobe mit dem Kern der Versionen 0.2, 0.3, 0.4, 0.5.1, 0.6, 0.6.1 und 0.6.2 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt.
+- Eine Gegenprobe mit dem Kern der Versionen 0.2, 0.3, 0.4, 0.5.1, 0.6, 0.6.1 und 0.6.2 belegt in jedem Prüflauf, dass eine ältere App die Ablage nicht beschädigt. Umgekehrt öffnet ein Test eine Ablage, die der Kern der Version 0.6.2 geschrieben hat.
 - Jede Version hat eine Entwicklungsdokumentation mit den Änderungen.
 - `Werkzeuge/Doku/doku_pruefen.py` prüft Dateiköpfe und Funktionsbeschreibungen, `Werkzeuge/Texte/texte_pruefen.py` die Vollständigkeit der Übersetzungen.
 - Geprüft wird auf iPad- und iPhone-Simulator. Das Schreibgefühl mit dem Apple Pencil (Druck, Neigung, Gesten am Stift) und der Abgleich über einen Cloud-Ordner lassen sich nur auf echten Geräten beurteilen und sind Teil des manuellen Tests.
@@ -312,11 +331,21 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 | 0.6 | Gesamtprüfung und Abschluss der Dokumentation (Build 15) |
 | 0.6.1 | Stabilität: Zoomen und Blättern mit dem Finger, unlesbare Handschrift, Namen von Anhängen und Grenze der Ablage, Ordnerwechsel und „Rückgängig“, Fehler nicht mehr verschlucken, Aufräumen, Testschalter und Werkzeuge (Build 16) |
 | 0.6.2 | Version für den App Store: Datenschutz-Manifeste, neutrale Beschreibung, Vorführinhalte und Bildschirmfotos, Webseite (Build 17) |
+| 0.7 | Drei Fehler aus dem Test von 0.6.1; runde Stiftpalette erweitert; Bedienzeile von Whiteboard und Mindmap oben; Prüfung der Ablage nur auf Anlass, ein Zugang, einfache Regeln für Konflikte; mehrere Seiten auswählen, weicher Übergang; Auftragsliste mit Wochentagen; Beschreibung des Dateiformats (Build 18) |
 
-## 7. Bekannte Grenzen der Version 0.6.2
+## 7. Bekannte Grenzen der Version 0.7
+
+- **Version 0.7 ist im Simulator geprüft, nicht auf echten Geräten.** Was nur dort zu sehen ist – Stift, aufgelegte Hand, echter Cloud-Anbieter –, steht in der Prüfliste der Entwicklungsdokumentation 0.7.
+- **Änderungen anderer Geräte erscheinen nicht mehr von selbst,** solange ein Dokument offen ist und die App vorn bleibt, sondern beim erneuten Öffnen und bei der Rückkehr in die App.
+- Die Wochentage der Auftragsliste sind unspezifisch: kein Datum, kein selbsttätiges Verschieben. Auf dem iPhone sind ihre Zellen klein; die Liste lässt sich vergrößern.
+- Das Löschen mehrerer Seiten lässt sich nur zurücknehmen, solange der Hinweis zu sehen ist.
+- Zur Auftragsliste und von ihr weg wird ohne Übergang geblättert.
+- Ändert sich der gezeigte Stand, während ein Menü offen ist – etwa weil eine Prüfung der Ablage die Änderung eines anderen Geräts bringt –, kann ein Tipp in diesem Augenblick verloren gehen; das Menü bleibt offen, ein zweiter Tipp wirkt.
+
+Aus 0.6.2 und davor gilt weiter:
 
 - **Version 0.6.2 ändert nichts am Verhalten der App;** es gelten die Grenzen von 0.6.1. Apples Prüfung der Datenschutz-Manifeste beim Hochladen ist am Rechner nicht zu belegen. Das iPhone Duo wird nicht unterstützt. Mac mit Apple-Chip und Apple Vision Pro sind nicht getestet.
-- **Version 0.6.1 ist am 28.12.2026 auf echten Geräten getestet.** Zoomen mit zwei Fingern arbeitet auf Notizen und Mindmap; auf dem Whiteboard gelingt das Herauszoomen erst nach kurzem Hineinzoomen in derselben Geste. Die runde Stiftpalette fehlt auf Notizzetteln, und die Stiftleiste nimmt einen Tipp mit dem Stift oft nicht an. Diese Fehler sind für 0.7 vorgesehen.
+- **Version 0.6.1 ist am 28.12.2026 auf echten Geräten getestet.** Zoomen mit zwei Fingern arbeitet auf Notizen und Mindmap; auf dem Whiteboard gelingt das Herauszoomen erst nach kurzem Hineinzoomen in derselben Geste. Die runde Stiftpalette fehlt auf Notizzetteln, und die Stiftleiste nimmt einen Tipp mit dem Stift oft nicht an. Diese Fehler sind in 0.7 bearbeitet.
 - Handschrift, die ein Gerät nicht lesen kann, ist dort nur ansehbar. Auf dem Whiteboard lässt sich eine einzelne Kachel nicht sperren; ein Strich, der in einer solchen Kachel beginnt, bleibt sichtbar und wird auf dem Gerät zurückgehalten, bis die Kachel wieder lesbar ist.
 - Die Grenze der Ablage vergleicht Pfade; einen symbolischen Verweis, den jemand in den Ablageordner legt, erkennt sie nicht.
 - Ordnerwechsel und „noch nicht geladen“ sind mit Ordnern auf dem Gerät und der Nachbildung eines Anbieters belegt, nicht beim echten Cloud-Anbieter.
@@ -327,7 +356,7 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 - **Version 0.6 ist auf echten Geräten getestet; offen ist nur der Akkuverbrauch im Ganztageseinsatz.** Stand vor dem Test, zur Einordnung – offen war dort vor allem: ob und warum das System die App nach dem Ruhezustand beendet, der Handballenschutz, die Güte der Erkennung bei echter Handschrift, die Akkulaufzeit und der Abgleich der neuen Dateien.
 - Auf eine PDF-Datei wird nicht geschrieben; ihr Text wird in der geöffneten Datei durchsucht, nicht in der Bibliothek. Scans ohne Textebene sind nicht durchsuchbar.
 - Formen lassen sich nicht drehen und nicht mit dem Lasso erfassen.
-- Notizzettel gibt es nur auf dem Blatt; Lasso und langer Druck wirken auf ihnen nicht.
+- Notizzettel gibt es nur auf dem Blatt; das Lasso wirkt auf ihnen nicht.
 - Ältere Versionen zeigen PDF-Dokumente, Formen und Notizzettel nicht; sie lassen die Dateien liegen.
 - Alle Grenzen von 0.6 im Einzelnen und die Prüfliste stehen am Ende der Entwicklungsdokumentation 0.6. Aus 0.5 gilt weiter:
 

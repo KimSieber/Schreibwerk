@@ -234,13 +234,22 @@ struct BoardStoreTests {
         #expect(try store.loadBoardElements(board.id) == [text, moved])
 
         // Nicht lesbare und falsch benannte Dateien bleiben außen vor.
-        try storage.writeRaw("kaputt", to: store.paths.boardElement(UUID(), board.id))
+        let broken = store.paths.boardElement(UUID(), board.id), misnamed = store.paths.boardElement(UUID(), board.id)
+        try storage.writeRaw("kaputt", to: broken)
         try storage.writeRaw("x", to: directory.appendingPathComponent("notiz.txt"))
-        try storage.writeRaw(String(decoding: try StorageCoding.encode(text), as: UTF8.self), to: store.paths.boardElement(UUID(), board.id))
+        try storage.writeRaw(String(decoding: try StorageCoding.encode(text), as: UTF8.self), to: misnamed)
         #expect(try store.loadBoardElements(board.id) == [text, moved])
 
-        // Anhänge: was kein Bild mehr braucht, wird entfernt.
+        // Anhänge: Solange sich ein Element nicht lesen lässt, sind seine Verweise unbekannt – nichts wird entfernt.
         let orphan = try store.addBoardAttachment(Data("alt".utf8), fileExtension: "png", boardID: board.id)
+        #expect(try store.removeUnusedBoardAttachments(board.id).isEmpty, "ein nicht lesbares Element schützt alle Anhänge")
+        #expect(try store.loadBoardAttachment(orphan, boardID: board.id) == Data("alt".utf8))
+        try FileManager.default.removeItem(at: broken)
+        store.files.invalidate()
+        #expect(try store.removeUnusedBoardAttachments(board.id).isEmpty, "ebenso eine Datei, die nicht zu ihrem Namen passt")
+        try FileManager.default.removeItem(at: misnamed)
+        store.files.invalidate()
+        // Was kein Bild mehr braucht, wird entfernt.
         #expect(try store.removeUnusedBoardAttachments(board.id) == [orphan])
         #expect(try store.loadBoardAttachment(name, boardID: board.id) == Data("bild".utf8))
         try store.removeBoardElement(moved.id, boardID: board.id)
