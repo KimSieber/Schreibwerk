@@ -26,6 +26,8 @@ Stand: 01.01.2027. Alle sieben Schritte des Auftrags `Documentation/Schreibwerk_
 
 ### Herauszoomen auf dem Whiteboard (SW-86)
 
+> **Nachtrag vom 01.01.2027:** Der Test am Gerät (Build 18) zeigte den Fehler weiter, auf Whiteboard und Mindmap. Die hier beschriebene Grenze war eine Ursache im Simulator, nicht die am Gerät: Dort verwirft der Handballenschutz weit gespreizte Finger (Ansatz 2 der Tabelle unten, damals „nicht belegt“). Version 0.7.1 behebt das; Befund, Messwerte und Lösung stehen in `Schreibwerk_v0.7.1_Entwicklungsdokumentation.md`. Die Änderung an der Zoomgrenze bleibt.
+
 **Ursache, mit Test belegt: „Alles zeigen“ war zugleich die untere Grenze.** Die kleinste Zoomstufe war genau die, mit der der belegte Bereich in die Breite der Ansicht passt. Bei einem breiten Whiteboard liegt sie unter 25 % und fällt mit „Alles zeigen“ zusammen. Wer dort – oder nach dem Öffnen am gemerkten Ausschnitt – die Finger zusammenzieht, bewirkt nichts, und weil die Fläche nicht federte (`bouncesZoom = false`), gab es auch keine Rückmeldung. Wer zuerst etwas aufzieht, kommt von der Grenze weg und kann in derselben Geste wieder bis zu ihr verkleinern: genau das gemeldete Verhalten.
 
 **Warum nicht in der Mindmap:** Ihr belegter Bereich ist klein. „Alles zeigen“ liegt dort weit über der Grenze von 25 %, und Zusammenziehen wirkt immer.

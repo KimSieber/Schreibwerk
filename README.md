@@ -20,7 +20,7 @@ Notizen und Notizbücher für iPad und iPhone – handschriftlich mit dem Apple 
 
 ## Stand
 
-Version 0.7 (Marke `v0.7`, im Simulator geprüft), das erste Update der Version im App Store. Der Funktionsumfang:
+Version 0.7.1 (Marke `v0.7.1`, im Simulator geprüft), das erste Update der Version im App Store. Der Funktionsumfang:
 
 - **Notizen und Bibliothek:** Notizbücher mit Einband und eigenem Einbandbild, lose Notizen, Ordner und Papierkorb; Seiteneditor mit acht Stiftarten, Radierer, Lineal und Formenerkennung; Textfelder, Bilder und PDF-Seiten; Suche über Handschrift und Text mit Fundstellen auf der Seite; erkannter Text zum Ansehen und Kopieren; Export als PDF.
 - **Stiftleiste und Auswahl:** Stifte durch Halten und Verschieben umordnen; die Leiste kürzt bei wenig Platz von rechts ins Menü „Mehr“. Eigene Auswahl mit Rahmen und Griffen: verschieben, Größe ändern, duplizieren, kopieren, ausschneiden, löschen.
@@ -34,6 +34,7 @@ Version 0.7 (Marke `v0.7`, im Simulator geprüft), das erste Update der Version 
 - **0.6.1 – Stabilität:** Zoomen mit zwei Fingern bleibt stehen, Blättern mit dem Finger setzt nicht mehr aus; Handschrift, die ein Gerät nicht lesen kann, bleibt unverändert erhalten; ein gescheiterter Ordnerwechsel lässt den bisherigen Ordner in Kraft; was noch nicht geladen ist, erscheint nicht als leer; exportierte Dateien werden nach dem Teilen entfernt. Die Sperre schützt den Blick in die App, sie verschlüsselt keine Dateien.
 - **0.6.2 – für den App Store:** Datenschutz-Manifeste für App und Kern (es werden keine Daten erfasst), neue Bildschirmfotos.
 - **Neu in 0.7:** mehrere Seiten auswählen und gemeinsam löschen, kopieren oder verschieben; weicher Übergang beim Blättern mit dem Finger; Auftragsliste mit einer Zeile je Auftrag und Spalten für die Wochentage; runde Stiftpalette mit Notizzettel, Formen und Radierer, auch auf Notizzetteln; Bedienzeile von Whiteboard und Mindmap oben; Herauszoomen auf dem Whiteboard und Stiftwahl mit dem Apple Pencil verbessert; die Ablage wird nur noch beim Öffnen geprüft.
+- **0.7.1 – Nachtrag:** Herauszoomen auf Whiteboard und Mindmap mit weit gespreizten, flach aufliegenden Fingern – zwei Finger, die kurz nacheinander aufsetzen, sind eine Geste und werden vom Handballenschutz nicht mehr verworfen.
 
 Auf dem iPhone alles außer der Stifteingabe. Der Abgleich über einen Cloud-Ordner ist auf iPad und iPhone mit einem Anbieter geprüft: Neue Dokumente und Änderungen in einem Dokument kommen in beiden Richtungen an. Bekannte Grenze: Andere Anbieter sind ungeprüft.
 

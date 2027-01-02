@@ -1,6 +1,6 @@
 # Schreibwerk – Gesamtkonzept
 
-Stand: Version 0.7 (01.01.2027). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
+Stand: Version 0.7.1 (02.01.2027). Dieses Dokument beschreibt Ziel, Umfang, Architektur und Grundsatzentscheidungen. Es wird mit jeder Version fortgeschrieben; was sich je Version geändert hat, steht in der jeweiligen Entwicklungsdokumentation.
 
 ## 1. Ziel
 
@@ -106,9 +106,11 @@ Keine neue Funktion, keine Fehlerbehebung, keine Änderung am Verhalten der App:
 - Auftragsliste: eine Zeile je Auftrag, das Fenster des Auftrags aus der Liste, Spalten für die Wochentage mit Priorität
 - Das Dateiformat ist an einer Stelle beschrieben (`Documentation/Dateiformat.md`)
 
+**Nachtrag 0.7.1:** Das Herauszoomen auf Whiteboard und Mindmap scheiterte am Gerät weiter. Ursache war der Handballenschutz: Weit gespreizte Finger liegen so groß auf wie eine Hand (gemessen 42 bis 73 Punkt Halbmesser, Schwelle 35). Seit 0.7.1 sind zwei Finger, die kurz nacheinander aufsetzen, eine Geste, auch wenn sie flach aufliegen; Notizblatt und Fläche lassen Rollen und Zoomen auf dieselbe Weise auf den Handballenschutz warten.
+
 ### 2.10 Spätere Versionen (eingeplant)
 
-Stand der Planung: 01.01.2027. Die Versionen 0.6 und 0.6.1 sind auf echten Geräten getestet; offen ist nur der Akkuverbrauch im Ganztageseinsatz. Version 0.6.2 ist am 29.12.2026 zu App Store Connect hochgeladen und eingereicht; sie erscheint nach der Freigabe von selbst. Version 0.7 ist umgesetzt und im Simulator geprüft; der Test auf echten Geräten steht aus.
+Stand der Planung: 02.01.2027. Die Versionen 0.6 und 0.6.1 sind auf echten Geräten getestet; offen ist nur der Akkuverbrauch im Ganztageseinsatz. Version 0.6.2 ist am 29.12.2026 zu App Store Connect hochgeladen und eingereicht; sie erscheint nach der Freigabe von selbst. Version 0.7 ist umgesetzt und im Simulator geprüft; der erste Test am Gerät zeigte, dass das Herauszoomen auf Whiteboard und Mindmap weiter scheitert. Der Nachtrag 0.7.1 behebt das und ist im Simulator geprüft; der Test auf echten Geräten steht für 0.7.1 als Ganzes aus.
 
 | Version | Inhalt |
 |---|---|
@@ -215,7 +217,7 @@ Aufbau des Seiteneditors:
 | `PageOverview` | Seitenübersicht als Leiste oder Raster |
 | `AssignmentBoard`, `AssignmentMarksView`, `AssignmentWindow`, `AssignmentListView` | Aufträge: Zustand, Zeichen am Seitenrand, Fenster zum Bearbeiten, Listen |
 | `LensStore`, `LensFrameView`, `LensStripView`, `LensPanel` | Lupenleiste: Zustand, Rahmen auf dem Blatt, Schreibstreifen, Knöpfe |
-| `HandGuard` | Handballenschutz: meldet Berührungen an das Regelwerk im Kern (`TouchGuard`) und führt dessen Entscheidung aus (seit 0.6) |
+| `HandGuard` | Handballenschutz: meldet Berührungen an das Regelwerk im Kern (`TouchGuard`) und führt dessen Entscheidung aus (seit 0.6). Seit 0.7.1: Zwei Finger kurz nacheinander sind eine Geste, auch flach aufliegend; die Sperre (`HandBlocker`) nennt dem System selbst, dass Rollen und Zoomen von Blatt und Fläche auf sie warten |
 | `ShapeBar` | Formen mit Füllung: Menü, Leiste, zuletzt benutzte Werte (seit 0.6) |
 | `SlipBoard`, `SlipsView`, `SlipPen`, `SlipBar` | Notizzettel: Zustand, Zettel auf dem Blatt, eine Schreibfläche für alle, Leiste (seit 0.6) |
 | `ResumeStore`, `BackgroundKeeper`, `StorageGate` | Fortsetzen an derselben Stelle; kein Zugriff auf die Ablage im Hintergrund (seit 0.6) |
@@ -332,10 +334,12 @@ Die Sperre ist freiwillig und gilt je Gerät. Sie nutzt die Anmeldung des Gerät
 | 0.6.1 | Stabilität: Zoomen und Blättern mit dem Finger, unlesbare Handschrift, Namen von Anhängen und Grenze der Ablage, Ordnerwechsel und „Rückgängig“, Fehler nicht mehr verschlucken, Aufräumen, Testschalter und Werkzeuge (Build 16) |
 | 0.6.2 | Version für den App Store: Datenschutz-Manifeste, neutrale Beschreibung, Vorführinhalte und Bildschirmfotos, Webseite (Build 17) |
 | 0.7 | Drei Fehler aus dem Test von 0.6.1; runde Stiftpalette erweitert; Bedienzeile von Whiteboard und Mindmap oben; Prüfung der Ablage nur auf Anlass, ein Zugang, einfache Regeln für Konflikte; mehrere Seiten auswählen, weicher Übergang; Auftragsliste mit Wochentagen; Beschreibung des Dateiformats (Build 18) |
+| 0.7.1 | Nachtrag: Herauszoomen auf Whiteboard und Mindmap – zwei Finger sind eine Geste, auch mit großer Auflagefläche; Blatt und Fläche melden die Sperre für Rollen und Zoomen gleich an (Build 19) |
 
-## 7. Bekannte Grenzen der Version 0.7
+## 7. Bekannte Grenzen der Version 0.7.1
 
-- **Version 0.7 ist im Simulator geprüft, nicht auf echten Geräten.** Was nur dort zu sehen ist – Stift, aufgelegte Hand, echter Cloud-Anbieter –, steht in der Prüfliste der Entwicklungsdokumentation 0.7.
+- **Version 0.7.1 ist im Simulator geprüft, nicht auf echten Geräten.** Was nur dort zu sehen ist – Stift, aufgelegte Hand, echter Cloud-Anbieter –, steht in den Prüflisten der Entwicklungsdokumentationen 0.7 und 0.7.1. Der Simulator misst keine Auflagefläche; die Tests zu 0.7.1 geben die am Gerät gemessenen Werte vor.
+- **Ein einzelner flach aufliegender Finger rollt und blättert nicht** (gemessen 42 bis 73 Punkt Halbmesser, Schwelle 35 Punkt, in der Stufe „Stark“ 28): Er ist von der Hand nicht zu unterscheiden. Zwei Finger sind nur dann eine Geste, wenn der zweite innerhalb einer halben Sekunde folgt; direkt nach dem Schreiben (0,8 Sekunden, „Stark“ 3 Sekunden) zoomen nur Fingerkuppen.
 - **Änderungen anderer Geräte erscheinen nicht mehr von selbst,** solange ein Dokument offen ist und die App vorn bleibt, sondern beim erneuten Öffnen und bei der Rückkehr in die App.
 - Die Wochentage der Auftragsliste sind unspezifisch: kein Datum, kein selbsttätiges Verschieben. Auf dem iPhone sind ihre Zellen klein; die Liste lässt sich vergrößern.
 - Das Löschen mehrerer Seiten lässt sich nur zurücknehmen, solange der Hinweis zu sehen ist.
